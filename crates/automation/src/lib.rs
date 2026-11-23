@@ -28,6 +28,7 @@ mod links;
 #[cfg(feature = "mcp")]
 pub mod mcp;
 mod measure;
+mod print_colour;
 mod printing;
 mod reading;
 mod redact;

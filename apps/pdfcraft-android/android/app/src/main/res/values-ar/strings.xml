@@ -1510,6 +1510,9 @@
     <string name="edit_label_move_pages">نقل الصفحات</string>
     <string name="edit_label_reverse_pages">عكس ترتيب الصفحات</string>
     <string name="edit_label_insert_blank_page">إدراج صفحة فارغة</string>
+    <string name="edit_label_add_page_from_template">إضافة صفحة من القالب %1$s</string>
+    <string name="edit_label_show_template">إظهار القالب %1$s</string>
+    <string name="edit_label_hide_template">إخفاء القالب %1$s</string>
     <string name="edit_label_duplicate_page">تكرار الصفحة</string>
     <string name="edit_label_duplicate_pages">تكرار الصفحات</string>
     <string name="edit_label_replace_page">استبدال الصفحة</string>

@@ -808,13 +808,12 @@ fn paragraph_script_uses_native_unicode_toggle_and_survives_reopen() {
 }
 
 #[test]
-fn upgraded_tool_table_preserves_mobile_tools_and_adds_stable_021_schemas() {
+fn upgraded_tool_table_preserves_mobile_tools_and_adds_stable_022_schemas() {
     let session = MobileSession::new();
     let tools = session.tools();
     let names: std::collections::HashSet<_> = tools.iter().map(|t| t.name.as_str()).collect();
     assert_eq!(names.len(), tools.len(), "tool names must remain unique");
-    // #693: comments_add, a shape drawn in parts as one undo step
-    assert_eq!(names.len(), 212);
+    assert_eq!(names.len(), 220);
     for name in [
         "photo_find_document",
         "comments_add",
@@ -851,6 +850,15 @@ fn upgraded_tool_table_preserves_mobile_tools_and_adds_stable_021_schemas() {
         "js_event",
         "printer_papers",
         "text_replace",
+        // Upstream 0.22 tools.
+        "doc_rename",
+        "js_advance",
+        "js_page",
+        "link_run_javascript",
+        "page_template_set_hidden",
+        "page_template_spawn",
+        "page_templates",
+        "print_color_profiles",
     ] {
         assert!(names.contains(name), "missing mobile/stable tool: {name}");
     }

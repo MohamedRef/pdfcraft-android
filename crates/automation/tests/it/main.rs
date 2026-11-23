@@ -13,6 +13,7 @@ mod document_actions;
 mod find_text;
 mod form_bulk;
 mod hostile_args;
+mod link_javascript;
 mod list_selection;
 mod office;
 // Android deliberately omits PRC/model tools and their desktop implementation scenarios.
@@ -28,6 +29,8 @@ fn deferred_desktop_model_tools_are_unavailable_without_document_edits() {
     assert_eq!(automation.call("doc_list", &serde_json::json!({})).unwrap(), before);
 }
 mod optimize_content_boundaries;
+mod page_actions;
+mod page_templates;
 mod portfolio_info;
 mod redact_after_stray_q_form;
 mod redact_text_after_q;

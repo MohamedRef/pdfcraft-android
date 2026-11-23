@@ -242,7 +242,10 @@ pub struct OfficeExport {
     /// Pages (0-based) that draw forms nested deeper than [`MAX_FORM_DEPTH`] or more of them
     /// than [`MAX_FORM_VISITS`], or pictures past [`MAX_EXPORT_IMAGE_BYTES`] or past what one export
     /// may decode: export stops reading there to stay bounded on hostile files, so the text and images of those forms, or
-    /// those pictures, are missing from `bytes`.
+    /// those pictures, are missing from `bytes`. RTF also lists the pages that lost a picture to
+    /// its own limits (it repeats a picture's data at every placement) or one whose rotation it
+    /// couldn't bake in; their other content is kept. A picture no format can encode (a JPX image,
+    /// say) is left out of every format without being listed.
     pub truncated_pages: Vec<usize>,
 }
 
@@ -401,9 +404,9 @@ impl crate::Document {
     /// `total` before each is read, then `writing` the file (0 of 0). `step` returning `false`
     /// stops it with [`EditError::Cancelled`]; the document is not changed either way.
     pub fn export_office_watched(&self, format: OfficeFormat, step: &mut dyn FnMut(&'static str, usize, usize) -> bool) -> Result<OfficeExport, EditError> {
-        // RTF and Markdown leave pictures out.
-        let images = !matches!(format, OfficeFormat::Rtf | OfficeFormat::Markdown);
-        let (pages, truncated_pages) = match self.editor.as_ref() {
+        // Markdown leaves pictures out.
+        let images = !matches!(format, OfficeFormat::Markdown);
+        let (pages, mut truncated_pages) = match self.editor.as_ref() {
             Some(editor) => self
                 .export_pages_watched(images, MAX_EXPORT_IMAGE_BYTES, &mut pdfcraft_cos::ImageBudget::new(&editor.cos), &mut |p, n| step("pages", p, n))
                 .ok_or(EditError::Cancelled)?,
@@ -420,7 +423,13 @@ impl crate::Document {
             OfficeFormat::Pptx => pdfcraft_export::pptx(&pages, &title),
             OfficeFormat::Html => pdfcraft_export::html_with_language(&pages, &title, language.as_deref()).into_bytes(),
             OfficeFormat::HtmlSimple => pdfcraft_export::html_simple_with_language(&pages, &title, language.as_deref()).into_bytes(),
-            OfficeFormat::Rtf => pdfcraft_export::rtf(&pages).into_bytes(),
+            OfficeFormat::Rtf => {
+                let (rtf, omitted) = pdfcraft_export::rtf_with_title_checked(&pages, &title);
+                truncated_pages.extend(omitted);
+                truncated_pages.sort_unstable();
+                truncated_pages.dedup();
+                rtf.into_bytes()
+            }
             OfficeFormat::Markdown => pdfcraft_export::markdown(&pages).into_bytes(),
         };
         Ok(OfficeExport { bytes, truncated_pages })

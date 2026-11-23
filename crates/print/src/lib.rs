@@ -23,6 +23,7 @@ use pdfcraft_content::Matrix;
 use pdfcraft_cos::write_full;
 use pdfcraft_cos::{DecodeBudget, Dict, Document, ObjRef, Object, SaveOptions, Stream};
 
+pub mod colour;
 mod font_names;
 pub mod range;
 pub mod spool;

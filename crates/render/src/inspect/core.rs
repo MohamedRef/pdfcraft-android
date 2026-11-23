@@ -1,11 +1,14 @@
 use crate::OpenTrace;
+use craft_pdf::syntax::Pdf;
+#[cfg(test)]
+use std::sync::Arc;
 
 use super::annotations::{FieldWalk, MAX_LINK_ATTACHMENT_TEXT_BYTES};
 use super::model::{Attachment, AttachmentSource, PageInfo, Portfolio, PortfolioView, Xfa};
 use super::navigation::text_string;
 use super::{
-    Arc, AssertUnwindSafe, DecryptionError, Dictionary, DocInfo, Document, HashMap, HashSet, LazyStructure, LoadOptions, LoadPdfError, Object,
-    ObjectId, OnceCell, OpenError, Pdf, Structure, catch_unwind,
+    AssertUnwindSafe, Dictionary, DocInfo, Document, HashMap, HashSet, LazyStructure, LoadOptions, Object,
+    ObjectId, OnceCell, OpenError, Structure, catch_unwind,
 };
 
 /// lopdf decodes object and cross-reference streams while it loads, with no limit unless one is
@@ -22,19 +25,7 @@ pub(super) fn load_options(password: Option<&str>) -> LoadOptions {
 /// but must still catch an edit that produced something the viewer cannot display, so the
 /// caller can roll it back. Never panics: parser crashes are caught and reported.
 pub fn check_pages(bytes: pdfcraft_cos::PdfBytes, password: Option<&str>, expected: usize) -> Result<(), OpenError> {
-    let pdf = catch_unwind(AssertUnwindSafe(|| Pdf::new_with_password(Arc::new(pdfcraft_cos::PdfView(bytes)), password.unwrap_or(""))))
-        .map_err(|p| OpenError::Invalid(format!("the parser crashed: {}", crate::raster::panic_message(&p))))?
-        .map_err(|e| match e {
-            LoadPdfError::Decryption(DecryptionError::PasswordProtected) => {
-                if password.is_some() {
-                    OpenError::WrongPassword
-                } else {
-                    OpenError::NeedsPassword
-                }
-            }
-            LoadPdfError::Decryption(other) => OpenError::Unsupported(format!("encryption not supported: {other:?}")),
-            LoadPdfError::Invalid => OpenError::Invalid("no readable page tree or cross-reference data was found".into()),
-        })?;
+    let pdf = crate::backend::open(bytes, password)?;
     let pages = catch_unwind(AssertUnwindSafe(|| pdf.pages().len()))
         .map_err(|p| OpenError::Invalid(format!("the page tree could not be read: {}", crate::raster::panic_message(&p))))?;
     if pages != expected {
@@ -135,22 +126,7 @@ fn inspect_geometry(bytes: pdfcraft_cos::PdfBytes, password: Option<&str>, trace
 }
 
 fn inspect_geometry_parsed(bytes: pdfcraft_cos::PdfBytes, password: Option<&str>, trace: &OpenTrace) -> Result<(DocInfo, bool, Pdf), OpenError> {
-    let pdf = trace
-        .measure("native_render_parse", || {
-            catch_unwind(AssertUnwindSafe(|| Pdf::new_with_password(Arc::new(pdfcraft_cos::PdfView(bytes.clone())), password.unwrap_or(""))))
-        })
-        .map_err(|p| OpenError::Invalid(format!("the parser crashed: {}", crate::raster::panic_message(&p))))?
-        .map_err(|e| match e {
-            LoadPdfError::Decryption(DecryptionError::PasswordProtected) => {
-                if password.is_some() {
-                    OpenError::WrongPassword
-                } else {
-                    OpenError::NeedsPassword
-                }
-            }
-            LoadPdfError::Decryption(other) => OpenError::Unsupported(format!("encryption not supported: {other:?}")),
-            LoadPdfError::Invalid => OpenError::Invalid("no readable page tree or cross-reference data was found".into()),
-        })?;
+    let pdf = trace.measure("native_render_parse", || crate::backend::open(bytes.clone(), password))?;
     let mut info = DocInfo { file_size: bytes.len(), pdf_version: version_label(&format!("{:?}", pdf.version())), ..Default::default() };
     let pages = trace.measure("native_page_geometry", || {
         catch_unwind(AssertUnwindSafe(|| {
@@ -159,10 +135,10 @@ fn inspect_geometry_parsed(bytes: pdfcraft_cos::PdfBytes, password: Option<&str>
                 let (w, h) = page.render_dimensions();
                 let c = page.intersected_crop_box();
                 let rotation = match page.rotation() {
-                    hayro::hayro_syntax::page::Rotation::None => 0,
-                    hayro::hayro_syntax::page::Rotation::Horizontal => 90,
-                    hayro::hayro_syntax::page::Rotation::Flipped => 180,
-                    hayro::hayro_syntax::page::Rotation::FlippedHorizontal => 270,
+                    craft_pdf::syntax::page::Rotation::None => 0,
+                    craft_pdf::syntax::page::Rotation::Horizontal => 90,
+                    craft_pdf::syntax::page::Rotation::Flipped => 180,
+                    craft_pdf::syntax::page::Rotation::FlippedHorizontal => 270,
                 };
                 let crop = [c.x0 as f32, c.y0 as f32, c.x1 as f32, c.y1 as f32];
                 // Degenerate boxes still get a usable placeholder size so layout never divides by zero.

@@ -69,6 +69,9 @@ mod segment;
 mod simd;
 mod symbol_id_decoder;
 
+#[cfg(test)]
+mod pdfcraft_tests;
+
 use error::bail;
 pub use error::{
     DecodeError, FormatError, HuffmanError, OverflowError, ParseError, RegionError, Result,
