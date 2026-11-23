@@ -338,9 +338,9 @@ fun BookmarksSheet(vm: AppViewModel, doc: OpenDocument) {
     val outline = outlineOf(vm, doc)
     val hasOutline = doc.info.hasOutline
     val tab = ctl.contentsTab?.takeIf { it != ContentsTab.Pages } ?: if (hasOutline) ContentsTab.Contents else ContentsTab.Bookmarks
-    val go: (Int) -> Unit = { page ->
+    val go: (Int, Float?) -> Unit = { page, top ->
         ctl.rememberJump(doc.viewer)
-        doc.viewer.goToPage(page)
+        doc.viewer.goToPage(page, top)
         ctl.sheet = ViewerSheet.None
     }
     PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }, maxHeightFraction = 0.69f, fill = true) {
@@ -350,7 +350,11 @@ fun BookmarksSheet(vm: AppViewModel, doc: OpenDocument) {
         )
         ContentsTabs(listOf(ContentsTab.Contents, ContentsTab.Bookmarks), tab, onChoose = { ctl.contentsTab = it })
         SheetDivider(inset = 0.dp)
-        if (tab == ContentsTab.Contents) ContentsTabBody(vm, doc, outline, Modifier.weight(1f), go) else BookmarksTabBody(vm, doc, Modifier.weight(1f), go)
+        if (tab == ContentsTab.Contents) {
+            ContentsTabBody(vm, doc, outline, Modifier.weight(1f), go)
+        } else {
+            BookmarksTabBody(vm, doc, Modifier.weight(1f)) { go(it, null) }
+        }
         Spacer(Modifier.height(8.dp))
     }
 }
@@ -438,7 +442,7 @@ internal fun ContentsManageMenu(vm: AppViewModel, doc: OpenDocument) {
 
 /** The Contents tab: the outline once it is read, or what to do when the file has none. */
 @Composable
-internal fun ContentsTabBody(vm: AppViewModel, doc: OpenDocument, outline: List<OutlineEntry>?, modifier: Modifier = Modifier, onOpen: (Int) -> Unit) {
+internal fun ContentsTabBody(vm: AppViewModel, doc: OpenDocument, outline: List<OutlineEntry>?, modifier: Modifier = Modifier, onOpen: (Int, Float?) -> Unit) {
     val c = pdfColors
     val ctl = doc.controller
     val headingsLocked = contentsLocked(doc).second

@@ -173,6 +173,8 @@ pub struct OutlineEntry {
     pub level: u32,
     /// The 0-based page it goes to, when it goes to one.
     pub page: Option<u32>,
+    /// The destination offset down the displayed page, in points.
+    pub top: Option<f32>,
     /// Bookmarks under it.
     pub children: u32,
 }
@@ -1311,7 +1313,7 @@ impl MobileSession {
     pub fn outline(&self, doc: u64) -> Result<Vec<OutlineEntry>, MobileError> {
         self.with_doc(doc, |d| {
             let mut out = Vec::new();
-            flatten_outline(&d.info.outline, 0, &mut out);
+            flatten_outline(&d.info.outline, &d.info.pages, 0, &mut out);
             out
         })
     }
@@ -1774,18 +1776,28 @@ fn document_info(d: &Document) -> DocumentInfo {
 /// How deep the flattened outline goes (the engine already bounds what it reads).
 const OUTLINE_DEPTH: u32 = 32;
 
-fn flatten_outline(items: &[pdfcraft_render::OutlineItem], level: u32, out: &mut Vec<OutlineEntry>) {
+fn flatten_outline(items: &[pdfcraft_render::OutlineItem], pages: &[pdfcraft_render::PageInfo], level: u32, out: &mut Vec<OutlineEntry>) {
     if level > OUTLINE_DEPTH {
         return;
     }
     for item in items {
+        let top = item.page.and_then(|p| pages.get(p)).and_then(|page| {
+            let (left, top) = match item.view {
+                pdfcraft_render::DestView::Xyz { left, top, .. } => (left, top),
+                pdfcraft_render::DestView::FitH { top } => (None, top),
+                pdfcraft_render::DestView::FitV { left } => (left, None),
+                _ => return None,
+            };
+            page.dest_fraction(left, top, 0)[1].map(|y| y * page.height)
+        });
         out.push(OutlineEntry {
             title: item.title.clone(),
             level,
             page: item.page.and_then(|p| u32::try_from(p).ok()),
+            top,
             children: u32::try_from(item.children.len()).unwrap_or(u32::MAX),
         });
-        flatten_outline(&item.children, level.saturating_add(1), out);
+        flatten_outline(&item.children, pages, level.saturating_add(1), out);
     }
 }
 

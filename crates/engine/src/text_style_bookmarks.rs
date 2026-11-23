@@ -60,11 +60,30 @@ struct Line {
     page: usize,
     text: String,
     style: TextStyle,
-    /// Top, bottom, left and right of its box in user space.
+    /// Top, bottom, left and right of its box as displayed (after the page's `/Rotate`, y up), so
+    /// reading order and the join of a heading's lines are right on a turned page. Only
+    /// differences between these values are used: they are offset from points on the page.
     top: f64,
     bottom: f64,
     left: f64,
     right: f64,
+    /// The `/XYZ` position `[left, top]` (user space) that puts the top of the line as displayed
+    /// at the top of the window. The box edge displayed on top depends on the rotation: the top
+    /// edge, the left edge (90), the bottom edge (180) or the right edge (270). On a page turned
+    /// a quarter it is a user-space x, so it is `left`, and `top` stays unspecified.
+    anchor: [Option<f64>; 2],
+}
+
+/// A box in user space `[x0, y0, x1, y1]` on a page turned `rotation` degrees clockwise → its
+/// displayed top, bottom, left and right (y up), and the `/XYZ` anchor of its displayed top.
+fn displayed(rotation: i64, [x0, y0, x1, y1]: [f64; 4]) -> ([f64; 4], [Option<f64>; 2]) {
+    let (xl, xh, yl, yh) = (x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1));
+    match rotation {
+        90 => ([-xl, -xh, yl, yh], [Some(xl), None]),
+        180 => ([-yl, -yh, -xh, -xl], [None, Some(yl)]),
+        270 => ([xh, xl, -yh, -yl], [Some(xh), None]),
+        _ => ([yh, yl, xl, xh], [None, Some(yh)]),
+    }
 }
 
 /// `name` without a subset tag: six capital letters and a `+` (ISO 32000-2 §9.9.2).
@@ -75,14 +94,9 @@ fn without_subset_tag(name: &str) -> &str {
     }
 }
 
-/// How many pages are read: the first [`MAX_PAGES`].
-fn pages_read(doc: &Document) -> usize {
-    pdfcraft_organize::page_count(doc).unwrap_or(0).min(MAX_PAGES)
-}
-
 /// The text lines of page `page` (0-based) in reading order. Text that is only whitespace, or
 /// whose size can't be read, is left out; a page whose text can't be read has none.
-fn page_lines(doc: &Document, page: usize) -> Vec<Line> {
+fn page_lines(doc: &Document, page: usize, rotation: i64) -> Vec<Line> {
     let Ok(found) = pdfcraft_edit::text_lines(doc, page) else { return Vec::new() };
     let mut on_page: Vec<Line> = found
         .into_iter()
@@ -93,6 +107,7 @@ fn page_lines(doc: &Document, page: usize) -> Vec<Line> {
             let size = l.size;
             let [x0, y0, x1, y1] = l.rect;
             let ok = !text.is_empty() && size.is_finite() && size > 0.0 && [x0, y0, x1, y1].iter().all(|v| v.is_finite());
+            let ([top, bottom, left, right], anchor) = displayed(rotation, l.rect);
             ok.then(|| Line {
                 page,
                 text,
@@ -102,10 +117,11 @@ fn page_lines(doc: &Document, page: usize) -> Vec<Line> {
                     bold: l.bold,
                     italic: l.italic,
                 },
-                top: y0.max(y1),
-                bottom: y0.min(y1),
-                left: x0.min(x1),
-                right: x0.max(x1),
+                top,
+                bottom,
+                left,
+                right,
+                anchor,
             })
         })
         .collect();
@@ -131,12 +147,13 @@ pub fn styles_watched(doc: &Document, mut step: impl FnMut(usize, usize) -> bool
     // A size matches within a quarter point: the bucket's neighbours are looked at too.
     let mut index: std::collections::HashMap<(String, bool, bool, i64), Vec<usize>> = std::collections::HashMap::new();
     let bucket = |size: f64| (size / SIZE_TOLERANCE).floor() as i64;
-    let pages = pages_read(doc);
-    for page in 0..pages {
+    let rotations = pdfcraft_organize::page_rotations(doc).unwrap_or_default();
+    let pages = rotations.len().min(MAX_PAGES);
+    for (page, rotation) in rotations.into_iter().take(pages).enumerate() {
         if !step(page, pages) {
             return None;
         }
-        for line in page_lines(doc, page) {
+        for line in page_lines(doc, page, rotation) {
             let key = |b: i64| (line.style.font.clone(), line.style.bold, line.style.italic, b);
             let b = bucket(line.style.size);
             let found = [b.saturating_sub(1), b, b.saturating_add(1)]
@@ -196,16 +213,17 @@ pub fn headings(doc: &Document, levels: &[TextStyle]) -> Vec<OutlineEntry> {
 /// read); when it says `false` the reading stops and this gives `None`. A heading never runs on
 /// to the next page, so the entries are those of [`headings`], which is this never stopped.
 pub fn headings_watched(doc: &Document, levels: &[TextStyle], mut step: impl FnMut(usize, usize) -> bool) -> Option<Vec<OutlineEntry>> {
-    let pages = pages_read(doc);
+    let rotations = pdfcraft_organize::page_rotations(doc).unwrap_or_default();
+    let pages = rotations.len().min(MAX_PAGES);
     let mut entries: Vec<OutlineEntry> = Vec::new();
     // The heading the previous line belonged to: its level, and the top, bottom, left and right
     // of its last line.
     let mut open: Option<(usize, f64, f64, f64, f64)> = None;
-    'pages: for page in 0..pages {
+    'pages: for (page, rotation) in rotations.into_iter().take(pages).enumerate() {
         if !step(page, pages) {
             return None;
         }
-        for line in page_lines(doc, page) {
+        for line in page_lines(doc, page, rotation) {
             let Some(level) = levels.iter().position(|s| s.matches(&line.style)) else {
                 open = None;
                 continue;
@@ -238,7 +256,8 @@ pub fn headings_watched(doc: &Document, levels: &[TextStyle], mut step: impl FnM
                     title: line.text.chars().take(MAX_TITLE_CHARS).collect(),
                     page: line.page,
                     element: None,
-                    top: Some(line.top),
+                    left: line.anchor[0],
+                    top: line.anchor[1],
                 });
             }
             open = Some((level, line.top, line.bottom, line.left, line.right));

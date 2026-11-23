@@ -316,6 +316,17 @@ fn flattens_the_outline() {
 }
 
 #[test]
+fn outline_reports_the_displayed_top_on_a_rotated_page() {
+    let s = MobileSession::new();
+    let doc = s.open(blank_pdf(1), None).unwrap().id;
+    s.execute("page_rotate".into(), json!({ "doc": doc, "degrees": 90 }).to_string()).unwrap();
+    s.execute("bookmark_add".into(), json!({ "doc": doc, "title": "Heading", "page": 1, "top": 126 }).to_string()).unwrap();
+    let outline = s.outline(doc).unwrap();
+    assert_eq!(outline[0].page, Some(0));
+    assert!((outline[0].top.unwrap() - 126.0).abs() < 0.01);
+}
+
+#[test]
 fn closing_refuses_to_lose_edits() {
     let s = MobileSession::new();
     let doc = s.open(blank_pdf(2), None).unwrap().id;
