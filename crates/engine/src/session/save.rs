@@ -155,7 +155,17 @@ impl Session {
         doc.generation += 1;
         // As refresh_scoped: a change of encryption is always inspected again.
         let light = as_shown && kept_objects && doc.editor.as_ref().is_some_and(|e| e.cos.output_handler().is_some() == doc.info.encrypted);
-        trace.measure("save_refresh", || if light { Self::refresh_saved(doc) } else { Self::refresh(doc) }).inspect_err(|_| Self::show_released(doc))
+        trace
+            .measure("save_refresh", || {
+                if light {
+                    Self::refresh_saved(doc)
+                } else if !kept_objects {
+                    Self::refresh_renumbered(doc)
+                } else {
+                    Self::refresh(doc)
+                }
+            })
+            .inspect_err(|_| Self::show_released(doc))
     }
 
     /// The view after an incremental save (Android adaptation, #595). The saved file is the
