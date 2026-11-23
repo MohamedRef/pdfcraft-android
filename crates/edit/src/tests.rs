@@ -2216,9 +2216,6 @@ fn mixed_script_cached_widths_follow_each_rewrite_state() {
 
 #[test]
 fn mixed_script_paragraph_keeps_the_source_font_without_an_explicit_line_break() {
-    if without_craft_fonts("mixed_script_paragraph_keeps_the_source_font_without_an_explicit_line_break") {
-        return;
-    }
     let original = "The quick brown fox jumps over the lazy dog";
     let ending = "and keeps running through the long field.";
     let draft = format!("{original} шалом {ending}");
@@ -2242,9 +2239,6 @@ fn mixed_script_paragraph_keeps_the_source_font_without_an_explicit_line_break()
 
 #[test]
 fn mixed_script_subset_spaces_remain_extractable_after_saving() {
-    if without_craft_fonts("mixed_script_subset_spaces_remain_extractable_after_saving") {
-        return;
-    }
     for (resource, draft) in [("F2", "ab шалом ab"), ("F2", "шалом ab"), ("F2", "ab шалом"), ("F1", "ab шалом ab")] {
         for align in [added::Align::Left, added::Align::Center, added::Align::Right] {
             let mut doc = text_page(&format!("BT /{resource} 12 Tf 72 700 Td (ab) Tj ET"));
