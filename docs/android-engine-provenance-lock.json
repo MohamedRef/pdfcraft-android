@@ -1299,7 +1299,7 @@
     "crates/fonts/src/shaped_text.rs": "PdfCraft v0.22.0 backport (storytold/pdfcraft#6841). Use bundled Inter glyphs when the field font and Helvetica lack supported characters, with sizing and text-extraction coverage.",
     "crates/fonts/src/shaping.rs": "PdfCraft v0.22.0 backport (storytold/pdfcraft#6841). Use bundled Inter glyphs when the field font and Helvetica lack supported characters, with sizing and text-extraction coverage.",
     "crates/forms/src/appearance.rs": "PdfCraft v0.22.0 backport (storytold/pdfcraft#6841). Use bundled Inter glyphs when the field font and Helvetica lack supported characters, with sizing and text-extraction coverage.",
-    "crates/ocr/src/lib.rs": "PdfCraft v0.22.0 backport (storytold/pdfcraft#5401). Register OCR line-pitch and tiled word detection and check image dimension arithmetic.",
+    "crates/ocr/src/lib.rs": "PdfCraft v0.22.0 backport (storytold/pdfcraft#5401). Register OCR line-pitch and tiled word detection and check image dimension arithmetic. Check the actual Android model files against their attribution hashes.",
     "crates/ocr/src/ocrs.rs": "PdfCraft v0.22.0 backport (storytold/pdfcraft#5401). Tile word detection on large pages with small print while recognizing complete lines.",
     "crates/organize/src/outline.rs": "PdfCraft v0.22.0 backport (storytold/pdfcraft#7443). Write the horizontal coordinate of an outline entry when the displayed top of a rotated page uses it."
   },

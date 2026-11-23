@@ -1015,12 +1015,18 @@ mod tests {
     /// The hashes [`Ocr::from_bytes`] checks are the ones `cargo xtask models` verifies.
     #[test]
     fn model_hashes_match_attribution() {
+        use std::path::Path;
+
         let manifest = include_str!("../../../ATTRIBUTION.toml");
-        for (file, sha256) in [(DETECTION_MODEL, DETECTION_MODEL_SHA256), (RECOGNITION_MODEL, RECOGNITION_MODEL_SHA256)] {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/models");
+        let models = Models::in_dir(&dir).expect("Android's bundled OCR model pair");
+        for path in [models.detection, models.recognition] {
+            let file = path.file_name().unwrap().to_str().unwrap();
             let entry = manifest
                 .split("[[fetched]]")
                 .find(|e| e.contains(&format!("file = \"{file}\"")))
                 .unwrap_or_else(|| panic!("{file} is not in ATTRIBUTION.toml"));
+            let sha256 = crate::ocrs::sha256_hex(&std::fs::read(&path).unwrap());
             assert!(entry.lines().any(|l| l == format!("sha256 = \"{sha256}\"")), "{file}: SHA-256 differs from ATTRIBUTION.toml");
         }
     }
