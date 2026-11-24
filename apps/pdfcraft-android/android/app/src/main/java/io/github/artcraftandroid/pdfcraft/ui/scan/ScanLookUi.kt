@@ -129,7 +129,8 @@ internal fun ScanLooksStrip(
 ) {
     val c = pdfColors
     if (from == "strip") {
-        val documentOrder = listOf(ScanFilter.Original, ScanFilter.Lighten, ScanFilter.MagicColor, ScanFilter.NoShadow,
+        val documentOrder = listOf(ScanFilter.CleanScan, ScanFilter.AutoColor, ScanFilter.Original,
+            ScanFilter.Lighten, ScanFilter.MagicColor, ScanFilter.NoShadow,
             ScanFilter.Ink, ScanFilter.Eco, ScanFilter.NeutralGrey, ScanFilter.MagicPro, ScanFilter.Invert)
         Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = 3.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {

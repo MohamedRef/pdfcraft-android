@@ -16,7 +16,7 @@ change was made after the build he ran, or his logs have no line for it.
 
 ## Document presets and import borders (24 November 2026)
 
-The existing scan camera and image picker open the PDF Craft crop editor and Enhance filmstrip. New documents start with Clean scan. A saved page retains its look, strength, brightness, contrast and detail when its session resumes. The selected tile opens adjustments. The ordinary PDF Craft looks and their stored IDs are still supported.
+The existing scan camera and image picker open the PDF Craft crop editor and Enhance filmstrip. New documents start with Clean scan. Clean scan and Auto color are the first two choices in Enhance, including on narrow screens. A saved page retains its look, strength, brightness, contrast and detail when its session resumes. The selected tile opens adjustments. The ordinary PDF Craft looks and their stored IDs are still supported.
 
 The scanner crate implements the color-and-line border candidate search, polygon inset, four pixel treatments and the adjustment curves. Scan Lab exposes the color-and-line detector, and kept scans record the selected detector and look. Auto uses the bundled document detector and full-size edge refinement for stills. Scan Lab can explicitly select the optional page-border model. The ordinary camera preview can also use that model when installed. The preview tracks seven observations and uses the camera frame's rotation. The app still owns capture timing, camera controls, navigation and recovery.
 
