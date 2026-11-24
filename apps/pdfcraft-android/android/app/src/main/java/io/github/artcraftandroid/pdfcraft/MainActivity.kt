@@ -42,6 +42,11 @@ class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
 
     /** Browse: any PDF a document provider offers, opened with write access when it allows. */
+    private val scanWorkspace = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        vm.onScanWorkspaceClosed(data?.data.takeIf { result.resultCode == RESULT_OK },
+            data?.getBooleanExtra(org.folioscan.mobile.ScanActivity.EXTRA_INSERT, false) == true)
+    }
     private val pickPdf = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::open) }
 
     private var pickKind = FilePickKind.Open
@@ -114,7 +119,10 @@ class MainActivity : ComponentActivity() {
 
     /** The view model's requests that need the activity: other apps, pickers, the camera, printing. */
     private fun collectRequests() {
-        lifecycleScope.launch { for (i in vm.intents) launchSafely { startActivity(i) } }
+        lifecycleScope.launch { for (i in vm.intents) launchSafely {
+            if (i.component?.className == org.folioscan.mobile.ScanActivity::class.java.name) scanWorkspace.launch(i)
+            else startActivity(i)
+        } }
         // a document another app opened was closed: back to that app, not Home (#47)
         lifecycleScope.launch { for (u in vm.leave) finish() }
         lifecycleScope.launch { for (job in vm.prints) print(job.file, job.name, job.deleteWhenDone) }

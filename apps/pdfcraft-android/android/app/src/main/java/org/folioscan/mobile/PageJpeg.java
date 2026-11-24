@@ -38,6 +38,23 @@ final class PageJpeg {
     cacheRoot = new File(context.getApplicationContext().getCacheDir(), "gallery-jpeg-v2");
   }
 
+  /** Persist the import's two budgets in its unique filename so cache eviction is reversible. */
+  static String importName(Context context, Uri uri) {
+    String id = UUID.randomUUID() + ".jpg";
+    if (TransferProvider.AUTH.equals(uri.getAuthority())) {
+      String name = uri.getLastPathSegment();
+      return (name != null && name.startsWith("capture-") ? "camera-" : "derived-") + id;
+    }
+    if ("file".equals(uri.getScheme()) && uri.getPath() != null) {
+      File folder = new File(uri.getPath()).getParentFile();
+      if (new File(context.getCacheDir(), "capture").equals(folder)) return "camera-" + id;
+    }
+    int memoryLimit = highBudget(context);
+    boolean high = context.getSharedPreferences("scan_defaults", Context.MODE_PRIVATE)
+        .getBoolean(HIGH_RESOLUTION, false);
+    return "gallery-" + (high ? memoryLimit : STANDARD) + "-" + memoryLimit + "-" + id;
+  }
+
   static int highBudget(Context context) {
     ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
     if (manager == null) return STANDARD;
@@ -54,15 +71,24 @@ final class PageJpeg {
     return n == STANDARD || n == 12_000_000 || n == 16_000_000 || n == 22_000_000 || n == 32_000_000;
   }
 
-  private PageJpeg(File file, int w, int h, int tag, boolean jpeg, int memoryBudget) {
+  private PageJpeg(File file, int w, int h, int tag, boolean jpeg, int hostBudget) {
     source = file;
     width = w;
     height = h;
     orientation = tag;
     int importedBudget = 0, beforeBudget = 0;
-    if (jpeg) {
+    String[] name = file.getName().split("-", 4);
+    if (jpeg && hostBudget > 0) {
       importedBudget = STANDARD;
-      beforeBudget = memoryBudget;
+      beforeBudget = hostBudget;
+    } else if (jpeg && name.length == 4 && name[0].equals("gallery")) {
+      try {
+        int cap = Integer.parseInt(name[1]), first = Integer.parseInt(name[2]);
+        if (supportedBudget(cap) && supportedBudget(first) && cap <= first) {
+          importedBudget = cap;
+          beforeBudget = first;
+        }
+      } catch (NumberFormatException ignored) { }
     }
     budget = importedBudget;
     oversizedEdge = budget > 0 && Math.max(w, h) > MAX_EDGE;
@@ -81,6 +107,10 @@ final class PageJpeg {
     displayHeight = tag >= 5 ? targetW : targetH;
   }
 
+  static PageJpeg describe(File file) throws IOException {
+    return describe(null, file);
+  }
+
   static PageJpeg describe(Context context, File file) throws IOException {
     BitmapFactory.Options header = header(file);
     boolean jpeg = "image/jpeg".equals(header.outMimeType);
@@ -90,7 +120,7 @@ final class PageJpeg {
         tag = new ExifInterface(file.getPath()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
       } catch (IOException ignored) { }
     }
-    return new PageJpeg(file, header.outWidth, header.outHeight, tag >= 1 && tag <= 8 ? tag : 1, jpeg, highBudget(context));
+    return new PageJpeg(file, header.outWidth, header.outHeight, tag >= 1 && tag <= 8 ? tag : 1, jpeg, context == null ? 0 : highBudget(context));
   }
 
   private static BitmapFactory.Options header(File file) throws IOException {

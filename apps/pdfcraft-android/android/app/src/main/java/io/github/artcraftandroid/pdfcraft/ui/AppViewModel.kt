@@ -1655,6 +1655,13 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     internal fun startScan(from: io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart = io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart.Camera, photos: Boolean = false) {
         if (scanPages.isEmpty()) io.github.artcraftandroid.pdfcraft.ui.scan.ScanCaptures.startedFrom = from
         Diag.event(DiagArea.Scan, "scan_start", "from" to from.id, "picker" to photos, "pages" to scanPages.size)
+        if (scanPages.isEmpty() && scanRestoring == null) {
+            val intent = Intent(getApplication<Application>(), org.folioscan.mobile.ScanActivity::class.java)
+            intent.putExtra(org.folioscan.mobile.ScanActivity.EXTRA_INSERT, insertScanAt != null)
+            intent.action = if (photos) org.folioscan.mobile.ScanActivity.ACTION_PHOTOS else org.folioscan.mobile.ScanActivity.ACTION_CAMERA
+            intents.trySend(intent)
+            return
+        }
         if (photos) {
             scanSkipCamera = true
             scanImports.trySend(Unit)
@@ -1662,11 +1669,51 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         tools.toolScreen = ToolScreen.Scan
     }
 
+    internal fun openScanLibrary() {
+        intents.trySend(Intent(getApplication<Application>(), org.folioscan.mobile.ScanActivity::class.java))
+    }
+
+    internal fun onScanWorkspaceClosed(uri: Uri?, inserting: Boolean) {
+        val target = insertScanAt
+        insertScanAt = null
+        if (uri == null) return
+        if (!inserting) {
+            open(uri)
+            return
+        }
+        if (target == null || (document !== target.first && tabs.tabs.none { it.doc === target.first })) {
+            fail(text(R.string.scan_insert_closed))
+            return
+        }
+        job(text(R.string.tools_scan_document)) { eng ->
+            val file = withContext(Dispatchers.IO) { copyIn(uri) }
+            try {
+                toolNow(eng, target.first, "page_insert_file", mapOf("path" to file.absolutePath, "at" to target.second))
+            } finally {
+                dropPicked(listOf(file))
+            }
+        }
+    }
+
     /** Pictures shared from another app (#617): a scan with them as its pages, in the order shared. */
     fun startScanShared(uris: List<Uri>) {
         if (scanPages.isEmpty()) io.github.artcraftandroid.pdfcraft.ui.scan.ScanCaptures.startedFrom = io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart.Shared
         Diag.event(DiagArea.Scan, "scan_start", "from" to "shared", "picker" to false, "pages" to scanPages.size, "shared" to uris.size)
         if (uris.size > io.github.artcraftandroid.pdfcraft.ui.scan.SCAN_SHARED_MAX) tell(text(R.string.scan_shared_first, io.github.artcraftandroid.pdfcraft.ui.scan.SCAN_SHARED_MAX))
+        if (scanPages.isEmpty() && scanRestoring == null && uris.isNotEmpty()) {
+            val items = ArrayList(uris.take(io.github.artcraftandroid.pdfcraft.ui.scan.SCAN_SHARED_MAX))
+            val intent = Intent(getApplication<Application>(), org.folioscan.mobile.ScanActivity::class.java)
+            intent.type = "image/*"
+            if (items.size == 1) {
+                intent.action = Intent.ACTION_SEND
+                intent.putExtra(Intent.EXTRA_STREAM, items.first())
+            } else {
+                intent.action = Intent.ACTION_SEND_MULTIPLE
+                intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, items)
+            }
+            intents.trySend(intent)
+            return
+        }
         scanSkipCamera = true
         scanShared.trySend(uris.take(io.github.artcraftandroid.pdfcraft.ui.scan.SCAN_SHARED_MAX))
         tools.toolScreen = ToolScreen.Scan

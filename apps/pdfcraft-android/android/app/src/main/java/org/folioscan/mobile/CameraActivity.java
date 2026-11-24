@@ -1,0 +1,1026 @@
+package org.folioscan.mobile;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.*;
+import android.hardware.camera2.*;
+import android.hardware.camera2.params.MeteringRectangle;
+import android.hardware.camera2.params.StreamConfigurationMap;
+import android.media.Image;
+import android.media.ImageReader;
+import android.net.Uri;
+import android.os.*;
+import android.provider.MediaStore;
+import android.util.Size;
+import android.view.*;
+import android.widget.*;
+import java.io.*;
+import java.nio.ByteBuffer;
+import java.util.*;
+
+/** Local, portrait document camera. Batch files belong to this app's cache. */
+public final class CameraActivity extends Activity {
+    static final String EXTRA_BATCH_PATHS = "org.folioscan.mobile.EXTRA_BATCH_PATHS";
+    static final int RESULT_IMPORT_FILE = RESULT_FIRST_USER + 1;
+    static final String EXTRA_EXTRACT_TEXT = "org.folioscan.mobile.EXTRA_EXTRACT_TEXT";
+    private static final int WHITE=0xfffafafa, INK=0xff000000, TEAL=0xff00ccbd;
+    private final ArrayList<String> pages=new ArrayList<>();
+    private final ArrayList<String> reviewedCorners=new ArrayList<>(), bookShapes=new ArrayList<>();
+    private int scene=CaptureScenes.SINGLE;
+    private String layout="portrait";
+    private int[] lastBookSample,stableBookSample;
+    private int steadyBookFrames;
+    private boolean bookChanged=true;
+    private final BookTurn bookTurn = new BookTurn();
+    private boolean bookInferencePending, bookModelFailed;
+    private int bookGeneration;
+    private PreviewCorners previewTracker = new PreviewCorners();
+    private boolean outlinePending;
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private FrameLayout stage, recent;
+    private TextView recentCount, completeBatch, backBatch, importPhoto, importFile;
+    private ImageView recentImage;
+    private String latestThumbnail;
+    private boolean modifyBatch;
+    private LinearLayout modeStrip;
+    private TextureView preview;
+    private Guides guides;
+    private SlideBounds liveSlideBounds;
+    private volatile SlideBounds shutterSlideBounds;
+    private volatile int slideRotation;
+    private TextView status, flash, batchButton, singleButton, cardButton, textButton, finishButton, shutter, hdButton;
+    private Uri output;
+    private CameraDevice camera;
+    private CameraCaptureSession session;
+    private CameraCharacteristics info;
+    private String cameraId;
+    private Surface surface;
+    private ImageReader jpeg, analysisReader;
+    private boolean requestAnalysisFrame, sharedPreviewSize;
+    private CaptureRequest.Builder repeating;
+    private Size previewSize, imageSize;
+    private List<Size> pictureChoices = Collections.emptyList();
+    private static final String CAPTURE_SIZE = "keysetcapturesize";
+    private HandlerThread ioThread;
+    private Handler io;
+    private long generation;
+    private boolean resumed, opening, taking, saving, batch, delivered, grid, askedPermission;
+    private int illumination;
+    private float zoom = 1f;
+    private boolean pinching;
+    private boolean highQuality=true, idCard, extractText, autoCapture, volumeShutter;
+    private final AutoShutter autoShutter = new AutoShutter();
+    private long lastCaptureAt;
+    private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
+    private TextView label(String text,int size,int color){
+        TextView t=new TextView(this);t.setText(text);t.setTextSize(size);t.setTextColor(color);
+        t.setGravity(Gravity.CENTER);t.setIncludeFontPadding(false);return t;
+    }
+    private TextView action(String title,String description,View.OnClickListener click){
+        TextView v=label(title,15,WHITE);v.setContentDescription(description);
+        android.util.TypedValue ripple=new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground,ripple,true);
+        if(ripple.resourceId!=0)v.setBackgroundResource(ripple.resourceId);
+        v.setMinimumHeight(dp(48));v.setPadding(dp(9),0,dp(9),0);v.setOnClickListener(click);return v;
+    }
+    private void weighted(LinearLayout bar,View v){bar.addView(v,new LinearLayout.LayoutParams(0,-1,1));}
+    private void row(LinearLayout root,LinearLayout bar,int h){bar.setGravity(Gravity.CENTER);root.addView(bar,new LinearLayout.LayoutParams(-1,dp(h)));}
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);
+        output=getIntent().getParcelableExtra(MediaStore.EXTRA_OUTPUT);
+        if(output==null){setResult(RESULT_CANCELED);finish();return;}
+        android.content.SharedPreferences prefs=getSharedPreferences("camera_controls",MODE_PRIVATE);
+        grid=prefs.getBoolean("grid",false);autoCapture=prefs.getBoolean("auto",false);
+        volumeShutter=prefs.getBoolean("volume",true);highQuality=prefs.getBoolean("hd",true);
+        illumination=prefs.getInt("flash",0);
+        if(state!=null){
+            zoom=state.getFloat("zoom", 1f);
+            scene=state.getInt("scene",CaptureScenes.SINGLE);layout=state.getString("cardLayout","portrait");
+            ArrayList<String> savedCorners=state.getStringArrayList("reviewedCorners"),savedBooks=state.getStringArrayList("bookShapes");
+            if(savedCorners!=null)reviewedCorners.addAll(savedCorners);
+            if(savedBooks!=null)bookShapes.addAll(savedBooks);
+            ArrayList<String> old=state.getStringArrayList("pages");
+            if(old!=null)for(String path:old)if(new File(path).isFile())pages.add(path);
+            idCard=state.getBoolean("idCard");extractText=state.getBoolean("extractText");highQuality=state.getBoolean("hd",true);batch=state.getBoolean("batch");grid=state.getBoolean("grid");illumination=state.getInt("flash");
+        }
+        ioThread=new HandlerThread("folio-camera-io");ioThread.start();io=new Handler(ioThread.getLooper());
+        getWindow().setStatusBarColor(INK);getWindow().setNavigationBarColor(INK);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(INK);
+        root.setOnApplyWindowInsetsListener((v,insets)->{
+            v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+            return insets.consumeSystemWindowInsets();
+        });
+        LinearLayout top=new LinearLayout(this);row(root,top,48);
+        top.addView(icon("close","","Close camera",v->onBackPressed()),new LinearLayout.LayoutParams(dp(50),-1));
+        top.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
+        flash=icon("flash","","Change flash mode",v->{illumination=(illumination+1)%3;savePrefs();refreshControls();repeat();});
+        top.addView(flash,new LinearLayout.LayoutParams(dp(52),-1));
+        hdButton=icon("hd","","Toggle high-quality JPEG",v->{highQuality=!highQuality;savePrefs();refreshControls();toast(highQuality?"High-quality JPEG":"Standard-quality JPEG");});
+        top.addView(hdButton,new LinearLayout.LayoutParams(dp(52),-1));
+        top.addView(icon("more","","More camera settings",this::settings),new LinearLayout.LayoutParams(dp(46),-1));
+        stage=new FrameLayout(this);stage.setBackgroundColor(0xff000000);root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
+        preview=new TextureView(this);stage.addView(preview,new FrameLayout.LayoutParams(-1,-1));guides=new Guides(this);
+        stage.addView(guides,new FrameLayout.LayoutParams(-1,-1));
+        ScaleGestureDetector scale = new ScaleGestureDetector(this,
+            new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override public boolean onScale(ScaleGestureDetector gesture) {
+                    setZoom(zoom * gesture.getScaleFactor());
+                    return true;
+                }
+            });
+        guides.setOnTouchListener((v, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) pinching = false;
+            if (event.getPointerCount() > 1) pinching = true;
+            scale.onTouchEvent(event);
+            if (event.getActionMasked() == MotionEvent.ACTION_UP && !pinching)
+                focus(event.getX(), event.getY());
+            return true;
+        });
+        status=label("Opening camera…",14,WHITE);status.setPadding(dp(14),0,dp(14),0);status.setBackgroundColor(0xaa131a19);
+        FrameLayout.LayoutParams hint=new FrameLayout.LayoutParams(-2,dp(36),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);hint.bottomMargin=dp(12);stage.addView(status,hint);
+        HorizontalScrollView modeScroll=new HorizontalScrollView(this);modeScroll.setHorizontalScrollBarEnabled(false);
+        root.addView(modeScroll,new LinearLayout.LayoutParams(-1,dp(39)));
+        LinearLayout modes=new LinearLayout(this);modes.setGravity(Gravity.CENTER_VERTICAL);modeScroll.addView(modes);
+        textButton=mode("Extract Text",()->selectMode(3));singleButton=mode("Single",()->selectMode(0));
+        batchButton=mode("Batch",()->selectMode(1));cardButton=mode("ID Cards",()->selectMode(2));
+        modes.addView(textButton);modes.addView(singleButton);modes.addView(batchButton);modes.addView(cardButton);
+        for(int n=CaptureScenes.BOOK;n<CaptureScenes.NAMES.length;n++){final int type=n;TextView item=mode(CaptureScenes.NAMES[n],()->selectMode(type));item.setTag(type);modes.addView(item);}
+        modeStrip=modes;
+        LinearLayout bottom=new LinearLayout(this);row(root,bottom,78);
+        finishButton=icon("features","All Features","All scanning features",v->{if(!pages.isEmpty())complete();else features();});
+        weighted(bottom,finishButton);
+        backBatch=action("‹","Back",v->onBackPressed());
+        weighted(bottom,backBatch);
+        shutter=icon("shutter","","Take a document photo",v->capture());
+        bottom.addView(shutter,new LinearLayout.LayoutParams(dp(74),-1));
+        completeBatch=action("Complete","Complete batch",v->{modifyBatch=false;complete();});
+        weighted(bottom,completeBatch);
+        importPhoto=icon("gallery","Import Images","Import images from gallery",v->selectImport(RESULT_FIRST_USER));
+        importFile=icon("file","Import Files","Import a PDF document",v->selectImport(RESULT_IMPORT_FILE));
+        weighted(bottom,importPhoto);
+        weighted(bottom,importFile);
+        recent=new FrameLayout(this);
+        recent.setBackgroundColor(0xdd222222);
+        recent.setOnClickListener(v->{
+            if (!taking && !saving && !pages.isEmpty()) {
+                modifyBatch=true;
+                complete();
+            }
+        });
+        recentImage=new ImageView(this);
+        recentImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        recent.addView(recentImage,new FrameLayout.LayoutParams(-1,dp(66)));
+        recentCount=label("",13,WHITE);
+        recentCount.setBackgroundColor(TEAL);
+        recent.addView(recentCount,new FrameLayout.LayoutParams(dp(24),dp(22),Gravity.TOP|Gravity.END));
+        recent.addView(label("Modify",13,WHITE),new FrameLayout.LayoutParams(-1,dp(26),Gravity.BOTTOM));
+        FrameLayout.LayoutParams recentArea=new FrameLayout.LayoutParams(dp(74),dp(92),Gravity.BOTTOM|Gravity.END);
+        recentArea.setMarginEnd(dp(18));
+        recentArea.bottomMargin=dp(10);
+        stage.addView(recent,recentArea);
+        refreshControls();setContentView(root);
+        preview.setSurfaceTextureListener(new TextureView.SurfaceTextureListener(){
+            public void onSurfaceTextureAvailable(SurfaceTexture t,int w,int h){open();}
+            public void onSurfaceTextureSizeChanged(SurfaceTexture t,int w,int h){transform();}
+            public boolean onSurfaceTextureDestroyed(SurfaceTexture t){closeCamera();return true;}
+            public void onSurfaceTextureUpdated(SurfaceTexture t){}
+        });
+    }
+    private void refreshControls(){
+        if(batchButton==null||flash==null||shutter==null)return;
+        flash.setContentDescription(illumination==2?"Torch on":illumination==1?"Flash auto":"Flash off");flash.invalidate();
+        flash.setEnabled(info!=null&&Boolean.TRUE.equals(info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE)));
+        flash.setAlpha(flash.isEnabled()?1f:.45f);
+        hdButton.setContentDescription(highQuality?"High-quality JPEG on":"High-quality JPEG off");hdButton.invalidate();
+        singleButton.setTextColor(scene==CaptureScenes.SINGLE?TEAL:WHITE);batchButton.setTextColor(scene==CaptureScenes.BATCH?TEAL:WHITE);
+        if(modeStrip!=null)for(int i=4;i<modeStrip.getChildCount();i++){TextView v=(TextView)modeStrip.getChildAt(i);v.setTextColor(((Integer)v.getTag())==scene?TEAL:WHITE);}
+        cardButton.setTextColor(idCard?TEAL:WHITE);textButton.setTextColor(extractText?TEAL:WHITE);
+        finishButton.setText(pages.isEmpty()?"All Features":"Done ("+pages.size()+")");finishButton.setContentDescription(finishButton.getText());
+        boolean hasBatch=scene==CaptureScenes.BATCH && !pages.isEmpty();
+        for (View v : new View[]{finishButton,importPhoto,importFile}) v.setVisibility(hasBatch?View.GONE:View.VISIBLE);
+        for (View v : new View[]{recent,completeBatch,backBatch}) {
+            v.setVisibility(hasBatch?View.VISIBLE:View.GONE);
+            v.setEnabled(!taking&&!saving);
+        }
+        if (hasBatch) {
+            recentCount.setText(Integer.toString(pages.size()));
+            recent.setContentDescription("Modify page "+pages.size());
+            String last=pages.get(pages.size()-1);
+            if (!last.equals(latestThumbnail)) {
+                latestThumbnail=last;
+                io.post(()->{
+                    try {
+                        Bitmap thumb=Images.readPage(new File(last),192);
+                        ui.post(()->{
+                            if (!isDestroyed() && last.equals(latestThumbnail)) recentImage.setImageBitmap(thumb);
+                            else thumb.recycle();
+                        });
+                    } catch (IOException ignored) {}
+                });
+            }
+        }
+        finishButton.setEnabled(!taking&&!saving);finishButton.invalidate();
+        shutter.setEnabled(session!=null&&!taking&&!saving);shutter.setAlpha(shutter.isEnabled()?1f:.45f);
+    }
+    private TextView mode(String text,Runnable r){TextView v=action(text,text+" mode",w->r.run());v.setTextSize(14);return v;}
+    private void selectMode(int mode){
+        if(taking||saving||getIntent().getBooleanExtra("replacePage",false))return;
+        if(!pages.isEmpty()){toast("Tap Done to finish the current batch first.");return;}
+        scene=mode;idCard=mode==CaptureScenes.CARD;extractText=mode==CaptureScenes.TEXT;
+        batch=mode==CaptureScenes.BATCH||idCard||mode==CaptureScenes.BOOK||mode==CaptureScenes.SLIDES||mode==CaptureScenes.BOARD;
+        resetBookMonitor();
+        if(idCard)new AlertDialog.Builder(this).setTitle("ID card layout").setItems(new String[]{"Portrait sheet","Landscape sheet"},(d,n)->layout=n==0?"portrait":"landscape").show();
+        status.setText(CaptureScenes.NAMES[mode]);
+        guides.invalidate();refreshControls();
+        if(idCard)status.setText("Frame the front, then the back");
+        if(mode==CaptureScenes.BOARD)toast("Whiteboard saves the cropped page in its original colors offline.");
+    }
+    private void savePrefs(){
+        getSharedPreferences("camera_controls",MODE_PRIVATE).edit().putBoolean("grid",grid).putBoolean("auto",autoCapture)
+            .putBoolean("volume",volumeShutter).putBoolean("hd",highQuality).putInt("flash",illumination).apply();
+    }
+    @Override public boolean onKeyDown(int key,KeyEvent event){
+        if(volumeShutter&&(key==KeyEvent.KEYCODE_VOLUME_UP||key==KeyEvent.KEYCODE_VOLUME_DOWN)){
+            if(event.getRepeatCount()==0)capture();return true;
+        }return super.onKeyDown(key,event);
+    }
+    @Override public boolean onKeyUp(int key,KeyEvent event){
+        if(volumeShutter&&(key==KeyEvent.KEYCODE_VOLUME_UP||key==KeyEvent.KEYCODE_VOLUME_DOWN))return true;
+        return super.onKeyUp(key,event);
+    }
+    private void selectImport(int result){
+        if(taking||saving)return;
+        if(!pages.isEmpty()){toast("Finish this batch before importing.");return;}
+        setResult(result,new Intent().putExtra(CaptureScenes.EXTRA_MODE,scene));finish();
+    }
+    private void features(){
+        new AlertDialog.Builder(this).setTitle("Scan tools")
+            .setItems(new String[]{"Single page","Batch scan","ID cards","Extract text","Book","Whiteboard","Slides","Certificate","Import images","Import PDF"},
+            (dialog,i)->{if(i<CaptureScenes.NAMES.length)selectMode(i);else selectImport(i==8?RESULT_FIRST_USER:RESULT_IMPORT_FILE);}).show();
+    }
+    private void settings(View anchor){
+        PopupMenu menu=new PopupMenu(this,anchor);
+        if (maximumZoom() > 1f) menu.getMenu().add("Zoom").setOnMenuItemClickListener(item -> {
+            showZoom();
+            return true;
+        });
+        menu.getMenu().add(autoCapture?"Turn off auto capture":"Auto capture steady documents").setOnMenuItemClickListener(i->{
+            autoCapture=!autoCapture;resetBookMonitor();autoShutter.reset(SystemClock.uptimeMillis());savePrefs();
+            toast(autoCapture?"Hold a detected page steady to capture":"Auto capture off");return true;});
+        menu.getMenu().add(volumeShutter?"Turn off volume shutter":"Use volume keys as shutter").setOnMenuItemClickListener(i->{volumeShutter=!volumeShutter;savePrefs();return true;});
+        if (!pictureChoices.isEmpty() && !frontFacing())
+            menu.getMenu().add("Capture resolution").setOnMenuItemClickListener(item -> {
+                showCaptureResolution();
+                return true;
+            });
+        menu.getMenu().add(grid?"Hide grid":"Show grid").setOnMenuItemClickListener(i->{grid=!grid;savePrefs();guides.invalidate();return true;});
+        menu.getMenu().add(highQuality?"Use standard JPEG quality":"Use high JPEG quality").setOnMenuItemClickListener(i->{highQuality=!highQuality;savePrefs();refreshControls();return true;});
+        menu.show();
+    }
+    private TextView icon(String key,String caption,String description,View.OnClickListener listener){
+        CameraButton btn=new CameraButton(this,key);btn.setText(caption);btn.setContentDescription(description);
+        btn.setFocusable(true);btn.setOnClickListener(listener);return btn;
+    }
+    private final class CameraButton extends TextView {
+        private final String key;
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        CameraButton(Context c,String key){super(c);this.key=key;setTextColor(WHITE);setGravity(Gravity.CENTER);}
+        private void line(Canvas c,float x1,float y1,float x2,float y2){c.drawLine(x1,y1,x2,y2,p);}
+        @Override protected void onDraw(Canvas c){
+            String caption=getText().toString();String glyph=key.equals("features")&&!pages.isEmpty()?"done":key;
+            float center=getWidth()/2f,cy=getHeight()/2f-(caption.isEmpty()?0:dp(9));
+            c.save();c.translate(center,cy);float s=getResources().getDisplayMetrics().density;c.scale(s,s);
+            p.setColor(isPressed()?TEAL:WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+            switch(glyph){
+                case "shutter":
+                    p.setStrokeWidth(3);p.setColor(TEAL);c.drawCircle(0,0,29,p);p.setStyle(Paint.Style.FILL);p.setColor(0xfff4f4f4);c.drawCircle(0,0,23,p);break;
+                case "close":line(c,-6,-6,6,6);line(c,6,-6,-6,6);break;
+                case "flash":{
+                    Path path=new Path();path.moveTo(2,-9);path.lineTo(-5,1);path.lineTo(-1,1);path.lineTo(-2,8);path.lineTo(6,-2);path.lineTo(2,-2);path.close();
+                    p.setColor(illumination==0?WHITE:TEAL);p.setStyle(Paint.Style.FILL);c.drawPath(path,p);
+                    if(illumination==0){p.setStrokeWidth(2);line(c,-7,-8,7,8);}break;}
+                case "hd":
+                    p.setStyle(Paint.Style.FILL);p.setColor(highQuality?WHITE:0xff818181);c.drawRoundRect(-9,-6,9,6,2,2,p);
+                    p.setColor(INK);p.setTextSize(8);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextAlign(Paint.Align.CENTER);c.drawText("HD",0,3,p);break;
+                case "more":p.setStyle(Paint.Style.FILL);for(int i=-1;i<=1;i++)c.drawCircle(0,i*6,1.8f,p);break;
+                case "features":p.setStyle(Paint.Style.FILL);for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++)c.drawRect(a*6-1.5f,b*6-1.5f,a*6+1.5f,b*6+1.5f,p);break;
+                case "done":p.setColor(TEAL);line(c,-7,0,-2,5);line(c,-2,5,8,-6);break;
+                case "gallery":c.drawRoundRect(-9,-8,9,8,2,2,p);line(c,-7,5,-2,-1);line(c,-2,-1,4,5);line(c,3,4,6,1);p.setStyle(Paint.Style.FILL);c.drawCircle(4,-4,1.4f,p);break;
+                case "file":c.drawRoundRect(-7,-9,7,9,1,1,p);line(c,-3,-4,3,-4);line(c,-3,0,3,0);line(c,-3,4,1,4);break;
+            }
+            c.restore();if(!caption.isEmpty()){p.setColor(WHITE);p.setTypeface(Typeface.DEFAULT);p.setStyle(Paint.Style.FILL);p.setTextSize(dp(11));p.setTextAlign(Paint.Align.CENTER);c.drawText(caption,center,cy+dp(24),p);}
+        }
+    }
+    private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){
+        super.onRequestPermissionsResult(code,permissions,grants);
+        if(code==12){if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)open();
+            else if(status!=null)status.setText("Camera permission is required. Gallery is available.");}
+    }
+    @Override protected void onResume(){super.onResume();resumed=true;if(preview!=null&&preview.isAvailable())open();}
+    @Override protected void onPause(){resumed=false;ui.removeCallbacks(outlineLoop);closeCamera();super.onPause();}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putStringArrayList("pages",new ArrayList<>(pages));b.putBoolean("idCard",idCard);b.putBoolean("extractText",extractText);b.putBoolean("hd",highQuality);b.putBoolean("batch",batch);b.putBoolean("grid",grid);b.putInt("flash",illumination);b.putFloat("zoom",zoom);b.putInt("scene",scene);b.putString("cardLayout",layout);b.putStringArrayList("reviewedCorners",new ArrayList<>(reviewedCorners));b.putStringArrayList("bookShapes",new ArrayList<>(bookShapes));}
+    @Override protected void onDestroy(){if(ioThread!=null)ioThread.quitSafely();if(isFinishing()&&!delivered&&!saving)discard();super.onDestroy();}
+    private void discard(){for(String p:pages)new File(p).delete();pages.clear();}
+    @Override public void onBackPressed(){
+        if(saving)return;
+        if(pages.isEmpty()){super.onBackPressed();return;}
+        new AlertDialog.Builder(this).setMessage("Discard "+pages.size()+" captured page"+(pages.size()==1?"":"s")+"?")
+            .setNegativeButton("Keep scanning",null).setPositiveButton("Discard",(d,w)->{discard();finish();}).show();
+    }
+    private static long area(Size s){return (long)s.getWidth()*s.getHeight();}
+    private static double ratio(Size s){return Math.max(s.getWidth(),s.getHeight())/(double)Math.min(s.getWidth(),s.getHeight());}
+    private static Size choosePreview(Size[] sizes,long cap,double wanted){
+        if (sizes == null || sizes.length == 0) return null;
+        Size best=null;double bestScore=Double.POSITIVE_INFINITY;
+        for(Size s:sizes){
+            long a=area(s);
+            // Favor a matching aspect ratio and a useful resolution; degrade gracefully on small cameras.
+            double score=Math.abs(Math.log(ratio(s)/wanted))*5+Math.abs(Math.log(a/(double)cap))*(a>cap?1.8:.3);
+            if(score<bestScore){best=s;bestScore=score;}
+        }
+        return best;
+    }
+    private static boolean extendedSize(Size size) {
+        return Math.round(area(size) / 1_000_000.0) > 8;
+    }
+
+    private boolean frontFacing() {
+        return info != null && Objects.equals(info.get(CameraCharacteristics.LENS_FACING),
+                CameraCharacteristics.LENS_FACING_FRONT);
+    }
+
+    private List<Size> supportedPictures(Size[] available, boolean front) {
+        if (available == null || available.length == 0) return Collections.emptyList();
+        List<Size> reported = new ArrayList<>(new LinkedHashSet<>(Arrays.asList(available)));
+        reported.sort(Comparator.<Size>comparingLong(CameraActivity::area).reversed()
+                .thenComparing(Comparator.comparingInt(Size::getWidth).reversed()));
+        if (front) return reported;
+        List<Size> source = new ArrayList<>(reported);
+        if ("BAL-AL60".equals(Build.MODEL)) source.removeIf(size -> {
+            int small = Math.min(size.getWidth(), size.getHeight());
+            int large = Math.max(size.getWidth(), size.getHeight());
+            return small == 2160 && (large == 3840 || large == 4096);
+        });
+        int ceiling = PageJpeg.highBudget(this);
+        List<Size> filtered = new ArrayList<>();
+        double low = 1.0, high = 1.78;
+        for (int attempt = 0; attempt < 5; attempt++, low = .9, high += .2) {
+            filtered.clear();
+            boolean standard = false;
+            for (Size size : source) {
+                double aspect = ratio(size);
+                if (aspect > low && aspect < high && size.getWidth() >= 1024 && area(size) < ceiling) {
+                    filtered.add(size);
+                    if (!extendedSize(size)) standard = true;
+                }
+            }
+            if (standard || filtered.size() == source.size()) break;
+        }
+        // The adapter can keep its own default on very small or atypical cameras.
+        // Camera2 needs an explicit supported output in order to construct an ImageReader.
+        return filtered.isEmpty() ? Collections.singletonList(reported.get(reported.size() - 1)) : filtered;
+    }
+
+    private float captureAspect() {
+        android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+        WindowInsets insets = getWindow().getDecorView().getRootWindowInsets();
+        int top = insets == null ? 0 : insets.getStableInsetTop();
+        int usable = metrics.heightPixels - dp(135) - top;
+        return usable > 0 && metrics.widthPixels > 0
+                ? usable / (metrics.widthPixels * 15f / 16f) : 0f;
+    }
+
+    private Size selectPicture() {
+        if (pictureChoices.isEmpty()) return null;
+        if (frontFacing()) return pictureChoices.get(0);
+        android.content.SharedPreferences prefs = getSharedPreferences("camera_controls", MODE_PRIVATE);
+        String requested = prefs.getString(CAPTURE_SIZE, null);
+        if (requested != null)
+            for (Size size : pictureChoices) if (requested.equals(size.toString())) return size;
+        boolean high = prefs.getBoolean("high_resolution", false);
+        int last = pictureChoices.size() - 1;
+        int base = 0;
+        while (base < last && area(pictureChoices.get(base)) > 20_000_000L) base++;
+        if (area(pictureChoices.get(base)) <= 20_000_000L && !extendedSize(pictureChoices.get(base)))
+            base = Math.max(0, base - 1);
+        if (!high) {
+            int firstStandard = 0;
+            while (firstStandard <= last && extendedSize(pictureChoices.get(firstStandard))) firstStandard++;
+            if (firstStandard <= last) base = Math.max(base, firstStandard);
+        }
+        Size best = pictureChoices.get(base);
+        float desired = captureAspect();
+        if (desired <= 0) return best;
+        float bestAspect = best.getWidth() / (float)best.getHeight();
+        long floor = high ? 8_000_000L : 5_000_000L;
+        for (int i = base; i <= last; i++) {
+            Size size = pictureChoices.get(i);
+            if (area(size) < floor) break;
+            float aspect = size.getWidth() / (float)size.getHeight();
+            if (aspect <= desired) return size;
+            if (aspect < bestAspect) {
+                best = size;
+                bestAspect = aspect;
+            }
+        }
+        return best;
+    }
+
+    private void showCaptureResolution() {
+        if (taking || saving || pictureChoices.isEmpty()) return;
+        List<Size> choices = new ArrayList<>(pictureChoices);
+        android.content.SharedPreferences prefs = getSharedPreferences("camera_controls", MODE_PRIVATE);
+        String saved = prefs.getString(CAPTURE_SIZE, null);
+        String[] labels = new String[choices.size() + 2];
+        labels[0] = "Automatic · Standard";
+        labels[1] = "Automatic · High resolution";
+        int checked = prefs.getBoolean("high_resolution", false) ? 1 : 0;
+        for (int i = 0; i < choices.size(); i++) {
+            Size size = choices.get(i);
+            labels[i + 2] = String.format(Locale.getDefault(), "%d × %d (%.1f MP)",
+                    size.getWidth(), size.getHeight(), area(size) / 1_000_000.0);
+            if (size.toString().equals(saved)) checked = i + 2;
+        }
+        new AlertDialog.Builder(this).setTitle("Capture resolution")
+                .setSingleChoiceItems(labels, checked, (dialog, index) -> {
+                    dialog.dismiss();
+                    android.content.SharedPreferences.Editor edit = prefs.edit();
+                    if (index < 2) edit.remove(CAPTURE_SIZE).putBoolean("high_resolution", index == 1);
+                    else edit.putString(CAPTURE_SIZE, choices.get(index - 2).toString());
+                    edit.apply();
+                    if (!Objects.equals(imageSize, selectPicture())) {
+                        closeCamera();
+                        open();
+                    }
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    @SuppressWarnings("MissingPermission") private void open(){
+        if(!resumed||opening||camera!=null||preview==null||!preview.isAvailable())return;
+        if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){
+            if(!askedPermission){askedPermission=true;requestPermissions(new String[]{Manifest.permission.CAMERA},12);}
+            else error("Camera permission is required. Gallery is available.");
+            return;
+        }
+        final long g=++generation;
+        try{
+            CameraManager mgr=(CameraManager)getSystemService(CAMERA_SERVICE);
+            String[] ids=mgr.getCameraIdList();if(ids.length==0)throw new IllegalStateException("No camera");
+            cameraId=ids[0];
+            for(String id:ids){CameraCharacteristics c=mgr.getCameraCharacteristics(id);if(Objects.equals(c.get(CameraCharacteristics.LENS_FACING),CameraCharacteristics.LENS_FACING_BACK)){cameraId=id;break;}}
+            info=mgr.getCameraCharacteristics(cameraId);
+            StreamConfigurationMap map=info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            if (map == null) throw new IllegalStateException("No camera configuration");
+            pictureChoices = supportedPictures(map.getOutputSizes(ImageFormat.JPEG), frontFacing());
+            imageSize = selectPicture();
+            if (imageSize == null) throw new IllegalStateException("No supported JPEG output");
+            Size[] textureSizes=map.getOutputSizes(SurfaceTexture.class);
+            Size[] yuvSizes=map.getOutputSizes(ImageFormat.YUV_420_888);
+            List<Size> common=new ArrayList<>();
+            if (textureSizes!=null && yuvSizes!=null && LearnedCorners.available(this)) {
+                List<Size> analysisSizes=Arrays.asList(yuvSizes);
+                for (Size size : textureSizes)
+                    if (analysisSizes.contains(size) && ((size.getWidth()|size.getHeight())&1)==0)
+                        common.add(size);
+            }
+            sharedPreviewSize=!common.isEmpty();
+            previewSize=choosePreview(sharedPreviewSize?common.toArray(new Size[0]):textureSizes,
+                    1_228_800,ratio(imageSize));
+            if(previewSize==null)throw new IllegalStateException("No supported preview");
+            transform();opening=true;
+            mgr.openCamera(cameraId,new CameraDevice.StateCallback(){
+                public void onOpened(CameraDevice c){if(g!=generation||!resumed){c.close();return;}opening=false;camera=c;configure(g);}
+                public void onDisconnected(CameraDevice c){c.close();if(g==generation){closeCamera();error("Camera disconnected. Gallery is available.");}}
+                public void onError(CameraDevice c,int e){c.close();if(g==generation){closeCamera();error("Camera unavailable. Gallery is available.");}}
+            },ui);
+        }catch(Exception e){opening=false;error("Cannot open camera. Gallery is available.");}
+    }
+    private void error(String s){if(status!=null)status.setText(s);refreshControls();}
+    private void configure(long g){
+        try{
+            SurfaceTexture st=preview.getSurfaceTexture();if(st==null||camera==null)return;
+            st.setDefaultBufferSize(previewSize.getWidth(),previewSize.getHeight());surface=new Surface(st);
+            jpeg=ImageReader.newInstance(imageSize.getWidth(),imageSize.getHeight(),ImageFormat.JPEG,2);
+            jpeg.setOnImageAvailableListener(r->storeImage(r,g),io);
+            if (sharedPreviewSize) {
+                try {
+                    analysisReader=ImageReader.newInstance(previewSize.getWidth(),previewSize.getHeight(),
+                            ImageFormat.YUV_420_888,2);
+                    analysisReader.setOnImageAvailableListener(r->receiveAnalysisFrame(r,g),ui);
+                } catch (RuntimeException e) {
+                    closeAnalysis();
+                }
+            }
+            startPreviewSession(g);
+        }catch(Exception e){closeCamera();error("Cannot start preview. Gallery is available.");}
+    }
+
+    private void startPreviewSession(long g) {
+        final ImageReader analysis=analysisReader;
+        try {
+            List<Surface> outputs=new ArrayList<>(Arrays.asList(surface,jpeg.getSurface()));
+            repeating=camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            repeating.addTarget(surface);
+            if (analysis!=null) {
+                outputs.add(analysis.getSurface());
+                repeating.addTarget(analysis.getSurface());
+            }
+            camera.createCaptureSession(outputs,new CameraCaptureSession.StateCallback(){
+                public void onConfigured(CameraCaptureSession s){
+                    if(g!=generation||camera==null||analysis!=analysisReader){s.close();return;}
+                    session=s;
+                    try { submitRepeating(); } catch (CameraAccessException | RuntimeException e) {
+                        session=null;s.close();retryPreviewSession(g,analysis);return;
+                    }
+                    refreshControls();status.setText("Align the document inside the frame");
+                    ui.removeCallbacks(outlineLoop);ui.postDelayed(outlineLoop,500);
+                }
+                public void onConfigureFailed(CameraCaptureSession s){
+                    s.close();retryPreviewSession(g,analysis);
+                }
+            },ui);
+        } catch (CameraAccessException | RuntimeException e) {
+            retryPreviewSession(g,analysis);
+        }
+    }
+
+    private void retryPreviewSession(long g,ImageReader attempted) {
+        if (g!=generation || camera==null || attempted!=analysisReader) return;
+        if (attempted!=null) {
+            closeAnalysis();
+            startPreviewSession(g);
+        } else {
+            closeCamera();
+            error("Preview unavailable. Gallery is available.");
+        }
+    }
+
+    private void closeAnalysis() {
+        requestAnalysisFrame=false;
+        if (analysisReader!=null) {
+            analysisReader.close();
+            analysisReader=null;
+        }
+    }
+
+    private void closeCamera(){
+        generation++;resetBookMonitor();opening=false;taking=false;autoShutter.reset(SystemClock.uptimeMillis());
+        if(session!=null){session.close();session=null;}if(camera!=null){camera.close();camera=null;}
+        closeAnalysis();
+        if(jpeg!=null){jpeg.close();jpeg=null;}if(surface!=null){surface.release();surface=null;}repeating=null;
+        ui.removeCallbacks(outlineLoop);refreshControls();
+    }
+    private int rotation(){return getWindowManager().getDefaultDisplay().getRotation()*90;}
+    private int jpegRotation(){
+        Integer sensor=info.get(CameraCharacteristics.SENSOR_ORIENTATION);
+        boolean front=Objects.equals(info.get(CameraCharacteristics.LENS_FACING),CameraCharacteristics.LENS_FACING_FRONT);
+        return ((sensor==null?90:sensor)+(front?rotation():-rotation())+360)%360;
+    }
+    private void transform(){
+        if(preview==null||previewSize==null||info==null||preview.getWidth()==0)return;
+        float w=preview.getWidth(),h=preview.getHeight(),cx=w/2,cy=h/2;
+        float bw=previewSize.getWidth(),bh=previewSize.getHeight();
+        // Camera2 provides a sensor-oriented buffer. Correct aspect after TextureView's default stretch.
+        boolean quarter=jpegRotation()%180==90;float desired=quarter?bh/bw:bw/bh;
+        Matrix m=new Matrix();int rot=rotation();
+        if(rot==90||rot==270){
+            RectF view=new RectF(0,0,w,h),buf=new RectF(0,0,bh,bw);
+            buf.offset(cx-buf.centerX(),cy-buf.centerY());m.setRectToRect(view,buf,Matrix.ScaleToFit.FILL);
+            float scale=Math.max(h/bh,w/bw);m.postScale(scale,scale,cx,cy);m.postRotate(rot==90?-90:90,cx,cy);
+        }else{
+            float actual=w/h;float sx=desired>actual?desired/actual:1,sy=desired<actual?actual/desired:1;
+            m.setScale(sx,sy,cx,cy);if(rot==180)m.postRotate(180,cx,cy);
+        }
+        preview.setTransform(m);
+    }
+    private boolean hasAf(int mode){
+        int[] modes=info.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
+        if(modes!=null)for(int v:modes)if(v==mode)return true;return false;
+    }
+    private float maximumZoom() {
+        Float maximum = info == null ? null : info.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
+        return maximum == null ? 1f : Math.max(1f, maximum);
+    }
+
+    private Rect zoomRegion() {
+        Rect sensor = info == null ? null : info.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+        if (sensor == null) return null;
+        float ratio = Math.max(1f, Math.min(zoom, maximumZoom()));
+        int dx = (sensor.width() - Math.round(sensor.width() / ratio)) / 2;
+        int dy = (sensor.height() - Math.round(sensor.height() / ratio)) / 2;
+        return new Rect(sensor.left + dx, sensor.top + dy, sensor.right - dx, sensor.bottom - dy);
+    }
+
+    private void setZoom(float value) {
+        if (session == null || taking || saving) return;
+        float next = Math.max(1f, Math.min(maximumZoom(), value));
+        if (Math.abs(zoom - next) < .002f) return;
+        zoom = next;
+        autoShutter.reset(SystemClock.uptimeMillis());
+        repeat();
+    }
+
+    private void showZoom() {
+        float maximum = maximumZoom();
+        if (maximum <= 1f) return;
+        LinearLayout controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.VERTICAL);
+        controls.setPadding(dp(14), dp(6), dp(14), dp(6));
+        TextView value = new TextView(this);
+        value.setGravity(Gravity.CENTER);
+        value.setText(String.format(Locale.getDefault(), "%.1f×", zoom));
+        controls.addView(value);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        controls.addView(row);
+        Button minus = new Button(this), plus = new Button(this);
+        minus.setText("−"); minus.setContentDescription("Zoom out");
+        plus.setText("+"); plus.setContentDescription("Zoom in");
+        SeekBar slider = new SeekBar(this);
+        slider.setContentDescription("Camera zoom");
+        slider.setMax(100);
+        slider.setProgress(Math.round(100 * (zoom - 1f) / (maximum - 1f)));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int position, boolean user) {
+                setZoom(1f + position * (maximum - 1f) / 100f);
+                value.setText(String.format(Locale.getDefault(), "%.1f×", zoom));
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        minus.setOnClickListener(v -> slider.setProgress(Math.max(0, slider.getProgress() - 10)));
+        plus.setOnClickListener(v -> slider.setProgress(Math.min(100, slider.getProgress() + 10)));
+        row.addView(minus, new LinearLayout.LayoutParams(dp(48), -2));
+        row.addView(slider, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(plus, new LinearLayout.LayoutParams(dp(48), -2));
+        new AlertDialog.Builder(this).setTitle("Zoom").setView(controls)
+            .setPositiveButton("Done", null).show();
+    }
+
+    private void setCaptureControls(CaptureRequest.Builder b){
+        Rect crop = zoomRegion();
+        if (crop != null && maximumZoom() > 1f) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
+        boolean available=Boolean.TRUE.equals(info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
+        b.set(CaptureRequest.CONTROL_AE_MODE,available&&illumination==1?CaptureRequest.CONTROL_AE_MODE_ON_AUTO_FLASH:CaptureRequest.CONTROL_AE_MODE_ON);
+        if(available)b.set(CaptureRequest.FLASH_MODE,illumination==2?CaptureRequest.FLASH_MODE_TORCH:CaptureRequest.FLASH_MODE_OFF);
+    }
+    private void submitRepeating() throws CameraAccessException {
+        setCaptureControls(repeating);
+        if(hasAf(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE))
+            repeating.set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+        repeating.set(CaptureRequest.CONTROL_AF_TRIGGER,CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
+        session.setRepeatingRequest(repeating.build(),null,ui);
+    }
+    private void repeat(){
+        if(repeating==null||session==null)return;
+        try { submitRepeating(); }
+        catch (CameraAccessException | RuntimeException e) {error("Camera controls unavailable");}
+    }
+    private void focus(float x,float y){
+        if(session==null||repeating==null||taking)return;
+        guides.focusX=x;guides.focusY=y;guides.focusUntil=SystemClock.uptimeMillis()+900;guides.invalidate();
+        try{
+            Rect a=zoomRegion();if(a==null)return;
+            float[] point={x,y};Matrix inverse=new Matrix();
+            if(preview.getTransform(new Matrix()).invert(inverse))inverse.mapPoints(point);
+            float nx=Math.max(0,Math.min(1,point[0]/guides.getWidth()));
+            float ny=Math.max(0,Math.min(1,point[1]/guides.getHeight()));
+            if(Objects.equals(info.get(CameraCharacteristics.LENS_FACING),CameraCharacteristics.LENS_FACING_FRONT))nx=1-nx;
+            float ax=nx,ay=ny;
+            switch(sensorRotation()){case 90:ax=ny;ay=1-nx;break;case 180:ax=1-nx;ay=1-ny;break;case 270:ax=1-ny;ay=nx;break;}
+            int rad=Math.max(10,Math.min(a.width(),a.height())/16);
+            int px=Math.max(a.left+rad,Math.min(a.right-rad,a.left+Math.round(ax*a.width())));
+            int py=Math.max(a.top+rad,Math.min(a.bottom-rad,a.top+Math.round(ay*a.height())));
+            MeteringRectangle[] box={new MeteringRectangle(new Rect(px-rad,py-rad,px+rad,py+rad),MeteringRectangle.METERING_WEIGHT_MAX)};
+            Integer maxAf=info.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF),maxAe=info.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE);
+            if(maxAf!=null&&maxAf>0)repeating.set(CaptureRequest.CONTROL_AF_REGIONS,box);
+            if(maxAe!=null&&maxAe>0)repeating.set(CaptureRequest.CONTROL_AE_REGIONS,box);
+            if(hasAf(CaptureRequest.CONTROL_AF_MODE_AUTO)){
+                repeating.set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_AUTO);
+                repeating.set(CaptureRequest.CONTROL_AF_TRIGGER,CaptureRequest.CONTROL_AF_TRIGGER_START);
+                session.capture(repeating.build(),null,ui);
+            }
+            repeating.set(CaptureRequest.CONTROL_AF_TRIGGER,CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
+            session.setRepeatingRequest(repeating.build(),null,ui);
+        }catch(Exception ignored){}
+    }
+    private void capture(){
+        if(camera==null||session==null||taking||saving)return;
+        try{
+            if (scene==CaptureScenes.BOOK) {
+                bookTurn.shutterReleased();
+                bookGeneration++;
+            }
+            if(scene==CaptureScenes.BOOK&&stableBookSample!=null){lastBookSample=stableBookSample;bookChanged=false;steadyBookFrames=0;}
+            shutterSlideBounds=scene==CaptureScenes.SLIDES?liveSlideBounds:null;
+            slideRotation=jpegRotation();
+            taking=true;lastCaptureAt=SystemClock.uptimeMillis();
+            autoShutter.reset(SystemClock.uptimeMillis());
+            refreshControls();status.setText("Capturing…");
+            final long g=generation;
+            CaptureRequest.Builder b=camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);b.addTarget(jpeg.getSurface());
+            setCaptureControls(b);b.set(CaptureRequest.JPEG_ORIENTATION,jpegRotation());b.set(CaptureRequest.JPEG_QUALITY,(byte)(highQuality?95:80));
+            if(hasAf(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE))b.set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+            session.capture(b.build(),new CameraCaptureSession.CaptureCallback(){
+                @Override public void onCaptureFailed(CameraCaptureSession s,CaptureRequest request,CaptureFailure failure){
+                    if(g==generation){taking=false;error("Capture failed. Try again.");}
+                }
+            },ui);
+        }catch(Exception e){taking=false;error("Capture failed. Try again.");}
+    }
+    private File captureDir()throws IOException{
+        File dir=new File(getCacheDir(),"capture");if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cannot create capture directory");return dir;
+    }
+    private void storeImage(ImageReader reader,long g){
+        File saved=null;
+        try(Image image=reader.acquireNextImage()){
+            if(image==null)return;
+            saved=File.createTempFile("page-",".jpg",captureDir());
+            try(FileOutputStream out=new FileOutputStream(saved)){
+                ByteBuffer buf=image.getPlanes()[0].getBuffer();while(buf.hasRemaining())out.getChannel().write(buf);
+            }
+            final File f=saved;
+            boolean review=batch&&(idCard||scene==CaptureScenes.BOOK||ScanPreferences.reviewEach(this));
+            boolean single=scene==CaptureScenes.SINGLE;
+            final Bitmap display=review||single?Images.readPage(f, 900):null;
+            boolean borders=ScanPreferences.autoBorders(this);
+            SlideBounds slide=shutterSlideBounds;
+            float[] live=scene==CaptureScenes.SLIDES && borders && slide!=null
+                    ? slide.onPage(PageJpeg.describe(f),slideRotation) : null;
+            final float[] hint=live!=null ? live
+                    : display!=null && scene!=CaptureScenes.BOOK && borders ? Images.guess(this,f,display)
+                    : Images.corners(Store.FULL);
+            final String unreviewed=live!=null ? Images.encode(live) : batch&&!borders ? Store.FULL : "";
+            final Bitmap cropped = single ? ClassicRectifier.render(display,hint,900) : null;
+            if (single && cropped != display) display.recycle();
+            ui.post(()->{
+                if(g!=generation||isFinishing()){
+                    f.delete();
+                    if(cropped!=null) cropped.recycle();
+                    else if(display!=null) display.recycle();
+                    return;
+                }
+                Runnable discard=()->{f.delete();taking=false;refreshControls();};
+                if(scene==CaptureScenes.BOOK)CaptureScenes.bookDialog(this,display,f,command -> io.post(command),shape->acceptCapture(f,"",shape),discard);
+                else if(review)CaptureScenes.cropDialog(this,display,hint,q->acceptCapture(f,Images.encode(q),""),discard);
+                else if (single) {
+                    ImageView still=new ImageView(this);
+                    still.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    still.setImageBitmap(cropped);
+                    still.setBackgroundColor(INK);
+                    stage.addView(still,new FrameLayout.LayoutParams(-1,-1));
+                    final String selected=Images.encode(hint);
+                    ui.postDelayed(()->{
+                        stage.removeView(still);
+                        still.setImageDrawable(null);
+                        cropped.recycle();
+                        if(g==generation && !isFinishing()) acceptCapture(f,selected,"");
+                        else f.delete();
+                    },240);
+                } else acceptCapture(f,unreviewed,"");
+            });
+        }catch(Exception | OutOfMemoryError e){if(saved!=null)saved.delete();ui.post(()->{if(g==generation){taking=false;error("Could not save photo. Try again.");}});}
+    }
+    private void acceptCapture(File file,String crop,String book) {
+        autoShutter.reset(SystemClock.uptimeMillis());
+        taking=false;pages.add(file.getAbsolutePath());reviewedCorners.add(crop);bookShapes.add(book);refreshControls();
+        if(idCard&&pages.size()==2){complete();return;}
+        if(batch)status.setText(pages.size()+" captured • ready for next page");else complete();
+    }
+    private void complete(){
+        if(saving||taking||pages.isEmpty())return;
+        saving=true;refreshControls();status.setText("Saving pages…");
+        ArrayList<String> files=new ArrayList<>(pages);Uri destination=output;
+        io.post(()->{
+            try(InputStream in=new FileInputStream(files.get(0));OutputStream out=getContentResolver().openOutputStream(destination,"w")){
+                if(out==null)throw new IOException("Cannot open destination");
+                byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+            }catch(Exception e){ui.post(()->{saving=false;error("Could not save to the document. Tap Done to retry.");});return;}
+            ui.post(()->{
+                if(isDestroyed())return;
+                new File(files.remove(0)).delete();
+                Intent result=new Intent();result.putStringArrayListExtra(EXTRA_BATCH_PATHS,files);result.putExtra(EXTRA_EXTRACT_TEXT,extractText);result.putExtra(CaptureScenes.EXTRA_MODE,scene);result.putExtra("cardLayout",layout);result.putStringArrayListExtra(CaptureScenes.EXTRA_CORNERS,new ArrayList<>(reviewedCorners));result.putStringArrayListExtra(CaptureScenes.EXTRA_BOOK,new ArrayList<>(bookShapes));
+                result.putExtra("modifyBatch",modifyBatch);
+                delivered=true;saving=false;setResult(RESULT_OK,result);finish();
+            });
+        });
+    }
+    private final Runnable outlineLoop=new Runnable(){
+        public void run(){
+            if(session==null||!resumed)return;
+            if(!taking&&!saving&&preview.isAvailable()){
+                try {
+                    if (scene!=CaptureScenes.BOOK && LearnedCorners.available(CameraActivity.this)) {
+                        if (analysisReader==null) scheduleLearnedOutline(null);
+                        else if (!outlinePending) requestAnalysisFrame=true;
+                    }
+                    else {
+                        Bitmap frame=preview.getBitmap(112,144);
+                        if (frame!=null) try {
+                            float[] quad=PageCorners.detect(frame);
+                            handleOutline(quad,null,preview.getWidth(),preview.getHeight());
+                            if (scene==CaptureScenes.BOOK) monitorBook(frame);
+                        } finally { frame.recycle(); }
+                    }
+                } catch (RuntimeException ignored) {}
+            }
+            ui.postDelayed(this,550);
+        }
+    };
+
+    private void showOutline(float[] quad) {
+        if (quad==null) liveSlideBounds=null;
+        guides.quad=quad;
+        guides.invalidate();
+        if (idCard) status.setText(pages.isEmpty()?"Frame the front of the ID":"Capture the back or tap Done");
+        else if (quad!=null) status.setText("Document detected");
+        else status.setText(pages.isEmpty()?"Align the document inside the frame":"Page "+(pages.size()+1)+" • align document");
+    }
+
+    private Bitmap trackingFrame() {
+        int w=preview.getWidth(), h=preview.getHeight();
+        if (w<2 || h<2) return null;
+        float scale=Math.min(1f,960f/Math.max(w,h));
+        return preview.getBitmap(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
+    }
+
+    private void receiveAnalysisFrame(ImageReader reader,long g) {
+        if (reader!=analysisReader || g!=generation) return;
+        try (Image image=reader.acquireLatestImage()) {
+            if (image==null || !requestAnalysisFrame || outlinePending || !resumed || taking || saving
+                    || scene==CaptureScenes.BOOK || session==null) return;
+            requestAnalysisFrame=false;
+            scheduleLearnedOutline(CameraPreviewFrame.copy(image));
+        } catch (RuntimeException | OutOfMemoryError error) {
+            android.util.Log.w("PdfCraftScan","Could not read the preview planes",error);
+            handleOutline(null,null,reader.getWidth(),reader.getHeight());
+        }
+    }
+
+    private float[] displayOutline(float[] detected,CameraPreviewFrame frame) {
+        if (detected==null) return null;
+        float w=preview.getWidth(), h=preview.getHeight();
+        if (w<=0 || h<=0) return null;
+        int angle=sensorRotation(), turns=angle/90;
+        boolean mirror=frontFacing();
+        float[] mapped=new float[8];
+        for (int i=0;i<4;i++) {
+            float x=(frame.left+detected[2*i]*frame.width)/frame.streamWidth;
+            float y=(frame.top+detected[2*i+1]*frame.height)/frame.streamHeight;
+            float u=x,v=y;
+            if (angle==90) { u=1-y; v=x; }
+            else if (angle==180) { u=1-x; v=1-y; }
+            else if (angle==270) { u=y; v=1-x; }
+            int dest=(i+turns)&3;
+            if (mirror) { u=1-u; dest^=1; }
+            mapped[2*dest]=u*w;
+            mapped[2*dest+1]=v*h;
+        }
+        preview.getTransform(new Matrix()).mapPoints(mapped);
+        for (int i=0;i<8;i+=2) { mapped[i]/=w; mapped[i+1]/=h; }
+        return mapped;
+    }
+
+    private int sensorRotation() {
+        Integer sensor=info.get(CameraCharacteristics.SENSOR_ORIENTATION);
+        return sensor==null?90:sensor;
+    }
+
+    private void scheduleLearnedOutline(CameraPreviewFrame raw) {
+        if (outlinePending || previewSize==null) return;
+        Bitmap texture=raw==null?trackingFrame():null;
+        if (raw==null && texture==null) return;
+        int sw=previewSize.getWidth(), sh=previewSize.getHeight();
+        boolean transpose=texture!=null && ((sw>sh)!=(texture.getWidth()>texture.getHeight()));
+        int logicalW=raw!=null?raw.width:(transpose?sh:sw);
+        int logicalH=raw!=null?raw.height:(transpose?sw:sh);
+        PreviewCorners tracker=previewTracker;
+        long cameraGeneration=generation;
+        outlinePending=true;
+        if (!io.post(() -> {
+            float[] detected=null;
+            Bitmap frame=texture;
+            try {
+                if (raw!=null) frame=raw.bitmap();
+                detected=tracker.detect(this,frame,logicalW,logicalH);
+            } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
+                android.util.Log.w("PdfCraftScan","Could not track the live border",error);
+            } finally { if (frame!=null) frame.recycle(); }
+            final float[] quad=detected;
+            ui.post(() -> {
+                outlinePending=false;
+                if (tracker!=previewTracker || cameraGeneration!=generation || !resumed || taking || saving
+                        || scene==CaptureScenes.BOOK || session==null) return;
+                liveSlideBounds=scene==CaptureScenes.SLIDES && raw!=null && quad!=null
+                        ? new SlideBounds(quad,raw) : null;
+                handleOutline(quad,raw,logicalW,logicalH);
+            });
+        })) {
+            if (texture!=null) texture.recycle();
+            outlinePending=false;
+        }
+    }
+
+    private void resetBookMonitor() {
+        bookGeneration++;
+        liveSlideBounds=null;
+        shutterSlideBounds=null;
+        requestAnalysisFrame=false;
+        previewTracker=new PreviewCorners();
+        bookTurn.reset();
+        bookModelFailed=false;
+        lastBookSample=null;
+        stableBookSample=null;
+        steadyBookFrames=0;
+        bookChanged=true;
+    }
+
+    private void monitorBook(Bitmap image) {
+        if(!autoCapture||taking||saving)return;
+        if (!bookModelFailed && LearnedCorners.available(this)) {
+            if (bookInferencePending || !preview.isAvailable()) return;
+            Bitmap full=trackingFrame();
+            if (full==null) return;
+            bookInferencePending=true;
+            int token=bookGeneration;
+            if (!io.post(() -> {
+                BookTurn.Observation observed=null;
+                boolean failed=false;
+                try {
+                    observed=BookTurn.observe(getAssets(),full);
+                } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
+                    android.util.Log.w("PdfCraftScan","Could not analyze the book frame",error);
+                    failed=true;
+                } finally { full.recycle(); }
+                final BookTurn.Observation result=observed;
+                final boolean unavailable=failed;
+                ui.post(() -> {
+                    bookInferencePending=false;
+                    if (token!=bookGeneration || !resumed || !autoCapture || taking || saving
+                            || scene!=CaptureScenes.BOOK || session==null) return;
+                    if (unavailable) bookModelFailed=true;
+                    else if (bookTurn.capture(result)) capture();
+                });
+            })) {
+                full.recycle();
+                bookInferencePending=false;
+            }
+            return;
+        }
+        int[] sample=new int[16*16];int total=0;
+        for(int y=0;y<16;y++)for(int x=0;x<16;x++){int pixel=image.getPixel((x+2)*image.getWidth()/20,(y+2)*image.getHeight()/20);
+            int gray=(77*Color.red(pixel)+150*Color.green(pixel)+29*Color.blue(pixel))>>8;sample[y*16+x]=gray;total+=gray;}
+        int mean=total/sample.length;for(int i=0;i<sample.length;i++)sample[i]-=mean;
+        if(lastBookSample!=null&&frameDifference(lastBookSample,sample)>16)bookChanged=true;
+        if(stableBookSample!=null&&frameDifference(stableBookSample,sample)<5)steadyBookFrames++;else steadyBookFrames=0;
+        stableBookSample=sample;
+        if(bookChanged&&steadyBookFrames>=4&&SystemClock.uptimeMillis()-lastCaptureAt>2500){
+            bookChanged=false;lastBookSample=sample;steadyBookFrames=0;capture();}
+    }
+    private static float frameDifference(int[] a,int[] b){long difference=0;for(int i=0;i<a.length;i++)difference+=Math.abs(a[i]-b[i]);return difference/(float)a.length;}
+    private void handleOutline(float[] q,CameraPreviewFrame raw,int frameWidth,int frameHeight){
+        AutoShutter.State state=null;
+        if(autoCapture&&scene!=CaptureScenes.BOOK&&session!=null&&!taking&&!saving){
+            int w=Math.max(1,frameWidth),h=Math.max(1,frameHeight);
+            state=autoShutter.update(q,w,h,dp(7),dp(10),SystemClock.uptimeMillis());
+            if(q!=null)q=autoShutter.retainedCorners(w,h);
+        }
+        showOutline(raw==null?q:displayOutline(q,raw));
+        if(state==null)return;
+        switch (state) {
+            case CLOSER: status.setText("Move closer to the page"); break;
+            case NOT_FOUND: status.setText("Align the document inside the frame"); break;
+            case HOLD: status.setText("Hold steady…"); break;
+            case CAPTURE:
+                if (q != null) capture();
+                break;
+            default: break;
+        }
+    }
+    private final class Guides extends View{
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float[] quad;float focusX,focusY;long focusUntil;
+        Guides(Context c){super(c);setContentDescription("Document framing and tap-to-focus area");}
+        @Override protected void onDraw(Canvas c){
+            float w=getWidth(),h=getHeight();p.setStyle(Paint.Style.STROKE);
+            if(grid){p.setColor(0x55ffffff);p.setStrokeWidth(dp(1));for(int i=1;i<3;i++){c.drawLine(w*i/3,0,w*i/3,h,p);c.drawLine(0,h*i/3,w,h*i/3,p);}}
+            if(idCard){
+                float rw=w*.86f,rh=rw/1.586f,cy=h*.5f;p.setColor(TEAL);p.setStrokeWidth(dp(2));
+                c.drawRoundRect((w-rw)/2,cy-rh/2,(w+rw)/2,cy+rh/2,dp(5),dp(5),p);
+            } else if(quad!=null){
+                Path path=new Path();path.moveTo(quad[0]*w,quad[1]*h);for(int i=1;i<4;i++)path.lineTo(quad[i*2]*w,quad[i*2+1]*h);path.close();
+                p.setStyle(Paint.Style.FILL);p.setColor(0x2250dfc3);c.drawPath(path,p);p.setStyle(Paint.Style.STROKE);p.setColor(TEAL);p.setStrokeWidth(dp(2));c.drawPath(path,p);
+            }else{
+                p.setColor(0xccffffff);p.setStrokeWidth(dp(2));float x=w*.12f,y=h*.15f,z=dp(19);
+                for(int a:new int[]{-1,1})for(int b:new int[]{-1,1}){
+                    float xx=a<0?x:w-x,yy=b<0?y:h-y;c.drawLine(xx,yy,xx-a*z,yy,p);c.drawLine(xx,yy,xx,yy-b*z,p);}
+            }
+            if(SystemClock.uptimeMillis()<focusUntil){p.setColor(0xffffd870);p.setStrokeWidth(dp(2));float s=dp(24);c.drawRect(focusX-s,focusY-s,focusX+s,focusY+s,p);postInvalidateDelayed(950);}
+        }
+    }
+}

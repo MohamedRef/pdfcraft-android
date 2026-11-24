@@ -8,7 +8,7 @@ public final class ScanFilters {
         "Original", "Lighten", "Magic Color", "Magic Pro", "Grayscale",
         "B&W", "Invert", "No Shadow", "Eco"
     };
-    static final int[] DISPLAY_ORDER = {0, 1, 2, 7, 5, 8, 4, 3, 6};
+    static final int[] DISPLAY_ORDER = {0, 1, 2, 3, 7, 5, 8, 4, 6};
 
     private static android.content.Context app;
 

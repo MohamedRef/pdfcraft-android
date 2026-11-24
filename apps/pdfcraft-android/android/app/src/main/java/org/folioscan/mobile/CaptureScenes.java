@@ -1,0 +1,200 @@
+package org.folioscan.mobile;
+
+import android.app.*;
+import android.content.Context;
+import android.graphics.*;
+import android.view.*;
+import android.widget.*;
+import java.io.*;
+import java.util.*;
+import java.util.function.Consumer;
+
+/**
+ * Local, user-adjustable book and card layouts. Coordinates are normalized to the captured spread.
+ */
+final class CaptureScenes {
+  static final int SINGLE = 0,
+      BATCH = 1,
+      CARD = 2,
+      TEXT = 3,
+      BOOK = 4,
+      BOARD = 5,
+      SLIDES = 6,
+      CERTIFICATE = 7;
+  static final String[] NAMES = {
+    "Single", "Batch", "ID Cards", "Extract Text", "Book", "Whiteboard", "Slides", "Certificate"
+  };
+  static final String EXTRA_MODE = "org.folioscan.mobile.CAPTURE_MODE";
+  static final String EXTRA_CORNERS = "org.folioscan.mobile.CAPTURE_CORNERS";
+  static final String EXTRA_BOOK = "org.folioscan.mobile.BOOK_SHAPES";
+
+  // The numeric prefix remains editable as the outer rectangle. The optional suffix records
+  // that this scene already supplied final geometry or explicitly declined to trim the source.
+  static final String PRESERVE_SOURCE = Store.FULL + ",source";
+
+  static final String BOOK_LEAF = Store.FULL + ",book";
+
+  static boolean preserveSource(String crop) {
+    return PRESERVE_SOURCE.equals(crop) || BOOK_LEAF.equals(crop) || CertificateBounds.UNCROPPED.equals(crop);
+  }
+
+  static String editedCrop(String previous, float[] crop) {
+    if (preserveSource(previous) && Arrays.equals(crop, Images.corners(Store.FULL))) return previous;
+    String edited = Images.encode(crop);
+    return CertificateBounds.isCertificate(previous) ? edited + CertificateBounds.TAG : edited;
+  }
+
+  private CaptureScenes() {}
+
+  static void cropDialog(
+      Activity host, Bitmap preview, float[] initial, Consumer<float[]> accept, Runnable discard) {
+    CropView view = new CropView(host, preview, initial);
+    FrameLayout frame = new FrameLayout(host);
+    frame.addView(
+        view,
+        new FrameLayout.LayoutParams(
+            -1, Math.max(220, (int) (host.getResources().getDisplayMetrics().heightPixels * .53))));
+    AlertDialog dialog =
+        new AlertDialog.Builder(host)
+            .setTitle("Adjust page borders")
+            .setView(frame)
+            .setNegativeButton("Retake", (d, w) -> discard.run())
+            .setPositiveButton("Use page", (d, w) -> accept.accept(view.q.clone()))
+            .create();
+    dialog.setOnCancelListener(d -> discard.run());
+    dialog.setOnDismissListener(d -> preview.recycle());
+    dialog.show();
+  }
+
+  static void bookDialog(Activity host, Bitmap preview, File original, java.util.concurrent.Executor worker, Consumer<String> accept, Runnable discard) {
+    BookReview.show(host, preview, original, worker, accept, discard);
+  }
+
+  private static Bitmap turnClockwise(Bitmap image) {
+    Matrix m = new Matrix();
+    m.setRotate(90);
+    return Bitmap.createBitmap(image, 0, 0, image.getWidth(), image.getHeight(), m, false);
+  }
+
+  private static float seam(float[] q, float y) {
+    return Math.max(
+        .12f,
+        Math.min(
+            .88f,
+            2 * (y - .5f) * (y - 1) * q[0] + 4 * y * (1 - y) * q[1] + 2 * y * (y - .5f) * q[2]));
+  }
+
+  static List<Bitmap> split(Bitmap source, String recipe) {
+    String[] values = recipe.split(",");
+    if (values.length < 4 || values.length > 6) throw new IllegalArgumentException("Invalid book gutter");
+    float[] q = new float[4];
+    for (int i = 0; i < 4; i++) q[i] = Float.parseFloat(values[i]);
+    if (values.length >= 5 && Float.parseFloat(values[4]) == 1) {
+      Bitmap turned = turnClockwise(source);
+      try { return splitUpright(turned, q); }
+      finally { if (turned != source) turned.recycle(); }
+    }
+    return splitUpright(source, q);
+  }
+
+  static List<Bitmap> bookPages(Context context, Bitmap source, String recipe) {
+    String[] fields = recipe.split(",");
+    boolean automatic = (fields.length == 6 || fields.length == 22) && Float.parseFloat(fields[5]) == 1f;
+    if (!automatic) return split(source, recipe);
+    List<Bitmap> leaves = new ArrayList<>(2);
+    try {
+      float[][] quads;
+      if (fields.length == 22) {
+        quads = new float[2][8];
+        for (int side = 0; side < 2; side++)
+          for (int i = 0; i < 8; i++) quads[side][i] = Float.parseFloat(fields[6+8*side+i]);
+      } else {
+        quads = BookSpread.detect(context, source);
+      }
+      if (quads != null) {
+        for (float[] leaf : quads) {
+          if (leaf == null) continue;
+          int[] pixels = BorderGeometry.orderForDewarp(
+              CurvedOutline.sourceCorners(leaf, source.getWidth(), source.getHeight()));
+          Bitmap out = CurvedOutline.unmasked(context, source, pixels, false);
+          if (out == null) out = ClassicRectifier.renderPixels(source, pixels, Integer.MAX_VALUE);
+          leaves.add(out);
+          BookSpread.fillEdgeFingers(out);
+        }
+      }
+      if (!leaves.isEmpty()) {
+        int turns = Math.floorMod(Math.round(Float.parseFloat(fields[4])),4);
+        for (int i=0; i<leaves.size(); i++) leaves.set(i,Images.orientPage(leaves.get(i),turns));
+        return leaves;
+      }
+    } catch (RuntimeException | LinkageError unavailable) {
+      for (Bitmap leaf : leaves) leaf.recycle();
+      android.util.Log.w("PdfCraftScan", "The source-coordinate book crop was unavailable", unavailable);
+    } catch (OutOfMemoryError exceeded) {
+      for (Bitmap leaf : leaves) leaf.recycle();
+      throw exceeded;
+    }
+    if (fields.length == 22) {
+      String[] fallback = Arrays.copyOf(fields, 4);
+      List<Bitmap> fallbackLeaves = split(source, String.join(",", fallback));
+      int turns = Math.floorMod(Math.round(Float.parseFloat(fields[4])), 4);
+      for (int i = 0; i < fallbackLeaves.size(); i++) {
+        fallbackLeaves.set(i, Images.orientPage(fallbackLeaves.get(i), turns));
+      }
+      return fallbackLeaves;
+    }
+    return split(source, recipe);
+  }
+
+  private static List<Bitmap> splitUpright(Bitmap source, float[] q) {
+    int w = source.getWidth(), h = source.getHeight();
+    int[] pixels = new int[w * h];
+    source.getPixels(pixels, 0, w, 0, 0, w, h);
+    List<Bitmap> result = new ArrayList<>();
+    try {
+      for (int side = 0; side < 2; side++) {
+        float edge = (q[0] + 2 * q[1] + q[2]) / 4;
+        int dw = Math.max(2, Math.round(w * (side == 0 ? edge : 1 - edge)));
+        Bitmap page = Bitmap.createBitmap(dw, h, Bitmap.Config.ARGB_8888);
+        result.add(page);
+        int[] row = new int[dw];
+        for (int y = 0; y < h; y++) {
+          float v = y / (float) Math.max(1, h - 1);
+          for (int x = 0; x < dw; x++) {
+            float u = x / (float) (dw - 1);
+            float sy =
+                Math.max(
+                    0, Math.min(1, v + q[3] * (float) Math.sin(Math.PI * u) * 4 * v * (1 - v)));
+            float gutter = seam(q, sy);
+            float sx = side == 0 ? u * gutter : gutter + u * (1 - gutter);
+            row[x] = pixels[Math.round(sy * (h - 1)) * w + Math.round(sx * (w - 1))];
+          }
+          page.setPixels(row, 0, dw, 0, y, dw, 1);
+        }
+      }
+      return result;
+    } catch (RuntimeException | OutOfMemoryError e) {
+      for (Bitmap b : result) b.recycle();
+      throw e;
+    }
+  }
+
+  static Bitmap cardSheet(List<Bitmap> sides, boolean landscape) {
+    int w = landscape ? 1754 : 1240, h = landscape ? 1240 : 1754;
+    Bitmap sheet = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+    Canvas canvas = new Canvas(sheet);
+    canvas.drawColor(Color.WHITE);
+    Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+    float cw = 85.6f / 210f * 1240, ch = 53.98f / 210f * 1240;
+    for (int i = 0; i < sides.size(); i++) {
+      Bitmap image = sides.get(i);
+      float cx = landscape ? (sides.size() == 1 ? w * .5f : w * (i == 0 ? .28f : .72f)) : w * .5f;
+      float cy = landscape ? h * .5f : (sides.size() == 1 ? h * .5f : h * (i == 0 ? .34f : .66f));
+      float scale = Math.min(cw / image.getWidth(), ch / image.getHeight());
+      float aw = image.getWidth() * scale, ah = image.getHeight() * scale;
+      canvas.drawBitmap(
+          image, null, new RectF(cx - aw / 2, cy - ah / 2, cx + aw / 2, cy + ah / 2), paint);
+    }
+    return sheet;
+  }
+}

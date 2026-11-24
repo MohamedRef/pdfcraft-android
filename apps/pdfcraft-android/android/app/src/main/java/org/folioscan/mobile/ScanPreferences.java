@@ -1,0 +1,85 @@
+package org.folioscan.mobile;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.SharedPreferences;
+
+/**
+ * Defaults shared by camera, picker and Android share imports. Page recipes store their own choice.
+ */
+final class ScanPreferences {
+  private static final int MAGIC_COLOR = 2;
+  private static final int[] OFFLINE_MODES = {0, 1, MAGIC_COLOR, 3, 7, 5, 8, 4, 6};
+
+  private ScanPreferences() {}
+
+  private static SharedPreferences preferences(Context context) {
+    return context.getSharedPreferences("scan_defaults", Context.MODE_PRIVATE);
+  }
+
+  static boolean autoBorders(Context context) {
+    return preferences(context).getBoolean("batch_borders", true);
+  }
+
+  static boolean reviewEach(Context context) {
+    return preferences(context).getBoolean("batch_review", false);
+  }
+
+  static boolean highResolution(Context context) {
+    return preferences(context).getBoolean(PageJpeg.HIGH_RESOLUTION, false);
+  }
+
+  static boolean gallery(Context context) {
+    return preferences(context).getBoolean("save_gallery", false);
+  }
+
+  static void option(Context context, String key, boolean value) {
+    preferences(context).edit().putBoolean(key, value).apply();
+  }
+
+  static String ocrLanguage(Context context) {
+    return preferences(context).getString("ocr_language", "eng");
+  }
+
+  static void ocrLanguage(Context context, String language) {
+    preferences(context).edit().putString("ocr_language", language).apply();
+  }
+
+  static int certificateFilter(Context context) {
+    int preset = preferences(context).getInt("certificate_filter", 1);
+    return preset >= 0 && preset < ScanFilters.NAMES.length ? preset : 1;
+  }
+
+  static void certificateFilter(Context context, int preset) {
+    preferences(context).edit().putInt("certificate_filter", preset).apply();
+  }
+
+  static int enhanceMode(Context context) {
+    int saved = preferences(context).getInt("enhance_mode", MAGIC_COLOR);
+    for (int mode : OFFLINE_MODES) if (saved == mode) return mode;
+    return MAGIC_COLOR;
+  }
+
+  static void chooseEnhanceMode(Activity activity, Runnable onChanged) {
+    String[] names = new String[OFFLINE_MODES.length];
+    int current = enhanceMode(activity);
+    int selected = 0;
+    for (int i = 0; i < OFFLINE_MODES.length; i++) {
+      names[i] = ScanFilters.NAMES[OFFLINE_MODES[i]];
+      if (OFFLINE_MODES[i] == current) selected = i;
+    }
+    new AlertDialog.Builder(activity)
+        .setTitle("Enhance Mode")
+        .setSingleChoiceItems(
+            names,
+            selected,
+            (dialog, which) -> {
+              preferences(activity).edit().putInt("enhance_mode", OFFLINE_MODES[which]).apply();
+              dialog.dismiss();
+              onChanged.run();
+            })
+        .setNegativeButton("Cancel", null)
+        .show();
+  }
+}

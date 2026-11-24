@@ -258,6 +258,9 @@ android {
         sourceSets.getByName("main").assets.srcDir(runtime.resolve("assets"))
         sourceSets.getByName("main").jniLibs.srcDir(runtime.resolve("jni"))
     }
+    // The OCR AAR and the optional ARM64 scanner pack supply the same JPEG library.
+    packaging.jniLibs.pickFirsts.add("lib/arm64-v8a/libjpeg.so")
+    buildFeatures.buildConfig = true
     namespace = "io.github.artcraftandroid.pdfcraft"
     compileSdk = 37
     // Robolectric draws the screens with the app's own resources (#462)
@@ -395,6 +398,7 @@ tasks.configureEach {
 }
 
 dependencies {
+    implementation(files("libs/tesseract4android-4.9.0.aar"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

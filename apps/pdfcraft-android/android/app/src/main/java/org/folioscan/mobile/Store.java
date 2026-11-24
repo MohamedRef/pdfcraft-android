@@ -1,0 +1,261 @@
+package org.folioscan.mobile;
+
+import android.content.*;
+import android.database.Cursor;
+import android.database.sqlite.*;
+import java.io.File;
+import java.util.*;
+
+final class Store extends SQLiteOpenHelper {
+  static final int NEUTRAL_DETAIL = 100;
+  static final String FULL = "0,0,1,0,1,1,0,1";
+  final File photos;
+  final Context context;
+
+  Store(Context c) {
+    super(c, "folios.db", null, 7);
+    context = c.getApplicationContext();
+    PageJpeg.configure(context);
+    photos = new File(c.getFilesDir(), "pages");
+    photos.mkdirs();
+  }
+
+  public void onConfigure(SQLiteDatabase db) {
+    db.setForeignKeyConstraintsEnabled(true);
+  }
+
+  public void onCreate(SQLiteDatabase db) {
+    db.execSQL(
+        "CREATE TABLE docs(id INTEGER PRIMARY KEY,title TEXT NOT NULL,updated INTEGER NOT NULL)");
+    db.execSQL(
+        "CREATE TABLE pages(id INTEGER PRIMARY KEY,doc INTEGER NOT NULL REFERENCES docs(id) ON"
+            + " DELETE CASCADE,file TEXT NOT NULL UNIQUE,ord INTEGER NOT NULL,turns INTEGER NOT"
+            + " NULL DEFAULT 0,filter INTEGER NOT NULL DEFAULT 0,corners TEXT NOT NULL DEFAULT"
+            + " '0,0,1,0,1,1,0,1',ocr TEXT NOT NULL DEFAULT '',brightness INTEGER NOT NULL DEFAULT"
+            + " 0,contrast INTEGER NOT NULL DEFAULT 0,sharpness INTEGER NOT NULL DEFAULT 100,ink TEXT"
+            + " NOT NULL DEFAULT '[]')");
+    db.execSQL("CREATE INDEX page_order ON pages(doc,ord)");
+    addScannerFields(db);
+    addPageCorrection(db);
+    addSaveProfile(db);
+  }
+
+  private void addPageCorrection(SQLiteDatabase db) {
+    db.execSQL("ALTER TABLE pages ADD COLUMN curved_crop INTEGER NOT NULL DEFAULT 0");
+  }
+
+  private static void addSaveProfile(SQLiteDatabase db) {
+    db.execSQL("ALTER TABLE pages ADD COLUMN batch_render INTEGER NOT NULL DEFAULT 0");
+  }
+
+  public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+    if (oldVersion < 2)
+      for (String col : new String[] {"brightness", "contrast", "sharpness"})
+        db.execSQL("ALTER TABLE pages ADD COLUMN " + col + " INTEGER NOT NULL DEFAULT 0");
+    if (oldVersion < 3) db.execSQL("ALTER TABLE pages ADD COLUMN ink TEXT NOT NULL DEFAULT '[]'");
+    if (oldVersion < 4) addScannerFields(db);
+    if (oldVersion < 6) addPageCorrection(db);
+    if (oldVersion < 7) addSaveProfile(db);
+    if (oldVersion < 5) {
+      // Legacy zero was untouched; nonzero legacy values retain their old displayed slider position.
+      db.execSQL("UPDATE pages SET sharpness=CASE WHEN sharpness=0 THEN 100 ELSE max(0,min(100,(sharpness+100)/2)) END");
+    }
+  }
+
+  private static void addScannerFields(SQLiteDatabase db) {
+    db.execSQL("ALTER TABLE pages ADD COLUMN gallery_pending INTEGER NOT NULL DEFAULT 0");
+    db.execSQL("ALTER TABLE pages ADD COLUMN ocr_layout TEXT NOT NULL DEFAULT ''");
+    db.execSQL("CREATE TABLE capture_sources(doc INTEGER NOT NULL REFERENCES docs(id) ON DELETE CASCADE, file TEXT PRIMARY KEY NOT NULL)");
+  }
+
+  void rememberSources(long doc, List<String> sources) {
+    for (String file : sources) getWritableDatabase().execSQL("INSERT INTO capture_sources(doc,file) VALUES(?,?)", new Object[]{doc,file});
+  }
+
+  static int migrateLegacyDetail(int signedValue) {
+    return signedValue == 0 ? NEUTRAL_DETAIL : Math.max(0, Math.min(100, (signedValue + 100) / 2));
+  }
+
+  static final class Doc {
+    long id, updated;
+    String title;
+    int count;
+  }
+
+  static final class Page {
+    long id, doc;
+    int ord, turns, filter, brightness, contrast;
+    int sharpness = NEUTRAL_DETAIL;
+    String file, corners, ocr, ink = "[]", ocrLayout = "";
+    boolean galleryPending, curvedCrop, batchRender;
+  }
+
+  List<Doc> docs(String query) {
+    ArrayList<Doc> out = new ArrayList<>();
+    try (Cursor c =
+        getReadableDatabase()
+            .rawQuery(
+                "SELECT d.id,title,updated,count(p.id) FROM docs d LEFT JOIN pages p ON p.doc=d.id"
+                    + " GROUP BY d.id ORDER BY updated DESC,d.id DESC",
+                null)) {
+      while (c.moveToNext()) {
+        Doc d = new Doc();
+        d.id = c.getLong(0);
+        d.title = c.getString(1);
+        d.updated = c.getLong(2);
+        d.count = c.getInt(3);
+        if (d.title.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))) out.add(d);
+      }
+    }
+    return out;
+  }
+
+  String title(long id) {
+    try (Cursor c =
+        getReadableDatabase()
+            .rawQuery("SELECT title FROM docs WHERE id=?", new String[] {"" + id})) {
+      return c.moveToFirst() ? c.getString(0) : "";
+    }
+  }
+
+  List<Page> pages(long doc) {
+    ArrayList<Page> out = new ArrayList<>();
+    try (Cursor c =
+        getReadableDatabase()
+            .rawQuery(
+                "SELECT id,doc,file,ord,turns,filter,corners,ocr,brightness,contrast,sharpness,ink,ocr_layout,gallery_pending,curved_crop,batch_render"
+                    + " FROM pages WHERE doc=? ORDER BY ord,id",
+                new String[] {"" + doc})) {
+      while (c.moveToNext()) {
+        Page p = new Page();
+        p.id = c.getLong(0);
+        p.doc = c.getLong(1);
+        p.file = c.getString(2);
+        p.ord = c.getInt(3);
+        p.turns = c.getInt(4);
+        p.filter = c.getInt(5);
+        p.corners = c.getString(6);
+        p.ocr = c.getString(7);
+        p.brightness = c.getInt(8);
+        p.contrast = c.getInt(9);
+        p.sharpness = c.getInt(10);
+        p.ink = c.getString(11);
+        p.ocrLayout = c.getString(12);
+        p.galleryPending = c.getInt(13) != 0;
+        p.curvedCrop = c.getInt(14) != 0;
+        p.batchRender = c.getInt(15) != 0;
+        out.add(p);
+      }
+    }
+    return out;
+  }
+
+  long append(long doc, String title, List<String> files) {
+    SQLiteDatabase d = getWritableDatabase();
+    d.beginTransaction();
+    try {
+      if (doc == 0) {
+        ContentValues cv = new ContentValues();
+        cv.put("title", title);
+        cv.put("updated", System.currentTimeMillis());
+        doc = d.insertOrThrow("docs", null, cv);
+      }
+      int ord = 0;
+      try (Cursor c =
+          d.rawQuery(
+              "SELECT coalesce(max(ord)+1,0) FROM pages WHERE doc=?", new String[] {"" + doc})) {
+        if (c.moveToFirst()) ord = c.getInt(0);
+      }
+      for (String f : files) {
+        ContentValues cv = new ContentValues();
+        cv.put("doc", doc);
+        cv.put("file", f);
+        cv.put("ord", ord++);
+        cv.put("sharpness", NEUTRAL_DETAIL);
+        d.insertOrThrow("pages", null, cv);
+      }
+      touch(doc);
+      d.setTransactionSuccessful();
+      return doc;
+    } finally {
+      d.endTransaction();
+    }
+  }
+
+  private void touch(long doc) {
+    getWritableDatabase()
+        .execSQL(
+            "UPDATE docs SET updated=? WHERE id=?", new Object[] {System.currentTimeMillis(), doc});
+  }
+
+  void rename(long doc, String text) {
+    getWritableDatabase()
+        .execSQL(
+            "UPDATE docs SET title=?,updated=? WHERE id=?",
+            new Object[] {text, System.currentTimeMillis(), doc});
+  }
+
+  void applyLookToOtherPages(Page p) {
+    getWritableDatabase().execSQL("UPDATE pages SET filter=?,brightness=?,contrast=?,sharpness=?,ocr='',ocr_layout='' WHERE doc=? AND id<>?",
+        new Object[]{p.filter,p.brightness,p.contrast,p.sharpness,p.doc,p.id});
+    touch(p.doc);
+  }
+
+  void edit(Page p) {
+    SQLiteDatabase db = getWritableDatabase();
+    db.beginTransaction();
+    try {
+      db.execSQL(
+          "UPDATE pages SET"
+              + " turns=?,filter=?,corners=?,ocr=?,brightness=?,contrast=?,sharpness=?,ink=?,ocr_layout=?,curved_crop=?,batch_render=? WHERE"
+              + " id=?",
+          new Object[] {
+            p.turns, p.filter, p.corners, p.ocr, p.brightness, p.contrast, p.sharpness, p.ink, p.ocr.isEmpty() ? "" : p.ocrLayout, p.curvedCrop ? 1 : 0, p.batchRender ? 1 : 0, p.id
+          });
+      touch(p.doc);
+      db.setTransactionSuccessful();
+    } finally {
+      db.endTransaction();
+    }
+  }
+
+  void swap(Page a, Page b) {
+    SQLiteDatabase db = getWritableDatabase();
+    db.beginTransaction();
+    try {
+      db.execSQL("UPDATE pages SET ord=? WHERE id=?", new Object[] {b.ord, a.id});
+      db.execSQL("UPDATE pages SET ord=? WHERE id=?", new Object[] {a.ord, b.id});
+      touch(a.doc);
+      db.setTransactionSuccessful();
+    } finally {
+      db.endTransaction();
+    }
+  }
+
+  void replace(Page p, String file) {
+    getWritableDatabase()
+        .execSQL(
+            "UPDATE pages SET"
+                + " file=?,turns=0,filter=0,brightness=0,contrast=0,sharpness=100,ink='[]',ocr='',ocr_layout='',gallery_pending=0,curved_crop=0,batch_render=0,corners=?"
+                + " WHERE id=?",
+            new Object[] {file, FULL, p.id});
+    touch(p.doc);
+  }
+
+  void remove(Page p) {
+    getWritableDatabase().delete("pages", "id=?", new String[] {"" + p.id});
+    new File(photos, p.file).delete();
+    touch(p.doc);
+  }
+
+  void removeDoc(long id) {
+    List<String> originals = new ArrayList<>();
+    try (Cursor c = getReadableDatabase().rawQuery("SELECT file FROM capture_sources WHERE doc=?", new String[]{Long.toString(id)})) {
+      while(c.moveToNext()) originals.add(c.getString(0));
+    }
+    List<Page> all = pages(id);
+    getWritableDatabase().delete("docs", "id=?", new String[] {"" + id});
+    for(String file:originals) new File(photos,file).delete();
+    for (Page p : all) new File(photos, p.file).delete();
+  }
+}
