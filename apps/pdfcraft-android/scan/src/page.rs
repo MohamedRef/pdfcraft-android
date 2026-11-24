@@ -420,7 +420,7 @@ pub const WHOLE_PHOTO: [f32; 8] = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0];
 /// A whole JPEG photo in the Original look stays the camera's own file: only its resolution is
 /// written in (the long side as long as A4), so its PDF page has a sensible size beside the
 /// other pages. `None` when the request asks for more than that.
-fn untouched(request: &PageRequest<'_>) -> Option<Result<PageResult, ScanError>> {
+fn untouched(request: &PageRequest<'_>, preserve_master: bool) -> Option<Result<PageResult, ScanError>> {
     let whole = request.corners.iter().zip(WHOLE_PHOTO).all(|(a, b)| (a - b).abs() < 1e-6);
     let turned_by_hand = !request.turns.is_multiple_of(4);
     let marked = request.markup.is_some_and(|m| !m.is_empty());
@@ -435,7 +435,19 @@ fn untouched(request: &PageRequest<'_>) -> Option<Result<PageResult, ScanError>>
         Err(e) => return Some(Err(e)),
     };
     let dpi = dpi_without_paper(f64::from(width.max(height)));
-    let bytes = stamp_jpeg_density(request.photo, dpi)?;
+    let bytes = if preserve_master { request.photo.to_vec() } else { stamp_jpeg_density(request.photo, dpi)? };
+    let encoded = preserve_master.then(|| crate::size::Encoded {
+        choice: crate::size::SizeChoice::Best,
+        auto: request.auto_encode,
+        encoding: crate::size::Encoding::JpegRgb,
+        width,
+        height,
+        dpi,
+        quality: if u64::from(width) * u64::from(height) <= 2_000_000 { 70 } else { 60 },
+        half_chroma: true,
+        bytes: bytes.len() as u64,
+        why: "editor_master".into(),
+    });
     let timings = [STAGE_DECODE, STAGE_RECTIFY, STAGE_LOOK, STAGE_ENCODE].map(|stage| (stage, 0)).to_vec();
     Some(Ok(PageResult {
         bytes,
@@ -465,7 +477,7 @@ fn untouched(request: &PageRequest<'_>) -> Option<Result<PageResult, ScanError>>
         fingers: None,
         markup: None,
         photo_tone: None,
-        encoded: None,
+        encoded,
         timings,
     }))
 }
@@ -480,7 +492,17 @@ pub fn process_page(request: &PageRequest<'_>) -> Result<PageResult, ScanError> 
 /// A page kept as the camera's file (a whole photo in Original at Best) is not made, so nothing
 /// else is stored for it.
 pub fn process_page_stored(request: &PageRequest<'_>, also: &[crate::size::SizeChoice]) -> Result<(PageResult, Vec<crate::size::Stored>), ScanError> {
-    if let Some(page) = untouched(request) {
+    process_page_with_master(request, also, false)
+}
+
+/// A rectified editor master may keep its complete JPEG stream when saving at original size.
+/// Explicit rotation, markup and smaller sizes still use the normal page pipeline.
+pub fn process_page_with_master(
+    request: &PageRequest<'_>,
+    also: &[crate::size::SizeChoice],
+    preserve_master: bool,
+) -> Result<(PageResult, Vec<crate::size::Stored>), ScanError> {
+    if let Some(page) = untouched(request, preserve_master) {
         return page.map(|p| (p, Vec::new()));
     }
     let base = page_base(request)?;
@@ -531,7 +553,7 @@ pub fn process_page_stored(request: &PageRequest<'_>, also: &[crate::size::SizeC
     let others = also
         .iter()
         .filter(|c| **c != request.size)
-        .map(|c| crate::size::store(&made, *c, request.auto_encode))
+        .map(|c| store_page_choice(request, &made, *c, request.auto_encode, preserve_master))
         .collect::<Result<Vec<_>, _>>()?;
 
     let page = PageResult {
@@ -573,12 +595,32 @@ pub fn process_page_stored(request: &PageRequest<'_>, also: &[crate::size::SizeC
 /// encoding. A whole photo in Original, which Best keeps as the camera's file, is made like any
 /// other page here.
 pub fn page_sizes(request: &PageRequest<'_>) -> Result<Vec<crate::size::Stored>, ScanError> {
+    page_sizes_with_master(request, false)
+}
+
+fn store_page_choice(
+    request: &PageRequest<'_>, made: &crate::size::Made<'_>, choice: crate::size::SizeChoice, auto: bool, preserve_master: bool,
+) -> Result<crate::size::Stored, ScanError> {
+    if preserve_master && choice == crate::size::SizeChoice::Best {
+        let best = PageRequest { size: choice, ..request.clone() };
+        if let Some(master) = untouched(&best, true) {
+            let page = master?;
+            if let Some(encoded) = page.encoded {
+                return Ok(crate::size::Stored { bytes: page.bytes, format: page.format, encoded });
+            }
+        }
+    }
+    crate::size::store(made, choice, auto)
+}
+
+/// The Save sheet and background size variants share the original-size editor master.
+pub fn page_sizes_with_master(request: &PageRequest<'_>, preserve_master: bool) -> Result<Vec<crate::size::Stored>, ScanError> {
     let base = page_base(request)?;
     let (applied, kind) = page_look_kind(&base, request)?;
     let (w, h, dpi) = (base.page.width, base.page.height, base.dpi);
     drop(base);
     let made = crate::size::Made { pixels: &applied.pixels, width: w, height: h, dpi, look: request.look, kind: kind.as_ref() };
-    crate::size::SizeChoice::ALL.into_iter().map(|choice| crate::size::store(&made, choice, true)).collect()
+    crate::size::SizeChoice::ALL.into_iter().map(|choice| store_page_choice(request, &made, choice, true, preserve_master)).collect()
 }
 
 /// The part of a look of `total` milliseconds its named `parts` do not account for (#549): `None`

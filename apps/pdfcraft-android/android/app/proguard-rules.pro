@@ -8,3 +8,6 @@
 # The diagnostics log names a failure by its exception class (Diag.failure): keep those names
 # readable in release builds instead of R8's short ones (#596). Members are still shrunk.
 -keepnames class * extends java.lang.Throwable
+
+# Folio JNI also resolves Java callbacks by their original names.
+-keep class org.folioscan.mobile.** { *; }

@@ -62,6 +62,10 @@ fn look_of(name: &str) -> Look {
         "bw" => Look::BlackWhite,
         // its own look since #301; Auto color's settings before
         "whiteboard" => Look::Whiteboard,
+        "lighten" => Look::Lighten,
+        "neutral_grey" => Look::NeutralGrey,
+        "invert" => Look::Invert,
+        "shadow_balance" => Look::ShadowBalance,
         _ => Look::Colour,
     }
 }
@@ -111,6 +115,7 @@ fn main() {
             Some("network") => Finder::Network,
             Some("lines") => Finder::Lines,
             Some("off") => Finder::Off,
+            Some("colour_lines") => Finder::ColourLines,
             _ => Finder::Auto,
         };
         // the sheet check as the phone had it; a file from before it had none, and this build's is on

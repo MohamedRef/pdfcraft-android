@@ -288,7 +288,7 @@ private fun CameraView(
     val analysisExecutor = remember { java.util.concurrent.Executors.newSingleThreadExecutor() }
     val analyzer = remember {
         val main = ContextCompat.getMainExecutor(context)
-        ScanLiveAnalyzer(turnedLooks, sheetCheck) { d ->
+        ScanLiveAnalyzer(context, { book?.on != true }, turnedLooks, sheetCheck) { d ->
             main.execute {
                 outline = tracker.update(d)
                 lastLuma = d.meanLuma

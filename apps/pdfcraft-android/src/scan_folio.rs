@@ -1,0 +1,142 @@
+//! Folio's Android editor supplies upright opaque pixels and streams its JPEG masters to PDF.
+use crate::MobileError;
+use pdfcraft_scan::{Look, Rgb};
+
+#[uniffi::export]
+pub fn folio_detect_rgb(rgb: Vec<u8>, width: u32, height: u32) -> Vec<f32> {
+    let (pixels, tail) = rgb.as_chunks::<3>();
+    if !tail.is_empty() {
+        return Vec::new();
+    }
+    pdfcraft_scan::folio_detect_pixels(pixels, width as usize, height as usize).map_or_else(Vec::new, |(corners, _)| corners.to_vec())
+}
+
+#[uniffi::export]
+pub fn folio_filter_rgb(rgb: Vec<u8>, width: u32, height: u32, preset: i32) -> Result<Vec<u8>, MobileError> {
+    let look = match preset {
+        1 => Look::Lighten,
+        4 => Look::NeutralGrey,
+        6 => Look::Invert,
+        7 => Look::ShadowBalance,
+        _ => return Err(MobileError::Command("unknown scan filter".into())),
+    };
+    pdfcraft_scan::folio_apply(&Rgb { width, height, data: rgb }, look, 100).ok_or_else(|| MobileError::Command("invalid scan image size".into()))
+}
+
+/// The exact A4 image placement stream in Folio's PDF 1.4 writer. The caller writes the JPEG
+/// stream untouched, so a saved Magic Pro master does not go through another encoder.
+#[derive(uniffi::Record)]
+pub struct FolioPlacement {
+    pub width: u32,
+    pub height: u32,
+    pub commands: String,
+}
+
+#[uniffi::export]
+pub fn folio_pdf_placement(width: u32, height: u32) -> Result<FolioPlacement, MobileError> {
+    if width == 0 || height == 0 {
+        return Err(MobileError::Command("empty PDF page image".into()));
+    }
+    let (w, h) = if width > height { (842, 595) } else { (595, 842) };
+    let (wf, hf) = (w as f32, h as f32);
+    let (iw, ih) = (width as f32, height as f32);
+    let (bw, bh) = if wf / iw < hf / ih { (wf, wf * ih / iw) } else { (hf * iw / ih, hf) };
+    // java.util.Formatter rounds a positive tie up at five decimals.
+    fn five(v: f32) -> String {
+        let n = (f64::from(v) * 100_000.).round() as i64;
+        format!("{}.{:05}", n / 100_000, n % 100_000)
+    }
+    let commands =
+        format!("q\n1 0 0 1 {} {} cm\n{} 0 0 {} 0 0 cm\n/PageImage Do\nQ\n", five((wf - bw) * 0.5), five((hf - bh) * 0.5), five(bw), five(bh));
+    Ok(FolioPlacement { width: w, height: h, commands })
+}
+
+#[uniffi::export]
+pub fn folio_offset_border(points: Vec<i32>, distance: f32) -> Result<Vec<i32>, MobileError> {
+    let points = points.try_into().map_err(|_| MobileError::Command("expected four page corners".into()))?;
+    Ok(pdfcraft_scan::folio_geometry::offset_border(points, distance).to_vec())
+}
+
+#[uniffi::export]
+pub fn folio_adjust_rgb(
+    mut rgb: Vec<u8>,
+    brightness: i32,
+    contrast: i32,
+    detail: i32,
+    packed: bool,
+    quantize_only: bool,
+) -> Result<Vec<u8>, MobileError> {
+    let (pixels, tail) = rgb.as_chunks_mut::<3>();
+    if !tail.is_empty() {
+        return Err(MobileError::Command("invalid scan RGB buffer".into()));
+    }
+    if quantize_only {
+        pdfcraft_scan::folio_adjust::quantize(pixels);
+    } else {
+        pdfcraft_scan::folio_adjust::apply(pixels, brightness, contrast, detail, packed);
+    }
+    Ok(rgb)
+}
+
+/// Platform codecs and inference, called on the scan worker. A missing model allows the built-in detector to run.
+#[derive(Clone, Copy, Debug, uniffi::Record)]
+pub struct DocumentAdjustments {
+    pub brightness: i32,
+    pub contrast: i32,
+    pub detail: i32,
+}
+
+#[uniffi::export(callback_interface)]
+pub trait ScanPixelBackend: Send + Sync {
+    fn render(&self, path: String, corners: Vec<f32>, preset: i32, amount: i32, adjustments: Option<DocumentAdjustments>) -> Option<String>;
+    fn borders(&self, path: String) -> Option<Vec<f32>>;
+}
+static BACKEND: std::sync::RwLock<Option<std::sync::Arc<dyn ScanPixelBackend>>> = std::sync::RwLock::new(None);
+#[uniffi::export]
+pub fn scan_set_pixel_backend(backend: Box<dyn ScanPixelBackend>) {
+    *BACKEND.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(backend.into());
+}
+fn backend() -> Option<std::sync::Arc<dyn ScanPixelBackend>> {
+    BACKEND.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+}
+fn input(root: &std::path::Path, path: &str) -> Result<String, MobileError> {
+    let f = std::path::Path::new(path).canonicalize().map_err(|_| MobileError::Command("missing scan input".into()))?;
+    if !f.starts_with(root) || !f.is_file() {
+        return Err(MobileError::Command("invalid scan input".into()));
+    }
+    Ok(f.to_string_lossy().into_owned())
+}
+pub(crate) fn borders(root: &std::path::Path, path: &str) -> Option<Vec<f32>> {
+    backend()?.borders(input(root, path).ok()?)
+}
+pub(crate) fn master(root: &std::path::Path, mut request: crate::scan::ScanPageRequest) -> Result<(crate::scan::ScanPageRequest, bool), MobileError> {
+    use crate::scan::ScanLook;
+    let preset = match request.look {
+        ScanLook::Lighten | ScanLook::NeutralGrey | ScanLook::Invert if backend().is_none() => return Ok((request, false)),
+        ScanLook::Lighten => 1,
+        ScanLook::NeutralGrey => 4,
+        ScanLook::Invert => 6,
+        ScanLook::MagicPro => 3,
+        ScanLook::MagicColor => 2,
+        ScanLook::Eco => 8,
+        ScanLook::Ink => 5,
+        ScanLook::NoShadow => 7,
+        _ => return Ok((request, false)),
+    };
+    let source = input(root, &request.photo_path)?;
+    if request.corners.len() != 8 || request.corners.iter().any(|v| !v.is_finite() || !(-0.16..=1.16).contains(v)) {
+        return Err(MobileError::Command("invalid scan corners".into()));
+    }
+    let path = backend()
+        .and_then(|b| b.render(source, request.corners.clone(), preset, i32::from(request.strength.min(100)), request.document_adjustments))
+        .ok_or_else(|| MobileError::Command("cannot prepare scanned page".into()))?;
+    request.photo_path = input(root, &path)?;
+    request.corners = vec![0., 0., 1., 0., 1., 1., 0., 1.];
+    request.look = ScanLook::Original;
+    request.flatten = false;
+    request.line_flatten = false;
+    // The adjusted master is already square to its page. PDF Craft still applies explicit turns and markup.
+    request.upright = false;
+    request.snap_paper = false;
+    Ok((request, true))
+}

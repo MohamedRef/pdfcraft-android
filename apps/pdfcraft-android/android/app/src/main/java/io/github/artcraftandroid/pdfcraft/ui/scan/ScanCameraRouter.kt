@@ -348,44 +348,47 @@ internal class ScanCameraRouter(private val activity: ComponentActivity, private
         model().hide(scanReviewKeepsSession(v.scanSteps.reviewing, v.scanRetaking))
         activity.lifecycleScope.launch {
             val dir = File(activity.cacheDir, "camera").apply { mkdirs() }
-            val files = withContext(Dispatchers.IO) {
+            val photos = withContext(Dispatchers.IO) {
                 picked.mapNotNull { uri ->
-                    runCatching {
-                        val f = File(dir, "scan-${System.nanoTime()}.jpg")
+                    val f = File(dir, "scan-${System.nanoTime()}.jpg")
+                    val thumb = runCatching {
                         activity.contentResolver.openInputStream(uri)?.use { input -> f.outputStream().use { input.copyTo(it) } }
-                        // a shared file may be anything that says it is a picture (#617): only a readable one is kept
-                        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        if (f.isFile) android.graphics.BitmapFactory.decodeFile(f.path, bounds)
-                        f.takeIf { scanCaptureUsable(it.isFile, it.length()) && scanSharedReadable(bounds.outWidth, bounds.outHeight) } ?: run { f.delete(); null }
+                        // Decode before review so Save sees the whole selection, including the slower photos.
+                        if (scanCaptureUsable(f.isFile, f.length())) v.scanThumb(f) else null
                     }.getOrNull()
+                    if (thumb != null) f to thumb else {
+                        f.delete()
+                        null
+                    }
                 }
             }
-            Diag.event(DiagArea.Scan, "camera_import", "picked" to picked.size, "copied" to files.size, "how" to how.id)
+            Diag.event(DiagArea.Scan, "camera_import", "picked" to picked.size, "copied" to photos.size, "how" to how.id)
             v.scanSkipCamera = false
-            val refused = picked.size - files.size
+            val refused = picked.size - photos.size
             if (how == ScanStart.Shared && refused > 0) {
-                v.tell(if (files.isEmpty()) io.github.artcraftandroid.pdfcraft.text(R.string.scan_shared_none) else io.github.artcraftandroid.pdfcraft.plural(R.plurals.scan_shared_left_out, refused, refused))
+                v.tell(if (photos.isEmpty()) io.github.artcraftandroid.pdfcraft.text(R.string.scan_shared_none) else io.github.artcraftandroid.pdfcraft.plural(R.plurals.scan_shared_left_out, refused, refused))
             }
-            if (files.isEmpty()) {
+            if (photos.isEmpty()) {
                 if (v.scanPages.isEmpty()) v.tools.toolScreen = null
                 v.onScanPhoto(false)
                 return@launch
             }
+            v.scanRestore?.join()
             // one photo behaves as One page: Adjust borders opens on it (#458)
-            v.scanSteps.pending = scanBordersAfterImport(v.scanLab.options.steps, files.size, v.scanRetaking, v.scanSteps.retakeFromBorders)
+            v.scanSteps.pending = scanBordersAfterImport(v.scanLab.options.steps, photos.size, v.scanRetaking, v.scanSteps.retakeFromBorders)
             v.scanSteps.pendingMode = "import"
             // several photos: the document screen offers to check their borders in one pass (#515)
             val lab = v.scanLab.options
-            if (!v.scanRetaking && scanBatchOffers(lab.batchBorders, lab.steps, files.size)) {
+            if (!v.scanRetaking && scanBatchOffers(lab.batchBorders, lab.steps, photos.size)) {
                 v.scanBatch.offerBefore = v.scanPages.map { it.key }.toSet()
-                v.scanBatch.offer = files.size
+                v.scanBatch.offer = photos.size
             }
             // several photos: the document screen shows them, as after Many pages (#460)
-            if (scanDocumentAfterCamera(v.scanLab.options.steps, v.scanRetaking, v.scanSteps.pending)) v.scanSteps.showDocument("import", v.scanPages.size + files.size)
-            for (f in files) {
+            if (scanDocumentAfterCamera(v.scanLab.options.steps, v.scanRetaking, v.scanSteps.pending)) v.scanSteps.showDocument("import", v.scanPages.size + photos.size)
+            for ((f, thumb) in photos) {
                 ScanCaptures.put(f.path, ScanCapture(if (how == ScanStart.Shared) "shared" else "import"))
                 v.shotFile = f
-                v.onScanPhoto(true)
+                v.onScanPhoto(true, thumb)
             }
         }
     }

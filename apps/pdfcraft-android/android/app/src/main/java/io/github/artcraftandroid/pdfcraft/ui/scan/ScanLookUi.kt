@@ -23,6 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,6 +81,7 @@ internal fun AppViewModel.chooseScanLook(index: Int, look: ScanPageLook, why: St
             DiagArea.Scan, "look_chosen", "index" to index + 1, "why" to why, "look" to scanFilterId(look.filter),
             "strength" to look.level, "strength_source" to look.strengthSource, "paper" to look.paper.word, "look_per_page" to lab.lookPerPage,
             "pages" to looks.size, "batch" to batch,
+            "brightness" to look.tone.brightness, "contrast" to look.tone.contrast, "detail" to look.tone.detail,
         )
     }
 }
@@ -119,8 +125,34 @@ internal fun ScanLooksStrip(
     tileWidth: Int = SCAN_TILE_WIDTH_DP, tileHeight: Int = SCAN_TILE_SIDE_DP,
     /** What the log's `look` line says the choice came from (#459): `look` on the old screen, `strip` on Enhance. */
     from: String = "look",
+    onAdjust: () -> Unit = {},
 ) {
     val c = pdfColors
+    if (from == "strip") {
+        val documentOrder = listOf(ScanFilter.CleanScan, ScanFilter.AutoColor, ScanFilter.Original,
+            ScanFilter.Lighten, ScanFilter.MagicColor, ScanFilter.NoShadow,
+            ScanFilter.Ink, ScanFilter.Eco, ScanFilter.NeutralGrey, ScanFilter.MagicPro, ScanFilter.Invert)
+        Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (filter in (documentOrder + scanStripOrder(vm.scanLab.options.autoLook)).distinct()) {
+                val selected = filter == look.filter
+                val name = stringResource(filter.label)
+                val thumb = scanTileImage(filter, look, vm.scanTiles, shown)
+                val shape = RoundedCornerShape(4.dp)
+                Box(Modifier.size(70.dp, 65.dp).clip(shape).background(c.surfaceRaised)
+                    .selectable(selected, role = Role.RadioButton) {
+                        if (selected) onAdjust() else vm.chooseScanLook(index, ScanPageLook(filter), from)
+                    }.border(if (selected) 2.dp else 1.dp, if (selected) c.accent else c.textSecondary, shape)) {
+                    if (thumb != null) Image(thumb, null, Modifier.fillMaxSize().padding(1.dp), contentScale = ContentScale.Crop)
+                    if (selected) Box(Modifier.fillMaxSize().background(c.accent.copy(alpha = 0.25f)))
+                    Text(name, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.66f)).padding(2.dp),
+                        color = Color.White, fontSize = 11.sp, maxLines = 2, lineHeight = 12.sp,
+                        textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        return
+    }
     Row(
         modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -261,3 +293,33 @@ private const val SCAN_TILE_WIDTH_DP = SCAN_TILE_SIDE_DP * 3 / 4
 
 /** Room for "Strength: 100" beside the slider, in the longer translations too. */
 private const val SCAN_STRENGTH_LABEL_DP = 112
+
+@Composable
+internal fun ScanToneRows(vm: AppViewModel, index: Int, look: ScanPageLook) {
+    if (look.filter.documentPreset == null) return
+    val tone = look.tone
+    ScanToneSlider(R.string.scan_brightness, tone.brightness, -100) {
+        vm.chooseScanLook(index, look.copy(tone = tone.copy(brightness = it)), "brightness")
+    }
+    ScanToneSlider(R.string.scan_contrast, tone.contrast, -100) {
+        vm.chooseScanLook(index, look.copy(tone = tone.copy(contrast = it)), "contrast")
+    }
+    ScanToneSlider(R.string.scan_detail, tone.detail, 0) {
+        vm.chooseScanLook(index, look.copy(tone = tone.copy(detail = it)), "detail")
+    }
+}
+
+@Composable
+private fun ScanToneSlider(labelId: Int, value: Int, minimum: Int, onCommit: (Int) -> Unit) {
+    val label = stringResource(labelId)
+    var draft by remember(labelId, value) { mutableIntStateOf(value) }
+    val c = pdfColors
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = c.text, fontSize = 14.sp, modifier = Modifier.width(SCAN_STRENGTH_LABEL_DP.dp))
+        Slider(value = draft.toFloat(), valueRange = minimum.toFloat()..100f,
+            onValueChange = { draft = it.roundToInt() }, onValueChangeFinished = { onCommit(draft) },
+            colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent),
+            modifier = Modifier.weight(1f).semantics { contentDescription = label })
+        Text(draft.toString(), color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.width(36.dp), textAlign = TextAlign.End)
+    }
+}

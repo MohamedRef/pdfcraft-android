@@ -57,7 +57,7 @@ data class ScanSession(
             p.marks?.takeUnless { it.isEmpty }?.let { append("marks\t").append(it.encode()).append('\n') }
             // the page's look (#301) on a line of its own after the page's, so the page line keeps
             // its columns and a build from before #301 reads the session, ignoring the line
-            p.look?.let { append("look\t").append(io.github.artcraftandroid.pdfcraft.ui.scan.scanFilterId(it.filter)).append('\t').append(it.strength?.toString().orEmpty()).append('\t').append(it.paper.word).append('\n') }
+            p.look?.let { append("look\t").append(io.github.artcraftandroid.pdfcraft.ui.scan.scanFilterId(it.filter)).append('\t').append(it.strength?.toString().orEmpty()).append('\t').append(it.paper.word).apply { if (it.tone != io.github.artcraftandroid.pdfcraft.ui.scan.ScanTone()) append('\t').append(it.tone.encode()) }.append('\n') }
         }
     }
 
@@ -119,7 +119,7 @@ data class ScanSession(
                         if (lastPage && marks != null) pages[pages.lastIndex] = pages.last().let { Page(it.path, it.corners, it.found, it.turns, it.preset, it.book, it.look, it.flatten, it.auto, marks, it.review) }
                     }
                     "look" -> {
-                        val look = io.github.artcraftandroid.pdfcraft.ui.scan.ScanPageLook.decode(value, parts.getOrNull(2), parts.getOrNull(3))
+                        val look = io.github.artcraftandroid.pdfcraft.ui.scan.ScanPageLook.decode(value, parts.getOrNull(2), parts.getOrNull(3), parts.getOrNull(4))
                         if (lastPage && look != null) pages[pages.lastIndex] = pages.last().let { Page(it.path, it.corners, it.found, it.turns, it.preset, it.book, look, it.flatten, it.auto, it.marks, it.review) }
                         lastPage = false
                     }

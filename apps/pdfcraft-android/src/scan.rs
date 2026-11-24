@@ -27,6 +27,15 @@ pub enum ScanLook {
     Auto,
     /// Auto's light steps with an S-curve and stronger colour, for boards (#301).
     Whiteboard,
+    Lighten,
+    NeutralGrey,
+    Invert,
+    ShadowBalance,
+    MagicPro,
+    MagicColor,
+    Eco,
+    Ink,
+    NoShadow,
 }
 
 /// The format a page image was written in.
@@ -208,6 +217,8 @@ pub struct ScanPageRequest {
     /// runs them and throws their page away, as before.
     #[uniffi(default = false)]
     pub flatten_foresee: bool,
+    #[uniffi(default = None)]
+    pub document_adjustments: Option<crate::scan_folio::DocumentAdjustments>,
 }
 
 /// How a page was stored (#505). Short words and numbers only: it goes into the log as it is.
@@ -620,6 +631,10 @@ pub enum ScanQuadSource {
     Lines,
     /// Nothing convincing was found.
     None,
+    /// Model-free still-image colour and line detector.
+    ColourLines,
+    /// The optional still-image page-border model.
+    PageBorder,
 }
 
 /// The page found in a photo, its corners already moved onto the paper's edges (#290, #291).
@@ -720,7 +735,8 @@ pub fn scan_set_root(root: String) {
 pub fn scan_process_page(request: ScanPageRequest) -> Result<ScanPageResult, MobileError> {
     let root = SCAN_ROOT.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
     let root = root.ok_or_else(|| MobileError::Command("scanning is not ready yet".into()))?;
-    process_in(&root, &request)
+    let (request, prepared) = crate::scan_folio::master(&root, request)?;
+    process_sizes_with_master(&root, &request, &[], prepared).map(|mut pages| pages.swap_remove(0))
 }
 
 /// The page of `request` made once and stored at every size choice (#528): the request's size
@@ -730,7 +746,8 @@ pub fn scan_process_page(request: ScanPageRequest) -> Result<ScanPageResult, Mob
 pub fn scan_process_page_sizes(request: ScanPageRequest) -> Result<Vec<ScanPageResult>, MobileError> {
     let root = SCAN_ROOT.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
     let root = root.ok_or_else(|| MobileError::Command("scanning is not ready yet".into()))?;
-    process_sizes_in(&root, &request, &pdfcraft_scan::size::SizeChoice::ALL)
+    let (request, prepared) = crate::scan_folio::master(&root, request)?;
+    process_sizes_with_master(&root, &request, &pdfcraft_scan::size::SizeChoice::ALL, prepared)
 }
 
 /// One size choice for a page, as the Save sheet shows it (#505).
@@ -750,10 +767,16 @@ pub struct ScanSizeOption {
 pub fn scan_size_options(request: ScanPageRequest) -> Result<Vec<ScanSizeOption>, MobileError> {
     let root = SCAN_ROOT.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
     let root = root.ok_or_else(|| MobileError::Command("scanning is not ready yet".into()))?;
-    size_options_in(&root, &request)
+    let (request, prepared) = crate::scan_folio::master(&root, request)?;
+    size_options_with_master(&root, &request, prepared)
 }
 
+#[cfg(test)]
 pub(crate) fn size_options_in(root: &Path, request: &ScanPageRequest) -> Result<Vec<ScanSizeOption>, MobileError> {
+    size_options_with_master(root, request, false)
+}
+
+fn size_options_with_master(root: &Path, request: &ScanPageRequest, preserve_master: bool) -> Result<Vec<ScanSizeOption>, MobileError> {
     let outside = || MobileError::Command("the scan's files must be in the app's own folder".into());
     let corners: [f32; 8] = request.corners.as_slice().try_into().map_err(|_| MobileError::Command("a page needs four corners".into()))?;
     let out = Path::new(&request.output_path);
@@ -764,7 +787,7 @@ pub(crate) fn size_options_in(root: &Path, request: &ScanPageRequest) -> Result<
     }
     let bytes = read_photo(root, &request.photo_path)?;
     let markup = request.markup.as_ref().map(markup_of);
-    let stored = pdfcraft_scan::page::page_sizes(&page_request(request, &bytes, corners, None, markup.as_ref()))
+    let stored = pdfcraft_scan::page::page_sizes_with_master(&page_request(request, &bytes, corners, None, markup.as_ref()), preserve_master)
         .map_err(|e| MobileError::Command(e.to_string()))?;
     drop(bytes);
     stored
@@ -949,6 +972,10 @@ pub enum ScanFinder {
     Lines,
     /// Nothing is looked for: the page is the whole photo.
     Off,
+    /// Model-free still-image colour and line detector.
+    ColourLines,
+    /// The optional page-border model, with the bundled automatic detector as fallback.
+    PageBorder,
 }
 
 /// How a photo is searched for its page (#288). `ScanFindOptions::default()` is what
@@ -1026,6 +1053,31 @@ pub(crate) fn find_near_in(root: &Path, photo_path: &str, options: ScanFindOptio
         timings.push(ScanTiming { stage: stage.into(), ms: u32::try_from(clock.elapsed().as_millis()).unwrap_or(u32::MAX) });
         clock = std::time::Instant::now();
     };
+    if options.finder == ScanFinder::PageBorder {
+        if let Some(corners) = crate::scan_folio::borders(root, photo_path) {
+            let found = corners.len() == 8 && corners.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v));
+            let corners = if found { corners } else { vec![0., 0., 1., 0., 1., 1., 0., 1.] };
+            lap("scan_page_border", &mut timings);
+            return Ok(ScanDocument {
+                found,
+                corners,
+                confidence: if found { 1. } else { 0. },
+                source: if found { ScanQuadSource::PageBorder } else { ScanQuadSource::None },
+                angle: 0,
+                passes: 1,
+                refined: vec![false; 4],
+                curved: vec![false; 4],
+                timings,
+                second_look: ScanSecondLook::NotAsked,
+                network_sides: 0,
+                lines_sides: 0,
+                corner_pick: ScanCornerPick::None,
+                shapes_refused: 0,
+                skew: 0.,
+                look_order: ScanLooksBy::Fixed,
+            });
+        }
+    }
     let photo = Photo::decode(&bytes).map_err(|e| MobileError::Command(e.to_string()))?;
     drop(bytes);
     lap("scan_decode", &mut timings);
@@ -1039,10 +1091,11 @@ pub(crate) fn find_near_in(root: &Path, photo_path: &str, options: ScanFindOptio
     let mut found = detect_in_order(
         &photo,
         match options.finder {
-            ScanFinder::Auto => Finder::Auto,
+            ScanFinder::Auto | ScanFinder::PageBorder => Finder::Auto,
             ScanFinder::Network => Finder::Network,
             ScanFinder::Lines => Finder::Lines,
             ScanFinder::Off => Finder::Off,
+            ScanFinder::ColourLines => Finder::ColourLines,
         },
         if options.sheet_check { CornerRule::Sheet } else { CornerRule::Surest },
         order,
@@ -1060,7 +1113,7 @@ pub(crate) fn find_near_in(root: &Path, photo_path: &str, options: ScanFindOptio
     let mut second_look = ScanSecondLook::NotAsked;
     let (mut network_sides, mut lines_sides) = (0u8, 0u8);
     let mut settled: Option<(Pyramid, Option<Refined>)> = None;
-    if options.second_look && options.refine && options.finder == ScanFinder::Auto && found.source != QuadSource::Lines {
+    if options.second_look && options.refine && matches!(options.finder, ScanFinder::Auto | ScanFinder::PageBorder) && found.source != QuadSource::Lines {
         let pyramid = Pyramid::new(photo.luma());
         let on_edges = |r: &Refined| r.sides.iter().filter(|s| s.refined).count();
         let network = found.quad.map(|q| refine(&pyramid, &q, &RefineOptions::default()));
@@ -1094,6 +1147,7 @@ pub(crate) fn find_near_in(root: &Path, photo_path: &str, options: ScanFindOptio
         QuadSource::Model => ScanQuadSource::Model,
         QuadSource::Lines => ScanQuadSource::Lines,
         QuadSource::None => ScanQuadSource::None,
+        QuadSource::ColourLines => ScanQuadSource::ColourLines,
     };
     let corner_pick = match found.pick {
         CornerPick::None => ScanCornerPick::None,
@@ -1225,6 +1279,12 @@ pub(crate) fn page_request<'a>(
         ScanLook::BlackWhite => Look::BlackWhite,
         ScanLook::Auto => Look::Auto,
         ScanLook::Whiteboard => Look::Whiteboard,
+        ScanLook::Lighten => Look::Lighten,
+        ScanLook::NeutralGrey => Look::NeutralGrey,
+        ScanLook::Invert => Look::Invert,
+        ScanLook::ShadowBalance => Look::ShadowBalance,
+        // Android masters are prepared before page_request.
+        ScanLook::MagicPro | ScanLook::MagicColor | ScanLook::Eco | ScanLook::Ink | ScanLook::NoShadow => Look::Original,
     };
     PageRequest {
         look,
@@ -1570,6 +1630,7 @@ pub(crate) fn release_preview_pages() {
 pub fn scan_preview_page(request: ScanPageRequest, max_side: u32) -> Result<ScanPreview, MobileError> {
     let root = SCAN_ROOT.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
     let root = root.ok_or_else(|| MobileError::Command("scanning is not ready yet".into()))?;
+    let (request, _) = crate::scan_folio::master(&root, request)?;
     preview_in(&root, &request, max_side)
 }
 
@@ -1608,6 +1669,10 @@ pub const PREVIEW_CANCELLED: &str = "cancelled";
 pub fn scan_preview_page_with(request: ScanPageRequest, max_side: u32, cancel: std::sync::Arc<ScanCancel>) -> Result<ScanPreview, MobileError> {
     let root = SCAN_ROOT.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
     let root = root.ok_or_else(|| MobileError::Command("scanning is not ready yet".into()))?;
+    if cancel.is_cancelled() {
+        return Err(MobileError::Command(PREVIEW_CANCELLED.into()));
+    }
+    let (request, _) = crate::scan_folio::master(&root, request)?;
     preview_stoppable(&root, &request, max_side, Some(&cancel))
 }
 
@@ -1873,13 +1938,28 @@ pub fn scan_settle_turns(pages: Vec<Option<ScanOrientation>>) -> Vec<ScanSettled
     settle(&pages).into_iter().zip(followed(&pages)).map(|(quarter_turns, followed)| ScanSettledTurn { quarter_turns, followed }).collect()
 }
 
+#[cfg(test)]
 pub(crate) fn process_in(root: &Path, request: &ScanPageRequest) -> Result<ScanPageResult, MobileError> {
     process_sizes_in(root, request, &[]).map(|mut all| all.swap_remove(0))
 }
 
 /// [`process_in`], and the same page stored also at each size choice of `also` that is not the
 /// request's (#528), written beside it as `<name>-<size>.<ext>`: the request's first.
-pub(crate) fn process_sizes_in(root: &Path, request: &ScanPageRequest, also: &[pdfcraft_scan::size::SizeChoice]) -> Result<Vec<ScanPageResult>, MobileError> {
+#[cfg(test)]
+pub(crate) fn process_sizes_in(
+    root: &Path,
+    request: &ScanPageRequest,
+    also: &[pdfcraft_scan::size::SizeChoice],
+) -> Result<Vec<ScanPageResult>, MobileError> {
+    process_sizes_with_master(root, request, also, false)
+}
+
+fn process_sizes_with_master(
+    root: &Path,
+    request: &ScanPageRequest,
+    also: &[pdfcraft_scan::size::SizeChoice],
+    preserve_master: bool,
+) -> Result<Vec<ScanPageResult>, MobileError> {
     let outside = || MobileError::Command("the scan's files must be in the app's own folder".into());
     let corners: [f32; 8] = request.corners.as_slice().try_into().map_err(|_| MobileError::Command("a page needs four corners".into()))?;
     // The output's folder must exist inside the root; its name may not carry a folder.
@@ -1893,8 +1973,8 @@ pub(crate) fn process_sizes_in(root: &Path, request: &ScanPageRequest, also: &[p
     let markup = request.markup.as_ref().map(markup_of);
     let known = preview_flattening(root, request, corners);
     let asked = PageRequest { flatten_known: known.as_ref(), ..page_request(request, &bytes, corners, None, markup.as_ref()) };
-    let (page, others) = pdfcraft_scan::page::process_page_stored(&asked, also)
-        .map_err(|e| MobileError::Command(e.to_string()))?;
+    let (page, others) =
+        pdfcraft_scan::page::process_page_with_master(&asked, also, preserve_master).map_err(|e| MobileError::Command(e.to_string()))?;
     drop(bytes);
     // kept for the page made again with another look (#549)
     keep_flattening(root, request, corners, page.flatten_decision.as_ref());
@@ -2216,6 +2296,7 @@ pub(crate) mod tests {
             skip_flat: false,
             photo_tone: false,
             flatten_foresee: false,
+            document_adjustments: None,
         }
     }
 
@@ -2237,6 +2318,27 @@ pub(crate) mod tests {
         assert_eq!(stages, ["scan_decode", "scan_rectify", "scan_look", "scan_encode"]);
         let bw = process_in(&root, &ScanPageRequest { look: ScanLook::BlackWhite, ..request(&shot, &root.join("page-1")) }).unwrap();
         assert!(bw.path.ends_with("page-1.png"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn editor_master_survives_the_size_sheet_and_background_sizes() {
+        let root = temp("editor-master-sizes");
+        let shot = photo(&root);
+        let source = std::fs::read(&shot).unwrap();
+        let ask = ScanPageRequest {
+            corners: pdfcraft_scan::page::WHOLE_PHOTO.to_vec(),
+            look: ScanLook::Original,
+            size: "balanced".into(),
+            auto_encode: true,
+            ..request(&shot, &root.join("page"))
+        };
+        let sheet = size_options_with_master(&root, &ask, true).unwrap();
+        let best = sheet.iter().find(|option| option.size == "best").unwrap();
+        assert_eq!(std::fs::read(&best.path).unwrap(), source);
+        let choices = process_sizes_with_master(&root, &ask, &pdfcraft_scan::size::SizeChoice::ALL, true).unwrap();
+        let best = choices.iter().find(|page| page.encoding.as_ref().is_some_and(|e| e.why == "editor_master")).unwrap();
+        assert_eq!(std::fs::read(&best.path).unwrap(), source);
         std::fs::remove_dir_all(root).unwrap();
     }
 

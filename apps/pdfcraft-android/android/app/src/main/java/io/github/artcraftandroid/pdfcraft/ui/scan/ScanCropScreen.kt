@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -322,6 +322,8 @@ internal fun ScanCropScreen(page: ScanPage, index: Int, lab: ScanLab, onDone: (F
         stats = stats.copy(nudges = stats.nudges + 1)
     }
 
+    val sourceShortSide = info?.let { scanCropShortSide(corners, it.uprightW, it.uprightH) } ?: 0
+
     /**
      * Leave with [done] (Done) or not; in a pass over several pages (#515) towards [dir] (-1, +1, 0 for the tick).
      * [backEdit] is what Back's question about moved corners was answered (#783): `kept`, `dropped`, or `none` when it was not asked.
@@ -333,6 +335,7 @@ internal fun ScanCropScreen(page: ScanPage, index: Int, lab: ScanLab, onDone: (F
             movedPct = if (done) maxCornerMovePct(opened, corners, aspect) else 0.0,
             cornersOff = if (done) cornersOffPhoto(corners) else 0,
             sidesOnEdge = if (done) onEdge else stats.sidesOnEdge,
+            sourceShortSidePx = sourceShortSide,
             batchVisits = if (done && batch != null) 1 else 0,
         )
         Diag.event(
@@ -636,7 +639,8 @@ internal fun ScanCropScreen(page: ScanPage, index: Int, lab: ScanLab, onDone: (F
                     wantLoupe(h)
                 }
             }
-            Box(Modifier.fillMaxSize().then(gestures)) {
+            // Photo coordinates have their origin on the left in every interface language.
+            Box(Modifier.fillMaxSize().then(gestures), contentAlignment = androidx.compose.ui.AbsoluteAlignment.TopLeft) {
                 Canvas(Modifier.fillMaxSize()) {
                     drawImage(thumb, dstOffset = IntOffset(fit.left.roundToInt(), fit.top.roundToInt()), dstSize = IntSize(iw.roundToInt().coerceAtLeast(1), ih.roundToInt().coerceAtLeast(1)))
                     val q = corners
@@ -665,7 +669,7 @@ internal fun ScanCropScreen(page: ScanPage, index: Int, lab: ScanLab, onDone: (F
                     val (sx, sy) = handlePoint(corners, h)
                     val name = names.getValue(h)
                     Box(
-                        Modifier.offset { IntOffset((fit.x(sx) - half).roundToInt(), (fit.y(sy) - half).roundToInt()) }.size(48.dp).semantics {
+                        Modifier.absoluteOffset { IntOffset((fit.x(sx) - half).roundToInt(), (fit.y(sy) - half).roundToInt()) }.size(48.dp).semantics {
                             contentDescription = name
                             customActions = listOf(0 to -1, 0 to 1, -1 to 0, 1 to 0).mapIndexed { i, (dx, dy) ->
                                 CustomAccessibilityAction(moveLabels[i]) {
@@ -682,7 +686,7 @@ internal fun ScanCropScreen(page: ScanPage, index: Int, lab: ScanLab, onDone: (F
                     val hx = fit.x(sx)
                     val hy = fit.y(sy)
                     val (lx, ly) = loupePlacement(hx, hy, viewW, viewH, loupePx, with(density) { 36.dp.toPx() })
-                    Canvas(Modifier.offset { IntOffset(lx.roundToInt(), ly.roundToInt()) }.size(LOUPE_SIZE).clip(androidx.compose.foundation.shape.CircleShape)) {
+                    Canvas(Modifier.absoluteOffset { IntOffset(lx.roundToInt(), ly.roundToInt()) }.size(LOUPE_SIZE).clip(androidx.compose.foundation.shape.CircleShape)) {
                         drawLoupe(thumb, loupe, info, corners, h, sx, sy, fit, c.desk, c.accent)
                     }
                 }
@@ -690,7 +694,12 @@ internal fun ScanCropScreen(page: ScanPage, index: Int, lab: ScanLab, onDone: (F
         }
         }
         // what Auto-detect came to (#443): always in place and a polite live region, so TalkBack reads each new line
-        val noteText = if (badShape) stringResource(R.string.scan_crop_bad_shape) else detectNote?.let { stringResource(it.text) }.orEmpty()
+        val noteText = when {
+            badShape -> stringResource(R.string.scan_crop_bad_shape)
+            detectNote != null -> detectNote?.let { stringResource(it.text) }.orEmpty()
+            held == null && lab.cropResolutionHint && scanSuggestCloser(sourceShortSide) -> stringResource(R.string.scan_crop_resolution_hint, sourceShortSide)
+            else -> ""
+        }
         Text(
             noteText, color = c.textSecondary, fontSize = 13.sp,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (noteText.isEmpty()) 0.dp else 6.dp)

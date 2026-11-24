@@ -2439,4 +2439,20 @@
     <string name="print_binding_right">التجليد من اليمين</string>
     <string name="print_comments">طباعة التعليقات</string>
     <string name="print_explain">ستختار في الشاشة التالية الطابعة وعدد النسخ والورق.</string>
+    <string name="scan_lab_crop_resolution_hint">عرض نصيحة عند انخفاض دقة القص</string>
+    <string name="scan_crop_resolution_hint">الضلع الأقصر فيه %1$d بكسل من الصورة الأصلية. لقراءة الخط الصغير، صوّر الورقة عن قرب أو استورد الصورة بدقتها الكاملة.</string>
+    <string name="scan_lab_finder_page_border">نموذج حدود الصفحة الاختياري</string>
+    <string name="scan_lab_finder_colour_lines">كشف الحواف باللون والخطوط</string>
+    <string name="tools_lighten">تفتيح</string>
+    <string name="tools_neutral_grey">رمادي محايد</string>
+    <string name="tools_invert">عكس الألوان</string>
+    <string name="tools_shadow_balance">موازنة الإضاءة</string>
+    <string name="scan_filter_magic_pro">Magic Pro</string>
+    <string name="scan_filter_magic_color">لون محسّن</string>
+    <string name="scan_filter_eco">اقتصادي</string>
+    <string name="scan_filter_ink">حبر</string>
+    <string name="scan_filter_no_shadow">إزالة الظل</string>
+    <string name="scan_brightness">السطوع</string>
+    <string name="scan_contrast">التباين</string>
+    <string name="scan_detail">التفاصيل</string>
 </resources>

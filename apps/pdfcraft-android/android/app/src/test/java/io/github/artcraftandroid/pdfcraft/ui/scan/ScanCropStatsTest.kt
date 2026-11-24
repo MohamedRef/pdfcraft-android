@@ -6,6 +6,19 @@ import org.junit.Test
 
 class ScanCropStatsTest {
     @Test
+    fun resolutionUsesTheSourceCropAcrossRotationAndVisits() {
+        val crop = floatArrayOf(.25f, .125f, .5f, .125f, .5f, .875f, .25f, .875f)
+        assertEquals(480, scanCropShortSide(crop, 1920, 1080))
+        assertEquals(270, scanCropShortSide(crop, 1080, 1920))
+        assertEquals(0, scanCropShortSide(floatArrayOf(), 0, 0))
+        assertEquals(true, scanSuggestCloser(480))
+        assertFalse(scanSuggestCloser(700))
+        assertFalse(scanSuggestCloser(0))
+        val latest = ScanCropStats(visits = 1, sourceShortSidePx = 480) + ScanCropStats(visits = 1, sourceShortSidePx = 975)
+        assertEquals(975, latest.json().getInt("source_short_side_px"))
+    }
+
+    @Test
     fun twoVisitsAddUp() {
         val a = ScanCropStats(visits = 1, cornerDrags = 2, snapsAsked = 2, snapsTaken = 1, snapMsMax = 90, ms = 4000, movedPct = 2.0, snapOn = true, cornersOff = 1)
         val b = ScanCropStats(visits = 1, sideDrags = 1, snapsAsked = 1, snapsTaken = 1, snapMsMax = 40, ms = 1500, movedPct = 0.5, snapOn = false, cornersOff = 2)

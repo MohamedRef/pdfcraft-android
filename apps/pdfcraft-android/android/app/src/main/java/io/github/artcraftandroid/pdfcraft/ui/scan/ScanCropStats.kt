@@ -57,6 +57,8 @@ data class ScanCropStats(
     val batchVisits: Int = 0,
     /** Lifts left where the finger put them, off any edge, with the gentle snap (#773). */
     val snapsFree: Int = 0,
+    /** Shorter dimension of the crop in the original, before any enlargement. */
+    val sourceShortSidePx: Int = 0,
 ) {
     operator fun plus(o: ScanCropStats) = ScanCropStats(
         visits + o.visits, cornerDrags + o.cornerDrags, sideDrags + o.sideDrags, snapsAsked + o.snapsAsked,
@@ -66,6 +68,7 @@ data class ScanCropStats(
         if (o.visits > 0) o.cornersOff else cornersOff, detectsOther + o.detectsOther, detectsSkipped + o.detectsSkipped,
         catches + o.catches, pulledFree + o.pulledFree, badShapes + o.badShapes, if (o.visits > 0) o.sidesOnEdge ?: sidesOnEdge else sidesOnEdge,
         batchVisits + o.batchVisits, snapsFree + o.snapsFree,
+        if (o.visits > 0) o.sourceShortSidePx else sourceShortSidePx,
     )
 
     /** As diagnostics fields: numbers and booleans only. */
@@ -77,7 +80,7 @@ data class ScanCropStats(
         "loupe_decodes" to loupeDecodes, "snap" to snapOn, "ms" to ms, "moved_pct" to round3(movedPct),
         "corners_off" to cornersOff, "catches" to catches, "pulled_free" to pulledFree, "bad_shapes" to badShapes,
         "sides_on_edge" to (sidesOnEdge?.count { it } ?: -1), "batch_visits" to batchVisits,
-        "snaps_free" to snapsFree,
+        "snaps_free" to snapsFree, "source_short_side_px" to sourceShortSidePx,
     )
 
     /** As JSON, for a kept scan's page file. */
@@ -87,6 +90,20 @@ data class ScanCropStats(
 
     private fun round3(v: Double) = if (v.isFinite()) Math.round(v * 1000.0) / 1000.0 else 0.0
 }
+
+/** Estimate available page pixels from opposite sides of the crop in upright source coordinates. */
+internal fun scanCropShortSide(corners: FloatArray, width: Int, height: Int): Int {
+    if (width <= 0 || height <= 0 || corners.size != 8 || corners.any { !it.isFinite() }) return 0
+    fun side(start: Int): Double {
+        val next = (start + 1) % 4
+        fun coord(point: Int, axis: Int) = corners[2 * point + axis].coerceIn(0f, 1f).toDouble()
+        return hypot((coord(start, 0) - coord(next, 0)) * width, (coord(start, 1) - coord(next, 1)) * height)
+    }
+    return minOf(maxOf(side(0), side(2)), maxOf(side(1), side(3))).toInt()
+}
+
+/** Conservative prompt for inspecting fine print, independent of screen and export resolution. */
+internal fun scanSuggestCloser(shortSidePx: Int): Boolean = shortSidePx in 1..699
 
 /** How many of the corners [q] (shares) lie off the photo. */
 internal fun cornersOffPhoto(q: FloatArray): Int =

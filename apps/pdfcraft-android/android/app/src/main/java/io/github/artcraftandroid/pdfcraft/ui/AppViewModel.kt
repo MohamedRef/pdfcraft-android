@@ -2146,7 +2146,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     /** The native request for [page]'s preview: the queue (#465) and the screen ask the same. */
     internal fun scanPreviewRequest(page: ScanPage, flatten: Boolean, lab: ScanLab, autoUpright: Boolean, autoFlatten: Boolean = false, paperHint: io.github.artcraftandroid.pdfcraft.core.ScanPaper? = scanPaperHint(page, lab), cardPaper: Boolean = scanCardPaper(page, lab)): io.github.artcraftandroid.pdfcraft.core.ScanPageRequest =
-        scanPageRequest(page.file.absolutePath, page.corners, page.look.filter, flatten, lab, "", page.turns, autoUpright, io.github.artcraftandroid.pdfcraft.ui.scan.scanPresetFor(page, lab), page.finding?.curvedSides ?: 0, page.finding?.curvedOpposite ?: false, page.book != null, page.look.strength, page.look.paper, autoFlatten, io.github.artcraftandroid.pdfcraft.ui.scan.scanRemovesFingers(lab, page.auto), markup = io.github.artcraftandroid.pdfcraft.ui.scan.scanNativeMarkup(io.github.artcraftandroid.pdfcraft.ui.scan.scanMarksFor(page, lab)), paperHint = paperHint, cardPaper = cardPaper)
+        scanPageRequest(page.file.absolutePath, page.corners, page.look.filter, flatten, lab, "", page.turns, autoUpright, io.github.artcraftandroid.pdfcraft.ui.scan.scanPresetFor(page, lab), page.finding?.curvedSides ?: 0, page.finding?.curvedOpposite ?: false, page.book != null, page.look.strength, page.look.paper, autoFlatten, io.github.artcraftandroid.pdfcraft.ui.scan.scanRemovesFingers(lab, page.auto), markup = io.github.artcraftandroid.pdfcraft.ui.scan.scanNativeMarkup(io.github.artcraftandroid.pdfcraft.ui.scan.scanMarksFor(page, lab)), paperHint = paperHint, cardPaper = cardPaper, tone = page.look.tone)
 
     /** The scan's own paper for [page] (#759): the paper most of the other sure pages were made at; null for none. */
     internal fun scanPaperHint(page: ScanPage, lab: ScanLab = scanLab.options): io.github.artcraftandroid.pdfcraft.core.ScanPaper? =
@@ -2158,6 +2158,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** Whether the automatic look decides [page]'s flattening (#466). */
     internal fun scanAutoFlattens(page: ScanPage, lab: ScanLab = scanLab.options): Boolean =
         io.github.artcraftandroid.pdfcraft.ui.scan.scanAutoFlattens(page.flatten, lab)
+
+    /** Admit photos in capture or picker order, before their independent border searches. */
+    internal val scanPhotoAdmission = kotlinx.coroutines.sync.Mutex()
 
     /** Every page of the scan made in the background (#465). */
     internal val pageQueue = ScanPageQueue(this)
@@ -2216,6 +2219,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         page.finding?.curvedOpposite ?: false, page.book != null, page.look.strength, page.look.paper,
         markup = io.github.artcraftandroid.pdfcraft.ui.scan.scanNativeMarkup(io.github.artcraftandroid.pdfcraft.ui.scan.scanMarksFor(page, lab)),
         paperHint = scanPaperHint(page, lab), cardPaper = scanCardPaper(page, lab),
+        tone = page.look.tone,
     )
 
     /**
@@ -2235,7 +2239,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     internal fun scanSaveRequest(page: ScanPage, out: String, turns: Int?, shown: io.github.artcraftandroid.pdfcraft.ui.scan.ScanShownDecisions?, lab: ScanLab, autoUpright: Boolean, size: String = scanSizeNow(lab)): io.github.artcraftandroid.pdfcraft.core.ScanPageRequest {
         val flatten = io.github.artcraftandroid.pdfcraft.ui.scan.scanPageFlattens(page.flatten, scanCanFlatten)
         val preset = shown?.preset ?: io.github.artcraftandroid.pdfcraft.ui.scan.scanPresetFor(page, lab)
-        return scanPageRequest(page.file.absolutePath, page.corners, page.look.filter, flatten, lab, out, turns, autoUpright, preset, page.finding?.curvedSides ?: 0, page.finding?.curvedOpposite ?: false, page.book != null, page.look.strength, page.look.paper, scanAutoFlattens(page, lab), io.github.artcraftandroid.pdfcraft.ui.scan.scanRemovesFingers(lab, page.auto), markup = io.github.artcraftandroid.pdfcraft.ui.scan.scanNativeMarkup(io.github.artcraftandroid.pdfcraft.ui.scan.scanMarksFor(page, lab)), size = size, paperHint = scanPaperHint(page, lab), cardPaper = scanCardPaper(page, lab))
+        return scanPageRequest(page.file.absolutePath, page.corners, page.look.filter, flatten, lab, out, turns, autoUpright, preset, page.finding?.curvedSides ?: 0, page.finding?.curvedOpposite ?: false, page.book != null, page.look.strength, page.look.paper, scanAutoFlattens(page, lab), io.github.artcraftandroid.pdfcraft.ui.scan.scanRemovesFingers(lab, page.auto), markup = io.github.artcraftandroid.pdfcraft.ui.scan.scanNativeMarkup(io.github.artcraftandroid.pdfcraft.ui.scan.scanMarksFor(page, lab)), size = size, paperHint = scanPaperHint(page, lab), cardPaper = scanCardPaper(page, lab), tone = page.look.tone)
     }
 
     /** The size Save stores pages at (#505): [chosen] on the sheet, else the one remembered; a testing option may set one for every save. */

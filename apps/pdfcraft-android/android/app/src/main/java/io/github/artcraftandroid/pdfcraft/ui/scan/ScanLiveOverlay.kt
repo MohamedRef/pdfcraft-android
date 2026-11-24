@@ -40,7 +40,8 @@ internal fun scanLiveAnalysis(): ImageAnalysis = ImageAnalysis.Builder()
  * executor. The frame is copied (rows packed) and closed before the detector runs. One frame in
  * [SAMPLE] is written to the diagnostics log; the screen gets every answer through [onResult].
  */
-internal class ScanLiveAnalyzer(turnedLooks: Boolean = true, private val sheetCheck: Boolean = true, private val onResult: (ScanLiveDetection) -> Unit) : ImageAnalysis.Analyzer {
+internal class ScanLiveAnalyzer(context: android.content.Context, private val documentMode: () -> Boolean, turnedLooks: Boolean = true, private val sheetCheck: Boolean = true, private val onResult: (ScanLiveDetection) -> Unit) : ImageAnalysis.Analyzer {
+    private val pageOutline = org.folioscan.mobile.DocumentOutline(context.applicationContext)
     private var buffer = ByteArray(0)
     private val frames = AtomicInteger(0)
     private val found = AtomicInteger(0)
@@ -64,11 +65,12 @@ internal class ScanLiveAnalyzer(turnedLooks: Boolean = true, private val sheetCh
         if (!copied) return
         val started = SystemClock.elapsedRealtime()
         val angle = looks.angle
-        val quad = runCatching { io.github.artcraftandroid.pdfcraft.core.scanDetectFrameBy(buffer, w.toUInt(), h.toUInt(), rotation.toUInt(), angle.toShort(), sheetCheck) }.getOrNull() ?: return
+        val learned = if (documentMode()) runCatching { pageOutline.detect(buffer, w, h, rotation) }.getOrNull() else null
+        val quad = learned ?: runCatching { io.github.artcraftandroid.pdfcraft.core.scanDetectFrameBy(buffer, w.toUInt(), h.toUInt(), rotation.toUInt(), angle.toShort(), sheetCheck) }.getOrNull() ?: return
         val ms = SystemClock.elapsedRealtime() - started
         val n = frames.incrementAndGet()
         if (quad.found) found.incrementAndGet()
-        if (quad.found && angle != 0) foundTurned.incrementAndGet()
+        if (learned == null && quad.found && angle != 0) foundTurned.incrementAndGet()
         if (quad.shapeRefused) shapesRefused.incrementAndGet()
         looks.next(quad.found)
         totalMs += ms
@@ -78,7 +80,7 @@ internal class ScanLiveAnalyzer(turnedLooks: Boolean = true, private val sheetCh
                 DiagArea.Scan, "live_frame", "frame" to n, "ms" to ms, "native_ms" to quad.ms.toLong(), "width" to w, "height" to h, "rotation" to rotation,
                 "found" to quad.found, "confidence" to quad.confidence.toDouble(), "luma" to quad.meanLuma.toDouble(), "cut_off" to quad.cutOff,
                 // the turn the frame was looked at (#295)
-                "angle" to angle,
+                "angle" to (if (learned == null) angle else 0), "detector" to (if (learned == null) "frame" else "page_border"),
                 // the sheet check: this frame's surest corners were refused for their shape
                 "shape_refused" to quad.shapeRefused, "sheet_check" to sheetCheck,
             )

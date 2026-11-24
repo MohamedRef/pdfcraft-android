@@ -43,6 +43,7 @@ pub struct ScanFirstPage {
 pub fn scan_first_page(request: ScanPageRequest, max_side: u32, small: Option<ScanSmallPhoto>) -> Result<ScanFirstPage, MobileError> {
     let root = SCAN_ROOT.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
     let root = root.ok_or_else(|| MobileError::Command("scanning is not ready yet".into()))?;
+    // Show a provisional crop immediately; the main preview worker builds the document master.
     first_in(&root, &request, max_side, small)
 }
 

@@ -70,6 +70,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
             ScanFinder.AUTO to stringResource(R.string.scan_lab_finder_auto),
             ScanFinder.NETWORK to stringResource(R.string.scan_lab_finder_network),
             ScanFinder.LINES to stringResource(R.string.scan_lab_finder_lines),
+            ScanFinder.COLOUR_LINES to stringResource(R.string.scan_lab_finder_colour_lines),
+            ScanFinder.PAGE_BORDER to stringResource(R.string.scan_lab_finder_page_border),
             ScanFinder.OFF to stringResource(R.string.scan_lab_finder_off),
         ),
         o.finder, { lab.update(o.copy(finder = it)) },
@@ -105,6 +107,7 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_check_unsure, o.checkUnsure) { lab.update(o.copy(checkUnsure = it)) }
     // Auto-detect says when it finds nothing and does not repeat a search that found nothing (#443)
     Sw(R.string.scan_lab_crop_detect_note, o.cropDetectNote) { lab.update(o.copy(cropDetectNote = it)) }
+    Sw(R.string.scan_lab_crop_resolution_hint, o.cropResolutionHint) { lab.update(o.copy(cropResolutionHint = it)) }
     Sw(R.string.scan_lab_book_gutter, o.bookGutter) { lab.update(o.copy(bookGutter = it)) }
 
     SettingsHeader(stringResource(R.string.scan_lab_group_flattening))

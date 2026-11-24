@@ -389,7 +389,11 @@ private suspend fun AppViewModel.saveScanNow(eng: io.github.artcraftandroid.pdfc
     // pages whose processing failed went in as the camera took them; the message counts them (#301)
     val unenhanced = io.github.artcraftandroid.pdfcraft.ui.scan.scanUnenhancedCount(made.map { it != null })
     val created = try {
-        eng.tool("doc_create", scanCreateArgs(saved))
+        if (pages.all { it.look.filter.documentPreset != null } && made.all { it?.format == io.github.artcraftandroid.pdfcraft.core.ScanFormat.JPEG }) {
+            val file = File(dir, "scanned-document.pdf")
+            withContext(Dispatchers.IO) { io.github.artcraftandroid.pdfcraft.core.scanWriteA4Pdf(saved.map { it.path }, file.absolutePath) }
+            eng.tool("doc_open", mapOf("path" to file.absolutePath))
+        } else eng.tool("doc_create", scanCreateArgs(saved))
     } finally {
         // the PDF holds the pages now (pages made ahead stay until the scan ends, #504)
         dir.listFiles()?.forEach { it.delete() }

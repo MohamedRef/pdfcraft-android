@@ -7,11 +7,25 @@ import org.json.JSONObject
  * A page's look on the scan screen (#301): which look, and its strength (0–100), null for the
  * look's own. Each page has its own; a new page takes the look chosen last.
  */
+data class ScanTone(val brightness: Int = 0, val contrast: Int = 0, val detail: Int = 100) {
+    fun encode() = "$brightness,$contrast,$detail"
+    fun native() = if (this == ScanTone()) null else
+        io.github.artcraftandroid.pdfcraft.core.DocumentAdjustments(brightness, contrast, detail)
+    companion object {
+        fun decode(value: String?): ScanTone {
+            val v = value?.split(',')?.map { it.toIntOrNull() } ?: return ScanTone()
+            if (v.size != 3) return ScanTone()
+            return ScanTone(v[0]?.coerceIn(-100, 100) ?: 0, v[1]?.coerceIn(-100, 100) ?: 0, v[2]?.coerceIn(0, 100) ?: 100)
+        }
+    }
+}
+
 data class ScanPageLook(
     val filter: ScanFilter = ScanFilter.CleanScan,
     val strength: Int? = null,
     /** The paper's colour, for the looks that have one (Clean scan and Whiteboard). */
     val paper: ScanPaperChoice = ScanPaperChoice.Auto,
+    val tone: ScanTone = ScanTone(),
 ) {
     /** Clean scan and Whiteboard whiten the paper or keep its colour; the other looks have no such choice. */
     val hasPaper: Boolean get() = filter == ScanFilter.CleanScan || filter == ScanFilter.Whiteboard
@@ -28,14 +42,14 @@ data class ScanPageLook(
     /** The look as it goes into a kept scan's page file. */
     fun json(perPage: Boolean): JSONObject = JSONObject()
         .put("id", scanFilterId(filter)).put("strength", strength ?: JSONObject.NULL).put("level", level).put("per_page", perPage)
-        .put("paper", paper.word)
+        .put("paper", paper.word).put("brightness", tone.brightness).put("contrast", tone.contrast).put("detail", tone.detail)
 
     companion object {
         /** The look in a session's `look` line ([id] and [strength] as [scanFilterId] and digits); null when it is not one. */
-        fun decode(id: String?, strength: String?, paper: String? = null): ScanPageLook? {
+        fun decode(id: String?, strength: String?, paper: String? = null, tone: String? = null): ScanPageLook? {
             val filter = scanFilterOf(id) ?: return null
             val s = strength?.takeIf { it.isNotEmpty() }?.let { it.toIntOrNull()?.takeIf { v -> v in 0..100 } ?: return null }
-            return ScanPageLook(filter, s, ScanPaperChoice.of(paper))
+            return ScanPageLook(filter, s, ScanPaperChoice.of(paper), ScanTone.decode(tone))
         }
     }
 }
@@ -67,10 +81,12 @@ fun scanFilterId(filter: ScanFilter): String = when (filter) {
     ScanFilter.AutoColor -> "colour"
     ScanFilter.Grayscale -> "greyscale"
     ScanFilter.Whiteboard -> "whiteboard"
+    ScanFilter.MagicPro, ScanFilter.MagicColor, ScanFilter.Eco, ScanFilter.Ink, ScanFilter.NoShadow -> filter.mode.replace("_", "")
+    ScanFilter.Lighten, ScanFilter.NeutralGrey, ScanFilter.Invert, ScanFilter.ShadowBalance -> filter.mode.replace("_", "")
     ScanFilter.LightText -> "bw"
 }
 
-fun scanFilterOf(id: String?): ScanFilter? = ScanFilter.entries.firstOrNull { scanFilterId(it) == id }
+fun scanFilterOf(id: String?): ScanFilter? = ScanFilter.entries.firstOrNull { scanFilterId(it) == id || (it.mode.contains('_') && it.mode == id) }
 
 /**
  * The look a page just taken gets: a retaken page keeps the look of the page it replaces, any

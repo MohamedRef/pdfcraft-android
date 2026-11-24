@@ -1,0 +1,45 @@
+use crate::{Look, Rgb, folio_adjust, folio_apply, folio_detect_pixels, folio_geometry::offset_border};
+use sha2::{Digest, Sha256};
+
+fn digest(pixels: &[u8]) -> String {
+    Sha256::digest(pixels).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[test]
+fn opaque_rgb_matches_the_reference_presets_and_adjustments() {
+    let raw: Vec<u8> =
+        (0..36).flat_map(|y| (0..48).flat_map(move |x| [(13 * x + y * 5) as u8, (5 * x + 7 * y) as u8, (17 * x + 3 * y) as u8])).collect();
+    let page = Rgb { data: raw, width: 48, height: 36 };
+    for (look, expected) in [
+        (Look::Lighten, "a8ed5783becb0a912b6bd8c4966a904210dbf5df5a33bbfc2f88b4668055eae4"),
+        (Look::NeutralGrey, "ec9caaf5b40cf70641e8f9f996d0e8a7657cdc1def4945ec3b141ea1dd4b3812"),
+        (Look::Invert, "d5756dd70b1d82f77cba22732f05cffafb0c785dafe44a0dd23e3eb0c6ab825d"),
+        (Look::ShadowBalance, "b03dead27d79f8098cbe1054b6162a47fc64d6d92b74c213df12464ccd110b2f"),
+    ] {
+        assert_eq!(digest(&folio_apply(&page, look, 100).unwrap()), expected);
+        assert_eq!(folio_apply(&page, look, 0).unwrap(), page.data);
+    }
+    for (brightness, contrast, detail, packed, expected) in [
+        (0, 0, 100, false, "293110074a3a993b133f3b62317c43824d180b634c17f0d07151707bfe02fee8"),
+        (-50, 0, 0, false, "0c10907f578855f40d0a04a8eef5e8285b7bb8b1349e18fde1259adf7354c1af"),
+        (50, -50, 20, true, "8b4e82cc025219814345b3b844946b0ea201eea618a15812f79654c0b6e366dd"),
+    ] {
+        let mut out = page.data.clone();
+        folio_adjust::apply(out.as_chunks_mut::<3>().0, brightness, contrast, detail, packed);
+        assert_eq!(digest(&out), expected);
+    }
+}
+
+#[test]
+fn paper_and_blank_return_the_reference_corners() {
+    let mut pixels = vec![[33, 42, 50]; 48 * 36];
+    assert!(folio_detect_pixels(&pixels, 48, 36).is_none());
+    for y in 4..=30 {
+        for x in 7..=39 {
+            pixels[y * 48 + x] = [220, 224, 231];
+        }
+    }
+    let (q, _) = folio_detect_pixels(&pixels, 48, 36).unwrap();
+    assert_eq!(q, [7. / 47., 4. / 35., 39. / 47., 4. / 35., 39. / 47., 30. / 35., 7. / 47., 30. / 35.]);
+    assert_eq!(offset_border([0, 0, 100, 0, 100, 80, 0, 80], 5.), [5, 5, 95, 5, 95, 75, 5, 75]);
+}
