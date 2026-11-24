@@ -79,7 +79,8 @@ internal data class ScanCapture(
         "live" to live, "live_found" to liveFound, "live_stable" to liveStable, "live_hint" to liveHint,
         "auto_on" to autoOn, "auto_shot" to autoShot, "burst" to (merge != null), "merged" to straightened,
         "merge_setting" to (mergeSetting ?: "none"), "merge_chosen" to mergeChosen,
-        "mode" to (mode ?: "none"), "zoom" to zoom, "grid" to grid, "fill_preview" to fillPreview, "quick_review" to quickReview, "started" to started,
+        "mode" to (mode ?: "none"), "zoom" to zoom, "grid" to grid, "started" to started,
+        "fill_preview" to (fillPreview ?: "none"), "quick_review" to (quickReview ?: "none"),
         "live_wanted" to liveWanted, "focus_via" to shot.via, "focus_wait_ms" to shot.focusWaitMs, "shot_ms" to shot.shotMs,
         "since_shot_ms" to shot.sinceShotMs, "auto_phase" to shot.autoPhase, "signature_known" to shot.signatureKnown, "capture_guards" to shot.guards,
     )
@@ -95,7 +96,8 @@ internal data class ScanCapture(
         .put("sharpness_blurred_unverified", sharpnessBlurredUnverified).put("sharpness_ms", sharpnessMs)
         .put("merge", merge?.json() ?: JSONObject.NULL)
         .put("merge_setting", mergeSetting ?: JSONObject.NULL).put("merge_chosen", mergeChosen)
-        .put("mode", mode ?: JSONObject.NULL).put("zoom", zoom).put("grid", grid).put("fill_preview", fillPreview).put("quick_review", quickReview).put("started", started)
+        .put("mode", mode ?: JSONObject.NULL).put("zoom", zoom).put("grid", grid).put("started", started)
+        .put("fill_preview", fillPreview ?: JSONObject.NULL).put("quick_review", quickReview ?: JSONObject.NULL)
         .put("live_wanted", liveWanted).put("focus_via", shot.via).put("focus_wait_ms", shot.focusWaitMs).put("shot_ms", shot.shotMs)
         .put("since_shot_ms", shot.sinceShotMs).put("auto_phase", shot.autoPhase).put("signature_known", shot.signatureKnown).put("capture_guards", shot.guards)
         // a merged page is already cropped by the detector and its photos were deleted (#426): not raw ground truth
