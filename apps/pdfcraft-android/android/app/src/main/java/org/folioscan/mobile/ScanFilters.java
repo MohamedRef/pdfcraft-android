@@ -14,7 +14,7 @@ public final class ScanFilters {
     static String portableRecipe(android.content.Context context, int preset) {
         if ((preset != 2 && preset != 3 && preset != 7) || LearnedCorners.available(context)) return "";
         if (preset == 2) return magicColorRecipe(magicColorSelector(fastestCpuKHz()));
-        return preset == 3 ? "|pdfcraft-magic-tone-v1" : "|pdfcraft-shadow-background-v2";
+        return preset == 3 ? "|pdfcraft-magic-tone-v2" : "|pdfcraft-shadow-background-v2";
     }
     static final int[] DISPLAY_ORDER = {0, 1, 2, 3, 7, 5, 8, 4, 6};
 
@@ -65,7 +65,7 @@ public final class ScanFilters {
     }
 
     static String magicColorRecipe(int selector) {
-        return selector == FAST_MAGIC_COLOR ? "|pdfcraft-magic-color-fast-v1" : "";
+        return selector == FAST_MAGIC_COLOR ? "|pdfcraft-magic-color-fast-v2" : "";
     }
 
     static Bitmap applyMagicColor(Bitmap image, int selector) {

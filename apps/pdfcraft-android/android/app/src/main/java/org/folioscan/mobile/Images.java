@@ -306,10 +306,9 @@ final class Images {
     // check finds that front page, keep it even if the network favours the larger one.
     if (gallery && front == null) {
       float[] learnedGallery = FolioRust.galleryCorners(context, sample);
-      if (learnedGallery != null) {
-        proposal = learnedGallery;
-        front = ForegroundSheet.find(context, sample, proposal);
-      }
+      // The seam selector is calibrated on the colour detector's enclosing sheet. A second
+      // pass on a different outline can interpret a printed panel as a separate page.
+      if (learnedGallery != null) proposal = learnedGallery;
     }
     float[] chosen = front == null ? proposal : front;
     if (chosen == null) return Store.FULL;

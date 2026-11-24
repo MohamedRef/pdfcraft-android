@@ -35,7 +35,10 @@ pub(crate) fn apply(pixels: &[Pixel], w: usize, h: usize) -> Vec<u8> {
             let c = coarse.surrounding(cx, cy);
             let neighbours = [row[x.saturating_sub(radius)], row[(x + radius).min(w - 1)], pixels[above + x], pixels[below + x]];
             let luma = (i32::from(p[0]) * 299 + i32::from(p[1]) * 587 + i32::from(p[2]) * 114 + 500) / 1000;
-            for ch in 0..3 {
+            let offset = (y * w + x) * 3;
+            let classic = [out[offset], out[offset + 1], out[offset + 2]];
+            let pixel = &mut out[offset..offset + 3];
+            for (ch, output) in pixel.iter_mut().enumerate() {
                 let value = i32::from(p[ch]);
                 let near = interpolate(f.map(|cell| cell.white[ch]), fx.weight, fy.weight);
                 let mean = interpolate(f.map(|cell| cell.mean[ch]), fx.weight, fy.weight);
@@ -44,7 +47,6 @@ pub(crate) fn apply(pixels: &[Pixel], w: usize, h: usize) -> Vec<u8> {
                 let paper = (5 * near + 2 * far + global + 4) / 8;
                 let normalized = ((value * 255 + paper / 2) / paper.max(40)).min(255);
                 let neighbourhood = (neighbours.iter().map(|v| i32::from(v[ch])).sum::<i32>() + 2) / 4;
-                let output = &mut out[(y * w + x) * 3 + ch];
                 let signal = usize::from(*output);
                 let correction = response[0].at(signal, normalized)
                     + response[1].at(signal, near - mean)
@@ -54,6 +56,12 @@ pub(crate) fn apply(pixels: &[Pixel], w: usize, h: usize) -> Vec<u8> {
                 let corrected = (signal as i32 + ((correction + 32) >> 6)).clamp(0, 255);
                 // Keep fine detail from classic Magic Color in the calibrated fast-device treatment.
                 *output = ((5 * signal as i32 + 3 * corrected + 4) / 8) as u8;
+            }
+            // Keep saturated paper and ink when both treatments agree on the endpoint.
+            let paper = classic.iter().all(|&v| v >= 252) && pixel.iter().all(|&v| v >= 248);
+            let ink = classic == [0; 3] && pixel.iter().all(|&v| v <= 7);
+            if paper || ink {
+                pixel.copy_from_slice(&classic);
             }
         }
     }

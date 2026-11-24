@@ -153,7 +153,45 @@ fn response() -> &'static [Surface; 5] {
     })
 }
 
+/// Compute one correction per signal level. The three extra context values are constant
+/// across a page, so the per-channel pixel loop needs only one extra table lookup.
+fn page_tone(pixels: &[Pixel], w: usize, h: usize) -> [i32; 256] {
+    let mut previous = [0i32; 48];
+    let (mut chroma, mut dark, mut edges) = (0, 0, 0);
+    for y in 0..48 {
+        let sy = ((2 * y + 1) * h) / 96;
+        let mut left = 0;
+        for (x, above) in previous.iter_mut().enumerate() {
+            let [r, g, b] = pixels[sy * w + ((2 * x + 1) * w) / 96].map(i32::from);
+            let level = (299 * r + 587 * g + 114 * b + 500) / 1000;
+            chroma += r.max(g).max(b) - r.min(g).min(b);
+            dark += i32::from(level < 110);
+            if y > 0 {
+                edges += (level - *above).abs();
+            }
+            if x > 0 {
+                edges += (level - left).abs();
+            }
+            *above = level;
+            left = level;
+        }
+    }
+    let chroma = (chroma + 1152) / 2304;
+    let dark = (255 * dark + 1152) / 2304;
+    let edges = (edges + 2256) / 4512;
+    static CONTEXT: OnceLock<[Surface; 3]> = OnceLock::new();
+    let models = CONTEXT.get_or_init(|| {
+        [
+            Surface::new(&tone::PAGE_CHROMA, 64, 16, 0, 96),
+            Surface::new(&tone::PAGE_INK, 64, 32, 0, 160),
+            Surface::new(&tone::PAGE_EDGES, 64, 32, 0, 160),
+        ]
+    });
+    std::array::from_fn(|i| models[0].at(i, chroma) + models[1].at(i, dark) + models[2].at(i, edges))
+}
+
 pub(super) fn apply(pixels: &[Pixel], w: usize, h: usize) -> Vec<u8> {
+    let page = page_tone(pixels, w, h);
     let fine = Grid::estimate(pixels, w, h, 40);
     let coarse = Grid::estimate(pixels, w, h, 8);
     let response = response();
@@ -182,7 +220,8 @@ pub(super) fn apply(pixels: &[Pixel], w: usize, h: usize) -> Vec<u8> {
                     + response[1].at(normalized, near - mean)
                     + response[2].at(normalized, value - luma)
                     + response[3].at(normalized, value - neighbourhood)
-                    + response[4].at(normalized, global - near);
+                    + response[4].at(normalized, global - near)
+                    + page[normalized];
                 out.push((normalized as i32 + ((correction + 32) >> 6)).clamp(0, 255) as u8);
             }
         }
