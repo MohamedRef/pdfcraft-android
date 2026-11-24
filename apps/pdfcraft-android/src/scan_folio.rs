@@ -18,11 +18,21 @@ pub fn folio_filter_rgb(rgb: Vec<u8>, width: u32, height: u32, preset: i32) -> R
         2 => Look::MagicColor,
         3 => Look::MagicPro,
         4 => Look::NeutralGrey,
+        5 => Look::Ink,
         6 => Look::Invert,
         7 => Look::ShadowBalance,
+        8 => Look::Eco,
         _ => return Err(MobileError::Command("unknown scan filter".into())),
     };
     pdfcraft_scan::folio_apply(&Rgb { width, height, data: rgb }, look, 100).ok_or_else(|| MobileError::Command("invalid scan image size".into()))
+}
+
+/// Evaluate the optional shadow classifier with graph parameters from the supplied asset pack.
+#[uniffi::export]
+pub fn folio_shadow_scores(graph: Vec<u8>, weights: Vec<u8>, planar_bgr: Vec<u8>) -> Result<Vec<f32>, MobileError> {
+    pdfcraft_scan::shadow_network::scores(&graph, &weights, &planar_bgr)
+        .map(|scores| scores.to_vec())
+        .ok_or_else(|| MobileError::Command("unsupported shadow classifier data or input shape".into()))
 }
 
 /// The exact A4 image placement stream in Folio's PDF 1.4 writer. The caller writes the JPEG
@@ -121,7 +131,11 @@ pub(crate) fn master(root: &std::path::Path, mut request: crate::scan::ScanPageR
     use crate::scan::ScanLook;
     let preset = match request.look {
         ScanLook::Lighten | ScanLook::NeutralGrey | ScanLook::Invert if backend().is_none() => return Ok((request, false)),
-        ScanLook::MagicColor | ScanLook::MagicPro if backend().is_none() && request.document_adjustments.is_none() => return Ok((request, false)),
+        ScanLook::Ink | ScanLook::Eco | ScanLook::MagicColor | ScanLook::MagicPro
+            if backend().is_none() && request.document_adjustments.is_none() =>
+        {
+            return Ok((request, false));
+        }
         ScanLook::Lighten => 1,
         ScanLook::NeutralGrey => 4,
         ScanLook::Invert => 6,
@@ -148,4 +162,11 @@ pub(crate) fn master(root: &std::path::Path, mut request: crate::scan::ScanPageR
     request.upright = false;
     request.snap_paper = false;
     Ok((request, true))
+}
+
+/// Saved scanner JPEG profile for the editor, sharing and the PDF image stream.
+#[uniffi::export]
+pub fn folio_encode_page_jpeg(rgb: Vec<u8>, width: u32, height: u32, quality: u8, saved: bool) -> Result<Vec<u8>, MobileError> {
+    let encoder = if saved { pdfcraft_scan::jpeg::encode_saved_page } else { pdfcraft_scan::jpeg::encode_standard_page };
+    encoder(&rgb, width, height, quality).map_err(|e| MobileError::Command(e.to_string()))
 }

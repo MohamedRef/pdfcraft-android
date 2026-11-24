@@ -1,5 +1,16 @@
 # Scanner: handover
 
+## All nine scanner presets and output encoding
+
+The portable Android editor exposes Original, Lighten, Magic Color, Magic Pro, No Shadow, B&W, Eco, Grayscale and Invert. The camera thumbnail, editor and full-resolution export use the filter's stored ID. IDs 5 and 8 now call the Rust adaptive ink and Eco implementations. On five full-size reference crops from three documents, each of Lighten, classic Magic Color, Grayscale, B&W, No Shadow and Eco matched all 33,120,000 RGB pixels. Two original runs repeated the same inputs. The Invert channel complement also matched execution of the original ARM64 pixel loop on those crops. The 100-page Java comparisons cover the prior portable implementation separately.
+
+The public No Shadow classifier matched 95 of 100 archived decisions, including 34 of 37 held-out views. The optional local-weight evaluator runs all 35 operations and matched all 100 reference decisions. Original weights are excluded from release artifacts. The class-4 colour-detail branch has a synthetic control, with a real photographic reference still outstanding. Magic Pro retains the independent tone model. Its held-out registered RGB error is 9.03 levels out of 255. Handwriting, page geometry and the faster Magic Color selector have separate measurement limits.
+
+Public saved JPEGs now use the Rust document quantizer, white run handling, integer transform, coefficient search and page-specific Huffman tables. The standard trim, batch and reduced-size profiles use standard quantizers and Huffman tables. Given the identical post-filter pixels the saved encoder reproduced original editor JPEG bytes for 100 page IDs, including 103 distinct master byte streams. Four additional size/quality controls included odd dimensions. The standard profile matched libjpeg-turbo on 35 synthetic size/quality combinations. The PDF placement and size policy still run in the existing Android exporter.
+
+Curved crop is available in Crop options in the portable editor. It measures text-line bow and applies a guarded correction on request. Both preview and master use the same grid. The photo boundary, paper margins and manual corners are retained. Sparse or flat pages use the planar result. Book splitting, sensor focus and shutter timing have their own controls and evidence.
+
+
 ## Portable scanner in PdfCraft 0.0.48-beta (48012)
 
 Magic Pro now uses a Rust photometric model fitted to rendered image pairs. The runtime uses local paper colour and contrast and five fitted response surfaces. The 100 public evaluation photographs comprise 56 fitting, seven tuning and 37 held-out views, grouped by physical document. On the held-out views the previous filter and new Rust model scored 14.61 and 9.03 mean absolute RGB error against the reference after local alignment (0–255). Dark ink scored 37.80 and 24.23. One manuscript group had higher ink error with the new filter. These comparisons isolate the filter by starting with the same rectified input. The original uses multiple learned fields and can change geometry before and after enhancement. Its 100 exact outputs from the separate local comparison build are a different experiment.

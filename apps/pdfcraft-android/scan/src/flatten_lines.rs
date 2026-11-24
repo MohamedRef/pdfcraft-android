@@ -458,3 +458,96 @@ pub fn fit_page(page: &Luma) -> Result<LineFit, GaveUp> {
     let lines = text_lines(page, LINE_STRIPS, MIN_SPAN).ok_or(GaveUp::FewLines)?;
     fit_lines(&lines, f64::from(page.width), f64::from(page.height))
 }
+
+/// A bounded vertical displacement field for an explicitly requested edit on a dense printed
+/// page. Each long baseline contributes its smoothed deviation from its own average height.
+/// The median of adjacent lines suppresses individual glyphs and tracking outliers. The field
+/// returns to zero at the page boundary. Its caller still measures the rendered result.
+pub(crate) fn baseline_grid(page: &Luma) -> Result<FlattenGrid, &'static str> {
+    let (w, h) = (f64::from(page.width - 1), f64::from(page.height - 1));
+    let mut lines = text_lines(page, LINE_STRIPS, 0.55).ok_or("few_lines")?;
+    for line in &mut lines {
+        // A stamp near the outermost strip can be joined to a printed row. Drop a
+        // discontinuous end before computing the baseline average and the paper margin.
+        let jump = |a: [f64; 2], b: [f64; 2]| (a[1] - b[1]).abs() > 0.5 * (a[0] - b[0]).abs();
+        while line.len() > 2 && jump(line[0], line[1]) {
+            line.remove(0);
+        }
+        while line.len() > 2 && jump(line[line.len() - 2], line[line.len() - 1]) {
+            line.pop();
+        }
+    }
+    lines.retain(|line| line.last().zip(line.first()).is_some_and(|(r, l)| r[0] - l[0] >= 0.55 * w));
+    if lines.len() < crate::flatten_guard::MIN_LINES as usize {
+        return Err("few_lines");
+    }
+    let mean_y = |line: &Vec<Point>| line.iter().map(|p| p[1]).sum::<f64>() / line.len() as f64;
+    lines.sort_by(|a, b| mean_y(a).total_cmp(&mean_y(b)));
+    let centers: Vec<f64> = lines.iter().map(mean_y).collect();
+    // A flat page can contain sloping print, and a single crooked track may come from
+    // an annotation. Require actual bowing in the typical long row.
+    let mut deviation: Vec<f64> = lines
+        .iter()
+        .zip(&centers)
+        .map(|(line, y)| {
+            let n = line.len() as f64;
+            let mean_x = line.iter().map(|p| p[0]).sum::<f64>() / n;
+            let (mut xx, mut xy, mut yy) = (0., 0., 0.);
+            for &[x, py] in line {
+                let (dx, dy) = (x - mean_x, py - y);
+                xx += dx * dx;
+                xy += dx * dy;
+                yy += dy * dy;
+            }
+            ((yy - xy * xy / xx.max(1.)) / n).max(0.).sqrt()
+        })
+        .collect();
+    deviation.sort_by(f64::total_cmp);
+    if deviation[deviation.len() / 2] < 0.65 {
+        return Err("straight");
+    }
+    let mut offsets = vec![vec![0.; GRID_COLS]; lines.len()];
+    for (i, line) in lines.iter().enumerate() {
+        let left = line[0][0];
+        let right = line[line.len() - 1][0];
+        for (col, offset) in offsets[i].iter_mut().enumerate() {
+            let x = col as f64 * w / (GRID_COLS - 1) as f64;
+            let measured_x = x.clamp(left, right);
+            let mut sum = 0.;
+            let mut weights = 0.;
+            for &[px, py] in line {
+                // Average within two neighbouring strips; long gaps in a track supply no shift.
+                let weight = (1. - (px - measured_x).abs() / (2.25 * w / LINE_STRIPS as f64)).max(0.);
+                sum += weight * (py - centers[i]);
+                weights += weight;
+            }
+            if weights > 0. {
+                let margin = (x / left.max(1.)).min((w - x) / (w - right).max(1.)).clamp(0., 1.);
+                *offset = margin * (sum / weights).clamp(-0.08 * h, 0.08 * h);
+            }
+        }
+    }
+    let filtered = |i: usize, col: usize| {
+        let mut near = [offsets[i.saturating_sub(1)][col], offsets[i][col], offsets[(i + 1).min(lines.len() - 1)][col]];
+        near.sort_by(f64::total_cmp);
+        near[1]
+    };
+    let mut xy = Vec::with_capacity(GRID_COLS * GRID_ROWS * 2);
+    for row in 0..GRID_ROWS {
+        let y = row as f64 * h / (GRID_ROWS - 1) as f64;
+        let upper = centers.partition_point(|&center| center < y);
+        let lo = upper.checked_sub(1);
+        let hi = (upper < centers.len()).then_some(upper);
+        let from = lo.map_or(0., |i| centers[i]);
+        let to = hi.map_or(h, |i| centers[i]);
+        let fraction = ((y - from) / (to - from).max(1.)).clamp(0., 1.);
+        for col in 0..GRID_COLS {
+            let top = lo.map_or(0., |i| filtered(i, col));
+            let bottom = hi.map_or(0., |i| filtered(i, col));
+            let dy = (1. - fraction) * top + fraction * bottom;
+            xy.extend([((col as f64 * w) / (GRID_COLS - 1) as f64) as f32, (y + dy) as f32]);
+        }
+    }
+    let grid = FlattenGrid { cols: GRID_COLS, rows: GRID_ROWS, xy };
+    (grid.folds() == 0).then_some(grid).ok_or("no_grid")
+}

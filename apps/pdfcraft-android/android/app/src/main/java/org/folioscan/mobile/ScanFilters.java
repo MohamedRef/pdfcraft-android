@@ -10,7 +10,7 @@ public final class ScanFilters {
     };
     static String portableRecipe(android.content.Context context, int preset) {
         if ((preset != 3 && preset != 7) || LearnedCorners.available(context)) return "";
-        return preset == 3 ? "|pdfcraft-magic-tone-v1" : "|pdfcraft-shadow-scene-v1";
+        return preset == 3 ? "|pdfcraft-magic-tone-v1" : "|pdfcraft-shadow-background-v2";
     }
     static final int[] DISPLAY_ORDER = {0, 1, 2, 3, 7, 5, 8, 4, 6};
 
@@ -67,7 +67,7 @@ public final class ScanFilters {
         if (packed) PageAdjustments.quantizePreview(image);
         switch (preset) {
             case 0: break;
-            case 1: case 4: case 6:
+            case 1: case 4: case 5: case 6: case 8:
                 FolioRust.apply(image, preset);
                 break;
             case 2:
@@ -80,13 +80,11 @@ public final class ScanFilters {
                 if (learnedAvailable()) image = ProPipeline.magicPro(app.getAssets(), image);
                 else FolioRust.apply(image, preset);
                 break;
-            case 5: ClassicColor.apply(image, true); break;
             case 7:
                 Bitmap recovered = learnedAvailable() ? LegacyShadow.renderRecoveredClass(app.getAssets(), image) : null;
                 if (recovered != null) image = recovered;
                 else FolioRust.apply(image, preset);
                 break;
-            case 8: EcoFilter.apply(image); break;
         }
         // Convert through the displayed position so legacy odd values use the same slot as the slider.
         int light = (bound(brightness) + 100) / 2 - 50;

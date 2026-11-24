@@ -1619,3 +1619,17 @@ fn android_no_shadow_preset_dispatches_to_the_verified_color_ramp() {
     assert_eq!(actual, reference);
     assert_eq!(&actual[actual.len() - 3..], &[0, 228, 143]);
 }
+
+#[test]
+fn android_ink_and_eco_use_their_distinct_rgb_recipes() {
+    let (w, h) = (48, 36);
+    let page = pdfcraft_scan::Rgb {
+        width: w,
+        height: h,
+        data: (0..h).flat_map(|y| (0..w).flat_map(move |x| [(13 * x + 5 * y) as u8, (5 * x + 7 * y) as u8, (17 * x + 3 * y) as u8])).collect(),
+    };
+    for (preset, look) in [(5, pdfcraft_scan::Look::Ink), (8, pdfcraft_scan::Look::Eco)] {
+        let via_android = crate::scan_folio::folio_filter_rgb(page.data.clone(), w, h, preset).unwrap();
+        assert_eq!(via_android, pdfcraft_scan::folio_apply(&page, look, 100).unwrap());
+    }
+}

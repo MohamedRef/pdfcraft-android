@@ -1286,7 +1286,9 @@ pub(crate) fn page_request<'a>(
         ScanLook::MagicColor => Look::MagicColor,
         ScanLook::MagicPro => Look::MagicPro,
         // Android masters are prepared before page_request.
-        ScanLook::Eco | ScanLook::Ink | ScanLook::NoShadow => Look::Original,
+        ScanLook::Eco => Look::Eco,
+        ScanLook::Ink => Look::Ink,
+        ScanLook::NoShadow => Look::Original,
     };
     PageRequest {
         look,

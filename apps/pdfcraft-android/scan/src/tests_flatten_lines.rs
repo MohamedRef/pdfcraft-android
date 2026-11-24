@@ -509,3 +509,87 @@ fn the_text_lines_check_reuses_the_plain_pages_measure() {
     assert_eq!(before.page, after.page);
     assert_eq!(before.flattened, after.flattened);
 }
+
+/// The regular-page editor checks a fixed-size probe, then reuses those shares at the target
+/// size. The colored registration marks are outside the printed body, close to each corner.
+#[test]
+fn editor_curved_crop_protects_flat_sparse_and_sideways_pages() {
+    fn sample(lines: usize, curl: f64) -> Rgb {
+        let mut scene = curled(curl, -curl * 0.3, [0.25, 0.0, 0.0]);
+        scene.photo = (550, 675);
+        scene.focal = 795.0;
+        let shot = scene.photograph(&text(lines));
+        let mut page = rectify_with_threads(&shot, &scene.corners(), 500, 700, 1).unwrap();
+        for (i, pixel) in page.data.chunks_exact_mut(3).enumerate() {
+            let (x, y) = (i % 500, i / 500);
+            if !(32..468).contains(&x) || !(36..664).contains(&y) {
+                pixel.fill(255);
+                if ((17..27).contains(&x) || (473..483).contains(&x)) && ((19..29).contains(&y) || (671..681).contains(&y)) {
+                    pixel.copy_from_slice(&[12, 27, 213]);
+                }
+            }
+        }
+        page
+    }
+    fn text_body_deviation(image: &Rgb) -> f64 {
+        let mut body = Vec::new();
+        for y in 44..656 {
+            let i = 3 * (y * 500 + 34);
+            body.extend_from_slice(&image.data[i..i + 432 * 3]);
+        }
+        line_straightness(&grey(&Rgb { width: 432, height: 612, data: body })).unwrap().px
+    }
+    let curled = sample(18, 0.45);
+    let before = text_body_deviation(&curled);
+    for sideways in [false, true] {
+        let probe = if sideways { crate::upright::turned(&curled, 3) } else { curled.clone() };
+        let mut grid = crate::page::editor_curve_grid(probe.clone()).expect("curved typed page must pass the quality guard");
+        assert_eq!(grid.folds(), 0);
+        for p in grid.xy.chunks_exact_mut(2) {
+            p[0] *= (probe.width - 1) as f32;
+            p[1] *= (probe.height - 1) as f32;
+        }
+        let (w, h) = (probe.width, probe.height);
+        let flat = unwarp(&Photo { width: w, height: h, rgb: probe.data }, &grid, w, h, 1).unwrap();
+        let flat = if sideways { crate::upright::turned(&flat, 1) } else { flat };
+        let after = text_body_deviation(&flat);
+        assert!(after < before * 0.5, "misoriented grid: {before} -> {after}");
+        let marks = |page: &Rgb| {
+            let mut ink = 0usize;
+            let mut blue = [0usize; 4];
+            for (i, p) in page.data.chunks_exact(3).enumerate() {
+                let (x, y) = (i % 500, i / 500);
+                if p[0] < 110 && p[1] < 110 && p[2] < 110 {
+                    ink += 1;
+                }
+                if p[2] > 140 && p[0] < 100 {
+                    blue[usize::from(x > 250) + 2 * usize::from(y > 350)] += 1;
+                }
+            }
+            (ink, blue)
+        };
+        let (old_ink, _) = marks(&curled);
+        let (ink, blue) = marks(&flat);
+        let fraction = ink as f64 / old_ink as f64;
+        println!("editor curve sideways={sideways}: deviation {before:.3} -> {after:.3} px; ink ratio {fraction:.4}, four blue marks {blue:?}");
+        assert!((0.90..1.10).contains(&fraction));
+        assert!(blue.iter().all(|n| (65..=135).contains(n)));
+        assert!((0..500).all(|x| flat.data[x * 3] > 230 && flat.data[(699 * 500 + x) * 3] > 230));
+    }
+    let flat = sample(18, 0.0);
+    let mut tilted = flat.clone();
+    for (i, pixel) in tilted.data.chunks_exact_mut(3).enumerate() {
+        let (x, y) = (i % 500, i / 500);
+        let from_y = y as i32 - (x as i32 - 250) / 17;
+        if (0..700).contains(&from_y) {
+            let j = 3 * (from_y as usize * 500 + x);
+            pixel.copy_from_slice(&flat.data[j..j + 3]);
+        } else {
+            pixel.fill(255);
+        }
+    }
+    for (label, control) in [("flat", flat), ("tilted_flat", tilted), ("sparse", sample(2, 0.45))] {
+        let why = crate::page::editor_curve_grid(control).expect_err("controls must retain unchanged planar pixels");
+        println!("editor curve {label}: {why}");
+    }
+}

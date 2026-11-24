@@ -12,6 +12,8 @@ fn opaque_rgb_matches_the_reference_presets_and_adjustments() {
     let page = Rgb { data: raw, width: 48, height: 36 };
     for (look, expected) in [
         (Look::Lighten, "a8ed5783becb0a912b6bd8c4966a904210dbf5df5a33bbfc2f88b4668055eae4"),
+        (Look::Ink, "93dd23c6013febf288edcbad3b26f83d0789e37bceed1051c608f1893207c851"),
+        (Look::Eco, "0365f3a6ea3f2c62b7d325d1ba3a56920492b617e70a82442ffd9a908ce5508e"),
         (Look::MagicColor, "75e1c2742997584b86ffc5903afaa3658346b32bd7fc7ba511da256bbebea07b"),
         (Look::NeutralGrey, "ec9caaf5b40cf70641e8f9f996d0e8a7657cdc1def4945ec3b141ea1dd4b3812"),
         (Look::Invert, "d5756dd70b1d82f77cba22732f05cffafb0c785dafe44a0dd23e3eb0c6ab825d"),
@@ -91,5 +93,22 @@ fn portable_magic_color_matches_classic_across_tile_and_detail_boundaries() {
         let out = folio_apply(&page, Look::MagicColor, 100).unwrap();
         assert_eq!(digest(&out), expected, "{width}x{height}");
         assert_eq!(crate::look::apply(&page, Look::MagicColor, 100), Some(crate::look::Pixels::Rgb(out)));
+    }
+}
+
+#[test]
+fn eco_matches_both_illumination_kernel_boundaries_on_odd_sized_pages() {
+    // These digests come from rendering the same RGB ramp with the previous Android Eco filter.
+    for (width, height, expected) in [
+        (17u32, 18u32, "b323ebaabd69e0babb03f264df0c1ad96605f386551aed15323417b9619052c5"),
+        (18u32, 18u32, "97e77b58455d89bf1bf548f4639e010f99cf5e30105d89aae2b117e31fff1f41"),
+        (95u32, 97u32, "47daba6a7308d4ab5a0ee824352555958c14e194380d297ea931c36b5afdc553"),
+        (96u32, 97u32, "b58cca9df1a847ff0df53850bd31330b791ad12c796d32cf9936ad5af4146fab"),
+        (201u32, 211u32, "92f565ed7456b3b25d7c3037e413efb17557554457aaad9b3f6926d703a7b6f9"),
+    ] {
+        let data =
+            (0..height).flat_map(|y| (0..width).flat_map(move |x| [(13 * x + 5 * y) as u8, (5 * x + 7 * y) as u8, (17 * x + 3 * y) as u8])).collect();
+        let page = Rgb { width, height, data };
+        assert_eq!(digest(&folio_apply(&page, Look::Eco, 100).unwrap()), expected, "{width}x{height}");
     }
 }

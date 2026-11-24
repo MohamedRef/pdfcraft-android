@@ -243,9 +243,10 @@ final class EditorSurface {
     }
     if (screen == EDIT) topButton(top, "⋮", a.getString(R.string.scan_caption_page_options), this::options, false);
     if (screen == CROP) {
-      if (LearnedCorners.available(a)) topButton(top, "⋮", a.getString(R.string.scan_caption_crop_options), () ->
+      int curveLabel = LearnedCorners.available(a) ? R.string.scan_caption_curved_crop_for_classic_filters : R.string.scan_caption_straighten_curved_text;
+      topButton(top, "⋮", a.getString(R.string.scan_caption_crop_options), () ->
           new AlertDialog.Builder(a).setTitle(a.getString(R.string.scan_caption_crop_options))
-              .setMultiChoiceItems(new String[]{a.getString(R.string.scan_caption_curved_crop_for_classic_filters)}, new boolean[]{draftCurve},
+              .setMultiChoiceItems(new String[]{a.getString(curveLabel)}, new boolean[]{draftCurve},
                   (dialog, index, checked) -> draftCurve = checked)
               .setPositiveButton(a.getString(R.string.scan_caption_done), null).show(), false);
       crop();

@@ -212,7 +212,7 @@ fn normalize(channel: &mut [i32], reference: &[i32]) {
     }
 }
 
-fn paper(pixels: &[Pixel], w: usize, h: usize, side: usize) -> Channels {
+fn paper(pixels: &[Pixel], w: usize, h: usize, side: usize, ink: bool) -> Channels {
     let (cols, rows) = (w.div_ceil(side), h.div_ceil(side));
     let mut primary: Channels = std::array::from_fn(|_| Vec::with_capacity(cols * rows));
     let mut alternative: Channels = std::array::from_fn(|_| Vec::with_capacity(cols * rows));
@@ -221,8 +221,9 @@ fn paper(pixels: &[Pixel], w: usize, h: usize, side: usize) -> Channels {
         for x in (0..w).step_by(side) {
             let src = &pixels[y * w + x..];
             let (tw, th) = ((w - x).min(side), (h - y).min(side));
+            let green = ink.then(|| proposals(&histogram(src, w, tw, th, 1, &mut horizontal)));
             for c in 0..3 {
-                let (a, b) = proposals(&histogram(src, w, tw, th, c, &mut horizontal));
+                let (a, b) = green.unwrap_or_else(|| proposals(&histogram(src, w, tw, th, c, &mut horizontal)));
                 primary[c].push((a - if c == 0 { 12 } else { 6 }).max(0));
                 alternative[c].push(b);
             }
@@ -333,8 +334,23 @@ fn detail(data: &mut [Pixel], w: usize, h: usize) {
 }
 
 pub(super) fn apply(pixels: &[Pixel], w: usize, h: usize) -> Vec<u8> {
+    render(pixels, w, h, false)
+}
+
+pub(super) fn ink(pixels: &[Pixel], w: usize, h: usize) -> Vec<u8> {
+    render(pixels, w, h, true)
+}
+
+fn render(pixels: &[Pixel], w: usize, h: usize, ink: bool) -> Vec<u8> {
     let side = 10.max(w.max(h) / 40);
-    let grid = paper(pixels, w, h, side);
+    let grid = paper(pixels, w, h, side, ink);
+    let ink_tone = ink.then(|| {
+        std::array::from_fn::<_, 256, _>(|i| match i {
+            0..=150 => 0,
+            151..=240 => (255.0 * ((i - 150) as f64 / 90.0).powf(0.8333333002196431) + 0.5) as u8,
+            _ => 255,
+        })
+    });
     let (cols, rows) = (w.div_ceil(side), h.div_ceil(side));
     let mut data = vec![0; pixels.len() * 3];
     let out = data.as_chunks_mut::<3>().0;
@@ -345,7 +361,7 @@ pub(super) fn apply(pixels: &[Pixel], w: usize, h: usize) -> Vec<u8> {
             let i = gy * cols + gx;
             let x0 = gx * side;
             let tw = side.min(w - x0) as i32;
-            for (c, channel) in grid.iter().enumerate() {
+            for (c, channel) in grid.iter().enumerate().skip(if ink { 2 } else { 0 }) {
                 let center = channel[i];
                 let left = channel[gy * cols + gx.saturating_sub(1)] - center;
                 let right = channel[gy * cols + (gx + 1).min(cols - 1)] - center;
@@ -355,12 +371,19 @@ pub(super) fn apply(pixels: &[Pixel], w: usize, h: usize) -> Vec<u8> {
                 for dx in 0..tw {
                     let white = center + (vertical + (left * (tw - dx) + right * dx) / tw) / 2;
                     let pos = y * w + x0 + dx as usize;
-                    let v = i32::from(pixels[pos][c]);
-                    out[pos][c] = if white <= 30 || v <= 30 { 0 } else { ((v - 30) * 255 / (white - 30)).min(255) as u8 };
+                    let v = i32::from(pixels[pos][if ink { 1 } else { c }]);
+                    let v = if white <= 30 || v <= 30 { 0 } else { ((v - 30) * 255 / (white - 30)).min(255) as u8 };
+                    if let Some(tone) = &ink_tone {
+                        out[pos] = [tone[usize::from(v)]; 3];
+                    } else {
+                        out[pos][c] = v;
+                    }
                 }
             }
         }
     }
-    detail(out, w, h);
+    if !ink {
+        detail(out, w, h);
+    }
     data
 }

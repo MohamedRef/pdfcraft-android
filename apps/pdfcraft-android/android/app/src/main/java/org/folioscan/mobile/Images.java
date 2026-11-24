@@ -191,6 +191,10 @@ final class Images {
     try {
       float[] quad = p.corners == null || CaptureScenes.preserveSource(p.corners) ? null : corners(p.corners);
       boolean learned = LearnedCorners.available(store.context);
+      if (!learned && p.curvedCrop) {
+        ClassicRectifier.CurveGrid grid = CurvedPage.fit(store.context, file, p.corners, source, quad, limit == 0 && preview == null);
+        if (grid != null) return ClassicRectifier.render(source, quad, limit, preview, grid);
+      }
       Bitmap rectified = learned && quad != null ? ScannerBounds.correctFullFrame(store.context, source, quad) : null;
       if (rectified == null && p.curvedCrop && learned && quad != null)
         rectified = CurvedOutline.correctScanner(store.context, source, quad);

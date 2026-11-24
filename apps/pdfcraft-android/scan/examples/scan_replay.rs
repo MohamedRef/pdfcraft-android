@@ -66,6 +66,8 @@ fn look_of(name: &str) -> Look {
         "neutral_grey" => Look::NeutralGrey,
         "invert" => Look::Invert,
         "magic_color" => Look::MagicColor,
+        "ink" => Look::Ink,
+        "eco" => Look::Eco,
         "magic_pro" => Look::MagicPro,
         "shadow_balance" => Look::ShadowBalance,
         _ => Look::Colour,

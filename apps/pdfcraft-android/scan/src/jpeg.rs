@@ -18,6 +18,11 @@
 //! page of print is mostly empty blocks, so the symbols take far less memory than the
 //! coefficients would.
 
+mod annex_k;
+mod page_coefficients;
+mod saved_page;
+pub use saved_page::{encode_saved_page, encode_standard_page};
+
 use crate::ScanError;
 
 /// The order coefficients are written in: `ZIGZAG[i]` is the natural (row-major) index of the

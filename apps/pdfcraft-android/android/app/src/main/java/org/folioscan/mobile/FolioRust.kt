@@ -22,6 +22,21 @@ internal object FolioRust {
         return folioDetectRgb(rgb, width.toUInt(), height.toUInt()).takeIf { it.size == 8 }?.toFloatArray()
     }
 
+    private var shadowModel: Pair<ByteArray, ByteArray>? = null
+
+    @Synchronized private fun shadowParameters(assets: android.content.res.AssetManager): Pair<ByteArray, ByteArray> {
+        shadowModel?.let { return it }
+        val graph = assets.open("pro-graphs/no-shadow.param.bin").use { it.readBytes() }
+        val weights = assets.open("pro-graphs/no-shadow.weights.bin").use { it.readBytes() }
+        return (graph to weights).also { shadowModel = it }
+    }
+
+    @JvmStatic fun shadowScores(assets: android.content.res.AssetManager, planarBgr: FloatArray): FloatArray {
+        val (graph, weights) = shadowParameters(assets)
+        val bytes = ByteArray(planarBgr.size) { planarBgr[it].toInt().toByte() }
+        return io.github.artcraftandroid.pdfcraft.core.folioShadowScores(graph, weights, bytes).toFloatArray()
+    }
+
     @JvmStatic fun apply(bitmap: Bitmap, preset: Int) {
         transform(bitmap) { rgb -> folioFilterRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), preset) }
     }
@@ -30,7 +45,10 @@ internal object FolioRust {
         transform(bitmap) { rgb -> io.github.artcraftandroid.pdfcraft.core.folioAdjustRgb(rgb, brightness, contrast, detail, packed, quantizeOnly) }
     }
 
-    private inline fun transform(bitmap: Bitmap, process: (ByteArray) -> ByteArray) {
+    @JvmStatic fun encodePageJpeg(bitmap: Bitmap, quality: Int, saved: Boolean): ByteArray =
+        io.github.artcraftandroid.pdfcraft.core.folioEncodePageJpeg(rgbPixels(bitmap), bitmap.width.toUInt(), bitmap.height.toUInt(), quality.toUByte(), saved)
+
+    private fun rgbPixels(bitmap: Bitmap): ByteArray {
         val w = bitmap.width
         val h = bitmap.height
         val row = IntArray(w)
@@ -39,7 +57,14 @@ internal object FolioRust {
             bitmap.getPixels(row, 0, w, 0, y, w, 1)
             pack(row, rgb, y * w * 3)
         }
-        val out = process(rgb)
+        return rgb
+    }
+
+    private inline fun transform(bitmap: Bitmap, process: (ByteArray) -> ByteArray) {
+        val w = bitmap.width
+        val h = bitmap.height
+        val row = IntArray(w)
+        val out = process(rgbPixels(bitmap))
         var p = 0
         for (y in 0 until h) {
             for (x in row.indices) {

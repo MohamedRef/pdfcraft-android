@@ -1198,6 +1198,56 @@ fn flatten_by_lines_grid(
     (check.kept.then_some((lined, grid)), outcome)
 }
 
+/// Fit the regular editor's explicit Curved crop on its bounded planar preview. The accepted
+/// grid maps output shares back to the planar crop's shares; Android composes it with its
+/// source homography so filtered thumbnails and the saved master sample the same geometry.
+pub fn editor_curve_grid(page: Rgb) -> Result<crate::flatten::FlattenGrid, &'static str> {
+    let (w, h) = (page.width, page.height);
+    if w.min(h) < 48 || w.max(h) > 768 || page.data.len() != w as usize * h as usize * 3 {
+        return Err("unsupported_probe");
+    }
+    fn fit(page: &Rgb) -> Result<crate::flatten::FlattenGrid, &'static str> {
+        let x = f64::from(page.width - 1);
+        let y = f64::from(page.height - 1);
+        let quad = Quad([[0., 0.], [x, 0.], [x, y], [0., y]]);
+        let photo = Photo { width: page.width, height: page.height, rgb: page.data.clone() };
+        let evened = evened_grey(page);
+        let before = line_straightness(&evened);
+        let check_grid = |grid| {
+            let drawn = unwarp(&photo, &grid, page.width, page.height, 1).map_err(|_| "no_grid")?;
+            let check = compare_measured(before, &drawn, MIN_LINES);
+            if check.kept { Ok(grid) } else { Err(check.why) }
+        };
+        let cylindrical = || fit_page(&evened).and_then(|fit| fit.grid(&quad)).map_err(|reason| reason.id()).and_then(check_grid);
+        let mut grid = match crate::flatten_lines::baseline_grid(&evened) {
+            Ok(grid) => check_grid(grid).or_else(|_| cylindrical())?,
+            Err("straight") => return Err("straight"),
+            Err(_) => cylindrical()?,
+        };
+        for xy in grid.xy.chunks_exact_mut(2) {
+            xy[0] /= x as f32;
+            xy[1] /= y as f32;
+        }
+        Ok(grid)
+    }
+    let reason = match fit(&page) {
+        Ok(grid) => return Ok(grid),
+        Err("straight") => return Err("straight"),
+        Err(reason) => reason,
+    };
+    // The fitter tracks horizontal baselines. Try sideways print in that orientation, then undo the quarter turn on both grid axes and its values.
+    let grid = fit(&turned(&page, 1)).map_err(|_| reason)?;
+    let (cols, rows) = (grid.rows, grid.cols);
+    let mut xy = Vec::with_capacity(grid.xy.len());
+    for row in 0..rows {
+        for col in 0..cols {
+            let i = (col * grid.cols + grid.cols - 1 - row) * 2;
+            xy.extend_from_slice(&[grid.xy[i + 1], 1.0 - grid.xy[i]]);
+        }
+    }
+    Ok(crate::flatten::FlattenGrid { cols, rows, xy })
+}
+
 /// Straighten an already rectified book leaf. Fit and check a small image first, then sample
 /// the full resolution pixels once if the change measurably improves the text lines.
 pub fn straighten_book_leaf(page: Rgb) -> Rgb {

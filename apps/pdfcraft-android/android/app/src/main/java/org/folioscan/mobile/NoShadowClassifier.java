@@ -20,10 +20,8 @@ final class NoShadowClassifier {
     }
     private static boolean selectsClassTwo(AssetManager assets, Bitmap workingPage) {
         float[] samples = ProCpu.rgbPixels(workingPage, 224, 224, true);
-        for (int i=0; i<samples.length; i++) samples[i] = (samples[i]-128.0f)/128.0f;
-        float[] scores = classify(assets, samples);
+        float[] scores = FolioRust.shadowScores(assets, samples);
         return scores[0] > 0.5f && scores[0] > scores[1];
     }
     private static native int sceneFromHsv(float[] bgr, int width, int height);
-    private static native float[] classify(AssetManager assets, float[] bgr);
 }

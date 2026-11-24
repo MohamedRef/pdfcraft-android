@@ -15,7 +15,7 @@ import java.util.Comparator;
 /** Store the rectified source and enhanced master once; all view sizes derive from those masters. */
 final class MagicProPageCache {
     private static final long DISK_LIMIT = 500L * 1024 * 1024;
-    private static final String VERSION = "7.29-trim3000-prewarp-q3-trellis-pointer-size-v6";
+    private static final String VERSION = "7.29-trim3000-prewarp-q3-trellis-pointer-size-v7";
     private MagicProPageCache() {}
 
     static Bitmap before(Store store, Store.Page neutral, int limit) throws IOException {
@@ -29,6 +29,7 @@ final class MagicProPageCache {
         Store.Page copy = new Store.Page();
         copy.file = neutral.file;
         copy.corners = neutral.corners;
+        copy.curvedCrop = neutral.curvedCrop;
         copy.turns = neutral.turns;
         copy.filter = 3;
         return Images.renderBase(store, copy, limit);

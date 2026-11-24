@@ -91,6 +91,23 @@ pub fn folio_book_leaves_rgb(rgb: Vec<u8>, width: u32, height: u32, look_for_gut
     [found.spread.left.to_shares(width, height), found.spread.right.to_shares(width, height)].concat()
 }
 
+/// A guarded mapping for the editor's Curved crop. Empty coordinates keep the planar crop.
+#[derive(uniffi::Record)]
+pub struct EditorCurveGrid {
+    pub cols: u32,
+    pub rows: u32,
+    pub xy: Vec<f32>,
+    pub reason: String,
+}
+
+#[uniffi::export]
+pub fn folio_editor_curve_grid(rgb: Vec<u8>, width: u32, height: u32) -> EditorCurveGrid {
+    match pdfcraft_scan::page::editor_curve_grid(pdfcraft_scan::Rgb { width, height, data: rgb }) {
+        Ok(grid) => EditorCurveGrid { cols: grid.cols as u32, rows: grid.rows as u32, xy: grid.xy, reason: "straightened".into() },
+        Err(reason) => EditorCurveGrid { cols: 0, rows: 0, xy: Vec::new(), reason: reason.into() },
+    }
+}
+
 #[derive(uniffi::Record)]
 pub struct BookLeafPixels {
     pub rgb: Vec<u8>,
