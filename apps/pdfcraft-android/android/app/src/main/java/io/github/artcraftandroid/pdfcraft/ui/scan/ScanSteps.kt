@@ -40,6 +40,10 @@ internal fun scanBordersDiscardTo(opener: ScanBordersOpener, pages: Int): String
     else -> "camera"
 }
 
+/** Single shots open the processed page with Crop available on demand. Retakes return to their caller. */
+internal fun scanDirectCaptureReview(enabled: Boolean, steps: Boolean, bar: Boolean, mode: ScanCameraMode, retaking: Boolean): Boolean =
+    enabled && steps && bar && mode == ScanCameraMode.Single && !retaking
+
 /** The Adjust borders screen open on one page: the page's key and why it opened. */
 internal data class ScanBordersOpen(val key: String, val opener: ScanBordersOpener, val openedAt: Long, val mode: String = "none")
 
@@ -157,7 +161,11 @@ internal class ScanStepsController {
     val docView = ScanDocViewState()
 
     /** The document screen opens, from [from] (`camera`, `import`, `enhance`, `borders`). */
-    fun showDocument(from: String, pages: Int) {
+    fun showDocument(from: String, pages: Int, captureGrid: Boolean = false) {
+        if (captureGrid) {
+            endReview("done", pages)
+            docView.finishBatch()
+        }
         if (document) return
         document = true
         docView.route = from

@@ -126,7 +126,7 @@ internal data class ScanLiveOutline(
  * corner moved more than [STABLE_MOVE_SHARE] of the diagonal between two of them. Corners keep
  * their order between frames even when the detector names them from another corner.
  */
-internal class ScanLiveTracker(private val frameAspect: Float = 3f / 4f, private val sureFrom: Float = STABLE_CONFIDENCE) {
+internal class ScanLiveTracker(internal var frameAspect: Float = 3f / 4f, private val sureFrom: Float = STABLE_CONFIDENCE) {
     private var smoothed: FloatArray? = null
     private var lastSeen = Long.MIN_VALUE
     private val history = ArrayDeque<Pair<Long, FloatArray>>()

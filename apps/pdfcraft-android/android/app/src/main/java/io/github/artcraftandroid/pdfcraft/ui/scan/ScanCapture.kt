@@ -55,6 +55,8 @@ internal data class ScanCapture(
     val zoom: Double = 1.0,
     /** Whether the lines of thirds were over the viewfinder (#457). */
     val grid: Boolean = false,
+    val fillPreview: Boolean? = null,
+    val quickReview: Boolean? = null,
     /** How the scan began (#617): `camera`, `import`, `shared` or `shortcut` ([ScanStart]). */
     val started: String = ScanStart.Camera.id,
     /**
@@ -78,6 +80,7 @@ internal data class ScanCapture(
         "auto_on" to autoOn, "auto_shot" to autoShot, "burst" to (merge != null), "merged" to straightened,
         "merge_setting" to (mergeSetting ?: "none"), "merge_chosen" to mergeChosen,
         "mode" to (mode ?: "none"), "zoom" to zoom, "grid" to grid, "started" to started,
+        "fill_preview" to (fillPreview ?: "none"), "quick_review" to (quickReview ?: "none"),
         "live_wanted" to liveWanted, "focus_via" to shot.via, "focus_wait_ms" to shot.focusWaitMs, "shot_ms" to shot.shotMs,
         "since_shot_ms" to shot.sinceShotMs, "auto_phase" to shot.autoPhase, "signature_known" to shot.signatureKnown, "capture_guards" to shot.guards,
     )
@@ -94,6 +97,7 @@ internal data class ScanCapture(
         .put("merge", merge?.json() ?: JSONObject.NULL)
         .put("merge_setting", mergeSetting ?: JSONObject.NULL).put("merge_chosen", mergeChosen)
         .put("mode", mode ?: JSONObject.NULL).put("zoom", zoom).put("grid", grid).put("started", started)
+        .put("fill_preview", fillPreview ?: JSONObject.NULL).put("quick_review", quickReview ?: JSONObject.NULL)
         .put("live_wanted", liveWanted).put("focus_via", shot.via).put("focus_wait_ms", shot.focusWaitMs).put("shot_ms", shot.shotMs)
         .put("since_shot_ms", shot.sinceShotMs).put("auto_phase", shot.autoPhase).put("signature_known", shot.signatureKnown).put("capture_guards", shot.guards)
         // a merged page is already cropped by the detector and its photos were deleted (#426): not raw ground truth

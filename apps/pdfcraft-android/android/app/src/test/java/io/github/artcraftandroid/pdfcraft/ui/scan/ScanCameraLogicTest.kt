@@ -212,6 +212,11 @@ class ScanCameraLogicTest {
         assertEquals(500, diag["mp10"])
         assertEquals(-1, diag["exposure_index"])
         assertEquals(640L, diag["capture_ms"])
+        assertEquals("none", diag["fill_preview"])
+        assertEquals("none", diag["quick_review"])
+        val configured = c.copy(fillPreview = true, quickReview = false)
+        assertEquals(true, configured.diag().toMap()["fill_preview"])
+        assertEquals(false, configured.json().getBoolean("quick_review"))
         // only numbers, booleans and short lowercase words reach the log
         for ((_, v) in diag) assertTrue(v is Number || v is Boolean || (v is String && v.matches(Regex("[a-z_]+"))))
 

@@ -360,6 +360,7 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
     if (fabMenu) {
         PdfSheet(onDismiss = { fabMenu = false }, dim = true) {
             SheetRow(LucideIcons.FolderOpen, stringResource(R.string.home_open_file), { fabMenu = false; onBrowse() })
+            SheetRow(LucideIcons.FolderOpen, stringResource(R.string.toolbar_label_recent_scans), { fabMenu = false; vm.openScanLibrary() })
             SheetRow(LucideIcons.Camera, stringResource(R.string.home_new_scan), { fabMenu = false; vm.startScan() })
             // straight to the photo picker, for pages already photographed (#617)
             SheetRow(LucideIcons.Images, stringResource(R.string.scan_from_photos), { fabMenu = false; vm.startScan(io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart.Import, photos = true) })
