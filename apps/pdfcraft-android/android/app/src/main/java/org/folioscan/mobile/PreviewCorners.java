@@ -31,6 +31,9 @@ final class PreviewCorners {
         }
         regions.found(Arrays.asList(points[0], points[1], points[2], points[3], points[4], points[5], points[6], points[7]));
         BorderGeometry.adjust(points, 0f);
-        return BorderGeometry.scanBounds(points, width, height);
+        // Keep the model's search window on the whole stack so both paper edges stay observable.
+        float[] parent = BorderGeometry.scanBounds(points, width, height);
+        float[] front = LearnedCorners.frontPage(context, frame, parent);
+        return front == null ? parent : front;
     }
 }

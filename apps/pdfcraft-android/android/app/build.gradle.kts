@@ -277,6 +277,7 @@ android {
         ignoreTestSources = true
     }
     ndkVersion = "29.0.14206865"
+    externalNativeBuild.ndkBuild.path = file("src/main/cpp/Android.mk")
 
     defaultConfig {
         applicationId = "io.github.mohamedref.pdfcraft"
@@ -285,6 +286,7 @@ android {
         versionCode = appVersionCode
         versionName = appVersion
         ndk { abiFilters.addAll(rustAbis) }
+        externalNativeBuild.ndkBuild.arguments += "APP_STL=c++_static"
     }
 
     signingConfigs {
