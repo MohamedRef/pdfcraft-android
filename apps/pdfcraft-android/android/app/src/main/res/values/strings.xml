@@ -2807,6 +2807,7 @@
     <string name="error_engine_render">This page couldn\'t be drawn.</string>
     <string name="error_engine_no_document">This document is no longer open.</string>
     <string name="error_engine_internal">An internal error stopped this action. If the document looks wrong, close it and open it again.</string>
+    <string name="scan_lab_finder_page_border">Optional page-border model</string>
     <string name="scan_lab_finder_colour_lines">Color and line edges</string>
     <string name="tools_lighten">Lighten</string>
     <string name="tools_neutral_grey">Neutral grayscale</string>

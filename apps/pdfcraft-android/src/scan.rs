@@ -631,8 +631,10 @@ pub enum ScanQuadSource {
     Lines,
     /// Nothing convincing was found.
     None,
-    /// Folio’s model-free still-image detector.
+    /// Model-free still-image colour and line detector.
     ColourLines,
+    /// The optional page-border model, with the bundled automatic detector as fallback.
+    PageBorder,
     PageBorder,
 }
 
@@ -971,8 +973,10 @@ pub enum ScanFinder {
     Lines,
     /// Nothing is looked for: the page is the whole photo.
     Off,
-    /// Folio’s model-free still-image detector.
+    /// Model-free still-image colour and line detector.
     ColourLines,
+    /// The optional page-border model, with the bundled automatic detector as fallback.
+    PageBorder,
 }
 
 /// How a photo is searched for its page (#288). `ScanFindOptions::default()` is what
@@ -1050,7 +1054,7 @@ pub(crate) fn find_near_in(root: &Path, photo_path: &str, options: ScanFindOptio
         timings.push(ScanTiming { stage: stage.into(), ms: u32::try_from(clock.elapsed().as_millis()).unwrap_or(u32::MAX) });
         clock = std::time::Instant::now();
     };
-    if options.finder == ScanFinder::Auto {
+    if options.finder == ScanFinder::PageBorder {
         if let Some(corners) = crate::scan_folio::borders(root, photo_path) {
             let found = corners.len() == 8 && corners.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v));
             let corners = if found { corners } else { vec![0., 0., 1., 0., 1., 1., 0., 1.] };
@@ -1088,7 +1092,7 @@ pub(crate) fn find_near_in(root: &Path, photo_path: &str, options: ScanFindOptio
     let mut found = detect_in_order(
         &photo,
         match options.finder {
-            ScanFinder::Auto => Finder::Auto,
+            ScanFinder::Auto | ScanFinder::PageBorder => Finder::Auto,
             ScanFinder::Network => Finder::Network,
             ScanFinder::Lines => Finder::Lines,
             ScanFinder::Off => Finder::Off,
@@ -1110,7 +1114,7 @@ pub(crate) fn find_near_in(root: &Path, photo_path: &str, options: ScanFindOptio
     let mut second_look = ScanSecondLook::NotAsked;
     let (mut network_sides, mut lines_sides) = (0u8, 0u8);
     let mut settled: Option<(Pyramid, Option<Refined>)> = None;
-    if options.second_look && options.refine && options.finder == ScanFinder::Auto && found.source != QuadSource::Lines {
+    if options.second_look && options.refine && matches!(options.finder, ScanFinder::Auto | ScanFinder::PageBorder) && found.source != QuadSource::Lines {
         let pyramid = Pyramid::new(photo.luma());
         let on_edges = |r: &Refined| r.sides.iter().filter(|s| s.refined).count();
         let network = found.quad.map(|q| refine(&pyramid, &q, &RefineOptions::default()));
@@ -1935,12 +1939,14 @@ pub fn scan_settle_turns(pages: Vec<Option<ScanOrientation>>) -> Vec<ScanSettled
     settle(&pages).into_iter().zip(followed(&pages)).map(|(quarter_turns, followed)| ScanSettledTurn { quarter_turns, followed }).collect()
 }
 
+#[cfg(test)]
 pub(crate) fn process_in(root: &Path, request: &ScanPageRequest) -> Result<ScanPageResult, MobileError> {
     process_sizes_in(root, request, &[]).map(|mut all| all.swap_remove(0))
 }
 
 /// [`process_in`], and the same page stored also at each size choice of `also` that is not the
 /// request's (#528), written beside it as `<name>-<size>.<ext>`: the request's first.
+#[cfg(test)]
 pub(crate) fn process_sizes_in(
     root: &Path,
     request: &ScanPageRequest,

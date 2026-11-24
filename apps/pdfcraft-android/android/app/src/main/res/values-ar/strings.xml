@@ -2439,6 +2439,7 @@
     <string name="print_binding_right">التجليد من اليمين</string>
     <string name="print_comments">طباعة التعليقات</string>
     <string name="print_explain">ستختار في الشاشة التالية الطابعة وعدد النسخ والورق.</string>
+    <string name="scan_lab_finder_page_border">نموذج حدود الصفحة الاختياري</string>
     <string name="scan_lab_finder_colour_lines">كشف الحواف باللون والخطوط</string>
     <string name="tools_lighten">تفتيح</string>
     <string name="tools_neutral_grey">رمادي محايد</string>

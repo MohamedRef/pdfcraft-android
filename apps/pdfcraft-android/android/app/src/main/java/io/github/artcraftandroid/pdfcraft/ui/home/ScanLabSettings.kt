@@ -71,6 +71,7 @@ internal fun ScanLabSettings(vm: AppViewModel) {
             ScanFinder.NETWORK to stringResource(R.string.scan_lab_finder_network),
             ScanFinder.LINES to stringResource(R.string.scan_lab_finder_lines),
             ScanFinder.COLOUR_LINES to stringResource(R.string.scan_lab_finder_colour_lines),
+            ScanFinder.PAGE_BORDER to stringResource(R.string.scan_lab_finder_page_border),
             ScanFinder.OFF to stringResource(R.string.scan_lab_finder_off),
         ),
         o.finder, { lab.update(o.copy(finder = it)) },

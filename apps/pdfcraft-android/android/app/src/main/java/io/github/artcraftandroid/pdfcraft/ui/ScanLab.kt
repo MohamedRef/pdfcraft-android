@@ -510,6 +510,7 @@ internal data class ScanLab(
             ScanFinder.LINES -> "lines"
             ScanFinder.OFF -> "off"
             ScanFinder.COLOUR_LINES -> "colour_lines"
+            ScanFinder.PAGE_BORDER -> "page_border"
         }
 
         /** The options in [text]; anything missing or not understood is the default. */

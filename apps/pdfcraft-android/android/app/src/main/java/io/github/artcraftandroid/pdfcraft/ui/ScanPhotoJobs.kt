@@ -112,8 +112,7 @@ internal fun AppViewModel.onScanPhoto(ok: Boolean) {
             f, thumb,
             flatten = io.github.artcraftandroid.pdfcraft.ui.scan.scanNewPageFlatten(scanPages.map { it.flatten }, r),
             // a look the automatic look chose for one page is not passed on (#466)
-            look = if (scanPages.isEmpty()) io.github.artcraftandroid.pdfcraft.ui.scan.ScanPageLook(ScanFilter.MagicColor)
-            else io.github.artcraftandroid.pdfcraft.ui.scan.scanLookForNewPage(scanPages.map { io.github.artcraftandroid.pdfcraft.ui.scan.scanLookToPassOn(it.look, it.auto) }, r),
+            look = io.github.artcraftandroid.pdfcraft.ui.scan.scanLookForNewPage(scanPages.map { io.github.artcraftandroid.pdfcraft.ui.scan.scanLookToPassOn(it.look, it.auto) }, r),
         )
         retakeIndex = null
         // the page waits for its edges before it is made in the background (#465)
