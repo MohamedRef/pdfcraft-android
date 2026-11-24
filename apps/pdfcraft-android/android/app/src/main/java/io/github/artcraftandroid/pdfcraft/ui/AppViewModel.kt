@@ -1685,14 +1685,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             fail(text(R.string.scan_insert_closed))
             return
         }
-        job(text(R.string.tools_scan_document)) { eng ->
-            val file = withContext(Dispatchers.IO) { copyIn(uri) }
-            try {
-                toolNow(eng, target.first, "page_insert_file", mapOf("path" to file.absolutePath, "at" to target.second))
-            } finally {
-                dropPicked(listOf(file))
-            }
-        }
+        insertPdfPages(target.first, target.second, uri)
     }
 
     /** Pictures shared from another app (#617): a scan with them as its pages, in the order shared. */
@@ -1909,11 +1902,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             FilePickKind.Insert -> {
                 val (doc, at) = insertFileAt ?: return
                 insertFileAt = null
-                viewModelScope.launch {
-                    val f = withContext(Dispatchers.IO) { copyIn(uris.first()) }
-                    // the picked copy goes once the pages are in (#105)
-                    runTool(doc, "page_insert_file", mapOf("path" to f.absolutePath, "at" to at), onSettled = { dropPicked(listOf(f)) })
-                }
+                insertPdfPages(doc, at, uris.first())
             }
             FilePickKind.Open -> open(uris.first())
             FilePickKind.MarkImage -> viewModelScope.launch {
@@ -1948,6 +1937,20 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 if (picked == null) fail(text(R.string.msg_that_file_unreadable))
                 else signing.idImport = io.github.artcraftandroid.pdfcraft.ui.viewer.IdImport(picked, picked.name, wrong = false)
             }
+        }
+    }
+
+    private fun insertPdfPages(doc: OpenDocument, at: Int, uri: Uri) {
+        viewModelScope.launch {
+            val file = try {
+                withContext(Dispatchers.IO) { copyIn(uri) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fail(text(R.string.msg_that_file_unreadable))
+                return@launch
+            }
+            runTool(doc, "page_insert_file", mapOf("path" to file.absolutePath, "at" to at), onSettled = { dropPicked(listOf(file)) })
         }
     }
 
