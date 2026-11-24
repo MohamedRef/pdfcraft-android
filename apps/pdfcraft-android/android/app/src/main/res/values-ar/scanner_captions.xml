@@ -161,7 +161,7 @@
     <string name="scan_caption_no_shadow">إزالة الظلال</string>
     <string name="scan_caption_no_text_recognized_try_a_tighter_crop_a_different_ocr_language_or_another_filter">تعذّر التعرّف على النص. جرّب تضييق القص أو تغيير لغة التعرّف أو الفلتر.</string>
     <string name="scan_caption_ocr_language">لغة التعرّف على النص</string>
-    <string name="scan_caption_ocr_language">مناطق النص · %1$s</string>
+    <string name="scan_caption_text_regions_language">مناطق النص · %1$s</string>
     <string name="scan_caption_ok">موافق</string>
     <string name="scan_caption_opening_book_spread">جارٍ فتح صفحتي الكتاب…</string>
     <string name="scan_caption_opening_camera">جارٍ فتح الكاميرا…</string>

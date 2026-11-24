@@ -161,7 +161,7 @@
     <string name="scan_caption_no_shadow">No Shadow</string>
     <string name="scan_caption_no_text_recognized_try_a_tighter_crop_a_different_ocr_language_or_another_filter">No text recognized. Try a tighter crop, a different OCR language or another filter.</string>
     <string name="scan_caption_ocr_language">OCR Language</string>
-    <string name="scan_caption_ocr_language">Text regions · %1$s</string>
+    <string name="scan_caption_text_regions_language">Text regions · %1$s</string>
     <string name="scan_caption_ok">OK</string>
     <string name="scan_caption_opening_book_spread">Opening book spread…</string>
     <string name="scan_caption_opening_camera">Opening camera…</string>

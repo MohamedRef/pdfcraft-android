@@ -37,7 +37,7 @@ final class OcrRegions {
       LinearLayout layout = activity.col();
       TextView label =
           activity.text(
-              activity.getString(R.string.scan_caption_ocr_language, result.getString("language")), 18, ScanActivity.INK, true);
+              activity.getString(R.string.scan_caption_text_regions_language, result.getString("language")), 18, ScanActivity.INK, true);
       layout.addView(label);
       Overlay layer = new Overlay(activity, preview, lines);
       layout.addView(layer, new LinearLayout.LayoutParams(-1, 0, 1));
