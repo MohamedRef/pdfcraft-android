@@ -1608,3 +1608,14 @@ fn a_file_thumbnail_fits_the_asked_size_and_keeps_the_page_shape() {
     assert!(small.width.max(small.height) >= 15);
 }
 
+#[test]
+fn android_no_shadow_preset_dispatches_to_the_verified_color_ramp() {
+    let (w, h) = (48, 36);
+    let rgb: Vec<_> =
+        (0..h).flat_map(|y| (0..w).flat_map(move |x| [(13 * x + 5 * y) as u8, (5 * x + 7 * y) as u8, (17 * x + 3 * y) as u8])).collect();
+    let actual = crate::scan_folio::folio_filter_rgb(rgb.clone(), w, h, 7).unwrap();
+    let page = pdfcraft_scan::Rgb { width: w, height: h, data: rgb };
+    let reference = pdfcraft_scan::folio_apply(&page, pdfcraft_scan::Look::ShadowBalance, 100).unwrap();
+    assert_eq!(actual, reference);
+    assert_eq!(&actual[actual.len() - 3..], &[0, 228, 143]);
+}

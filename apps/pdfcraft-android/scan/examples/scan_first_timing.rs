@@ -104,6 +104,7 @@ fn main() {
                 "lighten" => Look::Lighten,
                 "neutral_grey" => Look::NeutralGrey,
                 "invert" => Look::Invert,
+                "magic_color" => Look::MagicColor,
                 "magic_pro" => Look::MagicPro,
                 "shadow_balance" => Look::ShadowBalance,
                 "auto" => Look::Auto,

@@ -225,6 +225,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn color_ramp_keeps_the_class_three_renderer_and_class_four_dispatch_distinct() {
+        use sha2::{Digest, Sha256};
+
+        let (w, h) = (48, 36);
+        let pixels: Vec<_> =
+            (0..h).flat_map(|y| (0..w).map(move |x| [(13 * x + 5 * y) as u8, (5 * x + 7 * y) as u8, (17 * x + 3 * y) as u8])).collect();
+        assert_eq!(classify(&pixels, w, h), Scene::KeepColor);
+        // The legacy preset always ran this local paper renderer. It remains the
+        // active renderer for LiftShadows, so its previous RGB golden still applies.
+        let fallback = super::super::remove_shadow(&pixels, w, h);
+        let digest: String = Sha256::digest(fallback).iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(digest, "b03dead27d79f8098cbe1054b6162a47fc64d6d92b74c213df12464ccd110b2f");
+    }
+
+    #[test]
     fn portable_selector_routes_plain_paper_uneven_and_color_scenes() {
         let n = GRID * GRID;
         let paper = vec![[200; 3]; n];

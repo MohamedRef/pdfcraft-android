@@ -27,6 +27,7 @@ pub mod folio_adjust;
 mod folio_edges;
 pub mod foreground;
 mod folio_filters;
+mod magic_color;
 mod magic_pro;
 pub mod folio_geometry;
 #[cfg(test)]

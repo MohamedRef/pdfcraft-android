@@ -15,6 +15,7 @@ pub fn folio_detect_rgb(rgb: Vec<u8>, width: u32, height: u32) -> Vec<f32> {
 pub fn folio_filter_rgb(rgb: Vec<u8>, width: u32, height: u32, preset: i32) -> Result<Vec<u8>, MobileError> {
     let look = match preset {
         1 => Look::Lighten,
+        2 => Look::MagicColor,
         3 => Look::MagicPro,
         4 => Look::NeutralGrey,
         6 => Look::Invert,
@@ -120,7 +121,7 @@ pub(crate) fn master(root: &std::path::Path, mut request: crate::scan::ScanPageR
     use crate::scan::ScanLook;
     let preset = match request.look {
         ScanLook::Lighten | ScanLook::NeutralGrey | ScanLook::Invert if backend().is_none() => return Ok((request, false)),
-        ScanLook::MagicPro if backend().is_none() && request.document_adjustments.is_none() => return Ok((request, false)),
+        ScanLook::MagicColor | ScanLook::MagicPro if backend().is_none() && request.document_adjustments.is_none() => return Ok((request, false)),
         ScanLook::Lighten => 1,
         ScanLook::NeutralGrey => 4,
         ScanLook::Invert => 6,

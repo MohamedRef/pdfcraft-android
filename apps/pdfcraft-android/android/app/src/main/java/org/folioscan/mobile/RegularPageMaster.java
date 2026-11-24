@@ -53,7 +53,7 @@ final class RegularPageMaster {
                 + "|" + saved.corners + "|" + saved.curvedCrop + "|" + saved.turns;
         recipe += trimOnly ? "|trim" : "|result|" + batch + "|" + saved.filter + "|" + saved.brightness
                 + "|" + saved.contrast + "|" + saved.sharpness + "|" + saved.ink;
-        if (!trimOnly && saved.filter == 3 && !LearnedCorners.available(store.context)) recipe += ScanFilters.PORTABLE_MAGIC_RECIPE;
+        if (!trimOnly) recipe += ScanFilters.portableRecipe(store.context, saved.filter);
         File jpeg = new File(directory, digest(recipe) + ".jpg");
         if (!valid(jpeg)) {
             File temp = File.createTempFile("render-", ".tmp", directory);

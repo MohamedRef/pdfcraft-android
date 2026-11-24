@@ -127,7 +127,8 @@ final class MagicProPageCache {
         File directory = new File(context.getCacheDir(), "scan-page-masters");
         Files.createDirectories(directory.toPath());
         String key = digest(VERSION + "|" + source.getCanonicalPath() + "|" + source.length() + "|" + source.lastModified() + "|" + Arrays.toString(corners));
-        if (preset == 3 && !LearnedCorners.available(context)) key = digest(key + ScanFilters.PORTABLE_MAGIC_RECIPE);
+        String treatment = ScanFilters.portableRecipe(context, preset);
+        if (!treatment.isEmpty()) key = digest(key + treatment);
         File trim = new File(directory, key + "-trim.jpg");
         File result = new File(directory, key + "-" + preset + "-" + strength + "-" + brightness + "-" + contrast + "-" + detail + ".jpg");
         if (!result.isFile()) {

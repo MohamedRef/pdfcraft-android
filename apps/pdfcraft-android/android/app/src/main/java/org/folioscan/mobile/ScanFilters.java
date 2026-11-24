@@ -8,7 +8,10 @@ public final class ScanFilters {
         "Original", "Lighten", "Magic Color", "Magic Pro", "Grayscale",
         "B&W", "Invert", "No Shadow", "Eco"
     };
-    static final String PORTABLE_MAGIC_RECIPE = "|pdfcraft-magic-tone-v1";
+    static String portableRecipe(android.content.Context context, int preset) {
+        if ((preset != 3 && preset != 7) || LearnedCorners.available(context)) return "";
+        return preset == 3 ? "|pdfcraft-magic-tone-v1" : "|pdfcraft-shadow-scene-v1";
+    }
     static final int[] DISPLAY_ORDER = {0, 1, 2, 3, 7, 5, 8, 4, 6};
 
     private static android.content.Context app;
@@ -71,7 +74,7 @@ public final class ScanFilters {
                 if (learnedAvailable() && fastCpu()) {
                     // An unset local preference reads AppConfigJson.enhance_with_sharpen, initially 0.
                     image = ProPipeline.magicColor(app.getAssets(), image, false);
-                } else ClassicColor.apply(image, false);
+                } else FolioRust.apply(image, preset);
                 break;
             case 3:
                 if (learnedAvailable()) image = ProPipeline.magicPro(app.getAssets(), image);

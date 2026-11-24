@@ -44,6 +44,8 @@ pub enum Look {
     ShadowBalance,
     /// Multiscale paper illumination and locally conditioned colour and stroke response.
     MagicPro,
+    /// Classic local-paper colour response with fine-stroke sharpening.
+    MagicColor,
 }
 
 impl Look {
@@ -60,7 +62,8 @@ impl Look {
             | Look::NeutralGrey
             | Look::Invert
             | Look::ShadowBalance
-            | Look::MagicPro => None,
+            | Look::MagicPro
+            | Look::MagicColor => None,
         }
     }
 }
@@ -205,7 +208,7 @@ pub fn apply_prepared(page: &Rgb, look: Look, params: &LookParams, photos: Optio
     };
     let Some(engine) = look.engine() else {
         return Some(match look {
-            Look::Lighten | Look::NeutralGrey | Look::Invert | Look::ShadowBalance | Look::MagicPro => {
+            Look::Lighten | Look::NeutralGrey | Look::Invert | Look::ShadowBalance | Look::MagicPro | Look::MagicColor => {
                 plain(Pixels::Rgb(crate::folio_filters::apply(page, look, strength)?))
             }
             Look::BlackWhite => plain(Pixels::Bilevel(black_white(page, &BwParams { strength, dither_photos: true, dpi: params.dpi, threads })?)),

@@ -12,9 +12,11 @@ fn opaque_rgb_matches_the_reference_presets_and_adjustments() {
     let page = Rgb { data: raw, width: 48, height: 36 };
     for (look, expected) in [
         (Look::Lighten, "a8ed5783becb0a912b6bd8c4966a904210dbf5df5a33bbfc2f88b4668055eae4"),
+        (Look::MagicColor, "75e1c2742997584b86ffc5903afaa3658346b32bd7fc7ba511da256bbebea07b"),
         (Look::NeutralGrey, "ec9caaf5b40cf70641e8f9f996d0e8a7657cdc1def4945ec3b141ea1dd4b3812"),
         (Look::Invert, "d5756dd70b1d82f77cba22732f05cffafb0c785dafe44a0dd23e3eb0c6ab825d"),
-        (Look::ShadowBalance, "b03dead27d79f8098cbe1054b6162a47fc64d6d92b74c213df12464ccd110b2f"),
+        // The reference assigns the colour ramp to its detail-only scene (class 4).
+        (Look::ShadowBalance, "664fefb702b0b282e2dc89bfbc9b77a96e8410b3927a0670ce869cceccf381dc"),
     ] {
         assert_eq!(digest(&folio_apply(&page, look, 100).unwrap()), expected);
         assert_eq!(folio_apply(&page, look, 0).unwrap(), page.data);
@@ -70,4 +72,24 @@ fn portable_magic_balances_shaded_paper_and_preserves_coloured_and_fine_marks() 
     assert!(folio_apply(&Rgb { width: 1, height: 1, data: vec![] }, Look::MagicPro, 100).is_none());
     let tiny = Rgb { width: 1, height: 1, data: vec![4, 4, 4] };
     assert_eq!(crate::look::apply(&tiny, Look::MagicPro, 100), Some(crate::look::Pixels::Rgb(folio_apply(&tiny, Look::MagicPro, 100).unwrap())));
+}
+
+/// Java portable RGB goldens span partial tiles, 32x32 histogram smoothing, and each
+/// size of the replicated-edge detail box. Pixel data are generated entirely here.
+#[test]
+fn portable_magic_color_matches_classic_across_tile_and_detail_boundaries() {
+    for (width, height, expected) in [
+        (1u32, 1u32, "709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c"),
+        (7u32, 2u32, "a5b729b884b46b494e9e5486bb6690101b4ac04bf385111b3573fde1df7b4319"),
+        (707u32, 49u32, "ccf20ab1d16a5ec5e78ac9a110b43a52347b2de98599e4b876d139aae3e74cec"),
+        (405u32, 401u32, "8a1bad4101d84f79441f63efa418c6362defc9fb246c4374214a3807db445acb"),
+        (1623u32, 1601u32, "249c1b5eb4721e8c287340f96c3cf1acae9f200c17129da790905b93f7b1965b"),
+    ] {
+        let data =
+            (0..height).flat_map(|y| (0..width).flat_map(move |x| [(13 * x + 5 * y) as u8, (5 * x + 7 * y) as u8, (17 * x + 3 * y) as u8])).collect();
+        let page = Rgb { width, height, data };
+        let out = folio_apply(&page, Look::MagicColor, 100).unwrap();
+        assert_eq!(digest(&out), expected, "{width}x{height}");
+        assert_eq!(crate::look::apply(&page, Look::MagicColor, 100), Some(crate::look::Pixels::Rgb(out)));
+    }
 }

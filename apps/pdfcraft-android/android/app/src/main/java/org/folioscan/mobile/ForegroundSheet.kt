@@ -22,12 +22,17 @@ internal object ForegroundSheet {
     @JvmStatic private fun selectTile(gray: ByteArray): FloatArray? =
         folioForegroundTile(gray).takeIf { it.size == 8 }?.toFloatArray()
 
+    private fun candidate(source: Bitmap, parent: FloatArray): FloatArray? {
+        if (!available || source.config != Bitmap.Config.ARGB_8888) return null
+        return select(source, parent)?.takeIf(Images::valid)
+    }
+
     @JvmStatic fun still(context: Context, source: Bitmap, parent: FloatArray): FloatArray? {
         val enabled = OverlapCrop.enabled(context)
-        val front = if (enabled && available) select(source, parent)?.takeIf(Images::valid) else null
+        val front = if (enabled) candidate(source, parent) else null
         val decision = when {
             !enabled -> "disabled"
-            !available -> "sampler-unavailable"
+            !available || source.config != Bitmap.Config.ARGB_8888 -> "sampler-unavailable"
             front == null -> "baseline"
             else -> "recovered"
         }
@@ -36,7 +41,7 @@ internal object ForegroundSheet {
     }
 
     @JvmStatic fun find(context: Context, source: Bitmap, parent: FloatArray): FloatArray? {
-        if (!available || !Images.valid(parent) || !OverlapCrop.enabled(context)) return null
-        return select(source, parent)?.takeIf(Images::valid)
+        if (!Images.valid(parent) || !OverlapCrop.enabled(context)) return null
+        return candidate(source, parent)
     }
 }
