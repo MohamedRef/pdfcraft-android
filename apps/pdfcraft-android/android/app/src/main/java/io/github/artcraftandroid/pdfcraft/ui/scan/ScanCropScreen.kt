@@ -322,6 +322,8 @@ internal fun ScanCropScreen(page: ScanPage, index: Int, lab: ScanLab, onDone: (F
         stats = stats.copy(nudges = stats.nudges + 1)
     }
 
+    val sourceShortSide = info?.let { scanCropShortSide(corners, it.uprightW, it.uprightH) } ?: 0
+
     /**
      * Leave with [done] (Done) or not; in a pass over several pages (#515) towards [dir] (-1, +1, 0 for the tick).
      * [backEdit] is what Back's question about moved corners was answered (#783): `kept`, `dropped`, or `none` when it was not asked.
@@ -333,6 +335,7 @@ internal fun ScanCropScreen(page: ScanPage, index: Int, lab: ScanLab, onDone: (F
             movedPct = if (done) maxCornerMovePct(opened, corners, aspect) else 0.0,
             cornersOff = if (done) cornersOffPhoto(corners) else 0,
             sidesOnEdge = if (done) onEdge else stats.sidesOnEdge,
+            sourceShortSidePx = sourceShortSide,
             batchVisits = if (done && batch != null) 1 else 0,
         )
         Diag.event(
@@ -691,7 +694,12 @@ internal fun ScanCropScreen(page: ScanPage, index: Int, lab: ScanLab, onDone: (F
         }
         }
         // what Auto-detect came to (#443): always in place and a polite live region, so TalkBack reads each new line
-        val noteText = if (badShape) stringResource(R.string.scan_crop_bad_shape) else detectNote?.let { stringResource(it.text) }.orEmpty()
+        val noteText = when {
+            badShape -> stringResource(R.string.scan_crop_bad_shape)
+            detectNote != null -> detectNote?.let { stringResource(it.text) }.orEmpty()
+            held == null && lab.cropResolutionHint && scanSuggestCloser(sourceShortSide) -> stringResource(R.string.scan_crop_resolution_hint, sourceShortSide)
+            else -> ""
+        }
         Text(
             noteText, color = c.textSecondary, fontSize = 13.sp,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (noteText.isEmpty()) 0.dp else 6.dp)

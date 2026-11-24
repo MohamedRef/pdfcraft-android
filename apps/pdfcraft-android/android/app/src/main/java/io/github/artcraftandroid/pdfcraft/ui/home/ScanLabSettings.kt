@@ -107,6 +107,7 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_check_unsure, o.checkUnsure) { lab.update(o.copy(checkUnsure = it)) }
     // Auto-detect says when it finds nothing and does not repeat a search that found nothing (#443)
     Sw(R.string.scan_lab_crop_detect_note, o.cropDetectNote) { lab.update(o.copy(cropDetectNote = it)) }
+    Sw(R.string.scan_lab_crop_resolution_hint, o.cropResolutionHint) { lab.update(o.copy(cropResolutionHint = it)) }
     Sw(R.string.scan_lab_book_gutter, o.bookGutter) { lab.update(o.copy(bookGutter = it)) }
 
     SettingsHeader(stringResource(R.string.scan_lab_group_flattening))

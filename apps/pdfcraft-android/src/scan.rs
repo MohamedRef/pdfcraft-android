@@ -633,8 +633,7 @@ pub enum ScanQuadSource {
     None,
     /// Model-free still-image colour and line detector.
     ColourLines,
-    /// The optional page-border model, with the bundled automatic detector as fallback.
-    PageBorder,
+    /// The optional still-image page-border model.
     PageBorder,
 }
 
