@@ -555,6 +555,7 @@ fun CreateSourcesScreen(vm: AppViewModel) {
         SourceRow(LucideIcons.FolderOpen, stringResource(R.string.tools_browse_files)) { vm.tools.toolScreen = null; vm.pickFiles(FilePickKind.Create) }
         Text(stringResource(R.string.tools_or_make_new), color = c.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 6.dp))
         Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(c.divider))
+        SourceRow(LucideIcons.FolderOpen, stringResource(R.string.toolbar_label_recent_scans)) { vm.tools.toolScreen = null; vm.openScanLibrary() }
         SourceRow(LucideIcons.Camera, stringResource(R.string.tools_scan_document)) { vm.tools.toolScreen = null; vm.startScan() }
         SourceRow(LucideIcons.Images, stringResource(R.string.scan_from_photos)) { vm.tools.toolScreen = null; vm.startScan(io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart.Import, photos = true) }
         SourceRow(LucideIcons.BookOpen, stringResource(R.string.notebook_new)) { vm.tools.toolScreen = null; vm.study.newNotebookOpen = true }
@@ -1132,7 +1133,7 @@ fun ScanScreen(vm: AppViewModel) {
         stringResource(if (stepsOn) R.string.scan_camera_done_short else R.string.tools_save_pdf), pages.isNotEmpty(),
         {
             vm.endScanLookBatch("done")
-            if (stepsOn) vm.scanSteps.showDocument("enhance", pages.size) else vm.saveScan()
+            if (stepsOn) vm.scanSteps.showDocument("enhance", pages.size, captureGrid = vm.scanSteps.reviewing && vm.scanLab.options.quickCameraReview) else vm.saveScan()
         },
         trailing = if (deleteOnTop) {
             {

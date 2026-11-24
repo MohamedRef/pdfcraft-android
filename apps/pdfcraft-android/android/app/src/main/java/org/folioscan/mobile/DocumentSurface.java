@@ -1,0 +1,317 @@
+package org.folioscan.mobile;
+
+import io.github.artcraftandroid.pdfcraft.R;
+
+import android.app.*;
+import android.graphics.*;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+
+final class DocumentSurface {
+  final ScanActivity a;
+  final List<Store.Page> pages;
+  static final int INK = 0xff202020, TEAL = 0xff00b59c, WHITE = 0xffffffff;
+  LinearLayout container;
+  AbsListView list;
+
+  DocumentSurface(ScanActivity a) {
+    this.a = a;
+    pages = a.store.pages(a.doc);
+  }
+
+  int dp(int n) {
+    return a.dp(n);
+  }
+
+  TextView label(String s, int size, int color) {
+    TextView t = a.text(s, size, color, false);
+    t.setGravity(Gravity.CENTER);
+    return t;
+  }
+
+  TextView button(LinearLayout row, String caption, String desc, int width, Runnable action) {
+    TextView v = label(caption, 19, INK);
+    v.setContentDescription(desc);
+    v.setFocusable(true);
+    v.setOnClickListener(x -> action.run());
+    row.addView(v, new LinearLayout.LayoutParams(dp(width), -1));
+    return v;
+  }
+
+  void show() {
+    a.getWindow().setStatusBarColor(WHITE);
+    a.getWindow().setNavigationBarColor(WHITE);
+    a.getWindow()
+        .getDecorView()
+        .setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+    container = a.col();
+    container.setBackgroundColor(WHITE);
+    a.setContentView(container);
+    LinearLayout head = new LinearLayout(a);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    container.addView(head, new LinearLayout.LayoutParams(-1, dp(54)));
+    button(
+        head,
+        "←",
+        a.getString(R.string.scan_caption_back_to_library),
+        46,
+        () -> {
+          a.doc = 0;
+          a.draw();
+        });
+    TextView title = a.text(a.store.title(a.doc), 19, INK, false);
+    title.setGravity(Gravity.CENTER_VERTICAL);
+    title.setSingleLine(true);
+    title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    title.setFocusable(true);
+    head.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
+    title.setOnClickListener(v -> rename());
+    button(head, "⋮", a.getString(R.string.scan_caption_document_options), 40, this::more);
+    LinearLayout tabs = new LinearLayout(a);
+    container.addView(tabs, new LinearLayout.LayoutParams(-1, dp(46)));
+    for (int i = 0; i < 2; i++) {
+      final int tab = i;
+      LinearLayout holder = a.col();
+      holder.setGravity(Gravity.CENTER_HORIZONTAL);
+      tabs.addView(holder, new LinearLayout.LayoutParams(0, -1, 1));
+      TextView item = label(i == 0 ? a.getString(R.string.scan_caption_image) : a.getString(R.string.scan_caption_word), 16, i == a.docTab ? TEAL : INK);
+      holder.addView(item, new LinearLayout.LayoutParams(-1, 0, 1));
+      View line = new View(a);
+      line.setBackgroundColor(i == a.docTab ? TEAL : WHITE);
+      holder.addView(line, new LinearLayout.LayoutParams(dp(46), dp(3)));
+      holder.setContentDescription(i == 0 ? a.getString(R.string.scan_caption_image) : a.getString(R.string.scan_caption_recognized_text));
+      holder.setFocusable(true);
+      holder.setOnClickListener(
+          v -> {
+            a.docTab = tab;
+            a.draw();
+          });
+    }
+    boolean multi = a.docTab == 0 && pages.size() > 1;
+    if (multi) {
+      GridView grid = new GridView(a);
+      grid.setNumColumns(2);
+      grid.setHorizontalSpacing(dp(8));
+      grid.setVerticalSpacing(dp(8));
+      list=grid;
+    } else {
+      ListView single=new ListView(a);
+      single.setDivider(null);
+      list=single;
+    }
+    list.setBackgroundColor(0xfff5f5f5);
+    list.setPadding(dp(12), dp(10), dp(12), dp(8));
+    container.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+    list.setAdapter(
+        new BaseAdapter() {
+          public int getCount() {
+            return pages.size();
+          }
+
+          public Object getItem(int i) {
+            return pages.get(i);
+          }
+
+          public long getItemId(int i) {
+            return pages.get(i).id;
+          }
+
+          public View getView(int i, View recycled, ViewGroup parent) {
+            Store.Page p = pages.get(i);
+            if (a.docTab == 1) {
+              OcrPagePreview positioned = OcrPagePreview.from(a, p);
+              if (positioned != null) return positioned;
+              TextView tv =
+                  label(p.ocr.isEmpty() ? a.getString(R.string.scan_caption_extract_number, i + 1) : p.ocr, 15, INK);
+              tv.setPadding(dp(16), dp(18), dp(16), dp(18));
+              tv.setBackgroundColor(WHITE);
+              tv.setGravity(Gravity.START);
+              return tv;
+            }
+            FrameLayout tile =
+                recycled instanceof FrameLayout ? (FrameLayout) recycled : new FrameLayout(a);
+            tile.removeAllViews();
+            ImageView iv = new ImageView(a);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setBackgroundColor(WHITE);
+            tile.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+            android.util.DisplayMetrics dm = a.getResources().getDisplayMetrics();
+            int height = multi ? Math.max(dp(120), (parent.getWidth()-dp(32))*2/3) : Math.max(dp(260), (int) (dm.heightPixels * .61));
+            tile.setMinimumHeight(height);
+            tile.setLayoutParams(new AbsListView.LayoutParams(-1, height));
+            int viewWidth = parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight();
+            int previewPixels = Math.max(height, multi ? viewWidth/2 : viewWidth);
+            String token = p.file + ":" + i + ":" + previewPixels;
+            iv.setTag(token);
+            a.worker.execute(
+                () -> {
+                  try {
+                    Bitmap im = Images.render(a.store, p, previewPixels);
+                    a.handler.post(
+                        () -> {
+                          if (a.docSurface == DocumentSurface.this
+                              && iv.getParent() == tile
+                              && token.equals(iv.getTag())) iv.setImageBitmap(im);
+                          else im.recycle();
+                        });
+                  } catch (Exception ignored) {
+                  }
+                });
+            TextView position = label(multi ? String.format(Locale.getDefault(), "%02d", i+1) : (i + 1) + "/" + pages.size(), 13, WHITE);
+            position.setBackground(a.bg(0xaa242424, 2));
+            position.setPadding(dp(5), 0, dp(5), 0);
+            FrameLayout.LayoutParams badge =
+                new FrameLayout.LayoutParams(-2, dp(25), Gravity.TOP | Gravity.LEFT);
+            badge.topMargin = dp(5);
+            tile.addView(position, badge);
+            String description = a.getString(R.string.scan_caption_page_number, i + 1);
+            if (OverlapCrop.REVIEW.equals(p.corners)) {
+              String review = a.getString(R.string.scan_caption_review_crop);
+              position.append(" · " + review);
+              description += ", " + review;
+            }
+            tile.setContentDescription(description);
+            return tile;
+          }
+        });
+    list.setOnItemClickListener(
+        (parent, view, i, id) -> {
+          if (a.docTab == 1) {
+            Store.Page p = pages.get(i);
+            if (p.ocr.isEmpty()) a.readText(p);
+            else a.openSavedText(p);
+          } else open(i);
+        });
+    if (pages.isEmpty()) {
+      TextView text = label(a.getString(R.string.scan_caption_add_a_page_to_this_document), 16, INK);
+      container.addView(text);
+    }
+    LinearLayout bar = new LinearLayout(a);
+    bar.setGravity(Gravity.CENTER_VERTICAL);
+    container.addView(bar, new LinearLayout.LayoutParams(-1, dp(58)));
+    tool(
+        bar,
+        "▤",
+        "Edit PDF",
+        () -> {
+          if (!pages.isEmpty()) open(current());
+        });
+    tool(
+        bar,
+        "✎",
+        "Markup",
+        () -> {
+          if (!pages.isEmpty()) PageInk.show(a, pages.get(current()), false, a::draw);
+        });
+    tool(bar, "▣", "Add", a::addMenu);
+    tool(bar, "♧", "Share", this::share);
+    tool(bar, "⋮", "More", this::more);
+  }
+
+  int current() {
+    return Math.min(Math.max(0, list.getFirstVisiblePosition()), Math.max(0, pages.size() - 1));
+  }
+
+  void open(int index) {
+    a.active = pages.get(index).id;
+    a.nextEditor = OverlapCrop.REVIEW.equals(pages.get(index).corners) ? EditorSurface.CROP : EditorSurface.EDIT;
+    a.draw();
+  }
+
+  void rename() {
+    a.input(
+        a.getString(R.string.scan_caption_document_name),
+        a.store.title(a.doc),
+        n -> {
+          if (!n.isEmpty()) {
+            a.store.rename(a.doc, n);
+            a.draw();
+          }
+        });
+  }
+
+  void tool(LinearLayout bar, String icon, String label, Runnable r) {
+    LinearLayout cell = a.col();
+    cell.setGravity(Gravity.CENTER);
+    bar.addView(cell, new LinearLayout.LayoutParams(0, -1, 1));
+    TextView glyph = label(icon, 24, label.equals("Add") ? TEAL : INK);
+    cell.addView(glyph);
+    cell.addView(label(ScanCaption.label(a, label), 11, INK));
+    cell.setFocusable(true);
+    cell.setContentDescription(ScanCaption.label(a, label));
+    cell.setOnClickListener(v -> r.run());
+  }
+
+  void more() {
+    String[] ops = {a.getString(R.string.scan_caption_save_pdf), a.getString(R.string.scan_caption_import_files_alt), a.getString(R.string.scan_caption_rename), a.getString(R.string.scan_caption_delete_document)};
+    new AlertDialog.Builder(a)
+        .setItems(
+            ops,
+            (d, i) -> {
+              switch (i) {
+                case 0:
+                  if (!pages.isEmpty()) a.savePdf(a.doc);
+                  break;
+                case 1:
+                  a.pickImages(a.doc);
+                  break;
+                case 2:
+                  rename();
+                  break;
+                case 3:
+                  a.confirm(
+                      a.getString(R.string.scan_caption_delete_this_document_and_its_pages),
+                      () -> {
+                        a.store.removeDoc(a.doc);
+                        a.doc = 0;
+                        a.draw();
+                      });
+              }
+            })
+        .show();
+  }
+
+  void share() {
+    if (pages.isEmpty()) return;
+    Dialog dialog = new Dialog(a);
+    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    LinearLayout box = a.col();
+    box.setBackgroundColor(WHITE);
+    box.setPadding(dp(15), dp(8), dp(15), dp(8));
+    String[] kinds = {
+      a.getString(R.string.scan_caption_share_as_pdf),
+      a.getString(R.string.scan_caption_share_as_long_image),
+      a.getString(R.string.scan_caption_share_as_images),
+      a.getString(R.string.scan_caption_export_pages_as_separate_pdfs),
+      a.getString(R.string.scan_caption_save_pdf_on_device),
+      a.getString(R.string.scan_caption_save_original_page_images_zip)
+    };
+    for (int i = 0; i < kinds.length; i++) {
+      final int k = i;
+      if (k == 3 && pages.size() < 2) continue;
+      TextView btn = a.text(kinds[i], 17, INK, false);
+      btn.setGravity(Gravity.CENTER_VERTICAL);
+      btn.setPadding(dp(16), 0, dp(16), 0);
+      box.addView(btn, new LinearLayout.LayoutParams(-1, dp(56)));
+      btn.setOnClickListener(
+          v -> {
+            dialog.dismiss();
+            if (k == 0) a.sharePdf(a.doc);
+            else if (k == 3) a.sharePdf(a.doc, true);
+            else if (k == 4) a.savePdf(a.doc);
+            else if (k == 5) a.saveOriginalImages(a.doc);
+            else a.shareImages(a.doc, k == 1);
+          });
+    }
+    dialog.setContentView(box);
+    Window w = dialog.getWindow();
+    if (w != null) {
+      w.setGravity(Gravity.BOTTOM);
+      w.setBackgroundDrawableResource(android.R.color.transparent);
+      w.setLayout(-1, -2);
+    }
+    dialog.show();
+  }
+}

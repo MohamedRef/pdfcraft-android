@@ -129,7 +129,7 @@ private fun ScanCameraToggle(icon: ImageVector, label: String, on: Boolean, onCh
 
 /** The mode row above the shutter: One page, Many pages, Book. The chosen one is a filled pill in bold. */
 @Composable
-internal fun ScanCameraModeRow(mode: ScanCameraMode, bookAvailable: Boolean, onChoose: (ScanCameraMode) -> Unit) {
+internal fun ScanCameraModeRow(mode: ScanCameraMode, bookAvailable: Boolean, compact: Boolean = false, onChoose: (ScanCameraMode) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(top = 4.dp).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
@@ -139,7 +139,11 @@ internal fun ScanCameraModeRow(mode: ScanCameraMode, bookAvailable: Boolean, onC
             if (m == ScanCameraMode.Book && !bookAvailable) continue
             val chosen = m == mode
             Text(
-                stringResource(scanCameraModeName(m)),
+                stringResource(when {
+                    compact && m == ScanCameraMode.Single -> R.string.scan_camera_single_short
+                    compact && m == ScanCameraMode.Batch -> R.string.scan_camera_batch_short
+                    else -> scanCameraModeName(m)
+                }),
                 color = if (chosen) Color.Black else Color.White,
                 fontSize = 14.sp,
                 fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
@@ -219,8 +223,28 @@ internal fun ScanCameraActionBar(
     finishing: Boolean,
     onImport: () -> Unit,
     onControl: (ScanCameraControl) -> Unit,
+    inlineReview: Boolean = false,
     shutter: @Composable () -> Unit,
 ) {
+    if (inlineReview) {
+        val hasPages = controls.pages > 0 || controls.pending > 0
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                if (hasPages && ScanCameraControl.Undo in controls.shown) {
+                    ScanCameraWordButton(LucideIcons.Undo2, stringResource(R.string.common_undo), stringResource(R.string.scan_camera_undo_photo),
+                        controls.undo, filled = false, working = false) { onControl(ScanCameraControl.Undo) }
+                } else ScanImportButton(onImport)
+            }
+            shutter()
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                if (hasPages && ScanCameraControl.Done in controls.shown) {
+                    ScanCameraWordButton(LucideIcons.Check, stringResource(R.string.scan_camera_done_short), stringResource(R.string.scan_camera_done_short),
+                        controls.done, filled = true, working = finishing) { onControl(ScanCameraControl.Done) }
+                }
+            }
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { ScanImportButton(onImport) }
@@ -264,7 +288,7 @@ internal fun scanCameraBlockText(block: ScanCameraBlock): Int? = when (block) {
  * way into the scan; the count is of the pages that are in it.
  */
 @Composable
-private fun ScanReviewButton(last: ImageBitmap?, count: Int, pending: Int, block: ScanCameraBlock, onClick: () -> Unit) {
+internal fun ScanReviewButton(last: ImageBitmap?, count: Int, pending: Int, block: ScanCameraBlock, modify: Boolean = false, onClick: () -> Unit) {
     val label = pluralStringResource(R.plurals.scan_camera_review_pages, count, count)
     val reason = scanCameraBlockText(block)?.let { stringResource(it) }
     val faint = if (block == ScanCameraBlock.None || pending > 0) 1f else 0.5f
@@ -299,7 +323,7 @@ private fun ScanReviewButton(last: ImageBitmap?, count: Int, pending: Int, block
                 }
             }
         }
-        Text(stringResource(R.string.scan_camera_review_short), color = Color.White.copy(alpha = faint), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(stringResource(if (modify) R.string.scan_camera_modify else R.string.scan_camera_review_short), color = Color.White.copy(alpha = faint), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -1,0 +1,276 @@
+package org.folioscan.mobile;
+
+import io.github.artcraftandroid.pdfcraft.R;
+
+import android.app.Dialog;
+import android.graphics.*;
+import android.os.Bundle;
+import android.view.*;
+import android.widget.*;
+import org.json.*;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Handwriting is stored in normalized source-image coordinates and projected onto every output. */
+final class PageInk {
+    private static final int TEAL=0xff00b796, DARK=0xff202123, WHITE=0xffffffff;
+    private PageInk() {}
+
+    private static final class Stroke {
+        final int color;
+        final float width;
+        String effect="ink";
+        final List<float[]> points = new ArrayList<>();
+        Stroke(int color,float width){this.color=color;this.width=width;}
+    }
+
+    private static List<Stroke> decode(String json) {
+        List<Stroke> strokes=new ArrayList<>();
+        if(json==null||json.isEmpty()) return strokes;
+        try {
+            JSONArray items=new JSONArray(json);
+            for(int i=0;i<items.length();i++){
+                JSONObject item=items.getJSONObject(i);
+                Stroke stroke=new Stroke(item.getInt("color"),(float)item.getDouble("width"));
+                stroke.effect=item.optString("effect","ink");
+                JSONArray xy=item.getJSONArray("points");
+                for(int j=0;j+1<xy.length();j+=2)stroke.points.add(new float[]{(float)xy.getDouble(j),(float)xy.getDouble(j+1)});
+                if(!stroke.points.isEmpty())strokes.add(stroke);
+            }
+        } catch(JSONException e){throw new IllegalArgumentException("Cannot read the saved marks.",e);}
+        return strokes;
+    }
+    private static String encode(List<Stroke> strokes) throws JSONException {
+        JSONArray items=new JSONArray();
+        for(Stroke stroke:strokes){
+            JSONArray xy=new JSONArray();
+            for(float[] p:stroke.points){xy.put((double)p[0]);xy.put((double)p[1]);}
+            items.put(new JSONObject().put("color",stroke.color).put("width",(double)stroke.width).put("effect",stroke.effect).put("points",xy));
+        }
+        return items.toString();
+    }
+
+    private static Matrix forward(Store.Page page) {
+        float[] unit={0,0,1,0,1,1,0,1},dest=new float[8];
+        int turns=((page.turns%4)+4)%4;
+        for(int i=0;i<4;i++){
+            int j=(i+turns)%4;
+            dest[2*i]=unit[2*j];dest[2*i+1]=unit[2*j+1];
+        }
+        Matrix matrix=new Matrix();
+        if(!matrix.setPolyToPoly(Images.corners(page.corners),0,dest,0,4))throw new IllegalArgumentException("Cannot project the page corners.");
+        return matrix;
+    }
+    static void paint(Bitmap rendered,Store.Page page) {
+        if(page.ink==null||page.ink.isEmpty()||page.ink.equals("[]"))return;
+        List<Stroke> strokes=decode(page.ink);
+        Bitmap matte=blurSource(rendered,strokes);
+        try {draw(new Canvas(rendered),new RectF(0,0,rendered.getWidth(),rendered.getHeight()),forward(page),strokes,matte);}
+        finally{if(matte!=null)matte.recycle();}
+    }
+    private static Bitmap blurSource(Bitmap base,List<Stroke> strokes) {
+        for(Stroke stroke:strokes)if(stroke.effect.equals("smudge"))return reduced(base);
+        return null;
+    }
+    private static Bitmap reduced(Bitmap src) {
+        int w=Math.max(1,Math.min(85,src.getWidth()/12)),h=Math.max(1,Math.round(w*src.getHeight()/(float)src.getWidth()));
+        Bitmap result=Bitmap.createScaledBitmap(src,w,h,true);
+        return result==src?src.copy(Bitmap.Config.ARGB_8888,false):result;
+    }
+    private static void draw(Canvas canvas,RectF area,Matrix sourceToPage,List<Stroke> strokes,Bitmap matte){
+        Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+        pen.setStrokeJoin(Paint.Join.ROUND);pen.setStrokeCap(Paint.Cap.ROUND);
+        canvas.save();canvas.clipRect(area);
+        for(Stroke s:strokes){
+            if(s.points.isEmpty())continue;
+            pen.setShader(null);pen.setColor(s.color);pen.setFilterBitmap(true);
+            if(s.effect.equals("smudge") && matte!=null) {
+                BitmapShader shader=new BitmapShader(matte,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
+                Matrix map=new Matrix();map.setRectToRect(new RectF(0,0,matte.getWidth(),matte.getHeight()),area,Matrix.ScaleToFit.FILL);
+                shader.setLocalMatrix(map);pen.setShader(shader);pen.setColor(Color.WHITE);
+            }
+            pen.setStrokeWidth(Math.max(1,s.width*Math.min(area.width(),area.height())));
+            Path path=new Path();float[] p=new float[2];float firstX=0,firstY=0;
+            for(int i=0;i<s.points.size();i++){
+                sourceToPage.mapPoints(p,s.points.get(i));
+                float x=area.left+p[0]*area.width(),y=area.top+p[1]*area.height();
+                if(i==0){path.moveTo(x,y);firstX=x;firstY=y;}else path.lineTo(x,y);
+            }
+            if (s.effect.equals("eraseRect") && s.points.size() == 4) {
+                path.close();
+                pen.setStyle(Paint.Style.FILL);
+                canvas.drawPath(path, pen);
+            } else if(s.points.size()==1){pen.setStyle(Paint.Style.FILL);canvas.drawCircle(firstX,firstY,pen.getStrokeWidth()/2,pen);}
+            else{pen.setStyle(Paint.Style.STROKE);canvas.drawPath(path,pen);}
+        }
+        canvas.restore();
+    }
+
+    static void show(ScanActivity a, Store.Page page, boolean signing, Runnable refresh) {
+        Bitmap preview;
+        try{preview=Images.renderBase(a.store,page,1200);}catch(Exception e){a.error(e);return;}
+        Dialog dialog=new Dialog(a);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout panel=new LinearLayout(a);panel.setOrientation(LinearLayout.VERTICAL);panel.setBackgroundColor(DARK);
+        LinearLayout header=row(a),tools=row(a);
+        InkView sheet=new InkView(a,preview,page);
+        Button cancel=button(a,a.getString(R.string.scan_caption_cancel),dialog::dismiss);
+        TextView title=new TextView(a);title.setText(signing?a.getString(R.string.scan_caption_sign):a.getString(R.string.scan_caption_markup));title.setTextColor(WHITE);title.setTextSize(20);title.setGravity(Gravity.CENTER);
+        Button done=button(a,a.getString(R.string.scan_caption_done),()->{
+            try{
+                String value=encode(sheet.strokes);
+                String old=page.ink;page.ink=value;page.ocr="";page.ocrLayout="";
+                try{a.store.edit(page);}catch(RuntimeException e){page.ink=old;throw e;}
+                dialog.dismiss();refresh.run();
+            }catch(Exception e){a.error(e);}
+        });
+        done.setTextColor(TEAL);header.addView(cancel);header.addView(title,new LinearLayout.LayoutParams(0,-1,1));header.addView(done);
+        panel.addView(header);panel.addView(sheet,new LinearLayout.LayoutParams(-1,0,1));
+        tools.addView(button(a,a.getString(R.string.scan_caption_pen),()->{sheet.color=0xff202020;sheet.width=.006f;sheet.effect="ink";}));
+        tools.addView(button(a,a.getString(R.string.scan_caption_blue),()->{sheet.color=0xff164aa6;sheet.width=.006f;sheet.effect="ink";}));
+        if(!signing)tools.addView(button(a,a.getString(R.string.scan_caption_highlight),()->{sheet.color=0x72ffcc00;sheet.width=.052f;sheet.effect="ink";}));
+        if(!signing){
+            tools.addView(button(a,"Whiteout",()->sheet.eraseTool(false)));
+            tools.addView(button(a,"Erase rectangle",()->sheet.eraseTool(true)));
+            tools.addView(button(a,a.getString(R.string.scan_caption_erase_settings),()->sheet.eraseSettings(a)));
+            tools.addView(button(a,a.getString(R.string.scan_caption_smudge),()->{sheet.color=Color.WHITE;sheet.width=.07f;sheet.effect="smudge";}));
+        } else {
+            tools.addView(button(a,a.getString(R.string.scan_caption_save_signature),()->sheet.saveSignature(a)));
+            tools.addView(button(a,a.getString(R.string.scan_caption_insert_saved),()->sheet.chooseSignature(a)));
+        }
+        tools.addView(button(a,a.getString(R.string.scan_caption_undo),()->{if(!sheet.strokes.isEmpty()){sheet.redo.add(sheet.strokes.remove(sheet.strokes.size()-1));sheet.invalidate();}}));
+        tools.addView(button(a,a.getString(R.string.scan_caption_redo),()->{if(!sheet.redo.isEmpty()){sheet.strokes.add(sheet.redo.remove(sheet.redo.size()-1));sheet.invalidate();}}));
+        HorizontalScrollView scroll=new HorizontalScrollView(a);scroll.addView(tools);panel.addView(scroll);
+        dialog.setContentView(panel);dialog.setOnDismissListener(ignored->{preview.recycle();sheet.matte.recycle();});dialog.show();
+        Window win=dialog.getWindow();if(win!=null){win.setBackgroundDrawableResource(android.R.color.black);win.setLayout(-1,-1);}
+    }
+    private static LinearLayout row(ScanActivity a){LinearLayout l=new LinearLayout(a);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+    private static Button button(ScanActivity a,String text,Runnable action){Button b=new Button(a,null,android.R.attr.borderlessButtonStyle);b.setText(text);b.setTextColor(WHITE);b.setAllCaps(false);b.setOnClickListener(v->action.run());return b;}
+
+    private static final class InkView extends View {
+        final Bitmap bitmap,matte;final List<Stroke> strokes,redo=new ArrayList<>();final RectF bounds=new RectF();
+        final Matrix matrix,inverse=new Matrix();Stroke active;int color=0xff202020;float width=.006f;
+        final Paint imagePaint=new Paint(Paint.FILTER_BITMAP_FLAG);
+        String effect="ink";
+        int eraseColor=Color.WHITE, brushDp=5;
+        float anchorX,anchorY;
+        int initialCount;List<Stroke> placement;float placeWidth=.28f;
+        InkView(ScanActivity a,Bitmap bitmap,Store.Page page){
+            super(a);this.bitmap=bitmap;this.matte=reduced(bitmap);strokes=decode(page.ink);initialCount=strokes.size();matrix=forward(page);matrix.invert(inverse);setBackgroundColor(0xff101112);
+            setContentDescription(getContext().getString(R.string.scan_caption_draw_on_the_scanned_page_with_a_finger_or_stylus));
+        }
+        protected void onSizeChanged(int w,int h,int oldw,int oldh){
+            float s=Math.min((float)w/bitmap.getWidth(),(float)h/bitmap.getHeight());
+            float ww=bitmap.getWidth()*s,hh=bitmap.getHeight()*s;
+            bounds.set((w-ww)/2,(h-hh)/2,(w+ww)/2,(h+hh)/2);
+        }
+        protected void onDraw(Canvas c){super.onDraw(c);c.drawBitmap(bitmap,null,bounds,imagePaint);PageInk.draw(c,bounds,matrix,strokes,matte);}
+        void eraseTool(boolean rectangle) {
+            effect = rectangle ? "eraseRect" : "whiteout";
+            color = eraseColor;
+            width = brushDp * getResources().getDisplayMetrics().density /
+                    Math.max(1f, Math.min(bounds.width(), bounds.height()));
+        }
+        void eraseSettings(ScanActivity a) {
+            final int[] colors = {0xffffffff, 0xfff7f7f7, 0xfff1f1f1, 0xffdcdcdc,
+                    0xffcccccc, 0xff9c9c9c, 0xff5a5a5a, 0xff000000};
+            final int[] selection = {eraseColor};
+            LinearLayout panel = new LinearLayout(a);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout swatches = new LinearLayout(a);
+            panel.addView(swatches);
+            TextView info = new TextView(a);
+            SeekBar size = new SeekBar(a);
+            size.setMax(31);
+            size.setProgress(brushDp-1);
+            Runnable describe = () -> info.setText(String.format(java.util.Locale.ROOT,
+                    "Color #%06X   •   Brush %d dp", selection[0] & 0xffffff, size.getProgress()+1));
+            for (int value : colors) {
+                android.widget.Button swatch = new android.widget.Button(a);
+                swatch.setContentDescription(String.format(java.util.Locale.ROOT,"Choose #%06X",value & 0xffffff));
+                swatch.setBackgroundTintList(android.content.res.ColorStateList.valueOf(value));
+                swatches.addView(swatch,new LinearLayout.LayoutParams(0,-2,1));
+                swatch.setOnClickListener(v -> { selection[0]=value; describe.run(); });
+            }
+            panel.addView(info); panel.addView(size); describe.run();
+            size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                public void onStartTrackingTouch(SeekBar bar) {}
+                public void onStopTrackingTouch(SeekBar bar) {}
+                public void onProgressChanged(SeekBar bar,int value,boolean fromUser) { describe.run(); }
+            });
+            new android.app.AlertDialog.Builder(a).setTitle(getContext().getString(R.string.scan_caption_erase_settings)).setView(panel)
+                    .setNegativeButton(getContext().getString(R.string.scan_caption_cancel),null).setPositiveButton(getContext().getString(R.string.scan_caption_apply),(d,b)->{
+                        eraseColor=selection[0]; brushDp=size.getProgress()+1; eraseTool("eraseRect".equals(effect));
+                    }).show();
+        }
+        void rectangle(float endX,float endY) {
+            float left = Math.min(anchorX,endX), right = Math.max(anchorX,endX);
+            float top = Math.min(anchorY,endY), bottom = Math.max(anchorY,endY);
+            active.points.clear();
+            float[][] vertices = {{left,top}, {right,top}, {right,bottom}, {left,bottom}};
+            for (float[] point : vertices) {
+                point[0] = Math.max(0f,Math.min(1f,(point[0]-bounds.left)/bounds.width()));
+                point[1] = Math.max(0f,Math.min(1f,(point[1]-bounds.top)/bounds.height()));
+                inverse.mapPoints(point);
+                active.points.add(point);
+            }
+        }
+        public boolean onTouchEvent(MotionEvent e){
+            int type=e.getActionMasked();float x=e.getX(),y=e.getY();
+            if(type==MotionEvent.ACTION_DOWN){
+                if(!bounds.contains(x,y))return false;
+                if(placement!=null){placeSignature(x,y);return true;}
+                anchorX=x; anchorY=y;
+                active=new Stroke(color,width);active.effect=effect;strokes.add(active);redo.clear();getParent().requestDisallowInterceptTouchEvent(true);
+            } else if(active==null)return false;
+            if(type==MotionEvent.ACTION_CANCEL){strokes.remove(active);active=null;invalidate();return true;}
+            if(type==MotionEvent.ACTION_DOWN||type==MotionEvent.ACTION_MOVE||type==MotionEvent.ACTION_UP){
+                if ("eraseRect".equals(active.effect)) rectangle(x,y);
+                else {
+                    for(int i=0;i<e.getHistorySize();i++)record(e.getHistoricalX(i),e.getHistoricalY(i));
+                    record(x,y);
+                }
+                invalidate();
+                if(type==MotionEvent.ACTION_UP){active=null;performClick();}
+            }
+            return true;
+        }
+        private android.content.SharedPreferences signatures(ScanActivity a){return a.getSharedPreferences("local_signatures",android.content.Context.MODE_PRIVATE);}
+        void saveSignature(ScanActivity a){
+            if(strokes.size()<=initialCount){Toast.makeText(a,getContext().getString(R.string.scan_caption_draw_a_signature_first),Toast.LENGTH_SHORT).show();return;}
+            try {
+                List<Stroke> shaped=new ArrayList<>();RectF ext=new RectF();boolean first=true;
+                for(Stroke item:strokes.subList(initialCount,strokes.size())){
+                    Stroke copy=new Stroke(item.color,item.width);
+                    for(float[] p:item.points){float[] q=p.clone();matrix.mapPoints(q);q[0]*=bitmap.getWidth();q[1]*=bitmap.getHeight();
+                        if(first){ext.set(q[0],q[1],q[0],q[1]);first=false;}else{ext.left=Math.min(ext.left,q[0]);ext.right=Math.max(ext.right,q[0]);ext.top=Math.min(ext.top,q[1]);ext.bottom=Math.max(ext.bottom,q[1]);}copy.points.add(q);}
+                    shaped.add(copy);
+                }
+                float span=Math.max(1,ext.width());for(Stroke line:shaped)for(float[] q:line.points){q[0]=(q[0]-ext.centerX())/span;q[1]=(q[1]-ext.centerY())/span;}
+                String value=encode(shaped);a.input(getContext().getString(R.string.scan_caption_name_signature),getContext().getString(R.string.scan_caption_signature),name->{if(!name.trim().isEmpty())signatures(a).edit().putString(name.trim(),value).apply();});
+            }catch(Exception error){a.error(error);}
+        }
+        void chooseSignature(ScanActivity a){
+            String[] names=signatures(a).getAll().keySet().toArray(new String[0]);java.util.Arrays.sort(names);
+            if(names.length==0){Toast.makeText(a,getContext().getString(R.string.scan_caption_save_a_signature_first),Toast.LENGTH_SHORT).show();return;}
+            new android.app.AlertDialog.Builder(a).setTitle(getContext().getString(R.string.scan_caption_saved_signatures)).setItems(names,(d,i)->
+                new android.app.AlertDialog.Builder(a).setTitle(getContext().getString(R.string.scan_caption_signature_size)).setItems(new String[]{getContext().getString(R.string.scan_caption_small),getContext().getString(R.string.scan_caption_medium),getContext().getString(R.string.scan_caption_large)},(dialog,size)->{
+                    placement=decode(signatures(a).getString(names[i],"[]"));placeWidth=new float[]{.18f,.28f,.44f}[size];
+                    Toast.makeText(a,getContext().getString(R.string.scan_caption_tap_the_page_to_place_your_signature),Toast.LENGTH_SHORT).show();
+                }).show()).show();
+        }
+        void placeSignature(float x,float y){
+            for(Stroke item:placement){Stroke copy=new Stroke(item.color,item.width);
+                for(float[] s:item.points){float[] p={(x-bounds.left)/bounds.width()+s[0]*placeWidth,(y-bounds.top)/bounds.height()+s[1]*placeWidth*bounds.width()/bounds.height()};
+                    p[0]=Math.max(0,Math.min(1,p[0]));p[1]=Math.max(0,Math.min(1,p[1]));inverse.mapPoints(p);copy.points.add(p);}strokes.add(copy);}
+            placement=null;redo.clear();invalidate();
+        }
+        void record(float x,float y){
+            float[] p={Math.max(0,Math.min(1,(x-bounds.left)/bounds.width())),Math.max(0,Math.min(1,(y-bounds.top)/bounds.height()))};
+            inverse.mapPoints(p);
+            if(!active.points.isEmpty()){float[] last=active.points.get(active.points.size()-1);if(Math.hypot(last[0]-p[0],last[1]-p[1])<.0008)return;}
+            active.points.add(p);
+        }
+        public boolean performClick(){super.performClick();return true;}
+    }
+}

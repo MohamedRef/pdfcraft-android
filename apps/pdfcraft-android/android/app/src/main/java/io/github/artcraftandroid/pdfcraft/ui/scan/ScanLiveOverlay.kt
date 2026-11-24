@@ -1,5 +1,7 @@
 package io.github.artcraftandroid.pdfcraft.ui.scan
 
+import android.graphics.Matrix
+import androidx.camera.view.PreviewView
 import android.os.SystemClock
 import android.util.Size
 import androidx.camera.core.ImageAnalysis
@@ -40,7 +42,7 @@ internal fun scanLiveAnalysis(): ImageAnalysis = ImageAnalysis.Builder()
  * executor. The frame is copied (rows packed) and closed before the detector runs. One frame in
  * [SAMPLE] is written to the diagnostics log; the screen gets every answer through [onResult].
  */
-internal class ScanLiveAnalyzer(context: android.content.Context, private val documentMode: () -> Boolean, turnedLooks: Boolean = true, private val sheetCheck: Boolean = true, private val onResult: (ScanLiveDetection) -> Unit) : ImageAnalysis.Analyzer {
+internal class ScanLiveAnalyzer(context: android.content.Context, private val documentMode: () -> Boolean, turnedLooks: Boolean = true, private val sheetCheck: Boolean = true, private val onResult: (ScanLiveDetection, ScanFrameGeometry) -> Unit) : ImageAnalysis.Analyzer {
     private val pageOutline = org.folioscan.mobile.DocumentOutline(context.applicationContext)
     private var buffer = ByteArray(0)
     private val frames = AtomicInteger(0)
@@ -61,8 +63,10 @@ internal class ScanLiveAnalyzer(context: android.content.Context, private val do
         val plane = image.planes.firstOrNull()
         if (buffer.size != w * h * 4) buffer = ByteArray(w * h * 4)
         val copied = plane != null && scanCopyRgbaRows(plane.buffer, plane.rowStride, w, h, buffer)
+        val bufferToSensor = Matrix()
+        val mapped = image.imageInfo.sensorToBufferTransformMatrix.invert(bufferToSensor)
         image.close()
-        if (!copied) return
+        if (!copied || !mapped) return
         val started = SystemClock.elapsedRealtime()
         val angle = looks.angle
         val learned = if (documentMode()) runCatching { pageOutline.detect(buffer, w, h, rotation) }.getOrNull() else null
@@ -89,7 +93,7 @@ internal class ScanLiveAnalyzer(context: android.content.Context, private val do
         val signature = if (quad.found) scanPageSignature(buffer, w, h, rotation, points) else null
         // the averaged signature (#781): only measured, so a phone run can say whether it tells pages apart better
         val signatureMean = if (quad.found) scanPageSignature(buffer, w, h, rotation, points, SCAN_SIGNATURE_MEAN_PX) else null
-        onResult(ScanLiveDetection(points, quad.confidence, quad.meanLuma, quad.found, quad.cutOff, SystemClock.elapsedRealtime(), signature, signatureMean))
+        onResult(ScanLiveDetection(points, quad.confidence, quad.meanLuma, quad.found, quad.cutOff, SystemClock.elapsedRealtime(), signature, signatureMean), ScanFrameGeometry(w, h, rotation, bufferToSensor))
     }
 
     /** One line for the whole time the camera showed: frames looked at, how many found the page, the average and longest call. */
@@ -104,17 +108,34 @@ internal class ScanLiveAnalyzer(context: android.content.Context, private val do
     }
 }
 
+/** The detector reports fractions of the rotated analysis image. CameraX maps raw sensor pixels to the displayed preview. */
+internal class ScanFrameGeometry(val width: Int, val height: Int, val rotation: Int, private val bufferToSensor: Matrix) {
+    val aspect = if (rotation % 180 == 0) width.toFloat() / height else height.toFloat() / width
+
+    fun inView(points: FloatArray, sensorToView: Matrix): FloatArray {
+        val xy = points.copyOf()
+        for (i in xy.indices step 2) {
+            val x = points[i]
+            val y = points[i + 1]
+            xy[i] = width * when (rotation) { 90 -> y; 180 -> 1f - x; 270 -> 1f - y; else -> x }
+            xy[i + 1] = height * when (rotation) { 90 -> 1f - x; 180 -> 1f - y; 270 -> x; else -> y }
+        }
+        bufferToSensor.mapPoints(xy)
+        sensorToView.mapPoints(xy)
+        return xy
+    }
+}
+
 /** The outline over the viewfinder: filled lightly, outlined, corners marked; green once steady, faint while fading. */
 @Composable
-internal fun ScanLiveOverlay(outline: ScanLiveOutline?, accent: Color, modifier: Modifier = Modifier) {
+internal fun ScanLiveOverlay(outline: ScanLiveOutline?, frame: ScanFrameGeometry?, finder: PreviewView, modifier: Modifier = Modifier) {
     val points = outline?.points?.takeIf { it.size == 8 } ?: return
-    val color = if (outline.stable) READY else accent
+    val color = if (outline.stable) READY else Color(0xFF00CCBD)
     val alpha = if (outline.fading) 0.4f else 1f
     Canvas(modifier) {
-        val corners = (0 until 4).map { i ->
-            val p = scanFrameShareToView(points[2 * i], points[2 * i + 1], 3f / 4f, size.width, size.height)
-            Offset(p.x, p.y)
-        }
+        val transform = finder.sensorToViewTransform ?: return@Canvas
+        val xy = frame?.inView(points, transform) ?: return@Canvas
+        val corners = (0 until 4).map { i -> Offset(xy[2 * i], xy[2 * i + 1]) }
         val path = Path().apply {
             moveTo(corners[0].x, corners[0].y)
             for (i in 1 until 4) lineTo(corners[i].x, corners[i].y)

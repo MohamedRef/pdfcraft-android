@@ -6,7 +6,9 @@ import android.media.MediaActionSound
 import android.os.SystemClock
 import android.view.OrientationEventListener
 import androidx.activity.compose.BackHandler
-import androidx.camera.compose.CameraXViewfinder
+import android.hardware.display.DisplayManager
+import android.view.Surface
+import androidx.camera.view.PreviewView
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
@@ -14,8 +16,6 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.MeteringPoint
 import androidx.camera.core.Preview
-import androidx.camera.core.SurfaceOrientedMeteringPointFactory
-import androidx.camera.core.SurfaceRequest
 import androidx.camera.core.UseCaseGroup
 import androidx.camera.core.ViewPort
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
@@ -23,20 +23,19 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
-import androidx.camera.viewfinder.compose.MutableCoordinateTransformer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,6 +61,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -135,6 +136,8 @@ internal fun ScanCameraScreen(
     buttons: Boolean = false, pagePaths: List<String> = emptyList(),
     /** The capture checks (#781): which page a photo is of, a replaced focus, a failed or repeated automatic photo. Off: as before. */
     captureGuards: Boolean = true,
+    fillPreview: Boolean = true,
+    quickReview: Boolean = true,
 ) {
     val file = model.target ?: return
     BackHandler { actions.onClose() }
@@ -147,7 +150,7 @@ internal fun ScanCameraScreen(
     }
     Box(Modifier.fillMaxSize().background(Color.Black).scanCameraKeepsTouches().windowInsetsPadding(WindowInsets.safeDrawing)) {
         when (model.route) {
-            ScanCaptureRoute.InApp -> CameraView(file, model.retaking, pages, actions, model.liveOutline, model, book, bar, turnedLooks, autoEased, sheetCheck, buttons && bar, pagePaths, captureGuards)
+            ScanCaptureRoute.InApp -> CameraView(file, model.retaking, pages, actions, model.liveOutline, model, book, bar, turnedLooks, autoEased, sheetCheck, buttons && bar, pagePaths, captureGuards, fillPreview, quickReview)
             else -> if (bar) ScanCameraPermissionView(model.route, actions) else NoCameraView(model.route, actions)
         }
     }
@@ -193,7 +196,7 @@ private fun NoCameraView(route: ScanCaptureRoute, actions: ScanCameraActions) {
 @Composable
 private fun CameraView(
     file: File, retaking: Boolean, pages: List<ImageBitmap>, actions: ScanCameraActions, live: Boolean, model: ScanCameraModel, book: ScanBookController?, bar: Boolean, turnedLooks: Boolean, autoEased: Boolean, sheetCheck: Boolean,
-    controlsOn: Boolean, pagePaths: List<String>, guards: Boolean,
+    controlsOn: Boolean, pagePaths: List<String>, guards: Boolean, fillPreview: Boolean, quickReview: Boolean,
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -205,7 +208,13 @@ private fun CameraView(
         onDispose { view.keepScreenOn = false }
     }
 
-    var surfaceRequest by remember { mutableStateOf<SurfaceRequest?>(null) }
+    val finder = remember(context) {
+        PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
+    }
+    LaunchedEffect(finder, fillPreview) {
+        finder.scaleType = if (fillPreview) PreviewView.ScaleType.FILL_CENTER else PreviewView.ScaleType.FIT_CENTER
+    }
+    var frame by remember { mutableStateOf<ScanFrameGeometry?>(null) }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var failed by remember { mutableStateOf(false) }
     var torch by remember { mutableStateOf(false) }
@@ -227,7 +236,6 @@ private fun CameraView(
     DisposableEffect(Unit) { onDispose { left.set(true) } }
     // the zoom (#457): pinch or the 1×/2× button; 1× for each time the camera opens
     var zoom by remember { mutableFloatStateOf(ScanZoom.MIN) }
-    val transformer = remember { MutableCoordinateTransformer() }
     // the live outline (#295): the analyzer's answers, smoothed, and the advice under the viewfinder
     // auto-capture eased (#296): the light floor and the confidence the steady test counts as sure
     val ease = remember(autoEased) { ScanLiveEase.of(autoEased) }
@@ -288,8 +296,14 @@ private fun CameraView(
     val analysisExecutor = remember { java.util.concurrent.Executors.newSingleThreadExecutor() }
     val analyzer = remember {
         val main = ContextCompat.getMainExecutor(context)
-        ScanLiveAnalyzer(context, { book?.on != true }, turnedLooks, sheetCheck) { d ->
+        ScanLiveAnalyzer(context, { book?.on != true }, turnedLooks, sheetCheck) { d, geometry ->
             main.execute {
+                if (left.get()) return@execute
+                if (geometry.rotation != frame?.rotation || geometry.width != frame?.width || geometry.height != frame?.height) {
+                    tracker.reset()
+                }
+                tracker.frameAspect = geometry.aspect
+                frame = geometry
                 outline = tracker.update(d)
                 lastLuma = d.meanLuma
                 lumaSeen = true
@@ -311,14 +325,13 @@ private fun CameraView(
             if (live) for ((name, fields) in recorder.close(auto, SystemClock.elapsedRealtime())) Diag.event(DiagArea.Scan, name, *fields)
         }
     }
-    val density = androidx.compose.ui.platform.LocalDensity.current
     val sound = remember { MediaActionSound().apply { load(MediaActionSound.SHUTTER_CLICK) } }
     DisposableEffect(sound) { onDispose { sound.release() } }
 
     val ratio = ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
     // the sensor's sensitivity from the preview's capture results, for low-light merge (#297); -1 when not reported
     val iso = remember { java.util.concurrent.atomic.AtomicInteger(-1) }
-    val preview = remember { scanPreviewWithIso(ratio.build(), iso).apply { setSurfaceProvider { surfaceRequest = it } } }
+    val preview = remember { scanPreviewWithIso(ratio.build(), iso).apply { setSurfaceProvider(finder.surfaceProvider) } }
     var bursting by remember { mutableStateOf(false) }
     val capture = remember {
         ImageCapture.Builder()
@@ -327,6 +340,24 @@ private fun CameraView(
             .setFlashMode(ImageCapture.FLASH_MODE_OFF)
             .setResolutionSelector(ratio.setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY).build())
             .build()
+    }
+
+    // MainActivity handles orientation itself, including tablets in multi-window and 180° turns.
+    DisposableEffect(view, preview, analysis) {
+        val displays = context.getSystemService(DisplayManager::class.java)
+        fun alignDisplay() {
+            val rotation = view.display?.rotation ?: return
+            preview.targetRotation = rotation
+            analysis.targetRotation = rotation
+        }
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayChanged(id: Int) { if (view.display?.displayId == id) alignDisplay() }
+            override fun onDisplayAdded(id: Int) = Unit
+            override fun onDisplayRemoved(id: Int) = Unit
+        }
+        alignDisplay()
+        displays.registerDisplayListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
+        onDispose { displays.unregisterDisplayListener(listener) }
     }
 
     // the back main camera, the preview and the still sharing one field of view
@@ -338,7 +369,7 @@ private fun CameraView(
             return@LaunchedEffect
         }
         val group = UseCaseGroup.Builder()
-            .setViewPort(ViewPort.Builder(android.util.Rational(3, 4), android.view.Surface.ROTATION_0).setScaleType(ViewPort.FIT).build())
+            .setViewPort(ViewPort.Builder(android.util.Rational(4, 3), view.display?.rotation ?: Surface.ROTATION_0).setScaleType(ViewPort.FIT).build())
             .addUseCase(preview).addUseCase(capture)
             .apply {
                 if (live) {
@@ -362,7 +393,7 @@ private fun CameraView(
             val size = capture.resolutionInfo?.resolution
             Diag.event(
                 DiagArea.Scan, "camera_ready", "mp10" to scanMegapixelsTenths(size?.width ?: 0, size?.height ?: 0),
-                "exposure_index" to exposure.first, "exposure_step_milli" to exposure.second, "torch_available" to bound.cameraInfo.hasFlashUnit(),
+                "fill_preview" to fillPreview, "exposure_index" to exposure.first, "exposure_step_milli" to exposure.second, "torch_available" to bound.cameraInfo.hasFlashUnit(),
             )
         } catch (e: Exception) {
             failed = true
@@ -400,7 +431,8 @@ private fun CameraView(
         future.addListener({ onEnd(runCatching { future.get().isFocusSuccessful }.getOrDefault(false)) }, ContextCompat.getMainExecutor(context))
     }
 
-    fun centre(): MeteringPoint? = surfaceRequest?.resolution?.let { SurfaceOrientedMeteringPointFactory(it.width.toFloat(), it.height.toFloat()).createPoint(it.width / 2f, it.height / 2f) }
+    fun centre(): MeteringPoint? = if (finder.width > 0 && finder.height > 0)
+        finder.meteringPointFactory.createPoint(finder.width / 2f, finder.height / 2f) else null
 
     lateinit var dispatch: (ScanCameraEvent) -> Unit
 
@@ -444,7 +476,7 @@ private fun CameraView(
                 autoOn = autoOn, autoShot = auto.phase == ScanAutoPhase.Capturing && auto.auto,
                 merge = if (why.burst) ScanMergeFacts(why.id, frames = saved.size, burstMs = now - started) else null,
                 mergeSetting = model.merge.id, mergeChosen = model.mergeChosen,
-                mode = scanCameraModeId(bar, mode), zoom = ScanZoom.rounded(zoom), grid = bar && model.grid,
+                mode = scanCameraModeId(bar, mode), zoom = ScanZoom.rounded(zoom), grid = bar && model.grid, fillPreview = fillPreview, quickReview = quickReview,
                 liveWanted = snap.wanted,
                 shot = scanShotFacts(state, now, lastEnded[0].takeIf { it > 0L }, shotPhase, shotSignatureKnown, guards),
             )
@@ -528,7 +560,7 @@ private fun CameraView(
             tick = now
             val shown = tracker.at(now).also { if (it.points == null) outline = null }
             val missing = if (shown.points != null) 0L else now - (tracker.lastFoundAt ?: openedAt)
-            val wanted = scanLiveHintFor(ScanLiveScene(shown.points, outline?.stable == true, lastLuma, lastCutOff, missing), darkLuma = ease.darkLuma)
+            val wanted = scanLiveHintFor(ScanLiveScene(shown.points, outline?.stable == true, lastLuma, lastCutOff, missing), frameAspect = frame?.aspect ?: 1f, darkLuma = ease.darkLuma)
             hint = holder.update(wanted, now)
             sceneHint[0] = wanted
             hintTimes.add(wanted, stillness.still(now), now)
@@ -597,6 +629,29 @@ private fun CameraView(
         }
     }
 
+    fun cameraControl(control: ScanCameraControl) {
+        val block = controls.block(control)
+        if (block != ScanCameraBlock.None) {
+            // it cannot act now: the line under the viewfinder says why
+            blocked = block
+            blockedAt = SystemClock.elapsedRealtime()
+            Diag.event(DiagArea.Scan, "camera_action", *scanCameraActionDiag(control.id, "blocked", block, controls.pages, controls.pending))
+        } else {
+            blocked = null
+            when (control) {
+                ScanCameraControl.Review -> actions.onReview()
+                ScanCameraControl.Undo -> actions.onUndo()
+                // a photo still becoming a page is waited for; one being taken is waited for by the reducer
+                ScanCameraControl.Done -> if (controls.pending > 0) {
+                    finishing = true
+                    Diag.event(DiagArea.Scan, "camera_action", *scanCameraActionDiag(control.id, "waits", ScanCameraBlock.Busy, controls.pages, controls.pending))
+                } else {
+                    dispatch(ScanCameraEvent.Done(SystemClock.elapsedRealtime(), keepQueued = true))
+                }
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         // top (#457): close, then icons with an on/off shape: light, auto-capture, grid, and ⋮ for the phone's camera app
         if (bar) {
@@ -631,25 +686,23 @@ private fun CameraView(
                 )
             }
         }
-        // the viewfinder: the whole 4:3 frame, letterboxed
+        // Preview, focus, grid and outline share the same physical bounds.
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val request = surfaceRequest
             val viewfinderLabel = stringResource(R.string.scan_camera_viewfinder)
             Box(
-                Modifier.aspectRatio(3f / 4f).semantics { contentDescription = viewfinderLabel }
+                Modifier.fillMaxSize().clipToBounds().semantics { contentDescription = viewfinderLabel }
                     // pinch to zoom (#457), between 1× and what the camera allows
                     .pointerInput(bar, maxZoom) {
                         if (bar) detectTransformGestures { _, _, change, _ -> if (change != 1f) zoom = ScanZoom.clamp(zoom * change, maxZoom) }
                     },
             ) {
-                if (request != null && !failed) {
+                if (!failed) {
                     var ring by remember { mutableStateOf<Offset?>(null) }
-                    CameraXViewfinder(
-                        request,
-                        Modifier.fillMaxSize().pointerInput(request) {
+                    AndroidView(factory = { finder }, modifier = Modifier.fillMaxSize())
+                    Box(
+                        Modifier.fillMaxSize().pointerInput(finder) {
                             detectTapGestures { tap ->
-                                val point = with(transformer) { tap.transform() }
-                                val p = SurfaceOrientedMeteringPointFactory(request.resolution.width.toFloat(), request.resolution.height.toFloat()).createPoint(point.x, point.y)
+                                val p = finder.meteringPointFactory.createPoint(tap.x, tap.y)
                                 ring = tap
                                 dispatch(ScanCameraEvent.TapFocus(SystemClock.elapsedRealtime()))
                                 // this focus's number: it replaces a focus in progress, whose result is then not acted on (#781)
@@ -661,15 +714,22 @@ private fun CameraView(
                                 }
                             }
                         },
-                        coordinateTransformer = transformer,
-                        contentScale = ContentScale.Fit,
                     )
-                    if (live) ScanLiveOverlay(outline, androidx.compose.ui.graphics.Color(0xFF64B5F6), Modifier.fillMaxSize())
+                    if (live) ScanLiveOverlay(outline, frame, finder, Modifier.fillMaxSize())
                     ring?.let { at ->
                         Box(
-                            Modifier.padding(start = with(density) { (at.x - 28.dp.toPx()).coerceAtLeast(0f).toDp() }, top = with(density) { (at.y - 28.dp.toPx()).coerceAtLeast(0f).toDp() })
+                            Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).absoluteOffset {
+                                androidx.compose.ui.unit.IntOffset(at.x.toInt() - 28.dp.roundToPx(), at.y.toInt() - 28.dp.roundToPx())
+                            }
                                 .size(56.dp).border(2.dp, Color.White, CircleShape),
                         )
+                    }
+                }
+                if (quickReview && ScanCameraControl.Review in controls.shown && (controls.pages > 0 || controls.pending > 0)) {
+                    Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))) {
+                        ScanReviewButton(pages.lastOrNull(), controls.pages, controls.pending, controls.review, modify = true) {
+                            cameraControl(ScanCameraControl.Review)
+                        }
                     }
                 }
                 // book mode (#303): a line down the middle of the frame for the book's spine
@@ -741,7 +801,7 @@ private fun CameraView(
                     CircularProgressIndicator(progress = { auto.armProgress(tick) }, modifier = Modifier.size(84.dp), color = Color(0xFF81C784), strokeWidth = 4.dp)
                 }
                 Box(
-                    Modifier.size(72.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape).padding(6.dp).clip(CircleShape)
+                    Modifier.size(72.dp).clip(CircleShape).border(4.dp, if (quickReview) Color(0xFF00CCBD) else Color.White, CircleShape).padding(6.dp).clip(CircleShape)
                         .background(if (ready) Color.White else Color.Gray)
                         .clickable(enabled = ready, role = Role.Button) {
                             shutterAt = SystemClock.elapsedRealtime()
@@ -764,33 +824,13 @@ private fun CameraView(
         val done = { dispatch(ScanCameraEvent.Done(SystemClock.elapsedRealtime())) }
         if (bar) {
             // the mode row above the shutter (#457); a retake is one photo whatever the mode
-            if (!retaking) ScanCameraModeRow(mode, book != null) { model.updateMode(it, book) }
+            if (!retaking) ScanCameraModeRow(mode, book != null, compact = quickReview) { model.updateMode(it, book) }
             if (controlsOn) {
                 // bottom (#780): Import and Review pages, the shutter, Undo and Done, each a button in a place of its own
                 ScanCameraActionBar(
                     controls, if (retaking) null else pages.lastOrNull(), finishing || state.doneQueued, actions.onImport,
-                    onControl = { control ->
-                        val block = controls.block(control)
-                        if (block != ScanCameraBlock.None) {
-                            // it cannot act now: the line under the viewfinder says why
-                            blocked = block
-                            blockedAt = SystemClock.elapsedRealtime()
-                            Diag.event(DiagArea.Scan, "camera_action", *scanCameraActionDiag(control.id, "blocked", block, controls.pages, controls.pending))
-                        } else {
-                            blocked = null
-                            when (control) {
-                                ScanCameraControl.Review -> actions.onReview()
-                                ScanCameraControl.Undo -> actions.onUndo()
-                                // a photo still becoming a page is waited for; one being taken is waited for by the reducer
-                                ScanCameraControl.Done -> if (controls.pending > 0) {
-                                    finishing = true
-                                    Diag.event(DiagArea.Scan, "camera_action", *scanCameraActionDiag(control.id, "waits", ScanCameraBlock.Busy, controls.pages, controls.pending))
-                                } else {
-                                    dispatch(ScanCameraEvent.Done(SystemClock.elapsedRealtime(), keepQueued = true))
-                                }
-                            }
-                        }
-                    },
+                    onControl = ::cameraControl,
+                    inlineReview = quickReview,
                     shutter = shutter,
                 )
                 return@Column

@@ -1,0 +1,901 @@
+package org.folioscan.mobile;
+
+import io.github.artcraftandroid.pdfcraft.R;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.view.*;
+import android.widget.*;
+import java.io.File;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+
+final class EditorSurface {
+  static final int DARK = 0xff1c1c1e,
+      BAR = 0xff2c2c2e,
+      LIGHT = 0xfff7f7f7,
+      TEXT = 0xff212121,
+      TEAL = 0xff00b796,
+      WHITE = 0xffffffff;
+  static final int EDIT = 0, CROP = 1, FILTER = 2, ADJUST = 3;
+  final ScanActivity a;
+  final List<Store.Page> pages;
+  final int index;
+  final Store.Page page;
+  int screen;
+  int channel = 0;
+  boolean applyAll;
+  int cropTurns;
+  boolean cropFullTapped;
+  int[] adjustmentBackup;
+  float[] cropOriginal;
+  final AtomicInteger generation = new AtomicInteger();
+  int[] snapshot;
+  boolean held;
+  CropView cropper;
+  boolean draftCurve;
+  Bitmap source;
+  LinearLayout layout, panel;
+  ImageView photo;
+  TextView sliderText, compareButton;
+  Bitmap compareBitmap;
+  String compareKey;
+
+  EditorSurface(
+      ScanActivity activity, List<Store.Page> items, int selected, int start, Bundle state) {
+    a = activity;
+    pages = items;
+    index = selected;
+    page = items.get(selected);
+    screen = start;
+    if (state != null && state.getLong("page") == page.id) {
+      screen = state.getInt("screen");
+      channel = state.getInt("channel");
+      applyAll = state.getBoolean("applyAll");
+      snapshot = state.getIntArray("snapshot");
+      adjustmentBackup = state.getIntArray("adjustmentBackup");
+      cropFullTapped = state.getBoolean("cropFullTapped");
+      draftCurve = state.getBoolean("draftCurve", page.curvedCrop);
+      page.turns = state.getInt("turns", page.turns);
+      page.filter = state.getInt("filter");
+      page.brightness = state.getInt("brightness");
+      page.contrast = state.getInt("contrast");
+      page.sharpness = state.getInt("sharpness", Store.NEUTRAL_DETAIL);
+      if (!state.getBoolean("nativeDetailScale")) {
+        page.sharpness = Store.migrateLegacyDetail(state.getInt("sharpness"));
+        if (snapshot != null && snapshot.length >= 4) snapshot[3] = Store.migrateLegacyDetail(snapshot[3]);
+        if (adjustmentBackup != null && adjustmentBackup.length >= 3) adjustmentBackup[2] = Store.migrateLegacyDetail(adjustmentBackup[2]);
+      }
+      cropTurns = state.getInt("cropTurns");
+      cropOriginal = state.getFloatArray("crop");
+    }
+    if (screen == CROP && cropOriginal == null) {
+      draftCurve = page.curvedCrop;
+      cropTurns = page.turns;
+      cropOriginal = Images.corners(page.corners);
+    }
+    if (screen == FILTER && snapshot == null) remember();
+    show();
+  }
+
+  Bundle save() {
+    Bundle b = new Bundle();
+    b.putLong("page", page.id);
+    b.putInt("screen", screen);
+    b.putInt("channel", channel);
+    b.putBoolean("applyAll",applyAll);
+    b.putIntArray("snapshot", snapshot);
+    b.putIntArray("adjustmentBackup", adjustmentBackup);
+    b.putBoolean("cropFullTapped", cropFullTapped);
+    b.putInt("turns", page.turns);
+    b.putInt("filter", page.filter);
+    b.putInt("brightness", page.brightness);
+    b.putInt("contrast", page.contrast);
+    b.putInt("sharpness", page.sharpness);
+    b.putBoolean("nativeDetailScale",true);
+    b.putInt("cropTurns", cropTurns);
+    b.putBoolean("draftCurve", draftCurve);
+    if (cropper != null) b.putFloatArray("crop", remap(cropper.q, 4 - cropTurns));
+    return b;
+  }
+
+  void remember() {
+    snapshot = new int[] {page.filter, page.brightness, page.contrast, page.sharpness, page.turns};
+  }
+
+  void revert() {
+    if (snapshot != null) {
+      page.filter = snapshot[0];
+      page.brightness = snapshot[1];
+      page.contrast = snapshot[2];
+      page.sharpness = snapshot[3];
+      if (snapshot.length > 4) page.turns = snapshot[4];
+    }
+    snapshot = null;
+  }
+
+  int dp(float n) {
+    return a.dp(n);
+  }
+
+  LinearLayout line(int color) {
+    LinearLayout l = new LinearLayout(a);
+    l.setOrientation(LinearLayout.HORIZONTAL);
+    l.setGravity(Gravity.CENTER_VERTICAL);
+    l.setBackgroundColor(color);
+    return l;
+  }
+
+  TextView label(String text, int size, int color) {
+    TextView t = a.text(text, size, color, false);
+    t.setGravity(Gravity.CENTER);
+    return t;
+  }
+
+  TextView action(LinearLayout bar, String icon, String caption, boolean light, Runnable r) {
+    LinearLayout item = new LinearLayout(a);
+    item.setOrientation(LinearLayout.VERTICAL);
+    item.setGravity(Gravity.CENTER);
+    item.setContentDescription(ScanCaption.label(a, caption));
+    item.setFocusable(true);
+    item.setOnClickListener(v -> r.run());
+    String drawn = null;
+    switch (caption) {
+      case "Left": drawn = screen == CROP ? "Crop left" : "Rotate page"; break;
+      case "Right": drawn = "Crop right"; break;
+      case "All": case "Auto Detect": drawn = "Whole page"; break;
+      case "Crop": drawn = "Whole page"; break;
+      case "Next": drawn = "Page next"; break;
+      case "Markup": drawn = "Markup pen"; break;
+      case "Extract Text": drawn = "Extract selection"; break;
+      case "Sign": drawn = "Sign page"; break;
+    }
+    if (drawn == null) item.addView(label(icon, 23, light ? TEXT : WHITE),
+        new LinearLayout.LayoutParams(-1, dp(26)));
+    else {
+      View symbol = new UiIcon(a, drawn, light ? TEXT : 0xfff4f4f4, false);
+      LinearLayout.LayoutParams iconArea = new LinearLayout.LayoutParams(dp(24), dp(24));
+      iconArea.bottomMargin = dp(2);
+      item.addView(symbol, iconArea);
+    }
+    TextView text = label(ScanCaption.label(a, caption), 11, light ? TEXT : WHITE);
+    text.setMaxLines(1);
+    item.addView(text);
+    if (screen == FILTER) {
+      LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(0, -1, 1);
+      slot.rightMargin = dp(1);
+      bar.addView(item, slot);
+    } else bar.addView(item, new LinearLayout.LayoutParams(0, -1, 1));
+    return text;
+  }
+
+  TextView topButton(
+      LinearLayout top, String icon, String description, Runnable click, boolean light) {
+    TextView t = label(icon, 26, light ? TEXT : WHITE);
+    t.setContentDescription(description);
+    t.setFocusable(true);
+    t.setOnClickListener(v -> click.run());
+    top.addView(t, new LinearLayout.LayoutParams(dp(56), -1));
+    return t;
+  }
+
+  void done(LinearLayout bar, Runnable action) {
+    LinearLayout box = new LinearLayout(a);
+    box.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+    box.setPadding(0, 0, dp(2), 0);
+    FrameLayout b = new FrameLayout(a);
+    b.addView(new UiIcon(a, "Confirm page", WHITE, false),
+        new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+    b.setContentDescription(a.getString(R.string.scan_caption_finish));
+    b.setFocusable(true);
+    b.setBackground(a.bg(TEAL, 4));
+    b.setOnClickListener(v -> action.run());
+    box.addView(b, new LinearLayout.LayoutParams(dp(56), dp(32)));
+    bar.addView(box, new LinearLayout.LayoutParams(dp(74), -1));
+  }
+
+  void show() {
+    generation.incrementAndGet();
+    held = false;
+    cropper = null;
+    photo = null;
+    compareButton = null;
+    a.getWindow().setStatusBarColor(DARK);
+    a.getWindow().setNavigationBarColor(DARK);
+    a.getWindow().getDecorView().setSystemUiVisibility(0);
+    layout = a.col();
+    layout.setBackgroundColor(0xff000000);
+    a.setContentView(layout);
+    LinearLayout top = line(DARK);
+    layout.addView(top, new LinearLayout.LayoutParams(-1, dp(56)));
+    topButton(top, "←", a.getString(R.string.scan_caption_back), this::back, false);
+    String heading = screen == CROP ? a.getString(R.string.scan_caption_crop) : screen == FILTER ? a.getString(R.string.scan_caption_enhance) + (index + 1) + "/" + pages.size() : a.store.title(page.doc);
+    TextView title = label(heading, 18, WHITE);
+    title.setSingleLine(true);
+    title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    if (screen == EDIT || screen == ADJUST) {
+      title.setPaintFlags(title.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
+      title.setContentDescription(a.getString(R.string.scan_caption_rename_document));
+      title.setOnClickListener(
+          v ->
+              a.input(
+                  a.getString(R.string.scan_caption_document_name),
+                  a.store.title(page.doc),
+                  n -> {
+                    if (!n.isEmpty()) {
+                      a.store.rename(page.doc, n);
+                      show();
+                    }
+                  }));
+    }
+    top.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
+    if (screen == FILTER && pages.size()>1) {
+      CheckBox all = new CheckBox(a);
+      all.setText(a.getString(R.string.scan_caption_apply_to_all_pages));
+      all.setTextColor(WHITE);
+      all.setChecked(applyAll);
+      all.setOnCheckedChangeListener((v,checked)->applyAll=checked);
+      top.addView(all);
+    }
+    if (screen == EDIT) topButton(top, "⋮", a.getString(R.string.scan_caption_page_options), this::options, false);
+    if (screen == CROP) {
+      if (LearnedCorners.available(a)) topButton(top, "⋮", a.getString(R.string.scan_caption_crop_options), () ->
+          new AlertDialog.Builder(a).setTitle(a.getString(R.string.scan_caption_crop_options))
+              .setMultiChoiceItems(new String[]{a.getString(R.string.scan_caption_curved_crop_for_classic_filters)}, new boolean[]{draftCurve},
+                  (dialog, index, checked) -> draftCurve = checked)
+              .setPositiveButton(a.getString(R.string.scan_caption_done), null).show(), false);
+      crop();
+      return;
+    }
+    FrameLayout stage = new FrameLayout(a);
+    stage.setBackgroundColor(0xff000000);
+    layout.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
+    photo = new ImageView(a);
+    photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    if (screen == FILTER) photo.setPadding(dp(15), dp(15), dp(15), dp(15));
+    else photo.setPadding(dp(5), dp(9), dp(5), dp(9));
+    photo.setContentDescription(a.getString(R.string.scan_caption_processed_scan_preview));
+    FrameLayout.LayoutParams imageArea = new FrameLayout.LayoutParams(-1, -1);
+    if (screen == FILTER) imageArea.setMargins(dp(10), 0, dp(10), dp(10));
+    stage.addView(photo, imageArea);
+    if (screen == EDIT && pages.size() > 1) {
+      android.view.GestureDetector gestures = new android.view.GestureDetector(a,
+          new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent event) { return true; }
+            @Override public boolean onFling(MotionEvent start, MotionEvent end, float vx, float vy) {
+              if (start == null || end == null) return false;
+              float dx = end.getX() - start.getX();
+              float dy = end.getY() - start.getY();
+              if (Math.abs(dx) < dp(48) || Math.abs(dx) < 1.4f * Math.abs(dy)) return false;
+              jump(index + (dx < 0 ? 1 : -1));
+              return true;
+            }
+          });
+      photo.setOnTouchListener((view, event) -> gestures.onTouchEvent(event));
+    }
+    if (screen != ADJUST) {
+      LinearLayout cmp = line(0x00000000);
+      FrameLayout.LayoutParams cp =
+          new FrameLayout.LayoutParams(-2, dp(35), Gravity.RIGHT | Gravity.TOP);
+      cp.topMargin = dp(6);
+      cp.rightMargin = dp(8);
+      stage.addView(cmp, cp);
+      compare(cmp);
+    }
+    photo.addOnLayoutChangeListener((view, left, topEdge, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+      if (view == photo && (right - left != oldRight - oldLeft ||
+          bottom - topEdge != oldBottom - oldTop)) preview();
+    });
+    if (screen == EDIT) {
+      LinearLayout nav = line(DARK);
+      layout.addView(nav, new LinearLayout.LayoutParams(-1, dp(43)));
+      TextView prev = label("‹", 28, WHITE);
+      prev.setContentDescription(a.getString(R.string.scan_caption_previous_page));
+      prev.setEnabled(index > 0);
+      prev.setAlpha(index > 0 ? 1f : .3f);
+      prev.setOnClickListener(v -> jump(index - 1));
+      nav.addView(prev, new LinearLayout.LayoutParams(0, -1, 1));
+      nav.addView(
+          label((index + 1) + " / " + pages.size(), 15, WHITE),
+          new LinearLayout.LayoutParams(dp(80), -1));
+      TextView next = label("›", 28, WHITE);
+      next.setContentDescription(a.getString(R.string.scan_caption_next_page));
+      next.setEnabled(index + 1 < pages.size());
+      next.setAlpha(index + 1 < pages.size() ? 1f : .3f);
+      next.setOnClickListener(v -> jump(index + 1));
+      nav.addView(next, new LinearLayout.LayoutParams(0, -1, 1));
+      LinearLayout bar = line(BAR);
+      layout.addView(bar, new LinearLayout.LayoutParams(-1, dp(64)));
+      action(bar, "＋", "Add", false, () -> a.addMenu());
+      action(bar, "◉", "Retake", false, () -> a.retake(page));
+      action(
+          bar,
+          "↶",
+          "Left",
+          false,
+          () -> {
+            page.turns = (page.turns + 3) % 4;
+            storeEdit();
+            preview();
+          });
+      action(
+          bar,
+          "◐",
+          "Filter",
+          false,
+          () -> {
+            remember();
+            screen = FILTER;
+            show();
+          });
+      action(
+          bar,
+          "⌗",
+          cropLabel(),
+          false,
+          () -> {
+            draftCurve = page.curvedCrop;
+            cropTurns = page.turns;
+            cropOriginal = Images.corners(page.corners);
+            screen = CROP;
+            show();
+          });
+      done(bar, this::leave);
+    } else if (screen == FILTER) {
+      filters();
+    } else adjustments();
+  }
+
+  void jump(int n) {
+    if (n >= 0 && n < pages.size()) {
+      a.active = pages.get(n).id;
+      a.draw();
+    }
+  }
+
+  void storeEdit() {
+    storeEdit(false);
+  }
+
+  void storeEdit(boolean applyToAll) {
+    page.ocr = "";
+    page.batchRender = pages.size() > 1;
+    a.store.edit(page, applyToAll);
+  }
+
+  void leave() {
+    a.active = 0;
+    a.draw();
+  }
+
+  boolean back() {
+    if (screen == EDIT) {
+      leave();
+      return true;
+    }
+    if (screen == ADJUST) {
+      if (adjustmentBackup != null) {
+        page.contrast = adjustmentBackup[0];
+        page.brightness = adjustmentBackup[1];
+        page.sharpness = adjustmentBackup[2];
+      }
+      adjustmentBackup = null;
+      screen = FILTER;
+      show();
+      return true;
+    }
+    if (screen == FILTER) {
+      revert();
+      a.store.edit(page);
+      draftCurve = page.curvedCrop;
+      cropTurns = page.turns;
+      cropOriginal = Images.corners(page.corners);
+      screen = CROP;
+      show();
+      return true;
+    }
+    screen = EDIT;
+    show();
+    return true;
+  }
+
+  void options() {
+    String[] names = {a.getString(R.string.scan_caption_read_text), a.getString(R.string.scan_caption_view_saved_text), a.getString(R.string.scan_caption_move_earlier), a.getString(R.string.scan_caption_move_later), a.getString(R.string.scan_caption_remove_page), a.getString(R.string.scan_caption_split_book_spread)};
+    new AlertDialog.Builder(a)
+        .setItems(
+            names,
+            (dlg, i) -> {
+              switch (i) {
+                case 0:
+                  a.readText(page);
+                  break;
+                case 1:
+                  a.openSavedText(page);
+                  break;
+                case 2:
+                  if (index > 0) {
+                    a.store.swap(page, pages.get(index - 1));
+                    a.draw();
+                  }
+                  break;
+                case 3:
+                  if (index + 1 < pages.size()) {
+                    a.store.swap(page, pages.get(index + 1));
+                    a.draw();
+                  }
+                  break;
+                case 5:
+                  a.splitStoredSpread(page);
+                  break;
+                case 4:
+                  a.confirm(
+                      a.getString(R.string.scan_caption_remove_this_page),
+                      () -> {
+                        a.store.remove(page);
+                        leave();
+                      });
+                  break;
+              }
+            })
+        .show();
+  }
+
+  void preview() {
+    int id = generation.incrementAndGet();
+    final ImageView dst = photo;
+    if (dst == null || dst.getWidth() == 0 || dst.getHeight() == 0) return;
+    int previewPixels = previewPixels(dst);
+    Store.Page current = new Store.Page();
+    current.file = page.file;
+    current.curvedCrop = page.curvedCrop;
+    current.batchRender = page.batchRender;
+    current.turns = page.turns;
+    current.filter = page.filter;
+    current.corners = page.corners;
+    current.brightness = page.brightness;
+    current.contrast = page.contrast;
+    current.sharpness = page.sharpness;
+    current.ink = page.ink;
+    boolean adjusting = screen == ADJUST;
+    boolean pickingFilter = screen == FILTER;
+    boolean multiPage = pages.size() > 1;
+    a.worker.execute(
+        () -> {
+          if (generation.get() != id) return;
+          try {
+            Bitmap result;
+            if (adjusting) result = Images.renderAdjustmentPreview(a.store, current, multiPage);
+            else if (pickingFilter) result = Images.renderLive(a.store, current, previewPixels);
+            else result = Images.render(a.store, current, previewPixels);
+            a.handler.post(
+                () -> {
+                  if (generation.get() == id && !held && a.editor == this && !a.isDestroyed())
+                    dst.setImageBitmap(result);
+                  else result.recycle();
+                });
+          } catch (Exception e) {
+            a.handler.post(
+                () -> {
+                  if (generation.get() == id && a.editor == this) a.error(e);
+                });
+          }
+        });
+  }
+
+  void compare(LinearLayout l) {
+    TextView b = label(a.getString(R.string.scan_caption_compare), 14, WHITE);
+    b.setContentDescription(a.getString(R.string.scan_caption_hold_to_compare_before_enhancement));
+    compareButton = b;
+    b.setVisibility(page.filter == 0 ? View.GONE : View.VISIBLE);
+    b.setBackground(a.bg(0xa9666666, 15));
+    l.addView(b, new LinearLayout.LayoutParams(dp(90), dp(28)));
+    b.setOnTouchListener(
+        (v, event) -> {
+          switch (event.getAction()) {
+            case MotionEvent.ACTION_DOWN:
+              held = true;
+              v.setPressed(true);
+              showUnfilteredCrop();
+              return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+              held = false;
+              v.setPressed(false);
+              preview();
+              v.performClick();
+              return true;
+            default:
+              return true;
+          }
+        });
+  }
+
+  private static int previewPixels(ImageView view) {
+    // Sample the saved page at the physical resolution of the available image area.
+    return Math.max(1, Math.max(view.getWidth() - view.getPaddingLeft() - view.getPaddingRight(),
+                               view.getHeight() - view.getPaddingTop() - view.getPaddingBottom()));
+  }
+
+  private void showUnfilteredCrop() {
+    final int previewPixels = previewPixels(photo);
+    final boolean magicPro = page.filter == 3;
+    String key = page.file + "|" + page.corners + "|" + page.turns + "|" + page.filter + "|" + page.curvedCrop + "|" + previewPixels;
+    if (key.equals(compareKey) && compareBitmap != null) {
+      photo.setImageBitmap(compareBitmap);
+      return;
+    }
+    Store.Page neutral = new Store.Page();
+    neutral.file = page.file;
+    neutral.curvedCrop = page.curvedCrop;
+    neutral.turns = page.turns;
+    neutral.corners = page.corners;
+    ImageView destination = photo;
+    int request = generation.incrementAndGet();
+    a.worker.execute(() -> {
+      if (request != generation.get()) return;
+      try {
+        Bitmap result = magicPro ? MagicProPageCache.before(a.store, neutral, previewPixels)
+            : Images.renderBase(a.store, neutral, previewPixels);
+        a.handler.post(() -> {
+          if (request != generation.get() || !held || a.editor != this || a.isDestroyed()) {
+            result.recycle();
+            return;
+          }
+          compareKey = key;
+          compareBitmap = result;
+          destination.setImageBitmap(result);
+        });
+      } catch (Exception failure) {
+        a.handler.post(() -> {
+          if (held && request == generation.get() && a.editor == this) a.error(failure);
+        });
+      }
+    });
+  }
+
+  private String cropLabel() {
+    return OverlapCrop.REVIEW.equals(page.corners) ? a.getString(R.string.scan_caption_review_crop) : "Crop";
+  }
+
+  void crop() {
+    try {
+      PageJpeg working = PageJpeg.describe(new File(a.store.photos, page.file));
+      if (source == null) source = working.read(1080);
+      Bitmap display = source;
+      if (cropTurns % 4 != 0) {
+        Matrix m = new Matrix();
+        m.setRotate(90 * (cropTurns % 4));
+        display = Bitmap.createBitmap(source, 0, 0, source.getWidth(), source.getHeight(), m, true);
+      }
+      cropper = new CropView(a, display, remap(cropOriginal, cropTurns));
+      cropper.setBackgroundColor(0xff000000);
+      // The ordinary crop view has 10dp side and bottom margins and a 15dp image inset.
+      LinearLayout.LayoutParams imageArea = new LinearLayout.LayoutParams(-1, 0, 1);
+      imageArea.setMargins(dp(10), 0, dp(10), dp(10));
+      cropper.setPadding(dp(15), dp(15), dp(15), dp(15));
+      layout.addView(cropper, imageArea);
+      LinearLayout bar = line(BAR);
+      bar.setPadding(dp(12), 0, dp(12), 0);
+      layout.addView(bar, new LinearLayout.LayoutParams(-1, dp(56)));
+      action(bar, "↶", "Left", false, () -> rotateCrop(3));
+      action(bar, "↷", "Right", false, () -> rotateCrop(1));
+      final TextView[] cropMode = new TextView[1];
+      cropMode[0] =
+          action(
+              bar,
+              "⛶",
+              cropFullTapped ? "Auto Detect" : "All",
+              false,
+              () -> {
+                cropper.q =
+                    cropFullTapped
+                        ? remap(Images.guess(a.store, new File(a.store.photos, page.file), source), cropTurns)
+                        : Images.corners(Store.FULL);
+                cropFullTapped = !cropFullTapped;
+                cropMode[0].setText(cropFullTapped ? a.getString(R.string.scan_caption_auto_detect) : a.getString(R.string.scan_caption_all));
+                ((View) cropMode[0].getParent())
+                    .setContentDescription(cropFullTapped ? a.getString(R.string.scan_caption_auto_detect) : a.getString(R.string.scan_caption_all));
+                cropper.invalidate();
+              });
+      action(
+          bar,
+          "→",
+          "Next",
+          false,
+          () -> {
+            page.curvedCrop = draftCurve;
+            boolean quarterTurn = (cropTurns & 1) != 0;
+            float[] selected = cropper.q;
+            // Keep the integer source corners when accepting an untouched HEIF import.
+            boolean unchangedHeif = Images.isHeifPage(page.file) && cropTurns == page.turns
+                && java.util.Arrays.equals(selected, remap(Images.corners(page.corners), cropTurns));
+            if (!unchangedHeif && !CaptureScenes.preserveSource(page.corners) && !CertificateBounds.isCertificate(page.corners))
+              selected = cropper.reviewedCorners(quarterTurn ? working.displayHeight : working.displayWidth,
+                                                quarterTurn ? working.displayWidth : working.displayHeight);
+            page.corners = CaptureScenes.editedCrop(page.corners, remap(selected, 4 - cropTurns));
+            page.turns = cropTurns % 4;
+            storeEdit();
+            remember();
+            screen = FILTER;
+            show();
+          });
+    } catch (Exception e) {
+      a.error(e);
+    }
+  }
+
+  void rotateCrop(int n) {
+    cropOriginal = remap(cropper.q, 4 - cropTurns);
+    cropTurns = (cropTurns + n) % 4;
+    show();
+  }
+
+  static float[] remap(float[] input, int turns) {
+    float[] out = input.clone();
+    for (int iteration = 0; iteration < (turns % 4); iteration++) {
+      float[] next = new float[8];
+      for (int j = 0; j < 4; j++) {
+        int to = (j + 1) % 4;
+        next[to * 2] = 1 - out[2 * j + 1];
+        next[to * 2 + 1] = out[2 * j];
+      }
+      out = next;
+    }
+    return out;
+  }
+
+  private final android.util.LruCache<String, Bitmap> thumbnails = new android.util.LruCache<>(24);
+
+  void filters() {
+    HorizontalScrollView viewport = new HorizontalScrollView(a);
+    viewport.setFillViewport(false);
+    viewport.setHorizontalScrollBarEnabled(false);
+    viewport.setBackgroundColor(BAR);
+    layout.addView(viewport, new LinearLayout.LayoutParams(-1, dp(65)));
+    LinearLayout strip = line(0xff000000);
+    viewport.addView(strip, new HorizontalScrollView.LayoutParams(-2, -1));
+    Store.Page neutral = new Store.Page();
+    neutral.file = page.file;
+    neutral.curvedCrop = page.curvedCrop;
+    neutral.corners = page.corners;
+    neutral.turns = page.turns;
+    Map<Integer, ImageView> missing = new LinkedHashMap<>();
+    String key = neutral.file + "|" + neutral.corners + "|" + neutral.turns + "|" + neutral.curvedCrop + "|";
+    for (int preset : ScanFilters.DISPLAY_ORDER) {
+      FrameLayout tile = new FrameLayout(a);
+      tile.setContentDescription(ScanCaption.label(a, Images.FILTERS[preset]));
+      tile.setFocusable(true);
+      LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(69.5f), dp(65));
+      size.gravity = Gravity.CENTER_VERTICAL;
+      size.setMarginStart(dp(3));
+      size.setMarginEnd(dp(3));
+      GradientDrawable outline = new GradientDrawable();
+      outline.setCornerRadius(dp(4));
+      outline.setColor(BAR);
+      tile.setBackground(outline);
+      tile.setClipToOutline(true);
+      strip.addView(tile, size);
+      ImageView iv = new ImageView(a);
+      iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+      iv.setPadding(dp(1), dp(1), dp(1), dp(1));
+      Bitmap cached = thumbnails.get(key + preset);
+      if (cached != null) iv.setImageBitmap(cached);
+      else missing.put(preset, iv);
+      tile.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+      TextView mark = label("", 24, WHITE);
+      mark.setTag(preset);
+      tile.addView(mark, new FrameLayout.LayoutParams(-1, -1));
+      TextView cap = label(ScanCaption.label(a, Images.FILTERS[preset]), 10, WHITE);
+      cap.setSingleLine(true);
+      cap.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      cap.setMinHeight(dp(21));
+      cap.setPadding(0, dp(2), 0, dp(2));
+      FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+      tile.addView(cap, lp);
+      selectMark(tile, preset == page.filter);
+      tile.setOnClickListener(
+          v -> {
+            if (page.filter == preset) {
+              adjustmentBackup = new int[] {page.contrast, page.brightness, page.sharpness};
+              screen = ADJUST;
+              show();
+              return;
+            }
+            for (int i = 0; i < strip.getChildCount(); i++) {
+              FrameLayout other = (FrameLayout) strip.getChildAt(i);
+              selectMark(other, other == tile);
+            }
+            page.filter = preset;
+            if (CertificateBounds.isCertificate(page.corners)) ScanPreferences.certificateFilter(a, preset);
+            if (compareButton != null) compareButton.setVisibility(preset == 0 ? View.GONE : View.VISIBLE);
+            preview();
+          });
+      if (preset == page.filter)
+        viewport.post(() -> {
+          if (tile.getRight() > viewport.getWidth()) viewport.scrollTo(tile.getRight() - viewport.getWidth(), 0);
+        });
+    }
+    if (!missing.isEmpty()) {
+      a.worker.execute(() -> {
+        Bitmap input = null;
+        try {
+          input = Images.renderBase(a.store, neutral, 130);
+          for (Map.Entry<Integer, ImageView> entry : missing.entrySet()) {
+            int preset = entry.getKey();
+            ImageView target = entry.getValue();
+            Bitmap result;
+            if (preset == 3) {
+              result = MagicProPageCache.preview(a.store, neutral, 130);
+            } else {
+              Bitmap copy = input.copy(Bitmap.Config.ARGB_8888, true);
+              try {
+                result = ScanFilters.apply(copy, preset, 0, 0, Store.NEUTRAL_DETAIL);
+              } catch (RuntimeException | LinkageError failure) {
+                copy.recycle();
+                throw failure;
+              }
+              if (result != copy) copy.recycle();
+            }
+            a.handler.post(() -> {
+              thumbnails.put(key + preset, result);
+              if (a.editor == this && !a.isDestroyed()) target.setImageBitmap(result);
+            });
+          }
+        } catch (Exception | LinkageError failure) {
+          a.handler.post(() -> {
+            if (a.editor == this && a.active != 0 && !a.isDestroyed()) a.error(failure);
+          });
+        } finally {
+          if (input != null) input.recycle();
+        }
+      });
+    }
+    LinearLayout tools = line(BAR);
+    tools.setPadding(dp(16), 0, dp(16), 0);
+    layout.addView(tools, new LinearLayout.LayoutParams(-1, dp(56)));
+    action(tools, "◉", "Retake", false, () -> a.retake(page));
+    action(
+        tools,
+        "↶",
+        "Left",
+        false,
+        () -> {
+          page.turns = (page.turns + 3) % 4;
+          show();
+        });
+    action(tools, "⌗", cropLabel(), false, () -> {
+      draftCurve=page.curvedCrop;
+      cropTurns=page.turns;
+      cropOriginal=Images.corners(page.corners);
+      screen=CROP;
+      show();
+    });
+    action(
+        tools,
+        "T",
+        "Extract Text",
+        false,
+        () -> {
+          storeEdit();
+          a.readText(page);
+        });
+    action(
+        tools,
+        "✐",
+        "Sign",
+        false,
+        () -> {
+          storeEdit();
+          PageInk.show(a, page, true, this::show);
+        });
+    done(
+        tools,
+        () -> {
+          storeEdit(applyAll);
+          snapshot = null;
+          leave();
+          if (page.galleryPending && !a.extractAfterScan) a.publishScansToGallery(page.doc,page.id);
+          if (a.extractAfterScan) {
+            a.extractAfterScan = false;
+            a.readText(page);
+          }
+        });
+  }
+
+  void selectMark(FrameLayout tile, boolean selected) {
+    TextView mark = (TextView) tile.getChildAt(1);
+    TextView caption = (TextView) tile.getChildAt(2);
+    GradientDrawable d = new GradientDrawable();
+    d.setCornerRadius(dp(4));
+    d.setColor(selected ? 0x8019bc9c : 0);
+    int width = selected ? Math.round(1.5f * a.getResources().getDisplayMetrics().density) : dp(1);
+    d.setStroke(width, selected ? 0xff19bc9c : 0xff3a3a3c);
+    mark.setBackground(d);
+    mark.setPadding(0, 0, 0, dp(20));
+    mark.setText(selected ? "━●━" : "");
+    caption.setBackgroundColor(selected ? 0x00000000 : 0x94000000);
+    tile.setSelected(selected);
+  }
+
+  int value() {
+    return channel == 0 ? page.contrast : channel == 1 ? page.brightness : page.sharpness;
+  }
+
+  int displayValue() {
+    return channel == 2 ? page.sharpness : (value() + 100) / 2;
+  }
+
+  void setValue(int v) {
+    if (channel == 0) page.contrast = v;
+    else if (channel == 1) page.brightness = v;
+    else page.sharpness = v;
+  }
+
+  void adjustments() {
+    LinearLayout row = line(0xff000000);
+    layout.addView(row, new LinearLayout.LayoutParams(-1, dp(65)));
+    SeekBar slider = new SeekBar(a);
+    slider.setContentDescription(new String[] {a.getString(R.string.scan_caption_contrast), a.getString(R.string.scan_caption_brightness), a.getString(R.string.scan_caption_details)}[channel]);
+    slider.setMax(100);
+    android.content.res.ColorStateList accent = android.content.res.ColorStateList.valueOf(TEAL);
+    slider.setProgressTintList(accent);
+    slider.setThumbTintList(accent);
+    slider.setProgress(displayValue());
+    row.addView(slider, new LinearLayout.LayoutParams(0, -2, 1));
+    sliderText = label("" + displayValue(), 14, WHITE);
+    row.addView(sliderText, new LinearLayout.LayoutParams(dp(48), -1));
+    slider.setOnSeekBarChangeListener(
+        new SeekBar.OnSeekBarChangeListener() {
+          public void onStartTrackingTouch(SeekBar s) {}
+
+          public void onStopTrackingTouch(SeekBar s) {
+            preview();
+          }
+
+          public void onProgressChanged(SeekBar s, int n, boolean user) {
+            if (user) {
+              setValue(channel == 2 ? n : 2 * n - 100);
+              sliderText.setText("" + n);
+              preview();
+            }
+          }
+        });
+    LinearLayout bar = line(0xff000000);
+    layout.addView(bar, new LinearLayout.LayoutParams(-1, dp(56)));
+    topButton(bar, "×", a.getString(R.string.scan_caption_cancel_adjustments), this::back, false);
+    String[] icons = {"◐", "☀", "◇"}, names = {a.getString(R.string.scan_caption_contrast), a.getString(R.string.scan_caption_brightness), a.getString(R.string.scan_caption_details)};
+    for (int i = 0; i < 3; i++) {
+      final int k = i;
+      TextView t =
+          action(
+              bar,
+              icons[i],
+              names[i],
+              false,
+              () -> {
+                channel = k;
+                show();
+              });
+      if (i == channel) {
+        t.setTextColor(TEAL);
+        LinearLayout control = (LinearLayout) t.getParent();
+        ((TextView) control.getChildAt(0)).setTextColor(TEAL);
+        control.setSelected(true);
+      }
+    }
+    topButton(
+        bar,
+        "✓",
+        a.getString(R.string.scan_caption_apply_adjustments),
+        () -> {
+          adjustmentBackup = null;
+          screen = FILTER;
+          show();
+        },
+        false);
+  }
+}

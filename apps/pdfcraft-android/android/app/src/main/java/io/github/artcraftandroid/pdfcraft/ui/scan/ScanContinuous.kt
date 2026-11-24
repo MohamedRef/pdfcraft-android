@@ -196,6 +196,12 @@ internal class ScanDocViewState {
         jumps++
     }
 
+    /** Completing the camera batch opens its numbered overview. It is a route, not a manual toggle. */
+    fun finishBatch() {
+        chosen = ScanDocView.Grid
+        anchor = ScanDocAnchor(null, 0)
+    }
+
     /** The person switched to [view]. */
     fun show(view: ScanDocView) {
         if (chosen == view) return

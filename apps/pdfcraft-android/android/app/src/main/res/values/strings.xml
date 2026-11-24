@@ -2823,4 +2823,9 @@
     <string name="scan_brightness">Brightness</string>
     <string name="scan_contrast">Contrast</string>
     <string name="scan_detail">Detail</string>
+    <string name="scan_lab_fill_camera_preview">Fill the camera viewfinder</string>
+    <string name="scan_lab_quick_camera_review">Edit the latest capture from the viewfinder</string>
+    <string name="scan_camera_modify">Modify</string>
+    <string name="scan_camera_single_short">Single</string>
+    <string name="scan_camera_batch_short">Batch</string>
 </resources>

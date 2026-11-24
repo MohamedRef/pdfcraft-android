@@ -18,6 +18,111 @@ final class MagicProPageCache {
     private static final String VERSION = "7.29-trim3000-prewarp-q3-trellis-pointer-size-v6";
     private MagicProPageCache() {}
 
+    static Bitmap before(Store store, Store.Page neutral, int limit) throws IOException {
+        if (!LearnedCorners.available(store.context)) return Images.renderBase(store, neutral, limit);
+        return Images.orientPage(read(store, neutral, limit, false), neutral.turns);
+    }
+
+    static Bitmap preview(Store store, Store.Page neutral, int limit) throws IOException {
+        if (LearnedCorners.available(store.context))
+            return Images.orientPage(read(store, neutral, limit, true), neutral.turns);
+        Store.Page copy = new Store.Page();
+        copy.file = neutral.file;
+        copy.corners = neutral.corners;
+        copy.turns = neutral.turns;
+        copy.filter = 3;
+        return Images.renderBase(store, copy, limit);
+    }
+
+    static Bitmap read(Store store, Store.Page page, int limit, boolean enhanced) throws IOException {
+        return fromMaster(store, page, enhanced, file ->
+            Images.decode(ImageDecoder.createSource(file), limit > 0 ? limit : Integer.MAX_VALUE));
+    }
+
+    static Bitmap readAdjustment(Store store, Store.Page page, AdjustmentPreview preview) throws IOException {
+        Bitmap result = fromMaster(store, page, true, file -> preview.decode(file, false));
+        if (result == null && preview.multiPage)
+            result = fromMaster(store, page, false, file -> preview.decode(file, true));
+        if (result == null) throw new IOException("Unable to decode adjustment preview");
+        return result;
+    }
+
+    static byte[] trimmedMaster(Store store, Store.Page page) throws IOException {
+        return fromMaster(store, page, false, file -> Files.readAllBytes(file.toPath()));
+    }
+
+    static byte[] unmodifiedMaster(Store store, Store.Page page) throws IOException {
+        if (page.filter != 3 || page.turns % 4 != 0 || page.brightness != 0 || page.contrast != 0 ||
+            page.sharpness != Store.NEUTRAL_DETAIL || !(page.ink == null || page.ink.isEmpty() || page.ink.equals("[]")) ||
+            !LearnedCorners.available(store.context)) return null;
+        return fromMaster(store, page, true, file -> {
+            byte[] jpeg = Files.readAllBytes(file.toPath());
+            int end = jpeg.length;
+            if (end < 4 || (jpeg[0] & 255) != 255 || (jpeg[1] & 255) != 216 ||
+                (jpeg[end-2] & 255) != 255 || (jpeg[end-1] & 255) != 217)
+                throw new IOException("Incomplete cached JPEG");
+            return jpeg;
+        });
+    }
+
+    private interface Reader<T> { T read(File file) throws IOException; }
+
+    private static synchronized <T> T fromMaster(Store store, Store.Page page, boolean enhanced,
+                                                Reader<T> reader) throws IOException {
+        File keyDir = new File(store.context.getCacheDir(), "magic-pro");
+        Files.createDirectories(keyDir.toPath());
+        File source = new File(store.photos, page.file);
+        if (!source.isFile()) throw new IOException("Missing source page");
+        // Store gives each source JPEG its own immutable name. A crop edit selects a different master.
+        String key = digest(VERSION + "|" + source.getName() + "|" + source.length() + "|" +
+                            source.lastModified() + "|" + page.corners);
+        File trim = new File(keyDir, key + "-trim.jpg"), pro = new File(keyDir, key + "-pro.jpg");
+        File wanted = enhanced ? pro : trim;
+        IOException invalid = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                if (!wanted.isFile()) {
+                    prepare(store, page, source, trim, pro, enhanced);
+                    prune(keyDir, trim, pro);
+                }
+                T out = reader.read(wanted);
+                wanted.setLastModified(System.currentTimeMillis());
+                return out;
+            } catch (IOException corrupt) {
+                invalid = corrupt;
+                Files.deleteIfExists(wanted.toPath());
+            }
+        }
+        throw invalid;
+    }
+
+    private static void prepare(Store store, Store.Page page, File source, File trim, File pro,
+                                boolean enhanced) throws IOException {
+        if (!trim.isFile()) {
+            File temp = File.createTempFile("encode-", ".jpg", trim.getParentFile());
+            try {
+                File input = PageJpeg.describe(source).workingFile();
+                trimFile(input.getPath(), temp.getPath(), Images.corners(page.corners));
+                Files.move(temp.toPath(), trim.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                           StandardCopyOption.REPLACE_EXISTING);
+            } finally { Files.deleteIfExists(temp.toPath()); }
+        }
+        if (!enhanced || pro.isFile()) return;
+        Bitmap decoded;
+        try { decoded = readFull(trim.getPath()); }
+        catch (IllegalStateException corrupt) {
+            Files.deleteIfExists(trim.toPath());
+            throw new IOException("Cannot decode rectified page", corrupt);
+        }
+        Bitmap output;
+        try { output = ProPipeline.magicPro(store.context.getAssets(), decoded); }
+        finally { decoded.recycle(); }
+        try {
+            long pixels = (long) output.getWidth() * output.getHeight();
+            save(pro, output, pixels <= 2_000_000L ? 70 : 60);
+        } finally { output.recycle(); }
+    }
+
     static synchronized File render(android.content.Context context, File source, float[] corners, int preset, int strength, int brightness, int contrast, int detail) throws IOException {
         File directory = new File(context.getCacheDir(), "scan-page-masters");
         Files.createDirectories(directory.toPath());

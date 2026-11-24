@@ -2455,4 +2455,9 @@
     <string name="scan_brightness">السطوع</string>
     <string name="scan_contrast">التباين</string>
     <string name="scan_detail">التفاصيل</string>
+    <string name="scan_lab_fill_camera_preview">ملء مساحة معاينة الكاميرا</string>
+    <string name="scan_lab_quick_camera_review">تعديل آخر لقطة من شاشة الكاميرا</string>
+    <string name="scan_camera_modify">تعديل</string>
+    <string name="scan_camera_single_short">مفرد</string>
+    <string name="scan_camera_batch_short">دفعة</string>
 </resources>
