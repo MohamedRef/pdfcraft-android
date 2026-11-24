@@ -7726,12 +7726,12 @@ fn a_four_entry_mk_colour_with_a_null_is_cmyk_with_zero() {
 fn pre_enumerated_fields_keep_appearance_output_without_reading_the_form_again() {
     for need in [false, true] {
         let doc = left_to_the_viewer(need);
-        let discovered = fields_with_adopted(&doc);
         let source_modified = doc.modified_objects();
         let before = form_reads();
         let fresh =
             with_field_appearances_cached(&doc, &mut FieldAppearanceCache::default()).unwrap();
         let fresh_reads = form_reads() - before;
+        let discovered = fields_with_adopted(&doc);
         let before = form_reads();
         let shared = with_field_appearances_from_fields_cached(
             &doc,
