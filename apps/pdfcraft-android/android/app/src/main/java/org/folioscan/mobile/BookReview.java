@@ -108,6 +108,7 @@ final class BookReview extends View {
 
     private static final class ToolbarIcon extends View {
         private final String action;
+        private final Path shape=new Path();
         private final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
         ToolbarIcon(Context context,String action) {super(context);this.action=action;}
 
@@ -124,23 +125,23 @@ final class BookReview extends View {
                 c.drawRoundRect(0,0,56,32,4,4,ink);
                 ink.setColor(0xffffffff);
                 ink.setStyle(Paint.Style.STROKE);
-                Path tick=new Path();
-                tick.moveTo(20,16); tick.lineTo(25,21); tick.lineTo(36,10);
-                c.drawPath(tick,ink);
+                shape.rewind();
+                shape.moveTo(20,16); shape.lineTo(25,21); shape.lineTo(36,10);
+                c.drawPath(shape,ink);
             } else if (action.equals("Reset")) {
                 c.drawRect(3,3,21,21,ink);
                 c.drawArc(7,6,17,17,180,180,false,ink);
                 c.drawLine(7,11.5f,7,18,ink);
                 c.drawLine(17,11.5f,17,18,ink);
                 ink.setStyle(Paint.Style.FILL);
-                for (int x:new int[]{3,21}) for (int y:new int[]{3,21}) c.drawCircle(x,y,1.6f,ink);
+                for (int x=3;x<=21;x+=18) for (int y=3;y<=21;y+=18) c.drawCircle(x,y,1.6f,ink);
             } else {
                 if (action.equals("Right")) c.scale(-1,1,12,12);
                 c.drawArc(3,5,21,23,270,275,false,ink);
                 ink.setStyle(Paint.Style.FILL);
-                Path arrow=new Path();
-                arrow.moveTo(5,5); arrow.lineTo(12,0); arrow.lineTo(12,10); arrow.close();
-                c.drawPath(arrow,ink);
+                shape.rewind();
+                shape.moveTo(5,5); shape.lineTo(12,0); shape.lineTo(12,10); shape.close();
+                c.drawPath(shape,ink);
             }
             c.restore();
         }

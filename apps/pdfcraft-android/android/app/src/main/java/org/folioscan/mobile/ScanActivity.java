@@ -604,21 +604,8 @@ public final class ScanActivity extends Activity {
   }
 
   void setGalleryEnabled(boolean enabled) {
-    if (enabled && Build.VERSION.SDK_INT < 29
-        && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-      requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, 27);
-      return;
-    }
     ScanPreferences.option(this, "save_gallery", enabled);
     draw();
-  }
-
-  @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
-    super.onRequestPermissionsResult(request, permissions, grants);
-    if (request == 27) {
-      ScanPreferences.option(this,"save_gallery", grants.length > 0 && grants[0] == android.content.pm.PackageManager.PERMISSION_GRANTED);
-      draw();
-    }
   }
 
   void savePdf(long id) {

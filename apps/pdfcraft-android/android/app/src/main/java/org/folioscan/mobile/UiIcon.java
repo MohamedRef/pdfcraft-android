@@ -6,6 +6,7 @@ import android.view.View;
 
 final class UiIcon extends View {
   final String kind;
+  private final Path stroke = new Path();
   final int ink;
   final boolean ring;
   final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -19,10 +20,10 @@ final class UiIcon extends View {
   }
 
   void path(Canvas c, float... pts) {
-    Path p = new Path();
-    p.moveTo(pts[0], pts[1]);
-    for (int i = 2; i < pts.length; i += 2) p.lineTo(pts[i], pts[i + 1]);
-    c.drawPath(p, paint);
+    stroke.rewind();
+    stroke.moveTo(pts[0], pts[1]);
+    for (int i = 2; i < pts.length; i += 2) stroke.lineTo(pts[i], pts[i + 1]);
+    c.drawPath(stroke, paint);
   }
 
   protected void onDraw(Canvas c) {
@@ -85,12 +86,12 @@ final class UiIcon extends View {
         path(c, 14, 17, 34, 17); path(c, 24, 17, 24, 34);
         break;
       case "Sign page":
-        Path signature = new Path();
-        signature.moveTo(5, 36);
-        signature.cubicTo(13, 12, 48, 0, 40, 12);
-        signature.cubicTo(32, 23, 11, 23, 15, 29);
-        signature.cubicTo(19, 35, 33, 23, 38, 27);
-        c.drawPath(signature, paint);
+        stroke.rewind();
+        stroke.moveTo(5, 36);
+        stroke.cubicTo(13, 12, 48, 0, 40, 12);
+        stroke.cubicTo(32, 23, 11, 23, 15, 29);
+        stroke.cubicTo(19, 35, 33, 23, 38, 27);
+        c.drawPath(stroke, paint);
         path(c, 12, 40, 42, 40);
         break;
       case "Confirm page":
@@ -145,7 +146,7 @@ final class UiIcon extends View {
       case "Empty":
         paint.setStrokeWidth(.8f);
         c.drawRoundRect(8, 3, 40, 45, 1, 1, paint);
-        for (int y : new int[] {12, 19, 26, 33}) c.drawLine(13, y, 34, y, paint);
+        for (int y = 12; y <= 33; y += 7) c.drawLine(13, y, 34, y, paint);
         break;
       case "Me":
         c.drawCircle(24, 15, 6, paint);

@@ -16,6 +16,8 @@ final class CropView extends ImageView {
   float previousX, previousY;
   final Magnifier magnifier;
   final RectF bounds = new RectF();
+  private final RectF pill = new RectF();
+  private final Path outline = new Path();
   final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
   final float density;
 
@@ -54,7 +56,7 @@ final class CropView extends ImageView {
     bounds.set(0, 0, getDrawable().getIntrinsicWidth(), getDrawable().getIntrinsicHeight());
     getImageMatrix().mapRect(bounds);
     bounds.offset(getPaddingLeft(), getPaddingTop());
-    Path outline = new Path();
+    outline.rewind();
     for (int i = 0; i < 4; i++) {
       if (i == 0) outline.moveTo(x(i), y(i));
       else outline.lineTo(x(i), y(i));
@@ -81,8 +83,7 @@ final class CropView extends ImageView {
           (float) Math.toDegrees(Math.atan2(y((i + 1) % 4) - y(i), x((i + 1) % 4) - x(i)));
       c.save();
       c.rotate(angle, cx, cy);
-      RectF pill =
-          new RectF(cx - 13 * density, cy - 4.5f * density, cx + 13 * density, cy + 4.5f * density);
+      pill.set(cx - 13 * density, cy - 4.5f * density, cx + 13 * density, cy + 4.5f * density);
       pen.setStyle(Paint.Style.FILL);
       pen.setColor(Color.WHITE);
       c.drawRoundRect(pill, 5 * density, 5 * density, pen);

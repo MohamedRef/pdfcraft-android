@@ -2,7 +2,6 @@ package org.folioscan.mobile;
 
 import android.content.*;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import java.io.*;
@@ -19,11 +18,9 @@ final class GalleryOutput {
       ContentValues values = new ContentValues();
       values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
       values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-      if (Build.VERSION.SDK_INT >= 29) {
-        values.put(
-            MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/PDF Craft");
-        values.put(MediaStore.Images.Media.IS_PENDING, 1);
-      }
+      values.put(
+          MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/PDF Craft");
+      values.put(MediaStore.Images.Media.IS_PENDING, 1);
       Uri uri =
           ctx.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
       if (uri == null) throw new IOException("The shared photo gallery could not create " + name);
@@ -33,11 +30,9 @@ final class GalleryOutput {
           if (stream == null) throw new IOException("Unable to save " + name);
           Images.writeSavedJpeg(store, page, stream);
         }
-        if (Build.VERSION.SDK_INT >= 29) {
-          values.clear();
-          values.put(MediaStore.Images.Media.IS_PENDING, 0);
-          ctx.getContentResolver().update(uri, values, null, null);
-        }
+        values.clear();
+        values.put(MediaStore.Images.Media.IS_PENDING, 0);
+        ctx.getContentResolver().update(uri, values, null, null);
         store
             .getWritableDatabase()
             .execSQL("UPDATE pages SET gallery_pending=0 WHERE id=?", new Object[] {page.id});

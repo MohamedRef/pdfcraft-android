@@ -292,6 +292,7 @@ public final class CameraActivity extends Activity {
     }
     private final class CameraButton extends TextView {
         private final String key;
+        private final Path flash = new Path();
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         CameraButton(Context c,String key){super(c);this.key=key;setTextColor(WHITE);setGravity(Gravity.CENTER);}
         private void line(Canvas c,float x1,float y1,float x2,float y2){c.drawLine(x1,y1,x2,y2,p);}
@@ -305,8 +306,8 @@ public final class CameraActivity extends Activity {
                     p.setStrokeWidth(3);p.setColor(TEAL);c.drawCircle(0,0,29,p);p.setStyle(Paint.Style.FILL);p.setColor(0xfff4f4f4);c.drawCircle(0,0,23,p);break;
                 case "close":line(c,-6,-6,6,6);line(c,6,-6,-6,6);break;
                 case "flash":{
-                    Path path=new Path();path.moveTo(2,-9);path.lineTo(-5,1);path.lineTo(-1,1);path.lineTo(-2,8);path.lineTo(6,-2);path.lineTo(2,-2);path.close();
-                    p.setColor(illumination==0?WHITE:TEAL);p.setStyle(Paint.Style.FILL);c.drawPath(path,p);
+                    flash.rewind();flash.moveTo(2,-9);flash.lineTo(-5,1);flash.lineTo(-1,1);flash.lineTo(-2,8);flash.lineTo(6,-2);flash.lineTo(2,-2);flash.close();
+                    p.setColor(illumination==0?WHITE:TEAL);p.setStyle(Paint.Style.FILL);c.drawPath(flash,p);
                     if(illumination==0){p.setStrokeWidth(2);line(c,-7,-8,7,8);}break;}
                 case "hd":
                     p.setStyle(Paint.Style.FILL);p.setColor(highQuality?WHITE:0xff818181);c.drawRoundRect(-9,-6,9,6,2,2,p);
@@ -1012,6 +1013,7 @@ public final class CameraActivity extends Activity {
         }
     }
     private final class Guides extends View{
+        private final Path outline = new Path();
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float[] quad;float focusX,focusY;long focusUntil;
         Guides(Context c){super(c);setContentDescription(CameraActivity.this.getString(R.string.scan_caption_document_framing_and_tap_to_focus_area));}
         @Override protected void onDraw(Canvas c){
@@ -1021,11 +1023,14 @@ public final class CameraActivity extends Activity {
                 float rw=w*.86f,rh=rw/1.586f,cy=h*.5f;p.setColor(TEAL);p.setStrokeWidth(dp(2));
                 c.drawRoundRect((w-rw)/2,cy-rh/2,(w+rw)/2,cy+rh/2,dp(5),dp(5),p);
             } else if(quad!=null){
-                Path path=new Path();path.moveTo(quad[0]*w,quad[1]*h);for(int i=1;i<4;i++)path.lineTo(quad[i*2]*w,quad[i*2+1]*h);path.close();
-                p.setStyle(Paint.Style.FILL);p.setColor(0x2250dfc3);c.drawPath(path,p);p.setStyle(Paint.Style.STROKE);p.setColor(TEAL);p.setStrokeWidth(dp(2));c.drawPath(path,p);
+                outline.rewind();
+                outline.moveTo(quad[0]*w,quad[1]*h);
+                for(int i=1;i<4;i++) outline.lineTo(quad[i*2]*w,quad[i*2+1]*h);
+                outline.close();
+                p.setStyle(Paint.Style.FILL);p.setColor(0x2250dfc3);c.drawPath(outline,p);p.setStyle(Paint.Style.STROKE);p.setColor(TEAL);p.setStrokeWidth(dp(2));c.drawPath(outline,p);
             }else{
                 p.setColor(0xccffffff);p.setStrokeWidth(dp(2));float x=w*.12f,y=h*.15f,z=dp(19);
-                for(int a:new int[]{-1,1})for(int b:new int[]{-1,1}){
+                for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2){
                     float xx=a<0?x:w-x,yy=b<0?y:h-y;c.drawLine(xx,yy,xx-a*z,yy,p);c.drawLine(xx,yy,xx,yy-b*z,p);}
             }
             if(SystemClock.uptimeMillis()<focusUntil){p.setColor(0xffffd870);p.setStrokeWidth(dp(2));float s=dp(24);c.drawRect(focusX-s,focusY-s,focusX+s,focusY+s,p);postInvalidateDelayed(950);}
