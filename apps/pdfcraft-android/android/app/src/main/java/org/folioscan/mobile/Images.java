@@ -249,29 +249,33 @@ final class Images {
   }
 
   static float[] guess(Context context, File file, Bitmap sample) {
+    return corners(guessCrop(context, file, sample));
+  }
+
+  static String guessCrop(Context context, File file, Bitmap sample) {
     PageJpeg header;
     try {
       header = PageJpeg.describe(file);
     } catch (IOException e) {
-      return LearnedCorners.available(context) ? corners(Store.FULL) : guess(sample);
+      return LearnedCorners.available(context) ? Store.FULL : encode(guess(sample));
     }
     if (LearnedCorners.available(context)) {
       try {
         Bitmap full = scanInput(context, file, header);
         try {
-          float[] corners = LearnedCorners.detect(context, full, header.displayWidth, header.displayHeight);
-          return corners == null ? corners(Store.FULL) : corners;
+          String crop = LearnedCorners.detectCrop(context, full, header.displayWidth, header.displayHeight);
+          return crop == null ? Store.FULL : crop;
         } finally {
           full.recycle();
         }
       } catch (IOException | RuntimeException | LinkageError e) {
         android.util.Log.w("PdfCraftScan", "Border detection failed for this image", e);
-        return corners(Store.FULL);
+        return Store.FULL;
       }
     }
     float[] proposal = PageCorners.detect(sample);
-    if (proposal == null || !valid(proposal)) return corners(Store.FULL);
-    return BorderGeometry.trim(proposal, header.displayWidth, header.displayHeight, 5f);
+    if (proposal == null || !valid(proposal)) return Store.FULL;
+    return encode(BorderGeometry.trim(proposal, header.displayWidth, header.displayHeight, 5f));
   }
 
   static float[] guess(Bitmap source) {

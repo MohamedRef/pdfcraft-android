@@ -37,11 +37,11 @@ final class CaptureScenes {
   static final String BOOK_LEAF = Store.FULL + ",book";
 
   static boolean preserveSource(String crop) {
-    return PRESERVE_SOURCE.equals(crop) || BOOK_LEAF.equals(crop) || CertificateBounds.UNCROPPED.equals(crop);
+    return OverlapCrop.REVIEW.equals(crop) || PRESERVE_SOURCE.equals(crop) || BOOK_LEAF.equals(crop) || CertificateBounds.UNCROPPED.equals(crop);
   }
 
   static String editedCrop(String previous, float[] crop) {
-    if (preserveSource(previous) && Arrays.equals(crop, Images.corners(Store.FULL))) return previous;
+    if (preserveSource(previous) && Arrays.equals(crop, Images.corners(Store.FULL))) return OverlapCrop.REVIEW.equals(previous) ? PRESERVE_SOURCE : previous;
     String edited = Images.encode(crop);
     return CertificateBounds.isCertificate(previous) ? edited + CertificateBounds.TAG : edited;
   }

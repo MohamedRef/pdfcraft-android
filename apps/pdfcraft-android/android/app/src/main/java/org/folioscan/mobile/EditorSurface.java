@@ -335,7 +335,7 @@ final class EditorSurface {
       action(
           bar,
           "⌗",
-          "Crop",
+          cropLabel(),
           false,
           () -> {
             draftCurve = page.curvedCrop;
@@ -557,6 +557,10 @@ final class EditorSurface {
     });
   }
 
+  private String cropLabel() {
+    return OverlapCrop.REVIEW.equals(page.corners) ? a.getString(R.string.scan_caption_review_crop) : "Crop";
+  }
+
   void crop() {
     try {
       PageJpeg working = PageJpeg.describe(new File(a.store.photos, page.file));
@@ -763,7 +767,7 @@ final class EditorSurface {
           page.turns = (page.turns + 3) % 4;
           show();
         });
-    action(tools, "⌗", "Crop", false, () -> {
+    action(tools, "⌗", cropLabel(), false, () -> {
       draftCurve=page.curvedCrop;
       cropTurns=page.turns;
       cropOriginal=Images.corners(page.corners);

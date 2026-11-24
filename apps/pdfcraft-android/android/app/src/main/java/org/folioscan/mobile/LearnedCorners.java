@@ -28,10 +28,21 @@ final class LearnedCorners {
   }
 
   static float[] detect(Context context, Bitmap source, int fullWidth, int fullHeight) {
+    String crop = detectCrop(context, source, fullWidth, fullHeight);
+    return crop == null ? null : Images.corners(crop);
+  }
+
+  static int[] importPlane(Context context, Bitmap source) {
+    return detectPlane(context, source, source.getWidth(), source.getHeight(), IMPORT);
+  }
+
+  static String detectCrop(Context context, Bitmap source, int fullWidth, int fullHeight) {
     int[] points = detectPlane(context, source, fullWidth, fullHeight, IMPORT);
     if (points == null) return null;
+    boolean suspect = OverlapCrop.suspect(points, fullWidth, fullHeight);
     BorderGeometry.adjust(points, 5f);
-    return BorderGeometry.scanBounds(points, fullWidth, fullHeight);
+    float[] normalized = BorderGeometry.scanBounds(points, fullWidth, fullHeight);
+    return suspect ? OverlapCrop.check(context, source, normalized, fullWidth, fullHeight) : Images.encode(normalized);
   }
 
   static int[] preview(Context context, Bitmap source) {

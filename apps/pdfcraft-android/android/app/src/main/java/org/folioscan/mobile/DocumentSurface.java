@@ -166,7 +166,13 @@ final class DocumentSurface {
                 new FrameLayout.LayoutParams(-2, dp(25), Gravity.TOP | Gravity.LEFT);
             badge.topMargin = dp(5);
             tile.addView(position, badge);
-            tile.setContentDescription(a.getString(R.string.scan_caption_page_number, i + 1));
+            String description = a.getString(R.string.scan_caption_page_number, i + 1);
+            if (OverlapCrop.REVIEW.equals(p.corners)) {
+              String review = a.getString(R.string.scan_caption_review_crop);
+              position.append(" · " + review);
+              description += ", " + review;
+            }
+            tile.setContentDescription(description);
             return tile;
           }
         });
@@ -210,7 +216,7 @@ final class DocumentSurface {
 
   void open(int index) {
     a.active = pages.get(index).id;
-    a.nextEditor = EditorSurface.EDIT;
+    a.nextEditor = OverlapCrop.REVIEW.equals(pages.get(index).corners) ? EditorSurface.CROP : EditorSurface.EDIT;
     a.draw();
   }
 

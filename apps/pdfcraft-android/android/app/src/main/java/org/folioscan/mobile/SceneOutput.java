@@ -38,7 +38,7 @@ final class SceneOutput {
         if (mode != CaptureScenes.BOOK && crop.isEmpty()) {
           Bitmap small = Images.readPage(file, 350);
           try {
-            crop = Images.encode(Images.guess(store, file, small));
+            crop = Images.guessCrop(store.context, file, small);
           } finally {
             small.recycle();
           }

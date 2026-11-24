@@ -634,6 +634,7 @@ public final class CameraActivity extends Activity {
         float next = Math.max(1f, Math.min(maximumZoom(), value));
         if (Math.abs(zoom - next) < .002f) return;
         zoom = next;
+        if (guides != null) guides.setOutline(null);
         autoShutter.reset(SystemClock.uptimeMillis());
         repeat();
     }
@@ -766,9 +767,9 @@ public final class CameraActivity extends Activity {
             SlideBounds slide=shutterSlideBounds;
             float[] live=scene==CaptureScenes.SLIDES && borders && slide!=null
                     ? slide.onPage(PageJpeg.describe(f),slideRotation) : null;
-            final float[] hint=live!=null ? live
-                    : display!=null && scene!=CaptureScenes.BOOK && borders ? Images.guess(this,f,display)
-                    : Images.corners(Store.FULL);
+            final String selected=live!=null ? Images.encode(live)
+                    : display!=null && scene!=CaptureScenes.BOOK && borders ? Images.guessCrop(this,f,display) : Store.FULL;
+            final float[] hint=Images.corners(selected);
             final String unreviewed=live!=null ? Images.encode(live) : batch&&!borders ? Store.FULL : "";
             final Bitmap cropped = single ? ClassicRectifier.render(display,hint,900) : null;
             if (single && cropped != display) display.recycle();
@@ -785,7 +786,6 @@ public final class CameraActivity extends Activity {
                 else if (single) {
                     View still=new CapturedPageOverlay(this,cropped,captureGuide);
                     stage.addView(still,new FrameLayout.LayoutParams(-1,-1));
-                    final String selected=Images.encode(hint);
                     ui.postDelayed(()->{
                         stage.removeView(still);
                         cropped.recycle();
@@ -845,7 +845,7 @@ public final class CameraActivity extends Activity {
 
     private void showOutline(float[] quad) {
         if (quad==null) liveSlideBounds=null;
-        guides.quad=quad;
+        guides.setOutline(quad);
         guides.invalidate();
         if (idCard) status.setText(pages.isEmpty()?CameraActivity.this.getString(R.string.scan_caption_frame_the_front_of_the_id):CameraActivity.this.getString(R.string.scan_caption_capture_the_back_or_tap_done));
         else if (quad!=null) status.setText(CameraActivity.this.getString(R.string.scan_caption_document_detected));
@@ -939,6 +939,7 @@ public final class CameraActivity extends Activity {
     private void resetBookMonitor() {
         autoShutter.reset(SystemClock.uptimeMillis());
         bookGeneration++;
+        if (guides != null) guides.setOutline(null);
         liveSlideBounds=null;
         shutterSlideBounds=null;
         requestAnalysisFrame=false;
@@ -1016,6 +1017,16 @@ public final class CameraActivity extends Activity {
     }
     private final class Guides extends View{
         private final Path outline = new Path();
+        private final OutlineTransition transition = new OutlineTransition();
+        private final boolean checkMixedCorners = OverlapCrop.enabled(CameraActivity.this);
+        private final float[] painted = new float[8];
+        void setOutline(float[] next) {
+            long now = SystemClock.uptimeMillis();
+            if (quad != null && java.util.Arrays.equals(quad, next)) return;
+            if (quad != null) transition.draw(quad, painted, now);
+            transition.update(checkMixedCorners && quad != null ? painted : null, next, getWidth(), getHeight(), now);
+            quad = next;
+        }
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float[] quad;float focusX,focusY;long focusUntil;
         Guides(Context c){super(c);setContentDescription(CameraActivity.this.getString(R.string.scan_caption_document_framing_and_tap_to_focus_area));}
         @Override protected void onDraw(Canvas c){
@@ -1025,9 +1036,10 @@ public final class CameraActivity extends Activity {
                 float rw=w*.86f,rh=rw/1.586f,cy=h*.5f;p.setColor(TEAL);p.setStrokeWidth(dp(2));
                 c.drawRoundRect((w-rw)/2,cy-rh/2,(w+rw)/2,cy+rh/2,dp(5),dp(5),p);
             } else if(quad!=null){
+                if (transition.draw(quad, painted, SystemClock.uptimeMillis())) postInvalidateOnAnimation();
                 outline.rewind();
-                outline.moveTo(quad[0]*w,quad[1]*h);
-                for(int i=1;i<4;i++) outline.lineTo(quad[i*2]*w,quad[i*2+1]*h);
+                outline.moveTo(painted[0]*w,painted[1]*h);
+                for(int i=1;i<4;i++) outline.lineTo(painted[i*2]*w,painted[i*2+1]*h);
                 outline.close();
                 p.setStyle(Paint.Style.FILL);p.setColor(0x2250dfc3);c.drawPath(outline,p);p.setStyle(Paint.Style.STROKE);p.setColor(TEAL);p.setStrokeWidth(dp(2));c.drawPath(outline,p);
             }else{

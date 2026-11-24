@@ -12,6 +12,41 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 class ScanWorkspaceTest {
     @Test
+    fun drawingAnIsolatedCornerCorrectionKeepsCameraMotionImmediate() {
+        val old = floatArrayOf(.1f,.2f,.8f,.2f,.8f,.7f,.1f,.7f)
+        val single = old.clone().also { it[2] += .04f }
+        val out = FloatArray(8)
+        val transition = OutlineTransition()
+        transition.update(old, single, 1000, 1500, 100)
+        assertEquals(true, transition.draw(single, out, 350))
+        assertEquals(.82f, out[2], .0001f)
+        assertEquals(false, transition.draw(single, out, 600))
+        assertEquals(single.toList(), out.toList())
+        val moved = FloatArray(8) { old[it] + .035f }
+        transition.update(old, moved, 1000, 1500, 700)
+        assertEquals(false, transition.draw(moved, out, 700))
+        assertEquals(moved.toList(), out.toList())
+    }
+
+    @Test
+    fun stillBorderCheckRequiresBothExtrapolationAndSeverePerspective() {
+        val mixed = intArrayOf(100, 200, 1050, 325, 690, 830, 555, 820)
+        assertEquals(true, OverlapCrop.suspect(mixed, 1000, 1000))
+        val inside = mixed.clone().apply { this[2] = 990 }
+        assertEquals(false, OverlapCrop.suspect(inside, 1000, 1000))
+        val receipt = intArrayOf(-15, 80, 105, 65, 225, 940, 105, 955)
+        assertEquals(false, OverlapCrop.suspect(receipt, 1000, 1000))
+    }
+
+    @Test
+    fun acceptingOrEditingTheWholePhotoClearsCropReview() {
+        val full = Images.corners(Store.FULL)
+        assertEquals(CaptureScenes.PRESERVE_SOURCE, CaptureScenes.editedCrop(OverlapCrop.REVIEW, full))
+        val manual = full.clone().also { it[0] = .2f }
+        assertEquals(Images.encode(manual), CaptureScenes.editedCrop(OverlapCrop.REVIEW, manual))
+    }
+
+    @Test
     fun applyToAllKeepsThePageOrderAndEachPagesCropAndRotation() {
         val app = RuntimeEnvironment.getApplication()
         Store(app).use { store ->
