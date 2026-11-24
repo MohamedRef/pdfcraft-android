@@ -195,13 +195,11 @@ final class Store extends SQLiteOpenHelper {
             new Object[] {text, System.currentTimeMillis(), doc});
   }
 
-  void applyLookToOtherPages(Page p) {
-    getWritableDatabase().execSQL("UPDATE pages SET filter=?,brightness=?,contrast=?,sharpness=?,ocr='',ocr_layout='' WHERE doc=? AND id<>?",
-        new Object[]{p.filter,p.brightness,p.contrast,p.sharpness,p.doc,p.id});
-    touch(p.doc);
+  void edit(Page p) {
+    edit(p, false);
   }
 
-  void edit(Page p) {
+  void edit(Page p, boolean applyToAll) {
     SQLiteDatabase db = getWritableDatabase();
     db.beginTransaction();
     try {
@@ -212,6 +210,11 @@ final class Store extends SQLiteOpenHelper {
           new Object[] {
             p.turns, p.filter, p.corners, p.ocr, p.brightness, p.contrast, p.sharpness, p.ink, p.ocr.isEmpty() ? "" : p.ocrLayout, p.curvedCrop ? 1 : 0, p.batchRender ? 1 : 0, p.id
           });
+      if (applyToAll) {
+        db.execSQL("UPDATE pages SET filter=?,brightness=?,contrast=?,sharpness=?,ocr='',ocr_layout='' WHERE doc=? AND id<>?"
+                + " AND (filter<>? OR brightness<>? OR contrast<>? OR sharpness<>?)",
+            new Object[]{p.filter,p.brightness,p.contrast,p.sharpness,p.doc,p.id,p.filter,p.brightness,p.contrast,p.sharpness});
+      }
       touch(p.doc);
       db.setTransactionSuccessful();
     } finally {

@@ -358,9 +358,13 @@ final class EditorSurface {
   }
 
   void storeEdit() {
+    storeEdit(false);
+  }
+
+  void storeEdit(boolean applyToAll) {
     page.ocr = "";
     page.batchRender = pages.size() > 1;
-    a.store.edit(page);
+    a.store.edit(page, applyToAll);
   }
 
   void leave() {
@@ -787,8 +791,7 @@ final class EditorSurface {
     done(
         tools,
         () -> {
-          storeEdit();
-          if (applyAll) a.store.applyLookToOtherPages(page);
+          storeEdit(applyAll);
           snapshot = null;
           leave();
           if (page.galleryPending && !a.extractAfterScan) a.publishScansToGallery(page.doc,page.id);
