@@ -15,19 +15,37 @@ import kotlin.math.*
 /** Recheck a still whose inferred border extends beyond the photo and would severely stretch it. */
 internal object OverlapCrop {
     const val REVIEW = Store.FULL + ",review"
-    private const val RECOVERED = ",recovered"
+    const val RECOVERED = ",recovered"
 
     @JvmStatic fun suspect(p: IntArray, w: Int, h: Int): Boolean {
         // Measure opposing edges in sensor pixels. A long, narrow receipt has similar opposite edges.
         val outside = (0..3).any {
             p[2 * it] !in -w / 100..w + w / 100 || p[2 * it + 1] !in -h / 100..h + h / 100
         }
-        if (!outside) return false
+        return outside && unequalOppositeEdges(p, 4.0)
+    }
+
+    @JvmStatic fun recheckImport(crop: String, width: Int, height: Int): Boolean {
+        if (crop.endsWith(RECOVERED) || crop == REVIEW) return false
+        val q = Images.corners(crop)
+        val nearEdge = q.any { it < .03f || it > .97f }
+        return nearEdge && unequalOppositeEdges(ScannerBounds.pixels(q, width, height), 2.5)
+    }
+
+    @JvmStatic fun reconcile(working: String, original: String?): String {
+        if (original == null || original == REVIEW) return REVIEW
+        if (original.endsWith(RECOVERED)) return original
+        val a = Images.corners(working)
+        val b = Images.corners(original)
+        return if (a.indices.all { abs(a[it] - b[it]) <= .03f }) working else REVIEW
+    }
+
+    private fun unequalOppositeEdges(p: IntArray, ratio: Double): Boolean {
         val lengths = DoubleArray(4) { i ->
             val j = (i + 1) % 4
-            hypot((p[2 * i] - p[2 * j]).toDouble(), (p[2 * i + 1] - p[2 * j+1]).toDouble())
+            hypot((p[2 * i] - p[2 * j]).toDouble(), (p[2 * i + 1] - p[2 * j + 1]).toDouble())
         }
-        return (0..1).any { max(lengths[it], lengths[it + 2]) > 4 * min(lengths[it], lengths[it + 2]) }
+        return (0..1).any { max(lengths[it], lengths[it + 2]) > ratio * min(lengths[it], lengths[it + 2]) }
     }
 
     @JvmStatic fun enabled(context: Context) =
@@ -69,7 +87,7 @@ internal object OverlapCrop {
         val clipped = (0..3).singleOrNull { clippedEdge(seed, it, window) } ?: return null
         val a = (clipped + 2) % 4
         val b = (a + 1) % 4
-        val angle = atan2(seed[2 * b+1] - seed[2 * a + 1], seed[2 * b] - seed[2 * a])
+        val angle = atan2(seed[2 * b + 1] - seed[2 * a + 1], seed[2 * b] - seed[2 * a])
         val axes = Matrix().apply { setRotate(-Math.toDegrees(angle.toDouble()).toFloat()) }
         val first = refine(context, source, seed, axes, .15f) ?: return null
         val second = refine(context, source, seed, axes, .30f) ?: return null
@@ -120,7 +138,7 @@ internal object OverlapCrop {
     }
 
     private fun distance(p: FloatArray, i: Int, q: FloatArray, j: Int) =
-        hypot(p[2 * i] - q[2 * j], p[2 * i + 1] - q[2 * j+1])
+        hypot(p[2 * i] - q[2 * j], p[2 * i + 1] - q[2 * j + 1])
 
     /** Return source-pixel vertices for a bounded, rotated detector input. */
     private fun observe(context: Context, source: Bitmap, axes: Matrix, window: RectF): FloatArray? {

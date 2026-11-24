@@ -39,6 +39,18 @@ class ScanWorkspaceTest {
     }
 
     @Test
+    fun resizedImportsCheckTheArchivedImageBeforeApplyingASuspectCrop() {
+        val skew = "0.25,0.27,0.98,0.40,0.82,0.70,0.53,0.71"
+        val centered = "0.3,0.35,0.56,0.30,0.87,0.68,0.57,0.74"
+        assertEquals(true, OverlapCrop.recheckImport(skew, 2120, 3768))
+        assertEquals(false, OverlapCrop.recheckImport(centered, 2120, 3768))
+        assertEquals(skew, OverlapCrop.reconcile(skew, skew))
+        assertEquals(OverlapCrop.REVIEW, OverlapCrop.reconcile(skew, centered))
+        val recovered = centered + OverlapCrop.RECOVERED
+        assertEquals(recovered, OverlapCrop.reconcile(skew, recovered))
+    }
+
+    @Test
     fun acceptingOrEditingTheWholePhotoClearsCropReview() {
         val full = Images.corners(Store.FULL)
         assertEquals(CaptureScenes.PRESERVE_SOURCE, CaptureScenes.editedCrop(OverlapCrop.REVIEW, full))

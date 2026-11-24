@@ -165,6 +165,16 @@ final class PageJpeg {
     return readUpright(source, orientation, displayWidth, displayHeight, maximum);
   }
 
+  boolean hasResizedWorkingCopy() {
+    return requiresWork;
+  }
+
+  Bitmap readArchivedForBorders() throws IOException {
+    int uprightWidth = orientation >= 5 ? height : width;
+    int uprightHeight = orientation >= 5 ? width : height;
+    return readUpright(source, orientation, uprightWidth, uprightHeight, 4096);
+  }
+
   private Bitmap readOriginal(int maximum) throws IOException {
     // Older private filenames carry no origin or working recipe. Preserve their saved crop coordinates.
     File parent = source.getParentFile();

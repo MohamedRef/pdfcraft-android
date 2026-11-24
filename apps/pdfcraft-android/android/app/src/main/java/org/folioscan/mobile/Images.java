@@ -262,12 +262,30 @@ final class Images {
     if (LearnedCorners.available(context)) {
       try {
         Bitmap full = scanInput(context, file, header);
+        String crop;
         try {
-          String crop = LearnedCorners.detectCrop(context, full, header.displayWidth, header.displayHeight);
-          return crop == null ? Store.FULL : crop;
+          crop = LearnedCorners.detectCrop(context, full, header.displayWidth, header.displayHeight);
         } finally {
           full.recycle();
         }
+        if (crop == null) return Store.FULL;
+        if (header.hasResizedWorkingCopy() && OverlapCrop.recheckImport(crop, header.displayWidth, header.displayHeight)
+            && OverlapCrop.enabled(context)) {
+          // The working JPEG can hide an extrapolated intersection. Compare the archived image
+          // before committing a high-perspective crop. Both frames use upright normalized coordinates.
+          try {
+            Bitmap archived = header.readArchivedForBorders();
+            try {
+              String original = LearnedCorners.detectCrop(context, archived, archived.getWidth(), archived.getHeight());
+              return OverlapCrop.reconcile(crop, original);
+            } finally {
+              archived.recycle();
+            }
+          } catch (IOException | RuntimeException | LinkageError | OutOfMemoryError unavailable) {
+            return OverlapCrop.REVIEW;
+          }
+        }
+        return crop;
       } catch (IOException | RuntimeException | LinkageError e) {
         android.util.Log.w("PdfCraftScan", "Border detection failed for this image", e);
         return Store.FULL;
