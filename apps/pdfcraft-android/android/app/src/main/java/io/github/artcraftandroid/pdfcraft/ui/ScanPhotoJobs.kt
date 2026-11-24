@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.viewModelScope
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
@@ -12,6 +13,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /*
@@ -67,7 +69,7 @@ internal fun AppViewModel.keepScanPages(count: Int) {
 }
 
 /** The camera app came back: [ok] when it took the photo. */
-internal fun AppViewModel.onScanPhoto(ok: Boolean) {
+internal fun AppViewModel.onScanPhoto(ok: Boolean, preparedThumb: ImageBitmap? = null) {
     val f = shotFile ?: return
     shotFile = null
     if (editor.imageShot) {
@@ -102,27 +104,32 @@ internal fun AppViewModel.onScanPhoto(ok: Boolean) {
         return
     }
     viewModelScope.launch {
-        // the pages taken before Android closed the app come first
-        scanRestore?.join()
-        val thumb = withContext(Dispatchers.IO) { scanThumb(f) } ?: return@launch
-        val r = retakeIndex
-        // the Flatten page choice and the look of the page it replaces, or of the page before it
-        // (#302, #301): a retaken page keeps them, a new one takes the last chosen
-        val page = ScanPage(
-            f, thumb,
-            flatten = io.github.artcraftandroid.pdfcraft.ui.scan.scanNewPageFlatten(scanPages.map { it.flatten }, r),
-            // a look the automatic look chose for one page is not passed on (#466)
-            look = io.github.artcraftandroid.pdfcraft.ui.scan.scanLookForNewPage(scanPages.map { io.github.artcraftandroid.pdfcraft.ui.scan.scanLookToPassOn(it.look, it.auto) }, r),
-        )
-        retakeIndex = null
-        // the page waits for its edges before it is made in the background (#465)
-        pageQueue.findingStarted(f)
-        // a retaken half of a book spread takes its other half with it (#303)
-        replaceScanPages(r, listOf(page))
-        // One page mode, or an import of one photo: Adjust borders opens on it (#458)
-        scanSteps.pageAdded(page.key)
-        if (scanName.isBlank()) scanName = "Scan " + java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date())
-        if (tools.toolScreen != ToolScreen.Scan) tools.toolScreen = ToolScreen.Scan
+        // Thumbnail decoding suspends. Without ordered admission a small image can overtake
+        // earlier pages in an import, changing both the review order and the saved PDF.
+        val retaken = scanPhotoAdmission.withLock {
+            // the pages taken before Android closed the app come first
+            scanRestore?.join()
+            val thumb = preparedThumb ?: withContext(Dispatchers.IO) { scanThumb(f) } ?: return@launch
+            val r = retakeIndex
+            // the Flatten page choice and the look of the page it replaces, or of the page before it
+            // (#302, #301): a retaken page keeps them, a new one takes the last chosen
+            val page = ScanPage(
+                f, thumb,
+                flatten = io.github.artcraftandroid.pdfcraft.ui.scan.scanNewPageFlatten(scanPages.map { it.flatten }, r),
+                // a look the automatic look chose for one page is not passed on (#466)
+                look = io.github.artcraftandroid.pdfcraft.ui.scan.scanLookForNewPage(scanPages.map { io.github.artcraftandroid.pdfcraft.ui.scan.scanLookToPassOn(it.look, it.auto) }, r),
+            )
+            retakeIndex = null
+            // the page waits for its edges before it is made in the background (#465)
+            pageQueue.findingStarted(f)
+            // a retaken half of a book spread takes its other half with it (#303)
+            replaceScanPages(r, listOf(page))
+            // One page mode, or an import of one photo: Adjust borders opens on it (#458)
+            scanSteps.pageAdded(page.key)
+            if (scanName.isBlank()) scanName = "Scan " + java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date())
+            if (tools.toolScreen != ToolScreen.Scan) tools.toolScreen = ToolScreen.Scan
+            r != null
+        }
         // the document's edges in the photo, shown on the page and moved in Crop; the whole
         // photo is kept when none are found
         // (the engine may still be starting when the app was closed and opened again)
@@ -155,7 +162,7 @@ internal fun AppViewModel.onScanPhoto(ok: Boolean) {
             scanCanFlatten = withContext(Dispatchers.Default) { runCatching { io.github.artcraftandroid.pdfcraft.core.scanCanFlatten() }.getOrDefault(false) }
         }
         Diag.event(
-            DiagArea.Scan, "photo", "retake" to (r != null), "bytes" to f.length(), "edges_found" to (edges != null),
+            DiagArea.Scan, "photo", "retake" to retaken, "bytes" to f.length(), "edges_found" to (edges != null),
             "find_ms" to android.os.SystemClock.elapsedRealtime() - findStarted,
             "source" to (doc?.source?.name?.lowercase() ?: "failed"), "confidence" to (doc?.confidence?.toDouble() ?: 0.0),
             "angle" to (doc?.angle?.toInt() ?: 0), "passes" to (doc?.passes?.toInt() ?: 0),
