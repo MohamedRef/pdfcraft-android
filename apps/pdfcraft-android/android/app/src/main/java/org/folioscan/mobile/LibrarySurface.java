@@ -1,5 +1,7 @@
 package org.folioscan.mobile;
 
+import io.github.artcraftandroid.pdfcraft.R;
+
 import android.app.*;
 import android.content.*;
 import android.graphics.Color;
@@ -51,16 +53,16 @@ final class LibrarySurface {
       return;
     }
     TextView search =
-        a.text(a.query.isEmpty() ? "Search" : a.query, 15, a.query.isEmpty() ? GRAY : BLACK, false);
+        a.text(a.query.isEmpty() ? a.getString(R.string.scan_caption_search) : a.query, 15, a.query.isEmpty() ? GRAY : BLACK, false);
     search.setGravity(Gravity.CENTER_VERTICAL);
     search.setPadding(dp(13), 0, dp(12), 0);
     search.setBackground(a.bg(0xfff5f5f5, 5));
-    search.setContentDescription("Search documents");
+    search.setContentDescription(a.getString(R.string.scan_caption_search_documents));
     search.setFocusable(true);
     search.setOnClickListener(
         v ->
             a.input(
-                "Search documents",
+                a.getString(R.string.scan_caption_search_documents),
                 a.query,
                 q -> {
                   a.query = q;
@@ -89,21 +91,21 @@ final class LibrarySurface {
               new UiIcon(a, item, colors[r][k], true),
               new LinearLayout.LayoutParams(dp(43), dp(43)));
           a.space(tile, 4);
-          tile.addView(label(item, 13, BLACK));
-          tile.setContentDescription(item);
+          tile.addView(label(ScanCaption.label(a, item), 13, BLACK));
+          tile.setContentDescription(ScanCaption.label(a, item));
           tile.setFocusable(true);
           tile.setOnClickListener(v -> tool(item));
         }
       }
     }
     List<Store.Doc> docs = a.store.docs(a.query);
-    String header = a.libraryTab == 1 ? "Files" : a.libraryTab == 2 ? "Local tools" : "Recents";
+    String header = a.libraryTab == 1 ? a.getString(R.string.scan_caption_files) : a.libraryTab == 2 ? a.getString(R.string.scan_caption_local_tools) : a.getString(R.string.scan_caption_recents);
     LinearLayout heading = a.row(content);
     TextView name = a.text(header, 21, BLACK, true);
     heading.addView(name, new LinearLayout.LayoutParams(0, dp(50), 1));
     name.setGravity(Gravity.CENTER_VERTICAL);
     if (a.libraryTab == 0) {
-      TextView all = label("View All  ›", 13, GRAY);
+      TextView all = label(a.getString(R.string.scan_caption_view_all), 13, GRAY);
       all.setOnClickListener(
           v -> {
             a.libraryTab = 1;
@@ -122,7 +124,7 @@ final class LibrarySurface {
             "Filter",
             "Crop"
           }) {
-        TextView itemView = a.text(item, 17, BLACK, false);
+        TextView itemView = a.text(ScanCaption.label(a, item), 17, BLACK, false);
         itemView.setGravity(Gravity.CENTER_VERTICAL);
         content.addView(itemView, new LinearLayout.LayoutParams(-1, dp(48)));
         itemView.setOnClickListener(v -> tool(item));
@@ -136,9 +138,9 @@ final class LibrarySurface {
           new UiIcon(a, "Empty", 0xff7caaa7, false), new LinearLayout.LayoutParams(dp(88), dp(88)));
       a.space(empty, 10);
       empty.addView(
-          label(a.query.isEmpty() ? "No Recent File" : "No matching documents", 17, GRAY));
+          label(a.query.isEmpty() ? a.getString(R.string.scan_caption_no_recent_file) : a.getString(R.string.scan_caption_no_matching_documents), 17, GRAY));
       a.space(empty, 12);
-      TextView newScan = label(a.query.isEmpty() ? "Scan new docs" : "Clear search", 15, TEAL);
+      TextView newScan = label(a.query.isEmpty() ? a.getString(R.string.scan_caption_scan_new_docs) : a.getString(R.string.scan_caption_clear_search), 15, TEAL);
       newScan.setOnClickListener(
           v -> {
             if (!a.query.isEmpty()) {
@@ -184,7 +186,7 @@ final class LibrarySurface {
     shot.setBackground(a.bg(TEAL, 36));
     shot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
     shot.setPadding(dp(12), dp(12), dp(12), dp(12));
-    shot.setContentDescription("Scan with camera");
+    shot.setContentDescription(a.getString(R.string.scan_caption_scan_with_camera));
     shot.setFocusable(true);
     shot.setOnClickListener(v -> a.launchCamera(0));
     FrameLayout.LayoutParams fab =
@@ -234,25 +236,25 @@ final class LibrarySurface {
     LinearLayout header = a.row(content);
     if (scan) {
       TextView back = label("←", 24, BLACK);
-      back.setContentDescription("Back");
+      back.setContentDescription(a.getString(R.string.scan_caption_back));
       back.setOnClickListener(v -> a.onBackPressed());
       header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(54)));
     }
-    TextView name = a.text(scan ? "Scan" : "Me", 21, BLACK, true);
+    TextView name = a.text(scan ? a.getString(R.string.scan_caption_scan) : a.getString(R.string.scan_caption_me), 21, BLACK, true);
     name.setGravity(Gravity.CENTER_VERTICAL);
     header.addView(name, new LinearLayout.LayoutParams(-1, dp(54)));
     LinearLayout settingsRow = a.col();
     settingsRow.setGravity(Gravity.CENTER_VERTICAL);
     content.addView(settingsRow, new LinearLayout.LayoutParams(-1, dp(70)));
-    settingsRow.addView(a.text(scan ? "Enhance Mode" : "Scan", 16, BLACK, false));
-    if (scan) settingsRow.addView(a.text(ScanFilters.NAMES[ScanPreferences.enhanceMode(a)], 14, GRAY, false));
+    settingsRow.addView(a.text(scan ? a.getString(R.string.scan_caption_enhance_mode) : a.getString(R.string.scan_caption_scan), 16, BLACK, false));
+    if (scan) settingsRow.addView(a.text(ScanCaption.label(a, ScanFilters.NAMES[ScanPreferences.enhanceMode(a)]), 14, GRAY, false));
     if (scan) {
-      scanSwitch("High-resolution Gallery Imports", ScanPreferences.highResolution(a),
+      scanSwitch(a.getString(R.string.scan_caption_high_resolution_gallery_imports), ScanPreferences.highResolution(a),
           v -> ScanPreferences.option(a, PageJpeg.HIGH_RESOLUTION, v));
-      scanSwitch("Auto Adjust Borders", ScanPreferences.autoBorders(a), v -> ScanPreferences.option(a,"batch_borders",v));
-      scanSwitch("Adjust After Each Scan", ScanPreferences.reviewEach(a), v -> ScanPreferences.option(a,"batch_review",v));
-      scanSwitch("Save Scans to Gallery After Scanning", ScanPreferences.gallery(a), a::setGalleryEnabled);
-      TextView language = a.text("OCR Language  ·  " + ScanPreferences.ocrLanguage(a),16,BLACK,false);
+      scanSwitch(a.getString(R.string.scan_caption_auto_adjust_borders), ScanPreferences.autoBorders(a), v -> ScanPreferences.option(a,"batch_borders",v));
+      scanSwitch(a.getString(R.string.scan_caption_adjust_after_each_scan), ScanPreferences.reviewEach(a), v -> ScanPreferences.option(a,"batch_review",v));
+      scanSwitch(a.getString(R.string.scan_caption_save_scans_to_gallery_after_scanning), ScanPreferences.gallery(a), a::setGalleryEnabled);
+      TextView language = a.text(a.getString(R.string.scan_caption_language_setting, ScanPreferences.ocrLanguage(a)),16,BLACK,false);
       language.setGravity(Gravity.CENTER_VERTICAL);
       content.addView(language,new LinearLayout.LayoutParams(-1,dp(60)));
       language.setOnClickListener(v -> a.chooseOcrLanguage());
@@ -291,8 +293,8 @@ final class LibrarySurface {
       nav.addView(b, new LinearLayout.LayoutParams(0, dp(54), 1));
       b.addView(
           new UiIcon(a, tabs[i], color, false), new LinearLayout.LayoutParams(dp(31), dp(29)));
-      b.addView(label(tabs[i], 12, color));
-      b.setContentDescription(tabs[i]);
+      b.addView(label(ScanCaption.label(a, tabs[i]), 12, color));
+      b.setContentDescription(ScanCaption.label(a, tabs[i]));
       b.setFocusable(true);
       b.setOnClickListener(
           v -> {
@@ -323,17 +325,17 @@ final class LibrarySurface {
         for (Store.Doc d : a.store.docs("")) if (d.count > 0) available.add(d);
         if (available.isEmpty()) {
           new AlertDialog.Builder(a)
-              .setTitle("Choose a document")
-              .setMessage("Scan a page or import a file to use " + item + ".")
-              .setNegativeButton("Cancel", null)
-              .setPositiveButton("Import", (dlg, w) -> a.pickImages(0))
+              .setTitle(a.getString(R.string.scan_caption_choose_a_document))
+              .setMessage(a.getString(R.string.scan_caption_choose_action, ScanCaption.label(a, item)))
+              .setNegativeButton(a.getString(R.string.scan_caption_cancel), null)
+              .setPositiveButton(a.getString(R.string.scan_caption_import), (dlg, w) -> a.pickImages(0))
               .show();
           return;
         }
         String[] titles = new String[available.size()];
         for (int i = 0; i < titles.length; i++) titles[i] = available.get(i).title;
         new AlertDialog.Builder(a)
-            .setTitle("Choose a document")
+            .setTitle(a.getString(R.string.scan_caption_choose_a_document))
             .setItems(
                 titles,
                 (dlg, index) -> {

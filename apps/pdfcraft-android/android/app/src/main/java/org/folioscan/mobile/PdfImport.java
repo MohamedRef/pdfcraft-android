@@ -1,5 +1,7 @@
 package org.folioscan.mobile;
 
+import io.github.artcraftandroid.pdfcraft.R;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -28,7 +30,7 @@ final class PdfImport {
         try {
             try (InputStream in = context.getContentResolver().openInputStream(uri);
                  OutputStream out = new BufferedOutputStream(new FileOutputStream(local))) {
-                if (in == null) throw new IOException("Cannot open the chosen PDF.");
+                if (in == null) throw new IOException(context.getString(R.string.scan_caption_cannot_open_the_chosen_pdf));
                 byte[] buf = new byte[65536];
                 int count;
                 while ((count = in.read(buf)) != -1) out.write(buf, 0, count);
@@ -43,7 +45,7 @@ final class PdfImport {
                 throw e;
             }
             try (PdfRenderer pdf = renderer) {
-                if (pdf.getPageCount() == 0) throw new IOException("This PDF has no pages.");
+                if (pdf.getPageCount() == 0) throw new IOException(context.getString(R.string.scan_caption_this_pdf_has_no_pages));
                 for (int i = 0; i < pdf.getPageCount(); i++) {
                     try (PdfRenderer.Page page = pdf.openPage(i)) {
                         double scale = Math.min(2.5, 2600d / Math.max(1, Math.max(page.getWidth(), page.getHeight())));

@@ -1,5 +1,7 @@
 package org.folioscan.mobile;
 
+import io.github.artcraftandroid.pdfcraft.R;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -66,11 +68,11 @@ final class ScanPreferences {
     int current = enhanceMode(activity);
     int selected = 0;
     for (int i = 0; i < OFFLINE_MODES.length; i++) {
-      names[i] = ScanFilters.NAMES[OFFLINE_MODES[i]];
+      names[i] = ScanCaption.label(activity, ScanFilters.NAMES[OFFLINE_MODES[i]]);
       if (OFFLINE_MODES[i] == current) selected = i;
     }
     new AlertDialog.Builder(activity)
-        .setTitle("Enhance Mode")
+        .setTitle(activity.getString(R.string.scan_caption_enhance_mode))
         .setSingleChoiceItems(
             names,
             selected,
@@ -79,7 +81,7 @@ final class ScanPreferences {
               dialog.dismiss();
               onChanged.run();
             })
-        .setNegativeButton("Cancel", null)
+        .setNegativeButton(activity.getString(R.string.scan_caption_cancel), null)
         .show();
   }
 }

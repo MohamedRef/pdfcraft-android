@@ -1,5 +1,7 @@
 package org.folioscan.mobile;
 
+import io.github.artcraftandroid.pdfcraft.R;
+
 import android.app.AlertDialog;
 import java.io.*;
 import java.util.*;
@@ -47,31 +49,31 @@ final class PdfOptions {
 
   static void choose(
       ScanActivity activity, long doc, boolean separate, Consumer<PdfOptions> onChoose) {
-    activity.job("Preparing PDF…", () -> {
+    activity.job(activity.getString(R.string.scan_caption_preparing_pdf), () -> {
       List<Store.Page> pages = activity.store.pages(doc);
-      if (pages.isEmpty()) throw new IOException("There are no pages to export.");
-      return render(activity, pages, separate, "Original size", PdfScanDocument.Size.ORIGINAL);
+      if (pages.isEmpty()) throw new IOException(activity.getString(R.string.scan_caption_there_are_no_pages_to_export));
+      return render(activity, pages, separate, activity.getString(R.string.scan_caption_original_size), PdfScanDocument.Size.ORIGINAL);
     }, original -> {
       long estimate = original.imageBytes + 8192;
       if (estimate <= 1024 * 1024) {
         onChoose.accept(original);
         return;
       }
-      String[] labels = {"Original size", "Medium", "Compressed size"};
+      String[] labels = {activity.getString(R.string.scan_caption_original_size), activity.getString(R.string.scan_caption_medium), activity.getString(R.string.scan_caption_compressed_size)};
       PdfScanDocument.Size[] sizes = {PdfScanDocument.Size.ORIGINAL, PdfScanDocument.Size.MEDIUM, PdfScanDocument.Size.SMALL};
       String[] titles = new String[labels.length];
       for (int i = 0; i < labels.length; i++)
         titles[i] = String.format(Locale.getDefault(), "%s (%.2f MB)", labels[i],
             (double)(estimate * sizes[i].scale) / (1024 * 1024));
       AlertDialog dialog = new AlertDialog.Builder(activity)
-          .setTitle("File size exceeds 1 MB. You can downsize it")
+          .setTitle(activity.getString(R.string.scan_caption_file_size_exceeds_1_mb_you_can_downsize_it))
           .setItems(titles, (d, index) -> {
             if (index == 0) { onChoose.accept(original); return; }
             original.remove();
-            activity.job("Preparing PDF…", () -> render(activity, activity.store.pages(doc),
+            activity.job(activity.getString(R.string.scan_caption_preparing_pdf), () -> render(activity, activity.store.pages(doc),
                 separate, labels[index], sizes[index]), onChoose::accept);
           })
-          .setNegativeButton("Cancel", (d, w) -> original.remove())
+          .setNegativeButton(activity.getString(R.string.scan_caption_cancel), (d, w) -> original.remove())
           .create();
       dialog.setOnCancelListener(d -> original.remove());
       dialog.show();

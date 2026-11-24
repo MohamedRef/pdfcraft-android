@@ -1,5 +1,7 @@
 package org.folioscan.mobile;
 
+import io.github.artcraftandroid.pdfcraft.R;
+
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -24,9 +26,9 @@ import java.util.*;
 
 /** Local, portrait document camera. Batch files belong to this app's cache. */
 public final class CameraActivity extends Activity {
-    static final String EXTRA_BATCH_PATHS = "org.folioscan.mobile.EXTRA_BATCH_PATHS";
+    static final String EXTRA_BATCH_PATHS = "pdfcraft.scan.EXTRA_BATCH_PATHS";
     static final int RESULT_IMPORT_FILE = RESULT_FIRST_USER + 1;
-    static final String EXTRA_EXTRACT_TEXT = "org.folioscan.mobile.EXTRA_EXTRACT_TEXT";
+    static final String EXTRA_EXTRACT_TEXT = "pdfcraft.scan.EXTRA_EXTRACT_TEXT";
     private static final int WHITE=0xfffafafa, INK=0xff000000, TEAL=0xff00ccbd;
     private final ArrayList<String> pages=new ArrayList<>();
     private final ArrayList<String> reviewedCorners=new ArrayList<>(), bookShapes=new ArrayList<>();
@@ -48,6 +50,7 @@ public final class CameraActivity extends Activity {
     private boolean modifyBatch;
     private LinearLayout modeStrip;
     private TextureView preview;
+    private float[] captureGuide;
     private Guides guides;
     private SlideBounds liveSlideBounds;
     private volatile SlideBounds shutterSlideBounds;
@@ -73,7 +76,7 @@ public final class CameraActivity extends Activity {
     private float zoom = 1f;
     private boolean pinching;
     private boolean highQuality=true, idCard, extractText, autoCapture, volumeShutter;
-    private final AutoShutter autoShutter = new AutoShutter();
+    private final DocumentShutter autoShutter = new DocumentShutter();
     private long lastCaptureAt;
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
     private TextView label(String text,int size,int color){
@@ -107,7 +110,7 @@ public final class CameraActivity extends Activity {
             if(old!=null)for(String path:old)if(new File(path).isFile())pages.add(path);
             idCard=state.getBoolean("idCard");extractText=state.getBoolean("extractText");highQuality=state.getBoolean("hd",true);batch=state.getBoolean("batch");grid=state.getBoolean("grid");illumination=state.getInt("flash");
         }
-        ioThread=new HandlerThread("folio-camera-io");ioThread.start();io=new Handler(ioThread.getLooper());
+        ioThread=new HandlerThread("pdfcraft-camera-io");ioThread.start();io=new Handler(ioThread.getLooper());
         getWindow().setStatusBarColor(INK);getWindow().setNavigationBarColor(INK);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(INK);
@@ -116,13 +119,13 @@ public final class CameraActivity extends Activity {
             return insets.consumeSystemWindowInsets();
         });
         LinearLayout top=new LinearLayout(this);row(root,top,48);
-        top.addView(icon("close","","Close camera",v->onBackPressed()),new LinearLayout.LayoutParams(dp(50),-1));
+        top.addView(icon("close","",CameraActivity.this.getString(R.string.scan_caption_close_camera),v->onBackPressed()),new LinearLayout.LayoutParams(dp(50),-1));
         top.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
-        flash=icon("flash","","Change flash mode",v->{illumination=(illumination+1)%3;savePrefs();refreshControls();repeat();});
+        flash=icon("flash","",CameraActivity.this.getString(R.string.scan_caption_change_flash_mode),v->{illumination=(illumination+1)%3;savePrefs();refreshControls();repeat();});
         top.addView(flash,new LinearLayout.LayoutParams(dp(52),-1));
-        hdButton=icon("hd","","Toggle high-quality JPEG",v->{highQuality=!highQuality;savePrefs();refreshControls();toast(highQuality?"High-quality JPEG":"Standard-quality JPEG");});
+        hdButton=icon("hd","",CameraActivity.this.getString(R.string.scan_caption_toggle_high_quality_jpeg),v->{highQuality=!highQuality;savePrefs();refreshControls();toast(highQuality?CameraActivity.this.getString(R.string.scan_caption_high_quality_jpeg):CameraActivity.this.getString(R.string.scan_caption_standard_quality_jpeg));});
         top.addView(hdButton,new LinearLayout.LayoutParams(dp(52),-1));
-        top.addView(icon("more","","More camera settings",this::settings),new LinearLayout.LayoutParams(dp(46),-1));
+        top.addView(icon("more","",CameraActivity.this.getString(R.string.scan_caption_more_camera_settings),this::settings),new LinearLayout.LayoutParams(dp(46),-1));
         stage=new FrameLayout(this);stage.setBackgroundColor(0xff000000);root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
         preview=new TextureView(this);stage.addView(preview,new FrameLayout.LayoutParams(-1,-1));guides=new Guides(this);
         stage.addView(guides,new FrameLayout.LayoutParams(-1,-1));
@@ -141,27 +144,27 @@ public final class CameraActivity extends Activity {
                 focus(event.getX(), event.getY());
             return true;
         });
-        status=label("Opening camera…",14,WHITE);status.setPadding(dp(14),0,dp(14),0);status.setBackgroundColor(0xaa131a19);
+        status=label(CameraActivity.this.getString(R.string.scan_caption_opening_camera),14,WHITE);status.setPadding(dp(14),0,dp(14),0);status.setBackgroundColor(0xaa131a19);
         FrameLayout.LayoutParams hint=new FrameLayout.LayoutParams(-2,dp(36),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);hint.bottomMargin=dp(12);stage.addView(status,hint);
         HorizontalScrollView modeScroll=new HorizontalScrollView(this);modeScroll.setHorizontalScrollBarEnabled(false);
         root.addView(modeScroll,new LinearLayout.LayoutParams(-1,dp(39)));
         LinearLayout modes=new LinearLayout(this);modes.setGravity(Gravity.CENTER_VERTICAL);modeScroll.addView(modes);
-        textButton=mode("Extract Text",()->selectMode(3));singleButton=mode("Single",()->selectMode(0));
-        batchButton=mode("Batch",()->selectMode(1));cardButton=mode("ID Cards",()->selectMode(2));
+        textButton=mode(CameraActivity.this.getString(R.string.scan_caption_extract_text),()->selectMode(3));singleButton=mode(CameraActivity.this.getString(R.string.scan_caption_single),()->selectMode(0));
+        batchButton=mode(CameraActivity.this.getString(R.string.scan_caption_batch),()->selectMode(1));cardButton=mode(CameraActivity.this.getString(R.string.scan_caption_id_cards),()->selectMode(2));
         modes.addView(textButton);modes.addView(singleButton);modes.addView(batchButton);modes.addView(cardButton);
-        for(int n=CaptureScenes.BOOK;n<CaptureScenes.NAMES.length;n++){final int type=n;TextView item=mode(CaptureScenes.NAMES[n],()->selectMode(type));item.setTag(type);modes.addView(item);}
+        for(int n=CaptureScenes.BOOK;n<CaptureScenes.NAMES.length;n++){final int type=n;TextView item=mode(ScanCaption.label(this, CaptureScenes.NAMES[n]),()->selectMode(type));item.setTag(type);modes.addView(item);}
         modeStrip=modes;
         LinearLayout bottom=new LinearLayout(this);row(root,bottom,78);
-        finishButton=icon("features","All Features","All scanning features",v->{if(!pages.isEmpty())complete();else features();});
+        finishButton=icon("features",CameraActivity.this.getString(R.string.scan_caption_all_features),CameraActivity.this.getString(R.string.scan_caption_all_scanning_features),v->{if(!pages.isEmpty())complete();else features();});
         weighted(bottom,finishButton);
-        backBatch=action("‹","Back",v->onBackPressed());
+        backBatch=action("‹",CameraActivity.this.getString(R.string.scan_caption_back),v->onBackPressed());
         weighted(bottom,backBatch);
-        shutter=icon("shutter","","Take a document photo",v->capture());
+        shutter=icon("shutter","",CameraActivity.this.getString(R.string.scan_caption_take_a_document_photo),v->capture());
         bottom.addView(shutter,new LinearLayout.LayoutParams(dp(74),-1));
-        completeBatch=action("Complete","Complete batch",v->{modifyBatch=false;complete();});
+        completeBatch=action(CameraActivity.this.getString(R.string.scan_caption_complete),CameraActivity.this.getString(R.string.scan_caption_complete_batch),v->{modifyBatch=false;complete();});
         weighted(bottom,completeBatch);
-        importPhoto=icon("gallery","Import Images","Import images from gallery",v->selectImport(RESULT_FIRST_USER));
-        importFile=icon("file","Import Files","Import a PDF document",v->selectImport(RESULT_IMPORT_FILE));
+        importPhoto=icon("gallery",CameraActivity.this.getString(R.string.scan_caption_import_images),CameraActivity.this.getString(R.string.scan_caption_import_images_from_gallery),v->selectImport(RESULT_FIRST_USER));
+        importFile=icon("file",CameraActivity.this.getString(R.string.scan_caption_import_files),CameraActivity.this.getString(R.string.scan_caption_import_a_pdf_document),v->selectImport(RESULT_IMPORT_FILE));
         weighted(bottom,importPhoto);
         weighted(bottom,importFile);
         recent=new FrameLayout(this);
@@ -178,7 +181,7 @@ public final class CameraActivity extends Activity {
         recentCount=label("",13,WHITE);
         recentCount.setBackgroundColor(TEAL);
         recent.addView(recentCount,new FrameLayout.LayoutParams(dp(24),dp(22),Gravity.TOP|Gravity.END));
-        recent.addView(label("Modify",13,WHITE),new FrameLayout.LayoutParams(-1,dp(26),Gravity.BOTTOM));
+        recent.addView(label(CameraActivity.this.getString(R.string.scan_caption_modify),13,WHITE),new FrameLayout.LayoutParams(-1,dp(26),Gravity.BOTTOM));
         FrameLayout.LayoutParams recentArea=new FrameLayout.LayoutParams(dp(74),dp(92),Gravity.BOTTOM|Gravity.END);
         recentArea.setMarginEnd(dp(18));
         recentArea.bottomMargin=dp(10);
@@ -193,15 +196,16 @@ public final class CameraActivity extends Activity {
     }
     private void refreshControls(){
         if(batchButton==null||flash==null||shutter==null)return;
-        flash.setContentDescription(illumination==2?"Torch on":illumination==1?"Flash auto":"Flash off");flash.invalidate();
+        flash.setContentDescription(illumination==2?CameraActivity.this.getString(R.string.scan_caption_torch_on):illumination==1?CameraActivity.this.getString(R.string.scan_caption_flash_auto):CameraActivity.this.getString(R.string.scan_caption_flash_off));flash.invalidate();
         flash.setEnabled(info!=null&&Boolean.TRUE.equals(info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE)));
         flash.setAlpha(flash.isEnabled()?1f:.45f);
-        hdButton.setContentDescription(highQuality?"High-quality JPEG on":"High-quality JPEG off");hdButton.invalidate();
+        hdButton.setContentDescription(highQuality?CameraActivity.this.getString(R.string.scan_caption_high_quality_jpeg_on):CameraActivity.this.getString(R.string.scan_caption_high_quality_jpeg_off));hdButton.invalidate();
         singleButton.setTextColor(scene==CaptureScenes.SINGLE?TEAL:WHITE);batchButton.setTextColor(scene==CaptureScenes.BATCH?TEAL:WHITE);
         if(modeStrip!=null)for(int i=4;i<modeStrip.getChildCount();i++){TextView v=(TextView)modeStrip.getChildAt(i);v.setTextColor(((Integer)v.getTag())==scene?TEAL:WHITE);}
         cardButton.setTextColor(idCard?TEAL:WHITE);textButton.setTextColor(extractText?TEAL:WHITE);
-        finishButton.setText(pages.isEmpty()?"All Features":"Done ("+pages.size()+")");finishButton.setContentDescription(finishButton.getText());
+        finishButton.setText(pages.isEmpty()?CameraActivity.this.getString(R.string.scan_caption_all_features):CameraActivity.this.getString(R.string.scan_caption_done_count, pages.size()));finishButton.setContentDescription(finishButton.getText());
         boolean hasBatch=scene==CaptureScenes.BATCH && !pages.isEmpty();
+        modeStrip.setVisibility(hasBatch ? View.INVISIBLE : View.VISIBLE);
         for (View v : new View[]{finishButton,importPhoto,importFile}) v.setVisibility(hasBatch?View.GONE:View.VISIBLE);
         for (View v : new View[]{recent,completeBatch,backBatch}) {
             v.setVisibility(hasBatch?View.VISIBLE:View.GONE);
@@ -209,7 +213,7 @@ public final class CameraActivity extends Activity {
         }
         if (hasBatch) {
             recentCount.setText(Integer.toString(pages.size()));
-            recent.setContentDescription("Modify page "+pages.size());
+            recent.setContentDescription(CameraActivity.this.getString(R.string.scan_caption_modify_page, pages.size()));
             String last=pages.get(pages.size()-1);
             if (!last.equals(latestThumbnail)) {
                 latestThumbnail=last;
@@ -227,18 +231,18 @@ public final class CameraActivity extends Activity {
         finishButton.setEnabled(!taking&&!saving);finishButton.invalidate();
         shutter.setEnabled(session!=null&&!taking&&!saving);shutter.setAlpha(shutter.isEnabled()?1f:.45f);
     }
-    private TextView mode(String text,Runnable r){TextView v=action(text,text+" mode",w->r.run());v.setTextSize(14);return v;}
+    private TextView mode(String text,Runnable r){TextView v=action(text,CameraActivity.this.getString(R.string.scan_caption_mode_name, text),w->r.run());v.setTextSize(14);return v;}
     private void selectMode(int mode){
         if(taking||saving||getIntent().getBooleanExtra("replacePage",false))return;
-        if(!pages.isEmpty()){toast("Tap Done to finish the current batch first.");return;}
+        if(!pages.isEmpty()){toast(CameraActivity.this.getString(R.string.scan_caption_tap_done_to_finish_the_current_batch_first));return;}
         scene=mode;idCard=mode==CaptureScenes.CARD;extractText=mode==CaptureScenes.TEXT;
         batch=mode==CaptureScenes.BATCH||idCard||mode==CaptureScenes.BOOK||mode==CaptureScenes.SLIDES||mode==CaptureScenes.BOARD;
         resetBookMonitor();
-        if(idCard)new AlertDialog.Builder(this).setTitle("ID card layout").setItems(new String[]{"Portrait sheet","Landscape sheet"},(d,n)->layout=n==0?"portrait":"landscape").show();
-        status.setText(CaptureScenes.NAMES[mode]);
+        if(idCard)new AlertDialog.Builder(this).setTitle(CameraActivity.this.getString(R.string.scan_caption_id_card_layout)).setItems(new String[]{CameraActivity.this.getString(R.string.scan_caption_portrait_sheet),CameraActivity.this.getString(R.string.scan_caption_landscape_sheet)},(d,n)->layout=n==0?"portrait":"landscape").show();
+        status.setText(ScanCaption.label(CameraActivity.this, CaptureScenes.NAMES[mode]));
         guides.invalidate();refreshControls();
-        if(idCard)status.setText("Frame the front, then the back");
-        if(mode==CaptureScenes.BOARD)toast("Whiteboard saves the cropped page in its original colors offline.");
+        if(idCard)status.setText(CameraActivity.this.getString(R.string.scan_caption_frame_the_front_then_the_back));
+        if(mode==CaptureScenes.BOARD)toast(CameraActivity.this.getString(R.string.scan_caption_whiteboard_saves_the_cropped_page_in_its_original_colors_offline));
     }
     private void savePrefs(){
         getSharedPreferences("camera_controls",MODE_PRIVATE).edit().putBoolean("grid",grid).putBoolean("auto",autoCapture)
@@ -255,31 +259,31 @@ public final class CameraActivity extends Activity {
     }
     private void selectImport(int result){
         if(taking||saving)return;
-        if(!pages.isEmpty()){toast("Finish this batch before importing.");return;}
+        if(!pages.isEmpty()){toast(CameraActivity.this.getString(R.string.scan_caption_finish_this_batch_before_importing));return;}
         setResult(result,new Intent().putExtra(CaptureScenes.EXTRA_MODE,scene));finish();
     }
     private void features(){
-        new AlertDialog.Builder(this).setTitle("Scan tools")
-            .setItems(new String[]{"Single page","Batch scan","ID cards","Extract text","Book","Whiteboard","Slides","Certificate","Import images","Import PDF"},
+        new AlertDialog.Builder(this).setTitle(CameraActivity.this.getString(R.string.scan_caption_scan_tools))
+            .setItems(new String[]{CameraActivity.this.getString(R.string.scan_caption_single_page),CameraActivity.this.getString(R.string.scan_caption_batch_scan),CameraActivity.this.getString(R.string.scan_caption_id_cards_alt),CameraActivity.this.getString(R.string.scan_caption_extract_text_alt),CameraActivity.this.getString(R.string.scan_caption_book),CameraActivity.this.getString(R.string.scan_caption_whiteboard),CameraActivity.this.getString(R.string.scan_caption_slides),CameraActivity.this.getString(R.string.scan_caption_certificate),CameraActivity.this.getString(R.string.scan_caption_import_images_alt),CameraActivity.this.getString(R.string.scan_caption_import_pdf)},
             (dialog,i)->{if(i<CaptureScenes.NAMES.length)selectMode(i);else selectImport(i==8?RESULT_FIRST_USER:RESULT_IMPORT_FILE);}).show();
     }
     private void settings(View anchor){
         PopupMenu menu=new PopupMenu(this,anchor);
-        if (maximumZoom() > 1f) menu.getMenu().add("Zoom").setOnMenuItemClickListener(item -> {
+        if (maximumZoom() > 1f) menu.getMenu().add(CameraActivity.this.getString(R.string.scan_caption_zoom)).setOnMenuItemClickListener(item -> {
             showZoom();
             return true;
         });
-        menu.getMenu().add(autoCapture?"Turn off auto capture":"Auto capture steady documents").setOnMenuItemClickListener(i->{
+        menu.getMenu().add(autoCapture?CameraActivity.this.getString(R.string.scan_caption_turn_off_auto_capture):CameraActivity.this.getString(R.string.scan_caption_auto_capture_steady_documents)).setOnMenuItemClickListener(i->{
             autoCapture=!autoCapture;resetBookMonitor();autoShutter.reset(SystemClock.uptimeMillis());savePrefs();
-            toast(autoCapture?"Hold a detected page steady to capture":"Auto capture off");return true;});
-        menu.getMenu().add(volumeShutter?"Turn off volume shutter":"Use volume keys as shutter").setOnMenuItemClickListener(i->{volumeShutter=!volumeShutter;savePrefs();return true;});
+            toast(autoCapture?CameraActivity.this.getString(R.string.scan_caption_hold_a_detected_page_steady_to_capture):CameraActivity.this.getString(R.string.scan_caption_auto_capture_off));return true;});
+        menu.getMenu().add(volumeShutter?CameraActivity.this.getString(R.string.scan_caption_turn_off_volume_shutter):CameraActivity.this.getString(R.string.scan_caption_use_volume_keys_as_shutter)).setOnMenuItemClickListener(i->{volumeShutter=!volumeShutter;savePrefs();return true;});
         if (!pictureChoices.isEmpty() && !frontFacing())
-            menu.getMenu().add("Capture resolution").setOnMenuItemClickListener(item -> {
+            menu.getMenu().add(CameraActivity.this.getString(R.string.scan_caption_capture_resolution)).setOnMenuItemClickListener(item -> {
                 showCaptureResolution();
                 return true;
             });
-        menu.getMenu().add(grid?"Hide grid":"Show grid").setOnMenuItemClickListener(i->{grid=!grid;savePrefs();guides.invalidate();return true;});
-        menu.getMenu().add(highQuality?"Use standard JPEG quality":"Use high JPEG quality").setOnMenuItemClickListener(i->{highQuality=!highQuality;savePrefs();refreshControls();return true;});
+        menu.getMenu().add(grid?CameraActivity.this.getString(R.string.scan_caption_hide_grid):CameraActivity.this.getString(R.string.scan_caption_show_grid)).setOnMenuItemClickListener(i->{grid=!grid;savePrefs();guides.invalidate();return true;});
+        menu.getMenu().add(highQuality?CameraActivity.this.getString(R.string.scan_caption_use_standard_jpeg_quality):CameraActivity.this.getString(R.string.scan_caption_use_high_jpeg_quality)).setOnMenuItemClickListener(i->{highQuality=!highQuality;savePrefs();refreshControls();return true;});
         menu.show();
     }
     private TextView icon(String key,String caption,String description,View.OnClickListener listener){
@@ -320,18 +324,25 @@ public final class CameraActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(code,permissions,grants);
         if(code==12){if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)open();
-            else if(status!=null)status.setText("Camera permission is required. Gallery is available.");}
+            else if(status!=null)status.setText(CameraActivity.this.getString(R.string.scan_caption_camera_permission_is_required_gallery_is_available));}
     }
     @Override protected void onResume(){super.onResume();resumed=true;if(preview!=null&&preview.isAvailable())open();}
     @Override protected void onPause(){resumed=false;ui.removeCallbacks(outlineLoop);closeCamera();super.onPause();}
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putStringArrayList("pages",new ArrayList<>(pages));b.putBoolean("idCard",idCard);b.putBoolean("extractText",extractText);b.putBoolean("hd",highQuality);b.putBoolean("batch",batch);b.putBoolean("grid",grid);b.putInt("flash",illumination);b.putFloat("zoom",zoom);b.putInt("scene",scene);b.putString("cardLayout",layout);b.putStringArrayList("reviewedCorners",new ArrayList<>(reviewedCorners));b.putStringArrayList("bookShapes",new ArrayList<>(bookShapes));}
-    @Override protected void onDestroy(){if(ioThread!=null)ioThread.quitSafely();if(isFinishing()&&!delivered&&!saving)discard();super.onDestroy();}
+    @Override protected void onDestroy() {
+        if (preview != null) preview.setSurfaceTextureListener(null);
+        autoShutter.close();
+        bookTurn.close();
+        if (ioThread != null) ioThread.quitSafely();
+        if (isFinishing() && !delivered && !saving) discard();
+        super.onDestroy();
+    }
     private void discard(){for(String p:pages)new File(p).delete();pages.clear();}
     @Override public void onBackPressed(){
         if(saving)return;
         if(pages.isEmpty()){super.onBackPressed();return;}
-        new AlertDialog.Builder(this).setMessage("Discard "+pages.size()+" captured page"+(pages.size()==1?"":"s")+"?")
-            .setNegativeButton("Keep scanning",null).setPositiveButton("Discard",(d,w)->{discard();finish();}).show();
+        new AlertDialog.Builder(this).setMessage(CameraActivity.this.getString(R.string.scan_caption_discard_count, pages.size()))
+            .setNegativeButton(CameraActivity.this.getString(R.string.scan_caption_keep_scanning),null).setPositiveButton(CameraActivity.this.getString(R.string.scan_caption_discard),(d,w)->{discard();finish();}).show();
     }
     private static long area(Size s){return (long)s.getWidth()*s.getHeight();}
     private static double ratio(Size s){return Math.max(s.getWidth(),s.getHeight())/(double)Math.min(s.getWidth(),s.getHeight());}
@@ -438,8 +449,8 @@ public final class CameraActivity extends Activity {
         android.content.SharedPreferences prefs = getSharedPreferences("camera_controls", MODE_PRIVATE);
         String saved = prefs.getString(CAPTURE_SIZE, null);
         String[] labels = new String[choices.size() + 2];
-        labels[0] = "Automatic · Standard";
-        labels[1] = "Automatic · High resolution";
+        labels[0] = CameraActivity.this.getString(R.string.scan_caption_automatic_standard);
+        labels[1] = CameraActivity.this.getString(R.string.scan_caption_automatic_high_resolution);
         int checked = prefs.getBoolean("high_resolution", false) ? 1 : 0;
         for (int i = 0; i < choices.size(); i++) {
             Size size = choices.get(i);
@@ -447,7 +458,7 @@ public final class CameraActivity extends Activity {
                     size.getWidth(), size.getHeight(), area(size) / 1_000_000.0);
             if (size.toString().equals(saved)) checked = i + 2;
         }
-        new AlertDialog.Builder(this).setTitle("Capture resolution")
+        new AlertDialog.Builder(this).setTitle(CameraActivity.this.getString(R.string.scan_caption_capture_resolution))
                 .setSingleChoiceItems(labels, checked, (dialog, index) -> {
                     dialog.dismiss();
                     android.content.SharedPreferences.Editor edit = prefs.edit();
@@ -458,20 +469,20 @@ public final class CameraActivity extends Activity {
                         closeCamera();
                         open();
                     }
-                }).setNegativeButton("Cancel", null).show();
+                }).setNegativeButton(CameraActivity.this.getString(R.string.scan_caption_cancel), null).show();
     }
 
     @SuppressWarnings("MissingPermission") private void open(){
         if(!resumed||opening||camera!=null||preview==null||!preview.isAvailable())return;
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){
             if(!askedPermission){askedPermission=true;requestPermissions(new String[]{Manifest.permission.CAMERA},12);}
-            else error("Camera permission is required. Gallery is available.");
+            else error(CameraActivity.this.getString(R.string.scan_caption_camera_permission_is_required_gallery_is_available));
             return;
         }
         final long g=++generation;
         try{
             CameraManager mgr=(CameraManager)getSystemService(CAMERA_SERVICE);
-            String[] ids=mgr.getCameraIdList();if(ids.length==0)throw new IllegalStateException("No camera");
+            String[] ids=mgr.getCameraIdList();if(ids.length==0)throw new IllegalStateException(CameraActivity.this.getString(R.string.scan_caption_no_camera));
             cameraId=ids[0];
             for(String id:ids){CameraCharacteristics c=mgr.getCameraCharacteristics(id);if(Objects.equals(c.get(CameraCharacteristics.LENS_FACING),CameraCharacteristics.LENS_FACING_BACK)){cameraId=id;break;}}
             info=mgr.getCameraCharacteristics(cameraId);
@@ -496,10 +507,10 @@ public final class CameraActivity extends Activity {
             transform();opening=true;
             mgr.openCamera(cameraId,new CameraDevice.StateCallback(){
                 public void onOpened(CameraDevice c){if(g!=generation||!resumed){c.close();return;}opening=false;camera=c;configure(g);}
-                public void onDisconnected(CameraDevice c){c.close();if(g==generation){closeCamera();error("Camera disconnected. Gallery is available.");}}
-                public void onError(CameraDevice c,int e){c.close();if(g==generation){closeCamera();error("Camera unavailable. Gallery is available.");}}
+                public void onDisconnected(CameraDevice c){c.close();if(g==generation){closeCamera();error(CameraActivity.this.getString(R.string.scan_caption_camera_disconnected_gallery_is_available));}}
+                public void onError(CameraDevice c,int e){c.close();if(g==generation){closeCamera();error(CameraActivity.this.getString(R.string.scan_caption_camera_unavailable_gallery_is_available));}}
             },ui);
-        }catch(Exception e){opening=false;error("Cannot open camera. Gallery is available.");}
+        }catch(Exception e){opening=false;error(CameraActivity.this.getString(R.string.scan_caption_cannot_open_camera_gallery_is_available));}
     }
     private void error(String s){if(status!=null)status.setText(s);refreshControls();}
     private void configure(long g){
@@ -518,7 +529,7 @@ public final class CameraActivity extends Activity {
                 }
             }
             startPreviewSession(g);
-        }catch(Exception e){closeCamera();error("Cannot start preview. Gallery is available.");}
+        }catch(Exception e){closeCamera();error(CameraActivity.this.getString(R.string.scan_caption_cannot_start_preview_gallery_is_available));}
     }
 
     private void startPreviewSession(long g) {
@@ -538,7 +549,7 @@ public final class CameraActivity extends Activity {
                     try { submitRepeating(); } catch (CameraAccessException | RuntimeException e) {
                         session=null;s.close();retryPreviewSession(g,analysis);return;
                     }
-                    refreshControls();status.setText("Align the document inside the frame");
+                    refreshControls();status.setText(CameraActivity.this.getString(R.string.scan_caption_align_the_document_inside_the_frame));
                     ui.removeCallbacks(outlineLoop);ui.postDelayed(outlineLoop,500);
                 }
                 public void onConfigureFailed(CameraCaptureSession s){
@@ -557,7 +568,7 @@ public final class CameraActivity extends Activity {
             startPreviewSession(g);
         } else {
             closeCamera();
-            error("Preview unavailable. Gallery is available.");
+            error(CameraActivity.this.getString(R.string.scan_caption_preview_unavailable_gallery_is_available));
         }
     }
 
@@ -640,10 +651,10 @@ public final class CameraActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         controls.addView(row);
         Button minus = new Button(this), plus = new Button(this);
-        minus.setText("−"); minus.setContentDescription("Zoom out");
-        plus.setText("+"); plus.setContentDescription("Zoom in");
+        minus.setText("−"); minus.setContentDescription(CameraActivity.this.getString(R.string.scan_caption_zoom_out));
+        plus.setText("+"); plus.setContentDescription(CameraActivity.this.getString(R.string.scan_caption_zoom_in));
         SeekBar slider = new SeekBar(this);
-        slider.setContentDescription("Camera zoom");
+        slider.setContentDescription(CameraActivity.this.getString(R.string.scan_caption_camera_zoom));
         slider.setMax(100);
         slider.setProgress(Math.round(100 * (zoom - 1f) / (maximum - 1f)));
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -659,8 +670,8 @@ public final class CameraActivity extends Activity {
         row.addView(minus, new LinearLayout.LayoutParams(dp(48), -2));
         row.addView(slider, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(plus, new LinearLayout.LayoutParams(dp(48), -2));
-        new AlertDialog.Builder(this).setTitle("Zoom").setView(controls)
-            .setPositiveButton("Done", null).show();
+        new AlertDialog.Builder(this).setTitle(CameraActivity.this.getString(R.string.scan_caption_zoom)).setView(controls)
+            .setPositiveButton(CameraActivity.this.getString(R.string.scan_caption_done), null).show();
     }
 
     private void setCaptureControls(CaptureRequest.Builder b){
@@ -680,7 +691,7 @@ public final class CameraActivity extends Activity {
     private void repeat(){
         if(repeating==null||session==null)return;
         try { submitRepeating(); }
-        catch (CameraAccessException | RuntimeException e) {error("Camera controls unavailable");}
+        catch (CameraAccessException | RuntimeException e) {error(CameraActivity.this.getString(R.string.scan_caption_camera_controls_unavailable));}
     }
     private void focus(float x,float y){
         if(session==null||repeating==null||taking)return;
@@ -720,22 +731,23 @@ public final class CameraActivity extends Activity {
             if(scene==CaptureScenes.BOOK&&stableBookSample!=null){lastBookSample=stableBookSample;bookChanged=false;steadyBookFrames=0;}
             shutterSlideBounds=scene==CaptureScenes.SLIDES?liveSlideBounds:null;
             slideRotation=jpegRotation();
+            captureGuide = guides.quad == null ? null : guides.quad.clone();
             taking=true;lastCaptureAt=SystemClock.uptimeMillis();
             autoShutter.reset(SystemClock.uptimeMillis());
-            refreshControls();status.setText("Capturing…");
+            refreshControls();status.setText(CameraActivity.this.getString(R.string.scan_caption_capturing));
             final long g=generation;
             CaptureRequest.Builder b=camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);b.addTarget(jpeg.getSurface());
             setCaptureControls(b);b.set(CaptureRequest.JPEG_ORIENTATION,jpegRotation());b.set(CaptureRequest.JPEG_QUALITY,(byte)(highQuality?95:80));
             if(hasAf(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE))b.set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
             session.capture(b.build(),new CameraCaptureSession.CaptureCallback(){
                 @Override public void onCaptureFailed(CameraCaptureSession s,CaptureRequest request,CaptureFailure failure){
-                    if(g==generation){taking=false;error("Capture failed. Try again.");}
+                    if(g==generation){taking=false;error(CameraActivity.this.getString(R.string.scan_caption_capture_failed_try_again));}
                 }
             },ui);
-        }catch(Exception e){taking=false;error("Capture failed. Try again.");}
+        }catch(Exception e){taking=false;error(CameraActivity.this.getString(R.string.scan_caption_capture_failed_try_again));}
     }
     private File captureDir()throws IOException{
-        File dir=new File(getCacheDir(),"capture");if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cannot create capture directory");return dir;
+        File dir=new File(getCacheDir(),"capture");if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException(CameraActivity.this.getString(R.string.scan_caption_cannot_create_capture_directory));return dir;
     }
     private void storeImage(ImageReader reader,long g){
         File saved=null;
@@ -770,38 +782,34 @@ public final class CameraActivity extends Activity {
                 if(scene==CaptureScenes.BOOK)CaptureScenes.bookDialog(this,display,f,command -> io.post(command),shape->acceptCapture(f,"",shape),discard);
                 else if(review)CaptureScenes.cropDialog(this,display,hint,q->acceptCapture(f,Images.encode(q),""),discard);
                 else if (single) {
-                    ImageView still=new ImageView(this);
-                    still.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                    still.setImageBitmap(cropped);
-                    still.setBackgroundColor(INK);
+                    View still=new CapturedPageOverlay(this,cropped,captureGuide);
                     stage.addView(still,new FrameLayout.LayoutParams(-1,-1));
                     final String selected=Images.encode(hint);
                     ui.postDelayed(()->{
                         stage.removeView(still);
-                        still.setImageDrawable(null);
                         cropped.recycle();
                         if(g==generation && !isFinishing()) acceptCapture(f,selected,"");
                         else f.delete();
                     },240);
                 } else acceptCapture(f,unreviewed,"");
             });
-        }catch(Exception | OutOfMemoryError e){if(saved!=null)saved.delete();ui.post(()->{if(g==generation){taking=false;error("Could not save photo. Try again.");}});}
+        }catch(Exception | OutOfMemoryError e){if(saved!=null)saved.delete();ui.post(()->{if(g==generation){taking=false;error(CameraActivity.this.getString(R.string.scan_caption_could_not_save_photo_try_again));}});}
     }
     private void acceptCapture(File file,String crop,String book) {
         autoShutter.reset(SystemClock.uptimeMillis());
         taking=false;pages.add(file.getAbsolutePath());reviewedCorners.add(crop);bookShapes.add(book);refreshControls();
         if(idCard&&pages.size()==2){complete();return;}
-        if(batch)status.setText(pages.size()+" captured • ready for next page");else complete();
+        if(batch)status.setText(CameraActivity.this.getString(R.string.scan_caption_captured_count, pages.size()));else complete();
     }
     private void complete(){
         if(saving||taking||pages.isEmpty())return;
-        saving=true;refreshControls();status.setText("Saving pages…");
+        saving=true;refreshControls();status.setText(CameraActivity.this.getString(R.string.scan_caption_saving_pages));
         ArrayList<String> files=new ArrayList<>(pages);Uri destination=output;
         io.post(()->{
             try(InputStream in=new FileInputStream(files.get(0));OutputStream out=getContentResolver().openOutputStream(destination,"w")){
-                if(out==null)throw new IOException("Cannot open destination");
+                if(out==null)throw new IOException(CameraActivity.this.getString(R.string.scan_caption_cannot_open_destination));
                 byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
-            }catch(Exception e){ui.post(()->{saving=false;error("Could not save to the document. Tap Done to retry.");});return;}
+            }catch(Exception e){ui.post(()->{saving=false;error(CameraActivity.this.getString(R.string.scan_caption_could_not_save_to_the_document_tap_done_to_retry));});return;}
             ui.post(()->{
                 if(isDestroyed())return;
                 new File(files.remove(0)).delete();
@@ -838,9 +846,9 @@ public final class CameraActivity extends Activity {
         if (quad==null) liveSlideBounds=null;
         guides.quad=quad;
         guides.invalidate();
-        if (idCard) status.setText(pages.isEmpty()?"Frame the front of the ID":"Capture the back or tap Done");
-        else if (quad!=null) status.setText("Document detected");
-        else status.setText(pages.isEmpty()?"Align the document inside the frame":"Page "+(pages.size()+1)+" • align document");
+        if (idCard) status.setText(pages.isEmpty()?CameraActivity.this.getString(R.string.scan_caption_frame_the_front_of_the_id):CameraActivity.this.getString(R.string.scan_caption_capture_the_back_or_tap_done));
+        else if (quad!=null) status.setText(CameraActivity.this.getString(R.string.scan_caption_document_detected));
+        else status.setText(pages.isEmpty()?CameraActivity.this.getString(R.string.scan_caption_align_the_document_inside_the_frame):CameraActivity.this.getString(R.string.scan_caption_align_number, pages.size()+1));
     }
 
     private Bitmap trackingFrame() {
@@ -985,18 +993,18 @@ public final class CameraActivity extends Activity {
     }
     private static float frameDifference(int[] a,int[] b){long difference=0;for(int i=0;i<a.length;i++)difference+=Math.abs(a[i]-b[i]);return difference/(float)a.length;}
     private void handleOutline(float[] q,CameraPreviewFrame raw,int frameWidth,int frameHeight){
-        AutoShutter.State state=null;
+        io.github.artcraftandroid.pdfcraft.core.ScanShutterPhase state=null;
         if(autoCapture&&scene!=CaptureScenes.BOOK&&session!=null&&!taking&&!saving){
             int w=Math.max(1,frameWidth),h=Math.max(1,frameHeight);
             state=autoShutter.update(q,w,h,dp(7),dp(10),SystemClock.uptimeMillis());
-            if(q!=null)q=autoShutter.retainedCorners(w,h);
+            if(q!=null)q=autoShutter.retainedCorners();
         }
         showOutline(raw==null?q:displayOutline(q,raw));
         if(state==null)return;
         switch (state) {
-            case CLOSER: status.setText("Move closer to the page"); break;
-            case NOT_FOUND: status.setText("Align the document inside the frame"); break;
-            case HOLD: status.setText("Hold steady…"); break;
+            case CLOSER: status.setText(CameraActivity.this.getString(R.string.scan_caption_move_closer_to_the_page)); break;
+            case NOT_FOUND: status.setText(CameraActivity.this.getString(R.string.scan_caption_align_the_document_inside_the_frame)); break;
+            case HOLD: status.setText(CameraActivity.this.getString(R.string.scan_caption_hold_steady)); break;
             case CAPTURE:
                 if (q != null) capture();
                 break;
@@ -1005,7 +1013,7 @@ public final class CameraActivity extends Activity {
     }
     private final class Guides extends View{
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float[] quad;float focusX,focusY;long focusUntil;
-        Guides(Context c){super(c);setContentDescription("Document framing and tap-to-focus area");}
+        Guides(Context c){super(c);setContentDescription(CameraActivity.this.getString(R.string.scan_caption_document_framing_and_tap_to_focus_area));}
         @Override protected void onDraw(Canvas c){
             float w=getWidth(),h=getHeight();p.setStyle(Paint.Style.STROKE);
             if(grid){p.setColor(0x55ffffff);p.setStrokeWidth(dp(1));for(int i=1;i<3;i++){c.drawLine(w*i/3,0,w*i/3,h,p);c.drawLine(0,h*i/3,w,h*i/3,p);}}

@@ -2,16 +2,16 @@ package org.folioscan.mobile;
 
 import android.content.res.AssetManager;
 import android.graphics.Bitmap;
-import java.util.ArrayDeque;
+import io.github.artcraftandroid.pdfcraft.core.BookShutterTracker;
 import java.util.ArrayList;
 import java.util.Comparator;
 
 /** Observes the local book/page-turn graph and keeps the original ten-frame decision history. */
 final class BookTurn {
   private static final int ROWS = 6300;
-  private static final int WINDOW = 10;
-  private final ArrayDeque<Observation> history = new ArrayDeque<>();
-  private boolean armed = true;
+
+  private final BookShutterTracker shutter = new BookShutterTracker();
+
 
   private static native float[] prepare(Bitmap image, double[] blur);
 
@@ -92,33 +92,13 @@ final class BookTurn {
     return new Observation(rect,blur[0],ready,book.kind==1);
   }
 
-  void reset() { history.clear(); armed=true; }
-
-  void shutterReleased() { armed=false; }
+  void reset() { shutter.reset(); }
+  void shutterReleased() { shutter.released(); }
+  void close() { shutter.close(); }
 
   boolean capture(Observation current) {
-    if (current==null) return false;
-    boolean full=history.size()==WINDOW;
-    if (full) history.removeFirst();
-    history.addLast(current);
-    if (!full) return false;
-    int stable=0, turning=0;
-    double blurDelta=0;
-    float motion=0;
-    for (Observation old:history) {
-      if (old.ready) stable++;
-      if (old.turning) turning++;
-      blurDelta+=Math.abs(current.blur-old.blur);
-      for (int i=0;i<4;i++) motion+=Math.abs(current.box[i]-old.box[i]);
-    }
-    if (!armed) {
-      if (turning>=3) armed=true;
-      return false;
-    }
-    if (current.ready && stable>8 && blurDelta/WINDOW<2 && motion/(4*WINDOW)<10) {
-      armed=false;
-      return true;
-    }
-    return false;
+    if (current == null) return false;
+    int[] bounds = current.box;
+    return shutter.observe(java.util.Arrays.asList(bounds[0], bounds[1], bounds[2], bounds[3]), current.blur, current.ready, current.turning);
   }
 }

@@ -1,5 +1,7 @@
 package org.folioscan.mobile;
 
+import io.github.artcraftandroid.pdfcraft.R;
+
 import android.app.*;
 import android.graphics.*;
 import android.view.*;
@@ -53,7 +55,7 @@ final class DocumentSurface {
     button(
         head,
         "←",
-        "Back to library",
+        a.getString(R.string.scan_caption_back_to_library),
         46,
         () -> {
           a.doc = 0;
@@ -66,7 +68,7 @@ final class DocumentSurface {
     title.setFocusable(true);
     head.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
     title.setOnClickListener(v -> rename());
-    button(head, "⋮", "Document options", 40, this::more);
+    button(head, "⋮", a.getString(R.string.scan_caption_document_options), 40, this::more);
     LinearLayout tabs = new LinearLayout(a);
     container.addView(tabs, new LinearLayout.LayoutParams(-1, dp(46)));
     for (int i = 0; i < 2; i++) {
@@ -74,12 +76,12 @@ final class DocumentSurface {
       LinearLayout holder = a.col();
       holder.setGravity(Gravity.CENTER_HORIZONTAL);
       tabs.addView(holder, new LinearLayout.LayoutParams(0, -1, 1));
-      TextView item = label(i == 0 ? "Image" : "Word", 16, i == a.docTab ? TEAL : INK);
+      TextView item = label(i == 0 ? a.getString(R.string.scan_caption_image) : a.getString(R.string.scan_caption_word), 16, i == a.docTab ? TEAL : INK);
       holder.addView(item, new LinearLayout.LayoutParams(-1, 0, 1));
       View line = new View(a);
       line.setBackgroundColor(i == a.docTab ? TEAL : WHITE);
       holder.addView(line, new LinearLayout.LayoutParams(dp(46), dp(3)));
-      holder.setContentDescription(i == 0 ? "Image" : "Recognized text");
+      holder.setContentDescription(i == 0 ? a.getString(R.string.scan_caption_image) : a.getString(R.string.scan_caption_recognized_text));
       holder.setFocusable(true);
       holder.setOnClickListener(
           v -> {
@@ -122,7 +124,7 @@ final class DocumentSurface {
               OcrPagePreview positioned = OcrPagePreview.from(a, p);
               if (positioned != null) return positioned;
               TextView tv =
-                  label(p.ocr.isEmpty() ? "Extract text from page " + (i + 1) : p.ocr, 15, INK);
+                  label(p.ocr.isEmpty() ? a.getString(R.string.scan_caption_extract_number, i + 1) : p.ocr, 15, INK);
               tv.setPadding(dp(16), dp(18), dp(16), dp(18));
               tv.setBackgroundColor(WHITE);
               tv.setGravity(Gravity.START);
@@ -164,7 +166,7 @@ final class DocumentSurface {
                 new FrameLayout.LayoutParams(-2, dp(25), Gravity.TOP | Gravity.LEFT);
             badge.topMargin = dp(5);
             tile.addView(position, badge);
-            tile.setContentDescription("Page " + (i + 1));
+            tile.setContentDescription(a.getString(R.string.scan_caption_page_number, i + 1));
             return tile;
           }
         });
@@ -177,7 +179,7 @@ final class DocumentSurface {
           } else open(i);
         });
     if (pages.isEmpty()) {
-      TextView text = label("Add a page to this document", 16, INK);
+      TextView text = label(a.getString(R.string.scan_caption_add_a_page_to_this_document), 16, INK);
       container.addView(text);
     }
     LinearLayout bar = new LinearLayout(a);
@@ -214,7 +216,7 @@ final class DocumentSurface {
 
   void rename() {
     a.input(
-        "Document name",
+        a.getString(R.string.scan_caption_document_name),
         a.store.title(a.doc),
         n -> {
           if (!n.isEmpty()) {
@@ -230,14 +232,14 @@ final class DocumentSurface {
     bar.addView(cell, new LinearLayout.LayoutParams(0, -1, 1));
     TextView glyph = label(icon, 24, label.equals("Add") ? TEAL : INK);
     cell.addView(glyph);
-    cell.addView(label(label, 11, INK));
+    cell.addView(label(ScanCaption.label(a, label), 11, INK));
     cell.setFocusable(true);
-    cell.setContentDescription(label);
+    cell.setContentDescription(ScanCaption.label(a, label));
     cell.setOnClickListener(v -> r.run());
   }
 
   void more() {
-    String[] ops = {"Save PDF", "Import files", "Rename", "Delete document"};
+    String[] ops = {a.getString(R.string.scan_caption_save_pdf), a.getString(R.string.scan_caption_import_files_alt), a.getString(R.string.scan_caption_rename), a.getString(R.string.scan_caption_delete_document)};
     new AlertDialog.Builder(a)
         .setItems(
             ops,
@@ -254,7 +256,7 @@ final class DocumentSurface {
                   break;
                 case 3:
                   a.confirm(
-                      "Delete this document and its pages?",
+                      a.getString(R.string.scan_caption_delete_this_document_and_its_pages),
                       () -> {
                         a.store.removeDoc(a.doc);
                         a.doc = 0;
@@ -273,12 +275,12 @@ final class DocumentSurface {
     box.setBackgroundColor(WHITE);
     box.setPadding(dp(15), dp(8), dp(15), dp(8));
     String[] kinds = {
-      "Share as PDF",
-      "Share as Long Image",
-      "Share as Images",
-      "Export Pages as Separate PDFs",
-      "Save PDF on device",
-      "Save original page images (ZIP)"
+      a.getString(R.string.scan_caption_share_as_pdf),
+      a.getString(R.string.scan_caption_share_as_long_image),
+      a.getString(R.string.scan_caption_share_as_images),
+      a.getString(R.string.scan_caption_export_pages_as_separate_pdfs),
+      a.getString(R.string.scan_caption_save_pdf_on_device),
+      a.getString(R.string.scan_caption_save_original_page_images_zip)
     };
     for (int i = 0; i < kinds.length; i++) {
       final int k = i;

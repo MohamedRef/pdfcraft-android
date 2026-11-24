@@ -64,6 +64,7 @@ pub mod preset;
 mod quad;
 pub mod refine;
 pub mod sharpness;
+pub mod shutter;
 pub mod size;
 pub mod straightness;
 #[cfg(any(test, feature = "synth"))]

@@ -1,5 +1,7 @@
 package org.folioscan.mobile;
 
+import io.github.artcraftandroid.pdfcraft.R;
+
 import android.app.*;
 import android.content.*;
 import android.graphics.*;
@@ -203,7 +205,7 @@ public final class ScanActivity extends Activity {
   void addMenu() {
     new AlertDialog.Builder(this)
         .setItems(
-            new String[] {"Scan with camera", "Import images or PDF"},
+            new String[] {ScanActivity.this.getString(R.string.scan_caption_scan_with_camera), ScanActivity.this.getString(R.string.scan_caption_import_images_or_pdf)},
             (dialog, n) -> {
               if (n == 0) launchCamera(doc);
               else pickImages(doc);
@@ -226,25 +228,25 @@ public final class ScanActivity extends Activity {
     new AlertDialog.Builder(this)
         .setTitle(title)
         .setView(field)
-        .setNegativeButton("Cancel", null)
-        .setPositiveButton("OK", (d, w) -> done.accept(field.getText().toString().trim()))
+        .setNegativeButton(ScanActivity.this.getString(R.string.scan_caption_cancel), null)
+        .setPositiveButton(ScanActivity.this.getString(R.string.scan_caption_ok), (d, w) -> done.accept(field.getText().toString().trim()))
         .show();
   }
 
   void confirm(String title, Runnable done) {
     new AlertDialog.Builder(this)
         .setTitle(title)
-        .setNegativeButton("Cancel", null)
-        .setPositiveButton("Delete", (d, w) -> done.run())
+        .setNegativeButton(ScanActivity.this.getString(R.string.scan_caption_cancel), null)
+        .setPositiveButton(ScanActivity.this.getString(R.string.scan_caption_delete), (d, w) -> done.run())
         .show();
   }
 
   void error(Throwable e) {
     if (!isFinishing() && !isDestroyed())
       new AlertDialog.Builder(this)
-          .setTitle("Couldn’t finish")
+          .setTitle(ScanActivity.this.getString(R.string.scan_caption_couldn_t_finish))
           .setMessage(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())
-          .setPositiveButton("OK", null)
+          .setPositiveButton(ScanActivity.this.getString(R.string.scan_caption_ok), null)
           .show();
   }
 
@@ -303,7 +305,7 @@ public final class ScanActivity extends Activity {
       startActivityForResult(shot, CAMERA);
     } catch (ActivityNotFoundException e) {
       cameraFile = "";
-      error(new Exception("No camera application is available. You can import images instead."));
+      error(new Exception(ScanActivity.this.getString(R.string.scan_caption_no_camera_application_is_available_you_can_import_images_instead)));
     }
   }
 
@@ -381,7 +383,7 @@ public final class ScanActivity extends Activity {
     }
     if (code == OCR_MODEL && data.getData() != null) {
       Uri uri=data.getData();
-      job("Importing local language model…", () -> OfflineOcr.install(this,uri), lang -> {
+      job(ScanActivity.this.getString(R.string.scan_caption_importing_local_language_model), () -> OfflineOcr.install(this,uri), lang -> {
         ScanPreferences.ocrLanguage(this,lang);draw();
       });
       return;
@@ -410,12 +412,12 @@ public final class ScanActivity extends Activity {
       final Uri output = data.getData();
       final long source = receivingDoc;
       job(
-          "Saving original page images…",
+          ScanActivity.this.getString(R.string.scan_caption_saving_original_page_images),
           () -> {
             List<Store.Page> pages = store.pages(source);
-            if (pages.isEmpty()) throw new IOException("This document has no pages.");
+            if (pages.isEmpty()) throw new IOException(ScanActivity.this.getString(R.string.scan_caption_this_document_has_no_pages));
             try (OutputStream stream = getContentResolver().openOutputStream(output, "wt")) {
-              if (stream == null) throw new IOException("Could not open the ZIP destination.");
+              if (stream == null) throw new IOException(ScanActivity.this.getString(R.string.scan_caption_could_not_open_the_zip_destination));
               try (java.util.zip.ZipOutputStream zip =
                   new java.util.zip.ZipOutputStream(new BufferedOutputStream(stream))) {
                 zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION);
@@ -438,7 +440,7 @@ public final class ScanActivity extends Activity {
             return pages.size();
           },
           count ->
-              Toast.makeText(this, "Saved " + count + " original page images", Toast.LENGTH_LONG)
+              Toast.makeText(this, ScanActivity.this.getString(R.string.scan_caption_saved_originals, count), Toast.LENGTH_LONG)
                   .show());
       return;
     }
@@ -447,10 +449,10 @@ public final class ScanActivity extends Activity {
       long source = receivingDoc;
       String selectedPdf = pendingPdf; pendingPdf = "";
       job(
-          "Saving PDF…",
+          ScanActivity.this.getString(R.string.scan_caption_saving_pdf),
           () -> {
             try (OutputStream stream = getContentResolver().openOutputStream(output, "wt")) {
-              if (stream == null) throw new IOException("Document provider did not open this file");
+              if (stream == null) throw new IOException(ScanActivity.this.getString(R.string.scan_caption_document_provider_did_not_open_this_file));
               if (selectedPdf.isEmpty()) Images.pdf(store, store.pages(source), stream);
               else {
                 File cached = TransferProvider.file(this,selectedPdf);
@@ -487,7 +489,7 @@ public final class ScanActivity extends Activity {
     replacementLook = null;
     replacePage = 0;
     job(
-        "Adding pages…",
+        ScanActivity.this.getString(R.string.scan_caption_adding_pages),
         () -> {
           ArrayList<String> inputs = new ArrayList<>();
           List<String> files = scene.files;
@@ -500,7 +502,7 @@ public final class ScanActivity extends Activity {
               else inputs.add(Images.ingest(this, store, u));
             }
             scene.prepare(store, inputs, preferred);
-            if (files.isEmpty()) throw new IOException("There are no pages in this selection.");
+            if (files.isEmpty()) throw new IOException(ScanActivity.this.getString(R.string.scan_caption_there_are_no_pages_in_this_selection));
             for (Store.Page p : store.pages(dest)) if (p.id == replace) old = p;
             String title =
                 new SimpleDateFormat("'Scan' · MMM d, HH:mm", Locale.getDefault())
@@ -578,10 +580,10 @@ public final class ScanActivity extends Activity {
   }
 
   void splitStoredSpread(Store.Page page) {
-    job("Opening book spread…", () -> Images.readPage(new File(store.photos,page.file), 1000), preview ->
+    job(ScanActivity.this.getString(R.string.scan_caption_opening_book_spread), () -> Images.readPage(new File(store.photos,page.file), 1000), preview ->
         CaptureScenes.bookDialog(this,preview,new File(store.photos,page.file),worker,shape -> {
           String tempName="capture-"+UUID.randomUUID()+".jpg";
-          job("Preparing spread…", () -> {
+          job(ScanActivity.this.getString(R.string.scan_caption_preparing_spread), () -> {
             File temp=TransferProvider.file(this,tempName);
             try(InputStream input=new FileInputStream(new File(store.photos,page.file));OutputStream out=new FileOutputStream(temp)){
               byte[] buffer=new byte[65536];int n;while((n=input.read(buffer))!=-1)out.write(buffer,0,n);
@@ -597,8 +599,8 @@ public final class ScanActivity extends Activity {
 
   void publishScansToGallery(long document, long page) {
     if (!ScanPreferences.gallery(this)) return;
-    job("Saving scans to gallery…", () -> GalleryOutput.publish(this, store, document, page),
-        count -> {if (count > 0) Toast.makeText(this, "Saved to gallery", Toast.LENGTH_SHORT).show();});
+    job(ScanActivity.this.getString(R.string.scan_caption_saving_scans_to_gallery), () -> GalleryOutput.publish(this, store, document, page),
+        count -> {if (count > 0) Toast.makeText(this, ScanActivity.this.getString(R.string.scan_caption_saved_to_gallery), Toast.LENGTH_SHORT).show();});
   }
 
   void setGalleryEnabled(boolean enabled) {
@@ -675,13 +677,13 @@ public final class ScanActivity extends Activity {
       if(separatePages)share.putParcelableArrayListExtra(Intent.EXTRA_STREAM,uris);
       else share.putExtra(Intent.EXTRA_STREAM,uris.get(0));
       ClipData clip=ClipData.newRawUri("PDF",uris.get(0));for(int i=1;i<uris.size();i++)clip.addItem(new ClipData.Item(uris.get(i)));
-      share.setClipData(clip);startActivity(Intent.createChooser(share,separatePages?"Share page PDFs":"Share PDF"));
+      share.setClipData(clip);startActivity(Intent.createChooser(share,separatePages?ScanActivity.this.getString(R.string.scan_caption_share_page_pdfs):ScanActivity.this.getString(R.string.scan_caption_share_pdf)));
     });
   }
 
   void shareImages(long id, boolean tall) {
     job(
-        "Preparing images…",
+        ScanActivity.this.getString(R.string.scan_caption_preparing_images),
         () -> ImageExport.make(this, store, store.pages(id), tall),
         items -> {
           Intent send =
@@ -693,14 +695,14 @@ public final class ScanActivity extends Activity {
           ClipData clip = ClipData.newRawUri("Scanned pages", items.get(0));
           for (int i = 1; i < items.size(); i++) clip.addItem(new ClipData.Item(items.get(i)));
           send.setClipData(clip);
-          startActivity(Intent.createChooser(send, "Share scan"));
+          startActivity(Intent.createChooser(send, ScanActivity.this.getString(R.string.scan_caption_share_scan)));
         });
   }
 
   void chooseOcrLanguage() {
     String[] installed=OfflineOcr.languages(this);
-    String[] labels=Arrays.copyOf(installed,installed.length+1);labels[installed.length]="Import local language model…";
-    new AlertDialog.Builder(this).setTitle("OCR Language").setItems(labels,(dialog,index)->{
+    String[] labels=Arrays.copyOf(installed,installed.length+1);labels[installed.length]=ScanActivity.this.getString(R.string.scan_caption_import_local_language_model);
+    new AlertDialog.Builder(this).setTitle(ScanActivity.this.getString(R.string.scan_caption_ocr_language)).setItems(labels,(dialog,index)->{
       if(index<installed.length){ScanPreferences.ocrLanguage(this,installed[index]);draw();}
       else startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),OCR_MODEL);
     }).show();
@@ -712,7 +714,7 @@ public final class ScanActivity extends Activity {
   }
 
   void readText(Store.Page p) {
-    job("Reading text on this device…", () -> {
+    job(ScanActivity.this.getString(R.string.scan_caption_reading_text_on_this_device), () -> {
       Bitmap bitmap=Images.render(store,p,2450);
       try {
         org.json.JSONObject result=OfflineOcr.recognize(this,bitmap);
@@ -725,7 +727,7 @@ public final class ScanActivity extends Activity {
     TextView tv =
         text(
             value.isEmpty()
-                ? "No text recognized. Try a tighter crop, a different OCR language or another filter."
+                ? ScanActivity.this.getString(R.string.scan_caption_no_text_recognized_try_a_tighter_crop_a_different_ocr_language_or_another_filter)
                 : value,
             16,
             INK,
@@ -736,26 +738,26 @@ public final class ScanActivity extends Activity {
     scroll.addView(tv);
     AlertDialog.Builder dlg =
         new AlertDialog.Builder(this)
-            .setTitle("Recognized text")
+            .setTitle(ScanActivity.this.getString(R.string.scan_caption_recognized_text))
             .setView(scroll)
-            .setNegativeButton("Close", null);
+            .setNegativeButton(ScanActivity.this.getString(R.string.scan_caption_close), null);
     if (!value.isEmpty()) {
       dlg.setPositiveButton(
-          "Copy",
+          ScanActivity.this.getString(R.string.scan_caption_copy),
           (d, w) -> {
             android.content.ClipboardManager clipboard =
                 (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             clipboard.setPrimaryClip(ClipData.newPlainText("Page text", value));
           });
       dlg.setNeutralButton(
-          "Share",
+          ScanActivity.this.getString(R.string.scan_caption_share),
           (d, w) ->
               startActivity(
                   Intent.createChooser(
                       new Intent(Intent.ACTION_SEND)
                           .setType("text/plain")
                           .putExtra(Intent.EXTRA_TEXT, value),
-                      "Share text")));
+                      ScanActivity.this.getString(R.string.scan_caption_share_text))));
     }
     dlg.show();
   }

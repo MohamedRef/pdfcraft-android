@@ -1,5 +1,7 @@
 package org.folioscan.mobile;
 
+import io.github.artcraftandroid.pdfcraft.R;
+
 import android.app.*;
 import android.content.Context;
 import android.graphics.*;
@@ -20,7 +22,7 @@ final class OcrRegions {
         activity.showText(page.ocr);
         return;
       }
-      activity.job("Opening text regions…",
+      activity.job(activity.getString(R.string.scan_caption_opening_text_regions),
           () -> Images.render(activity.store, page, 1100),
           preview -> showOverlay(activity, page, result, lines, preview));
     } catch (Exception e) {
@@ -35,7 +37,7 @@ final class OcrRegions {
       LinearLayout layout = activity.col();
       TextView label =
           activity.text(
-              "Text regions · " + result.getString("language"), 18, ScanActivity.INK, true);
+              activity.getString(R.string.scan_caption_ocr_language, result.getString("language")), 18, ScanActivity.INK, true);
       layout.addView(label);
       Overlay layer = new Overlay(activity, preview, lines);
       layout.addView(layer, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -45,7 +47,7 @@ final class OcrRegions {
       layout.addView(scroll, new LinearLayout.LayoutParams(-1, activity.dp(150)));
       View.OnClickListener full = v -> activity.showText(page.ocr);
       Button all = new Button(activity);
-      all.setText("Full text");
+      all.setText(activity.getString(R.string.scan_caption_full_text));
       all.setOnClickListener(full);
       layout.addView(all);
       for (int i = 0; i < lines.length(); i++) {
@@ -58,7 +60,7 @@ final class OcrRegions {
         text.setOnClickListener(
             v ->
                 activity.input(
-                    "Edit line " + (index + 1),
+                    activity.getString(R.string.scan_caption_edit_line, index + 1),
                     line.optString("text"),
                     value -> {
                       try {
@@ -100,7 +102,7 @@ final class OcrRegions {
       super(context);
       this.image = image;
       this.lines = lines;
-      setContentDescription("Recognized text regions. Tap a line to edit.");
+      setContentDescription(getContext().getString(R.string.scan_caption_recognized_text_regions_tap_a_line_to_edit));
     }
 
     RectF rect(JSONObject line) {

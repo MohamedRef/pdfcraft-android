@@ -14,7 +14,17 @@ in [section 1a](#1a-what-has-run-on-the-owners-phone). Everything else, and ever
 listed there, was measured on a desktop. A row below that says "not run on a phone" means that
 change was made after the build he ran, or his logs have no line for it.
 
-## Camera preview and page review (24 November 2026)
+## Integrated camera and editor (24 November 2026)
+
+The primary interaction reference is the offline CamScanner session on the Samsung SM-S928B, version 7.20.0.2606230000 (72002). Single opens Enhance with the page number, optional Crop, Compare and Retake. Batch keeps the live view after each shutter, offers a counted thumbnail and Modify, then opens a numbered grid on Complete. Retake preserves the page slot and its selected filter. The phone recordings and the user's document images stay local.
+
+New scans open the Camera2 capture and editor activities in the PDF Craft package. Home, Tools, shared images and insert-from-scan use the same workspace. The Scans entry opens its local document library. The camera supports single sheets, batches, cards, text, books, whiteboards, slides and certificates. The editor includes borders, local OCR, filters, adjustments, per-page ink, signatures, gallery output, original page ZIPs and multipage PDF export. Existing Scan drafts still resume in their original editor. Scan testing records the integrated workspace switch as `scan_workspace`.
+
+Rust drives live border retention, the seven-observation search region, the five-frame automatic shutter and the ten-frame book turn decision. Android supplies the camera, display coordinates, inference buffers and UI. A desktop differential trace compared 10,560 document observations and 10,560 book observations with the source implementation, including missing pages, jitter, rearming and display sizes in both orientations. Every recorded shutter decision and every retained corner matched. The search region has separate coverage for history, camera turns and a missed detection.
+
+The ARM64 comparison build uses the local model pack described below. A clean GitHub build uses portable processing where those graphs are unavailable. The two builds have different processing paths for Magic Pro. The earlier CameraX candidate ran on the S24 Ultra and reached focused lock on tap. Its frame still moved on overlapping paper. Physical validation of this Camera2 port and its final saved PDF is pending.
+
+### CameraX drafts and scan testing
 
 The SM-X730 showed a small landscape picture inside a portrait-shaped box. In portrait the outline could extend into the black space outside the image. The scanner now uses the camera preview's sensor-to-view transform for the outline and the same view for focus metering. Display rotation updates preview and analysis even when Android keeps the activity alive. Scan testing can choose a filled viewfinder or a fitted whole frame. Capture diagnostics and kept-page camera metadata record the choice.
 

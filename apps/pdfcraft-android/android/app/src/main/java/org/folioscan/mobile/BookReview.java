@@ -1,5 +1,7 @@
 package org.folioscan.mobile;
 
+import io.github.artcraftandroid.pdfcraft.R;
+
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
@@ -28,7 +30,7 @@ final class BookReview extends View {
     private BookReview(Context context, Bitmap image) {
         super(context);
         preview=image;
-        setContentDescription("Book page boundaries. Drag a handle to adjust.");
+        setContentDescription(getContext().getString(R.string.scan_caption_book_page_boundaries_drag_a_handle_to_adjust));
         reset();
     }
 
@@ -46,7 +48,7 @@ final class BookReview extends View {
         back.setTextColor(0xffffffff);
         back.setTextSize(24);
         back.setGravity(Gravity.CENTER);
-        back.setContentDescription("Back");
+        back.setContentDescription(host.getString(R.string.scan_caption_back));
         back.setOnClickListener(v -> dialog.cancel());
         stage.addView(back,new FrameLayout.LayoutParams(review.dp(48), review.dp(48), Gravity.TOP|Gravity.START));
         panel.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
@@ -90,13 +92,13 @@ final class BookReview extends View {
         LinearLayout button=new LinearLayout(getContext());
         button.setOrientation(LinearLayout.VERTICAL);
         button.setGravity(Gravity.CENTER);
-        button.setContentDescription(label.equals("Done")?"Use both pages":label);
+        button.setContentDescription(label.equals("Done")?getContext().getString(R.string.scan_caption_use_both_pages):ScanCaption.label(getContext(), label));
         button.setOnClickListener(v -> action.run());
         boolean done=label.equals("Done");
         button.addView(new ToolbarIcon(getContext(),label),new LinearLayout.LayoutParams(dp(done?56:24),dp(done?32:24)));
         if (!done) {
             TextView caption=new TextView(getContext());
-            caption.setText(label.equals("Reset")?"Auto":label);
+            caption.setText(label.equals("Reset")?getContext().getString(R.string.scan_caption_auto):ScanCaption.label(getContext(), label));
             caption.setTextColor(0xffffffff);
             caption.setTextSize(11);
             button.addView(caption);

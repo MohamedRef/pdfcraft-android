@@ -1,5 +1,7 @@
 package org.folioscan.mobile;
 
+import io.github.artcraftandroid.pdfcraft.R;
+
 import android.app.Dialog;
 import android.graphics.*;
 import android.os.Bundle;
@@ -112,9 +114,9 @@ final class PageInk {
         LinearLayout panel=new LinearLayout(a);panel.setOrientation(LinearLayout.VERTICAL);panel.setBackgroundColor(DARK);
         LinearLayout header=row(a),tools=row(a);
         InkView sheet=new InkView(a,preview,page);
-        Button cancel=button(a,"Cancel",dialog::dismiss);
-        TextView title=new TextView(a);title.setText(signing?"Sign":"Markup");title.setTextColor(WHITE);title.setTextSize(20);title.setGravity(Gravity.CENTER);
-        Button done=button(a,"Done",()->{
+        Button cancel=button(a,a.getString(R.string.scan_caption_cancel),dialog::dismiss);
+        TextView title=new TextView(a);title.setText(signing?a.getString(R.string.scan_caption_sign):a.getString(R.string.scan_caption_markup));title.setTextColor(WHITE);title.setTextSize(20);title.setGravity(Gravity.CENTER);
+        Button done=button(a,a.getString(R.string.scan_caption_done),()->{
             try{
                 String value=encode(sheet.strokes);
                 String old=page.ink;page.ink=value;page.ocr="";page.ocrLayout="";
@@ -124,20 +126,20 @@ final class PageInk {
         });
         done.setTextColor(TEAL);header.addView(cancel);header.addView(title,new LinearLayout.LayoutParams(0,-1,1));header.addView(done);
         panel.addView(header);panel.addView(sheet,new LinearLayout.LayoutParams(-1,0,1));
-        tools.addView(button(a,"Pen",()->{sheet.color=0xff202020;sheet.width=.006f;sheet.effect="ink";}));
-        tools.addView(button(a,"Blue",()->{sheet.color=0xff164aa6;sheet.width=.006f;sheet.effect="ink";}));
-        if(!signing)tools.addView(button(a,"Highlight",()->{sheet.color=0x72ffcc00;sheet.width=.052f;sheet.effect="ink";}));
+        tools.addView(button(a,a.getString(R.string.scan_caption_pen),()->{sheet.color=0xff202020;sheet.width=.006f;sheet.effect="ink";}));
+        tools.addView(button(a,a.getString(R.string.scan_caption_blue),()->{sheet.color=0xff164aa6;sheet.width=.006f;sheet.effect="ink";}));
+        if(!signing)tools.addView(button(a,a.getString(R.string.scan_caption_highlight),()->{sheet.color=0x72ffcc00;sheet.width=.052f;sheet.effect="ink";}));
         if(!signing){
             tools.addView(button(a,"Whiteout",()->sheet.eraseTool(false)));
             tools.addView(button(a,"Erase rectangle",()->sheet.eraseTool(true)));
-            tools.addView(button(a,"Erase settings",()->sheet.eraseSettings(a)));
-            tools.addView(button(a,"Smudge",()->{sheet.color=Color.WHITE;sheet.width=.07f;sheet.effect="smudge";}));
+            tools.addView(button(a,a.getString(R.string.scan_caption_erase_settings),()->sheet.eraseSettings(a)));
+            tools.addView(button(a,a.getString(R.string.scan_caption_smudge),()->{sheet.color=Color.WHITE;sheet.width=.07f;sheet.effect="smudge";}));
         } else {
-            tools.addView(button(a,"Save signature",()->sheet.saveSignature(a)));
-            tools.addView(button(a,"Insert saved",()->sheet.chooseSignature(a)));
+            tools.addView(button(a,a.getString(R.string.scan_caption_save_signature),()->sheet.saveSignature(a)));
+            tools.addView(button(a,a.getString(R.string.scan_caption_insert_saved),()->sheet.chooseSignature(a)));
         }
-        tools.addView(button(a,"Undo",()->{if(!sheet.strokes.isEmpty()){sheet.redo.add(sheet.strokes.remove(sheet.strokes.size()-1));sheet.invalidate();}}));
-        tools.addView(button(a,"Redo",()->{if(!sheet.redo.isEmpty()){sheet.strokes.add(sheet.redo.remove(sheet.redo.size()-1));sheet.invalidate();}}));
+        tools.addView(button(a,a.getString(R.string.scan_caption_undo),()->{if(!sheet.strokes.isEmpty()){sheet.redo.add(sheet.strokes.remove(sheet.strokes.size()-1));sheet.invalidate();}}));
+        tools.addView(button(a,a.getString(R.string.scan_caption_redo),()->{if(!sheet.redo.isEmpty()){sheet.strokes.add(sheet.redo.remove(sheet.redo.size()-1));sheet.invalidate();}}));
         HorizontalScrollView scroll=new HorizontalScrollView(a);scroll.addView(tools);panel.addView(scroll);
         dialog.setContentView(panel);dialog.setOnDismissListener(ignored->{preview.recycle();sheet.matte.recycle();});dialog.show();
         Window win=dialog.getWindow();if(win!=null){win.setBackgroundDrawableResource(android.R.color.black);win.setLayout(-1,-1);}
@@ -155,7 +157,7 @@ final class PageInk {
         int initialCount;List<Stroke> placement;float placeWidth=.28f;
         InkView(ScanActivity a,Bitmap bitmap,Store.Page page){
             super(a);this.bitmap=bitmap;this.matte=reduced(bitmap);strokes=decode(page.ink);initialCount=strokes.size();matrix=forward(page);matrix.invert(inverse);setBackgroundColor(0xff101112);
-            setContentDescription("Draw on the scanned page with a finger or stylus");
+            setContentDescription(getContext().getString(R.string.scan_caption_draw_on_the_scanned_page_with_a_finger_or_stylus));
         }
         protected void onSizeChanged(int w,int h,int oldw,int oldh){
             float s=Math.min((float)w/bitmap.getWidth(),(float)h/bitmap.getHeight());
@@ -196,8 +198,8 @@ final class PageInk {
                 public void onStopTrackingTouch(SeekBar bar) {}
                 public void onProgressChanged(SeekBar bar,int value,boolean fromUser) { describe.run(); }
             });
-            new android.app.AlertDialog.Builder(a).setTitle("Erase settings").setView(panel)
-                    .setNegativeButton("Cancel",null).setPositiveButton("Apply",(d,b)->{
+            new android.app.AlertDialog.Builder(a).setTitle(getContext().getString(R.string.scan_caption_erase_settings)).setView(panel)
+                    .setNegativeButton(getContext().getString(R.string.scan_caption_cancel),null).setPositiveButton(getContext().getString(R.string.scan_caption_apply),(d,b)->{
                         eraseColor=selection[0]; brushDp=size.getProgress()+1; eraseTool("eraseRect".equals(effect));
                     }).show();
         }
@@ -235,7 +237,7 @@ final class PageInk {
         }
         private android.content.SharedPreferences signatures(ScanActivity a){return a.getSharedPreferences("local_signatures",android.content.Context.MODE_PRIVATE);}
         void saveSignature(ScanActivity a){
-            if(strokes.size()<=initialCount){Toast.makeText(a,"Draw a signature first",Toast.LENGTH_SHORT).show();return;}
+            if(strokes.size()<=initialCount){Toast.makeText(a,getContext().getString(R.string.scan_caption_draw_a_signature_first),Toast.LENGTH_SHORT).show();return;}
             try {
                 List<Stroke> shaped=new ArrayList<>();RectF ext=new RectF();boolean first=true;
                 for(Stroke item:strokes.subList(initialCount,strokes.size())){
@@ -245,16 +247,16 @@ final class PageInk {
                     shaped.add(copy);
                 }
                 float span=Math.max(1,ext.width());for(Stroke line:shaped)for(float[] q:line.points){q[0]=(q[0]-ext.centerX())/span;q[1]=(q[1]-ext.centerY())/span;}
-                String value=encode(shaped);a.input("Name signature","Signature",name->{if(!name.trim().isEmpty())signatures(a).edit().putString(name.trim(),value).apply();});
+                String value=encode(shaped);a.input(getContext().getString(R.string.scan_caption_name_signature),getContext().getString(R.string.scan_caption_signature),name->{if(!name.trim().isEmpty())signatures(a).edit().putString(name.trim(),value).apply();});
             }catch(Exception error){a.error(error);}
         }
         void chooseSignature(ScanActivity a){
             String[] names=signatures(a).getAll().keySet().toArray(new String[0]);java.util.Arrays.sort(names);
-            if(names.length==0){Toast.makeText(a,"Save a signature first",Toast.LENGTH_SHORT).show();return;}
-            new android.app.AlertDialog.Builder(a).setTitle("Saved signatures").setItems(names,(d,i)->
-                new android.app.AlertDialog.Builder(a).setTitle("Signature size").setItems(new String[]{"Small","Medium","Large"},(dialog,size)->{
+            if(names.length==0){Toast.makeText(a,getContext().getString(R.string.scan_caption_save_a_signature_first),Toast.LENGTH_SHORT).show();return;}
+            new android.app.AlertDialog.Builder(a).setTitle(getContext().getString(R.string.scan_caption_saved_signatures)).setItems(names,(d,i)->
+                new android.app.AlertDialog.Builder(a).setTitle(getContext().getString(R.string.scan_caption_signature_size)).setItems(new String[]{getContext().getString(R.string.scan_caption_small),getContext().getString(R.string.scan_caption_medium),getContext().getString(R.string.scan_caption_large)},(dialog,size)->{
                     placement=decode(signatures(a).getString(names[i],"[]"));placeWidth=new float[]{.18f,.28f,.44f}[size];
-                    Toast.makeText(a,"Tap the page to place your signature",Toast.LENGTH_SHORT).show();
+                    Toast.makeText(a,getContext().getString(R.string.scan_caption_tap_the_page_to_place_your_signature),Toast.LENGTH_SHORT).show();
                 }).show()).show();
         }
         void placeSignature(float x,float y){

@@ -1,5 +1,7 @@
 package org.folioscan.mobile;
 
+import io.github.artcraftandroid.pdfcraft.R;
+
 import android.content.Context;
 import android.net.Uri;
 import java.io.*;
@@ -11,7 +13,7 @@ final class ImageExport {
     ArrayList<Uri> uris = new ArrayList<>();
     boolean complete = false;
     try {
-      if (pages.isEmpty()) throw new IOException("The document has no pages");
+      if (pages.isEmpty()) throw new IOException(context.getString(R.string.scan_caption_the_document_has_no_pages));
       if (strip) {
         String name = "scan-" + UUID.randomUUID() + ".jpg";
         File output = TransferProvider.file(context, name);

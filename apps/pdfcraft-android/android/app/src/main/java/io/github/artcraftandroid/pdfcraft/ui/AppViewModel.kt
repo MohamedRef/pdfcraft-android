@@ -1654,8 +1654,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
      */
     internal fun startScan(from: io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart = io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart.Camera, photos: Boolean = false) {
         if (scanPages.isEmpty()) io.github.artcraftandroid.pdfcraft.ui.scan.ScanCaptures.startedFrom = from
-        Diag.event(DiagArea.Scan, "scan_start", "from" to from.id, "picker" to photos, "pages" to scanPages.size)
-        if (scanPages.isEmpty() && scanRestoring == null) {
+        Diag.event(DiagArea.Scan, "scan_start", "workspace" to scanLab.options.scanWorkspace, "from" to from.id, "picker" to photos, "pages" to scanPages.size)
+        if (scanLab.options.scanWorkspace && scanPages.isEmpty() && scanRestoring == null) {
             val intent = Intent(getApplication<Application>(), org.folioscan.mobile.ScanActivity::class.java)
             intent.putExtra(org.folioscan.mobile.ScanActivity.EXTRA_INSERT, insertScanAt != null)
             intent.action = if (photos) org.folioscan.mobile.ScanActivity.ACTION_PHOTOS else org.folioscan.mobile.ScanActivity.ACTION_CAMERA
@@ -1698,9 +1698,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** Pictures shared from another app (#617): a scan with them as its pages, in the order shared. */
     fun startScanShared(uris: List<Uri>) {
         if (scanPages.isEmpty()) io.github.artcraftandroid.pdfcraft.ui.scan.ScanCaptures.startedFrom = io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart.Shared
-        Diag.event(DiagArea.Scan, "scan_start", "from" to "shared", "picker" to false, "pages" to scanPages.size, "shared" to uris.size)
+        Diag.event(DiagArea.Scan, "scan_start", "workspace" to scanLab.options.scanWorkspace, "from" to "shared", "picker" to false, "pages" to scanPages.size, "shared" to uris.size)
         if (uris.size > io.github.artcraftandroid.pdfcraft.ui.scan.SCAN_SHARED_MAX) tell(text(R.string.scan_shared_first, io.github.artcraftandroid.pdfcraft.ui.scan.SCAN_SHARED_MAX))
-        if (scanPages.isEmpty() && scanRestoring == null && uris.isNotEmpty()) {
+        if (scanLab.options.scanWorkspace && scanPages.isEmpty() && scanRestoring == null && uris.isNotEmpty()) {
             val items = ArrayList(uris.take(io.github.artcraftandroid.pdfcraft.ui.scan.SCAN_SHARED_MAX))
             val intent = Intent(getApplication<Application>(), org.folioscan.mobile.ScanActivity::class.java)
             intent.type = "image/*"

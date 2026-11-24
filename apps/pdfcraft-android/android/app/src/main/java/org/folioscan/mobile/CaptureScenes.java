@@ -1,5 +1,7 @@
 package org.folioscan.mobile;
 
+import io.github.artcraftandroid.pdfcraft.R;
+
 import android.app.*;
 import android.content.Context;
 import android.graphics.*;
@@ -24,9 +26,9 @@ final class CaptureScenes {
   static final String[] NAMES = {
     "Single", "Batch", "ID Cards", "Extract Text", "Book", "Whiteboard", "Slides", "Certificate"
   };
-  static final String EXTRA_MODE = "org.folioscan.mobile.CAPTURE_MODE";
-  static final String EXTRA_CORNERS = "org.folioscan.mobile.CAPTURE_CORNERS";
-  static final String EXTRA_BOOK = "org.folioscan.mobile.BOOK_SHAPES";
+  static final String EXTRA_MODE = "pdfcraft.scan.CAPTURE_MODE";
+  static final String EXTRA_CORNERS = "pdfcraft.scan.CAPTURE_CORNERS";
+  static final String EXTRA_BOOK = "pdfcraft.scan.BOOK_SHAPES";
 
   // The numeric prefix remains editable as the outer rectangle. The optional suffix records
   // that this scene already supplied final geometry or explicitly declined to trim the source.
@@ -56,10 +58,10 @@ final class CaptureScenes {
             -1, Math.max(220, (int) (host.getResources().getDisplayMetrics().heightPixels * .53))));
     AlertDialog dialog =
         new AlertDialog.Builder(host)
-            .setTitle("Adjust page borders")
+            .setTitle(host.getString(R.string.scan_caption_adjust_page_borders))
             .setView(frame)
-            .setNegativeButton("Retake", (d, w) -> discard.run())
-            .setPositiveButton("Use page", (d, w) -> accept.accept(view.q.clone()))
+            .setNegativeButton(host.getString(R.string.scan_caption_retake), (d, w) -> discard.run())
+            .setPositiveButton(host.getString(R.string.scan_caption_use_page), (d, w) -> accept.accept(view.q.clone()))
             .create();
     dialog.setOnCancelListener(d -> discard.run());
     dialog.setOnDismissListener(d -> preview.recycle());

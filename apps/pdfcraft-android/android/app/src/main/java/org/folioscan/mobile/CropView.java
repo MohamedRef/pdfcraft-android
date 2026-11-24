@@ -1,5 +1,7 @@
 package org.folioscan.mobile;
 
+import io.github.artcraftandroid.pdfcraft.R;
+
 import android.content.Context;
 import android.graphics.*;
 import android.view.*;
@@ -28,7 +30,7 @@ final class CropView extends ImageView {
     setBackgroundColor(Color.BLACK);
     setScaleType(ScaleType.FIT_CENTER);
     setImageBitmap(b);
-    setContentDescription("Crop corners or edges. Drag a handle to adjust the page.");
+    setContentDescription(getContext().getString(R.string.scan_caption_crop_corners_or_edges_drag_a_handle_to_adjust_the_page));
   }
 
   float x(int i) {

@@ -1,5 +1,7 @@
 package org.folioscan.mobile;
 
+import io.github.artcraftandroid.pdfcraft.R;
+
 import android.app.*;
 import android.content.*;
 import android.graphics.*;
@@ -137,7 +139,7 @@ final class EditorSurface {
     LinearLayout item = new LinearLayout(a);
     item.setOrientation(LinearLayout.VERTICAL);
     item.setGravity(Gravity.CENTER);
-    item.setContentDescription(caption);
+    item.setContentDescription(ScanCaption.label(a, caption));
     item.setFocusable(true);
     item.setOnClickListener(v -> r.run());
     String drawn = null;
@@ -159,7 +161,7 @@ final class EditorSurface {
       iconArea.bottomMargin = dp(2);
       item.addView(symbol, iconArea);
     }
-    TextView text = label(caption, 11, light ? TEXT : WHITE);
+    TextView text = label(ScanCaption.label(a, caption), 11, light ? TEXT : WHITE);
     text.setMaxLines(1);
     item.addView(text);
     if (screen == FILTER) {
@@ -187,7 +189,7 @@ final class EditorSurface {
     FrameLayout b = new FrameLayout(a);
     b.addView(new UiIcon(a, "Confirm page", WHITE, false),
         new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
-    b.setContentDescription("Finish");
+    b.setContentDescription(a.getString(R.string.scan_caption_finish));
     b.setFocusable(true);
     b.setBackground(a.bg(TEAL, 4));
     b.setOnClickListener(v -> action.run());
@@ -209,19 +211,19 @@ final class EditorSurface {
     a.setContentView(layout);
     LinearLayout top = line(DARK);
     layout.addView(top, new LinearLayout.LayoutParams(-1, dp(56)));
-    topButton(top, "←", "Back", this::back, false);
-    String heading = screen == CROP ? "Crop" : screen == FILTER ? "Enhance  " + (index + 1) + "/" + pages.size() : a.store.title(page.doc);
+    topButton(top, "←", a.getString(R.string.scan_caption_back), this::back, false);
+    String heading = screen == CROP ? a.getString(R.string.scan_caption_crop) : screen == FILTER ? a.getString(R.string.scan_caption_enhance) + (index + 1) + "/" + pages.size() : a.store.title(page.doc);
     TextView title = label(heading, 18, WHITE);
     title.setSingleLine(true);
     title.setEllipsize(android.text.TextUtils.TruncateAt.END);
     title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
     if (screen == EDIT || screen == ADJUST) {
       title.setPaintFlags(title.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
-      title.setContentDescription("Rename document");
+      title.setContentDescription(a.getString(R.string.scan_caption_rename_document));
       title.setOnClickListener(
           v ->
               a.input(
-                  "Document name",
+                  a.getString(R.string.scan_caption_document_name),
                   a.store.title(page.doc),
                   n -> {
                     if (!n.isEmpty()) {
@@ -233,19 +235,19 @@ final class EditorSurface {
     top.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
     if (screen == FILTER && pages.size()>1) {
       CheckBox all = new CheckBox(a);
-      all.setText("Apply to All Pages");
+      all.setText(a.getString(R.string.scan_caption_apply_to_all_pages));
       all.setTextColor(WHITE);
       all.setChecked(applyAll);
       all.setOnCheckedChangeListener((v,checked)->applyAll=checked);
       top.addView(all);
     }
-    if (screen == EDIT) topButton(top, "⋮", "Page options", this::options, false);
+    if (screen == EDIT) topButton(top, "⋮", a.getString(R.string.scan_caption_page_options), this::options, false);
     if (screen == CROP) {
-      if (LearnedCorners.available(a)) topButton(top, "⋮", "Crop options", () ->
-          new AlertDialog.Builder(a).setTitle("Crop options")
-              .setMultiChoiceItems(new String[]{"Curved crop for classic filters"}, new boolean[]{draftCurve},
+      if (LearnedCorners.available(a)) topButton(top, "⋮", a.getString(R.string.scan_caption_crop_options), () ->
+          new AlertDialog.Builder(a).setTitle(a.getString(R.string.scan_caption_crop_options))
+              .setMultiChoiceItems(new String[]{a.getString(R.string.scan_caption_curved_crop_for_classic_filters)}, new boolean[]{draftCurve},
                   (dialog, index, checked) -> draftCurve = checked)
-              .setPositiveButton("Done", null).show(), false);
+              .setPositiveButton(a.getString(R.string.scan_caption_done), null).show(), false);
       crop();
       return;
     }
@@ -256,7 +258,7 @@ final class EditorSurface {
     photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
     if (screen == FILTER) photo.setPadding(dp(15), dp(15), dp(15), dp(15));
     else photo.setPadding(dp(5), dp(9), dp(5), dp(9));
-    photo.setContentDescription("Processed scan preview");
+    photo.setContentDescription(a.getString(R.string.scan_caption_processed_scan_preview));
     FrameLayout.LayoutParams imageArea = new FrameLayout.LayoutParams(-1, -1);
     if (screen == FILTER) imageArea.setMargins(dp(10), 0, dp(10), dp(10));
     stage.addView(photo, imageArea);
@@ -292,7 +294,7 @@ final class EditorSurface {
       LinearLayout nav = line(DARK);
       layout.addView(nav, new LinearLayout.LayoutParams(-1, dp(43)));
       TextView prev = label("‹", 28, WHITE);
-      prev.setContentDescription("Previous page");
+      prev.setContentDescription(a.getString(R.string.scan_caption_previous_page));
       prev.setEnabled(index > 0);
       prev.setAlpha(index > 0 ? 1f : .3f);
       prev.setOnClickListener(v -> jump(index - 1));
@@ -301,7 +303,7 @@ final class EditorSurface {
           label((index + 1) + " / " + pages.size(), 15, WHITE),
           new LinearLayout.LayoutParams(dp(80), -1));
       TextView next = label("›", 28, WHITE);
-      next.setContentDescription("Next page");
+      next.setContentDescription(a.getString(R.string.scan_caption_next_page));
       next.setEnabled(index + 1 < pages.size());
       next.setAlpha(index + 1 < pages.size() ? 1f : .3f);
       next.setOnClickListener(v -> jump(index + 1));
@@ -398,7 +400,7 @@ final class EditorSurface {
   }
 
   void options() {
-    String[] names = {"Read text", "View saved text", "Move earlier", "Move later", "Remove page", "Split book spread"};
+    String[] names = {a.getString(R.string.scan_caption_read_text), a.getString(R.string.scan_caption_view_saved_text), a.getString(R.string.scan_caption_move_earlier), a.getString(R.string.scan_caption_move_later), a.getString(R.string.scan_caption_remove_page), a.getString(R.string.scan_caption_split_book_spread)};
     new AlertDialog.Builder(a)
         .setItems(
             names,
@@ -427,7 +429,7 @@ final class EditorSurface {
                   break;
                 case 4:
                   a.confirm(
-                      "Remove this page?",
+                      a.getString(R.string.scan_caption_remove_this_page),
                       () -> {
                         a.store.remove(page);
                         leave();
@@ -481,8 +483,8 @@ final class EditorSurface {
   }
 
   void compare(LinearLayout l) {
-    TextView b = label("Compare", 14, WHITE);
-    b.setContentDescription("Hold to compare before enhancement");
+    TextView b = label(a.getString(R.string.scan_caption_compare), 14, WHITE);
+    b.setContentDescription(a.getString(R.string.scan_caption_hold_to_compare_before_enhancement));
     compareButton = b;
     b.setVisibility(page.filter == 0 ? View.GONE : View.VISIBLE);
     b.setBackground(a.bg(0xa9666666, 15));
@@ -586,9 +588,9 @@ final class EditorSurface {
                         ? remap(Images.guess(a.store, new File(a.store.photos, page.file), source), cropTurns)
                         : Images.corners(Store.FULL);
                 cropFullTapped = !cropFullTapped;
-                cropMode[0].setText(cropFullTapped ? "Auto Detect" : "All");
+                cropMode[0].setText(cropFullTapped ? a.getString(R.string.scan_caption_auto_detect) : a.getString(R.string.scan_caption_all));
                 ((View) cropMode[0].getParent())
-                    .setContentDescription(cropFullTapped ? "Auto Detect" : "All");
+                    .setContentDescription(cropFullTapped ? a.getString(R.string.scan_caption_auto_detect) : a.getString(R.string.scan_caption_all));
                 cropper.invalidate();
               });
       action(
@@ -657,7 +659,7 @@ final class EditorSurface {
     String key = neutral.file + "|" + neutral.corners + "|" + neutral.turns + "|" + neutral.curvedCrop + "|";
     for (int preset : ScanFilters.DISPLAY_ORDER) {
       FrameLayout tile = new FrameLayout(a);
-      tile.setContentDescription(Images.FILTERS[preset]);
+      tile.setContentDescription(ScanCaption.label(a, Images.FILTERS[preset]));
       tile.setFocusable(true);
       LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(69.5f), dp(65));
       size.gravity = Gravity.CENTER_VERTICAL;
@@ -679,7 +681,7 @@ final class EditorSurface {
       TextView mark = label("", 24, WHITE);
       mark.setTag(preset);
       tile.addView(mark, new FrameLayout.LayoutParams(-1, -1));
-      TextView cap = label(Images.FILTERS[preset], 10, WHITE);
+      TextView cap = label(ScanCaption.label(a, Images.FILTERS[preset]), 10, WHITE);
       cap.setSingleLine(true);
       cap.setEllipsize(android.text.TextUtils.TruncateAt.END);
       cap.setMinHeight(dp(21));
@@ -830,7 +832,7 @@ final class EditorSurface {
     LinearLayout row = line(0xff000000);
     layout.addView(row, new LinearLayout.LayoutParams(-1, dp(65)));
     SeekBar slider = new SeekBar(a);
-    slider.setContentDescription(new String[] {"Contrast", "Brightness", "Details"}[channel]);
+    slider.setContentDescription(new String[] {a.getString(R.string.scan_caption_contrast), a.getString(R.string.scan_caption_brightness), a.getString(R.string.scan_caption_details)}[channel]);
     slider.setMax(100);
     android.content.res.ColorStateList accent = android.content.res.ColorStateList.valueOf(TEAL);
     slider.setProgressTintList(accent);
@@ -857,8 +859,8 @@ final class EditorSurface {
         });
     LinearLayout bar = line(0xff000000);
     layout.addView(bar, new LinearLayout.LayoutParams(-1, dp(56)));
-    topButton(bar, "×", "Cancel adjustments", this::back, false);
-    String[] icons = {"◐", "☀", "◇"}, names = {"Contrast", "Brightness", "Details"};
+    topButton(bar, "×", a.getString(R.string.scan_caption_cancel_adjustments), this::back, false);
+    String[] icons = {"◐", "☀", "◇"}, names = {a.getString(R.string.scan_caption_contrast), a.getString(R.string.scan_caption_brightness), a.getString(R.string.scan_caption_details)};
     for (int i = 0; i < 3; i++) {
       final int k = i;
       TextView t =
@@ -881,7 +883,7 @@ final class EditorSurface {
     topButton(
         bar,
         "✓",
-        "Apply adjustments",
+        a.getString(R.string.scan_caption_apply_adjustments),
         () -> {
           adjustmentBackup = null;
           screen = FILTER;
