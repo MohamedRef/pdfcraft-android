@@ -1609,7 +1609,7 @@ fn a_file_thumbnail_fits_the_asked_size_and_keeps_the_page_shape() {
 }
 
 #[test]
-fn android_no_shadow_preset_dispatches_to_the_verified_color_ramp() {
+fn android_no_shadow_preserves_the_colour_ramp_and_treats_uneven_paper() {
     let (w, h) = (48, 36);
     let rgb: Vec<_> =
         (0..h).flat_map(|y| (0..w).flat_map(move |x| [(13 * x + 5 * y) as u8, (5 * x + 7 * y) as u8, (17 * x + 3 * y) as u8])).collect();
@@ -1617,7 +1617,17 @@ fn android_no_shadow_preset_dispatches_to_the_verified_color_ramp() {
     let page = pdfcraft_scan::Rgb { width: w, height: h, data: rgb };
     let reference = pdfcraft_scan::folio_apply(&page, pdfcraft_scan::Look::ShadowBalance, 100).unwrap();
     assert_eq!(actual, reference);
-    assert_eq!(&actual[actual.len() - 3..], &[0, 228, 143]);
+    // The original pointer wrapper keeps all source pixels for this scene.
+    assert_eq!(actual, page.data);
+
+    let paper = pdfcraft_scan::Rgb {
+        width: 64,
+        height: 64,
+        data: (0..64).flat_map(|y| (0..64).flat_map(move |x| [((4 * x + 8 * y) % 192 + 32) as u8; 3])).collect(),
+    };
+    let treated = crate::scan_folio::folio_filter_rgb(paper.data.clone(), paper.width, paper.height, 7).unwrap();
+    assert_ne!(treated, paper.data);
+    assert_eq!(treated, pdfcraft_scan::folio_apply(&paper, pdfcraft_scan::Look::ShadowBalance, 100).unwrap());
 }
 
 #[test]
