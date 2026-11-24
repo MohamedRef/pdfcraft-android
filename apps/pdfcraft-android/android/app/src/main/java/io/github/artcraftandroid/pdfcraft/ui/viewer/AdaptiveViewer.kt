@@ -154,9 +154,9 @@ private fun SidePanel(vm: AppViewModel, doc: OpenDocument, onCollapse: () -> Uni
     val ctl = doc.controller
     val current = doc.viewer.currentPage.coerceIn(0, doc.pageCount - 1)
     val tab = ctl.contentsTab ?: ContentsTab.Pages
-    val go: (Int) -> Unit = { page ->
+    val go: (Int, Float?) -> Unit = { page, top ->
         ctl.rememberJump(doc.viewer)
-        doc.viewer.goToPage(page)
+        doc.viewer.goToPage(page, top)
         // over the page, the panel goes once an entry is chosen; docked, it stays (#659)
         onChosen?.invoke()
     }
@@ -186,7 +186,7 @@ private fun SidePanel(vm: AppViewModel, doc: OpenDocument, onCollapse: () -> Uni
             when (tab) {
                 ContentsTab.Pages -> PanelPages(doc, current, Modifier.weight(1f).fillMaxWidth(), onChosen)
                 ContentsTab.Contents -> ContentsTabBody(vm, doc, outlineOf(vm, doc), Modifier.weight(1f), go)
-                ContentsTab.Bookmarks -> BookmarksTabBody(vm, doc, Modifier.weight(1f), go)
+                ContentsTab.Bookmarks -> BookmarksTabBody(vm, doc, Modifier.weight(1f)) { go(it, null) }
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))

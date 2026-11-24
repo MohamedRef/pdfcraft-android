@@ -50,7 +50,7 @@ def main() -> int:
     crates: set[str] = set(inventory["crates"])
     vendors: set[str] = set(inventory["vendors"])
     errors: list[str] = []
-    for key in ("source_repository", "source_commit", "source_tag"):
+    for key in ("source_repository", "source_commit", "source_tag", "component_sources"):
         if lock.get(key) != inventory.get(key):
             errors.append(f"source pin mismatch for {key}")
     if lock.get("schema") != 1:

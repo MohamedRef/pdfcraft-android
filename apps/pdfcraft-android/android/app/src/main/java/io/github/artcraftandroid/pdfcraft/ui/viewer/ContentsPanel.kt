@@ -155,11 +155,11 @@ internal fun decodeContentsPanel(s: String?): Pair<Boolean, ContentsTab>? {
  * The contents as a tree that opens in place (#647), one list for the phone's sheet and the
  * tablet's panel: a chevron opens a chapter where it stands, the page each entry goes to is at
  * the end of its row, and the section the reader is in is marked and in view when the list
- * first shows. A tap on an entry goes to its page ([onOpen], 0-based); an entry that goes
+ * first shows. A tap on an entry goes to its destination ([onOpen], 0-based page and optional offset); an entry that goes
  * nowhere opens or folds instead.
  */
 @Composable
-internal fun ContentsList(doc: OpenDocument, all: List<OutlineEntry>, modifier: Modifier = Modifier, onOpen: (Int) -> Unit) {
+internal fun ContentsList(doc: OpenDocument, all: List<OutlineEntry>, modifier: Modifier = Modifier, onOpen: (Int, Float?) -> Unit) {
     val c = pdfColors
     val levels = remember(all) { all.map { it.level.toInt() } }
     val pages = remember(all) { all.map { it.page?.toInt() } }
@@ -190,7 +190,7 @@ internal fun ContentsList(doc: OpenDocument, all: List<OutlineEntry>, modifier: 
                     .then(if (here) Modifier.testTag(CONTENTS_CURRENT_TAG) else Modifier)
                     .background(if (here) c.pressed else Color.Transparent)
                     .semantics { selected = here }
-                    .clickable(enabled = page != null || parent, role = Role.Button) { if (page != null) onOpen(page) else toggle() }
+                    .clickable(enabled = page != null || parent, role = Role.Button) { if (page != null) onOpen(page, e.top) else toggle() }
                     .padding(start = (4 + outlineIndentDp(levels[i])).dp, end = 16.dp)
                     .heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,

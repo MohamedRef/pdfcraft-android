@@ -1,7 +1,7 @@
 {
   "source_repository": "https://github.com/storytold/pdfcraft",
-  "source_commit": "b503b2e62dfeec5598f344e4e287d9c9cbdb34fa",
-  "source_tag": "v0.21.1",
+  "source_commit": "ac140f809d554981a5276d748e6193fcf4d4bdfa",
+  "source_tag": "v0.22.0",
   "crates": [
     "a11y",
     "annot",
@@ -38,6 +38,7 @@
     "pdf-bytes"
   ],
   "vendors": [
+    "craft-pdf",
     "hayro",
     "hayro-cmap",
     "hayro-interpret",
@@ -57,11 +58,32 @@
     "xtask"
   ],
   "adaptations": [
-    "Cargo.toml: Android workspace membership, coherent upstream 0.21.1 package/dependency versions, no egui/winit patches",
-    "Cargo.lock: stable dependency pins, resolved with Android UniFFI members",
-    "engine/camera.rs: preserve Android photo detection and regression tests",
-    "engine/document.rs: bounded Android XMP metadata getter",
-    "automation: omit model_add/model_render and their 3D dependencies",
-    "automation: preserve photo_find_document with bounded input read"
-  ]
+    "Workspace keeps Android UniFFI, scanning and local path patches for shared Hayro.",
+    "The shared craft-pdf reader keeps mapped PDF input, watched writes, page-tree skimming and Android repair optimizations.",
+    "Retain Android render cancellation, sticky-note palette and decoded-image cache.",
+    "Keep the Android camera, bounded XMP metadata, save trace, job cancellation and native tool contracts.",
+    "Keep 3D model creation and rendering out of the Android workspace.",
+    "Use Android bundled RTEN OCR assets and preserve local regression coverage."
+  ],
+  "component_sources": {
+    "shared_pdf_and_hayro": {
+      "repository": "https://github.com/storytold/craft-libs",
+      "commit": "9eb02be84f21898e247daeb2af5827c9fe85a3a0",
+      "paths": [
+        "vendor/craft-pdf",
+        "vendor/hayro",
+        "vendor/hayro-cmap",
+        "vendor/hayro-interpret",
+        "vendor/hayro-jbig2",
+        "vendor/hayro-syntax"
+      ]
+    },
+    "hayro_postscript": {
+      "repository": "https://github.com/storytold/craft-libs",
+      "commit": "e7873217287876f76a045550369c90a541693c33",
+      "paths": [
+        "vendor/hayro-postscript"
+      ]
+    }
+  }
 }

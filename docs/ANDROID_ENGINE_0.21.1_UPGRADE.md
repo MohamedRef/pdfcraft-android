@@ -64,3 +64,37 @@ Office files (Word, Excel, PowerPoint) convert through LibreOffice upstream. Lib
 - `cargo check --locked --workspace --all-targets` with the pinned 1.99.0: pass. One vendor warning (unused import in upstream `hayro-interpret/src/font/mod.rs`) comes from upstream.
 - `cargo test` for the crates CI tests: see the PR.
 - Still to do, as for every engine bump: a phone run of open timings on a large PDF, S Pen ink and eraser, SAF write-back, save and reopen in other viewers, and an install-over upgrade.
+
+## Selected v0.22.0 backports — 2026-11-23
+
+The baseline remains v0.21.1. The reference for these backports is the published v0.22.0
+commit `ac140f809d554981a5276d748e6193fcf4d4bdfa`.
+
+- [#7443](https://github.com/storytold/pdfcraft/pull/7443): the outline follows the displayed
+  order of headings. The native outline lookup now converts XYZ destinations
+  to a vertical offset in displayed points, so tapping Contents in continuous view opens the
+  heading on Android. Progress and cancellation stay in the existing generation workflow.
+- [#5401](https://github.com/storytold/pdfcraft/pull/5401): word detection tiles large pages
+  selectively when their print is small. Recognition still runs on complete lines, and the
+  bundled `ocrs` model still recognizes English.
+- [#6842](https://github.com/storytold/pdfcraft/pull/6842) and
+  [#2778](https://github.com/storytold/pdfcraft/pull/2778): preserve source glyphs when editing
+  lines or mixed-script paragraphs. [#6841](https://github.com/storytold/pdfcraft/pull/6841)
+  adds the bundled Inter face as a fallback for supported Latin, Greek and Cyrillic glyphs
+  in form fields.
+- [#7426](https://github.com/storytold/pdfcraft/pull/7426): preserve layer visibility when a
+  full Save As renumbers objects, including undo/redo in the open document. The mobile
+  incremental-save refresh path is retained.
+
+A three-way merge trial of the selected core/vendor paths at the two release tags found
+447 upstream changes that could be taken directly and 38 clean per-file merges, plus 30 paths
+requiring review (including two intentional 3D omissions). In particular, v0.22.0 re-exports
+its COS implementation from `craft-pdf` and moves six vendored Hayro crates to shared Git
+dependencies. Android's mapped input, watched writes, page-tree skimming, render cancellation,
+decoded-image reuse and annotation visibility need to be checked against those new boundaries
+before moving the engine pin.
+The exact shared revision selected by v0.22.0 has `write_incremental` and `write_full`,
+but no `write_incremental_shared` or `write_full_watched`. Retaining the current Android
+memory and cancel behavior requires porting those capabilities to the shared writer or
+keeping an Android implementation with the same interfaces. The pinned shared Hayro
+interpreter likewise has no Android `hidden_annots` or reusable `DecodedImages` API.

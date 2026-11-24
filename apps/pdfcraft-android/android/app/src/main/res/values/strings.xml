@@ -2071,6 +2071,9 @@
     <string name="edit_label_move_pages">Move pages</string>
     <string name="edit_label_reverse_pages">Reverse pages</string>
     <string name="edit_label_insert_blank_page">Insert blank page</string>
+    <string name="edit_label_add_page_from_template">Add a page from template %1$s</string>
+    <string name="edit_label_show_template">Show template %1$s</string>
+    <string name="edit_label_hide_template">Hide template %1$s</string>
     <string name="edit_label_duplicate_page">Duplicate page</string>
     <string name="edit_label_duplicate_pages">Duplicate pages</string>
     <string name="edit_label_replace_page">Replace page</string>
