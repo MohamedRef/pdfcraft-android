@@ -30,6 +30,8 @@ On the Android 35 ARM64 emulator, the private APK matched all 100 reference inpu
 
 On the same emulator, 27 JPEGs across eight document presets and a ninth adjusted-color recipe matched the reference on three inputs. Thirty prerecorded live preview frames matched, including resolution changes after a 90-degree turn. In the paired nine-image timing repeat, after host tests had ended, median first-pass detection plus saving took 2.010 seconds for PDF Craft and 1.764 seconds for the reference. Reopening an existing master took a median of 1 millisecond. The earlier run under concurrent host work measured 6.166 and 4.388 seconds. Physical shutter, autofocus and capture-to-screen latency remain unmeasured.
 
+Multiple photos enter review in the order supplied by the picker or share intent. Thumbnail decoding and insertion are serialized. Edge searches and rendering can proceed independently after insertion. A 13-photo Android share reproduced the previous ordering fault.
+
 ### Reading fine print
 
 The crop editor estimates the shorter dimension of the outlined paper from opposite edges in the EXIF-oriented source image. Below 700 source pixels the optional crop-resolution tip suggests a closer photo or the full-size original. This threshold prompts inspection. Font size, focus and motion also affect readability. Scan Lab persists `crop_resolution_hint`. The crop log and kept-page crop record include `source_short_side_px`.

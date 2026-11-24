@@ -2159,6 +2159,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     internal fun scanAutoFlattens(page: ScanPage, lab: ScanLab = scanLab.options): Boolean =
         io.github.artcraftandroid.pdfcraft.ui.scan.scanAutoFlattens(page.flatten, lab)
 
+    /** Admit photos in capture or picker order, before their independent border searches. */
+    internal val scanPhotoAdmission = kotlinx.coroutines.sync.Mutex()
+
     /** Every page of the scan made in the background (#465). */
     internal val pageQueue = ScanPageQueue(this)
 
