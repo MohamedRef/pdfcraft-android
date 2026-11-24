@@ -18,8 +18,8 @@ fn opaque_rgb_matches_the_reference_presets_and_adjustments() {
         (Look::MagicColor, "75e1c2742997584b86ffc5903afaa3658346b32bd7fc7ba511da256bbebea07b"),
         (Look::NeutralGrey, "ec9caaf5b40cf70641e8f9f996d0e8a7657cdc1def4945ec3b141ea1dd4b3812"),
         (Look::Invert, "d5756dd70b1d82f77cba22732f05cffafb0c785dafe44a0dd23e3eb0c6ab825d"),
-        // The reference assigns the colour ramp to its detail-only scene (class 4).
-        (Look::ShadowBalance, "664fefb702b0b282e2dc89bfbc9b77a96e8410b3927a0670ce869cceccf381dc"),
+        // The original pointer call leaves the colour ramp unchanged in class 4.
+        (Look::ShadowBalance, "9575b02add3c039399d3efc3c8fdedc533f6688200573883d8a7b4c00e0c7d5c"),
     ] {
         assert_eq!(digest(&folio_apply(&page, look, 100).unwrap()), expected);
         assert_eq!(folio_apply(&page, look, 0).unwrap(), page.data);
@@ -113,4 +113,15 @@ fn eco_matches_both_illumination_kernel_boundaries_on_odd_sized_pages() {
         let page = Rgb { width, height, data };
         assert_eq!(digest(&folio_apply(&page, Look::Eco, 100).unwrap()), expected, "{width}x{height}");
     }
+}
+
+#[test]
+fn eco_matches_reference_on_ink_at_the_right_paper_edge() {
+    // The input is a synthetic grid of gray 8x8 blocks. Both digests were measured
+    // on the original Android file-processing route before and after preset 16.
+    let pixels = image::load_from_memory(include_bytes!("../tests/data/eco-paper-blocks.jpg")).unwrap().to_rgb8();
+    let (width, height) = pixels.dimensions();
+    let page = Rgb { width, height, data: pixels.into_raw() };
+    assert_eq!(digest(&page.data), "88a6a3d47b0773dd4b7954079f16c9779104a536cd4be6a5fafdf2261571afde");
+    assert_eq!(digest(&folio_apply(&page, Look::Eco, 100).unwrap()), "ad32f0cd5381f1adfdad17f9a70bf0b9add96fa077914f911eebd123fa3ec095");
 }

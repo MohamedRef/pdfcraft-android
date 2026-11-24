@@ -107,7 +107,9 @@ pub(super) fn render(pixels: &[[u8; 3]], w: usize, h: usize) -> Vec<u8> {
     match classify(&work, dw, dh) {
         Scene::BalancePaper => background::balanced(&mut work, dw, dh),
         Scene::LiftShadows => background::lifted(&mut work, dw, dh),
-        Scene::KeepColor => {}
+        // The original detail pass writes scratch and returns −1 in this scene.
+        // Its pointer wrapper leaves the full-resolution caller buffer untouched.
+        Scene::KeepColor => return pixels.as_flattened().to_vec(),
     }
     detail(&mut work, dw, dh);
     if (dw, dh) != (w, h) {
@@ -121,15 +123,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn color_ramp_runs_the_detail_only_route() {
-        use sha2::{Digest, Sha256};
-
-        let (w, h) = (48, 36);
-        let pixels: Vec<_> =
-            (0..h).flat_map(|y| (0..w).map(move |x| [(13 * x + 5 * y) as u8, (5 * x + 7 * y) as u8, (17 * x + 3 * y) as u8])).collect();
-        assert_eq!(classify(&pixels, w, h), Scene::KeepColor);
-        let digest: String = Sha256::digest(render(&pixels, w, h)).iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(digest, "664fefb702b0b282e2dc89bfbc9b77a96e8410b3927a0670ce869cceccf381dc");
+    fn keep_color_returns_the_input_before_resizing_or_sharpening() {
+        for (w, h) in [(48, 36), (1641, 37)] {
+            let pixels: Vec<_> =
+                (0..h).flat_map(|y| (0..w).map(move |x| [(13 * x + 5 * y) as u8, (5 * x + 7 * y) as u8, (17 * x + 3 * y) as u8])).collect();
+            assert_eq!(classify(&pixels, w, h), Scene::KeepColor);
+            assert_eq!(render(&pixels, w, h), pixels.as_flattened());
+        }
     }
 
     #[test]

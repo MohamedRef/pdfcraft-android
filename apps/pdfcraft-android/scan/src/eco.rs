@@ -146,7 +146,17 @@ fn paper_mask(mut green: Vec<u8>, w: usize, h: usize) -> Vec<u8> {
     }
     let threshold = ((i32::from(bright_endpoint(&green, w, h)) * 70 - 3500) / 150).clamp(40, 70);
     let mut horizontal = vec![0u8; green.len()];
-    let xs: Vec<[usize; 5]> = (0..w).map(|x| std::array::from_fn(|k| reflected(x as isize + k as isize - 2, w))).collect();
+    // The last three horizontal windows retain the sample at width - 6.
+    // The vertical pass below uses ordinary reflection on both ends.
+    let xs: Vec<[usize; 5]> = (0..w)
+        .map(|x| {
+            let mut taps = std::array::from_fn(|k| reflected(x as isize + k as isize - 2, w));
+            if x >= w - 3 {
+                taps[0] = w - 6;
+            }
+            taps
+        })
+        .collect();
     for (src, dst) in green.chunks_exact(w).zip(horizontal.chunks_exact_mut(w)) {
         for (out, taps) in dst.iter_mut().zip(&xs) {
             *out = (taps.iter().map(|&x| u32::from(src[x])).sum::<u32>() / 5) as u8;

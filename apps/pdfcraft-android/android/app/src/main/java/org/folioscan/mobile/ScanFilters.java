@@ -12,9 +12,10 @@ public final class ScanFilters {
     private static final int CLASSIC_MAGIC_COLOR = 17;
     private static final int FAST_MAGIC_COLOR = -11;
     static String portableRecipe(android.content.Context context, int preset) {
+        if (preset == 8) return "|pdfcraft-eco-v2";
         if ((preset != 2 && preset != 3 && preset != 7) || LearnedCorners.available(context)) return "";
         if (preset == 2) return magicColorRecipe(magicColorSelector(fastestCpuKHz()));
-        return preset == 3 ? "|pdfcraft-magic-tone-v2" : "|pdfcraft-shadow-background-v2";
+        return preset == 3 ? "|pdfcraft-magic-tone-v2" : "|pdfcraft-shadow-background-v3";
     }
     static final int[] DISPLAY_ORDER = {0, 1, 2, 3, 7, 5, 8, 4, 6};
 
