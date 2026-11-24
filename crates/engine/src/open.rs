@@ -65,7 +65,7 @@ struct DocumentOpenData<'a> {
 struct OpenPrework {
     sig_cache: Arc<pdfcraft_sign::DigestCache>,
     signatures: Vec<pdfcraft_sign::SignatureInfo>,
-    fields: pdfcraft_forms::Fields,
+    fields: pdfcraft_forms::FieldReading,
     appearances: AppearanceCache,
     /// The display copy, drawn from the comment appearances, the fields and the signature
     /// states above ([`display_parts_from_open`]), with the repair line to log if it was lost.
@@ -86,7 +86,7 @@ fn open_prework(context: &OpenContext, cos: &pdfcraft_cos::Document, bytes: &pdf
     let find_signatures = || context.trace.measure("native_signatures", || signatures_of(cos, bytes, &context.trust, &sig_cache));
     let mut display_work = || {
         let comments = context.trace.measure("native_display_appearances", || pdfcraft_annot::with_missing_appearances_cached(cos, &mut appearances));
-        let fields = context.trace.measure("native_display_form_discovery", || pdfcraft_forms::fields_with_adopted(cos));
+        let fields = context.trace.measure("native_display_form_discovery", || pdfcraft_forms::FieldReading::capture(cos));
         (comments, fields)
     };
     #[cfg(not(target_arch = "wasm32"))]
@@ -103,7 +103,7 @@ fn open_prework(context: &OpenContext, cos: &pdfcraft_cos::Document, bytes: &pdf
     // it. The same call on the same, unchanged source; the editor takes the cache and the result.
     let mut field_appearances = pdfcraft_forms::FieldAppearanceCache::default();
     let display = context.trace.measure("native_display", || {
-        display_parts_from_open(cos, &mut field_appearances, bytes, &mut signatures, &context.captions, comments, &fields)
+        display_parts_from_open(cos, &mut field_appearances, bytes, &mut signatures, &context.captions, comments, fields.fields())
     });
     OpenPrework { sig_cache, signatures, fields, appearances, display, field_appearances }
 }
@@ -613,7 +613,7 @@ impl Session {
                 // Drawn by the open passes beside the inspection ([`open_prework`]).
                 (Some(e), Some(((display, lost), fields))) => {
                     note_lost_display(e, lost);
-                    discovered_fields = Some(fields);
+                    discovered_fields = Some(fields.resume(&e.cos));
                     display
                 }
                 (editor, _) => context.trace.measure("native_display", || {
