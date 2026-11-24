@@ -11,11 +11,24 @@ pub fn folio_detect_rgb(rgb: Vec<u8>, width: u32, height: u32) -> Vec<f32> {
     pdfcraft_scan::folio_detect_pixels(pixels, width as usize, height as usize).map_or_else(Vec::new, |(corners, _)| corners.to_vec())
 }
 
+/// Search a gallery thumbnail using the pinned public corner network and its rotated
+/// still-image passes. An unavailable model or an inconclusive result has no proposal.
+#[uniffi::export]
+pub fn folio_gallery_corners(rgb: Vec<u8>, width: u32, height: u32) -> Vec<f32> {
+    use pdfcraft_scan::detect::{Finder, detect_with};
+    if width.min(height) < 16 || width.max(height) > 350 || rgb.len() != width as usize * height as usize * 3 {
+        return Vec::new();
+    }
+    let photo = pdfcraft_scan::Photo { width, height, rgb };
+    detect_with(&photo, Finder::Network).quad.map_or_else(Vec::new, |q| q.to_shares(width, height).to_vec())
+}
+
 #[uniffi::export]
 pub fn folio_filter_rgb(rgb: Vec<u8>, width: u32, height: u32, preset: i32) -> Result<Vec<u8>, MobileError> {
     let look = match preset {
         1 => Look::Lighten,
-        2 => Look::MagicColor,
+        2 | 17 => Look::MagicColor,
+        -11 => Look::FastMagicColor,
         3 => Look::MagicPro,
         4 => Look::NeutralGrey,
         5 => Look::Ink,
@@ -169,4 +182,37 @@ pub(crate) fn master(root: &std::path::Path, mut request: crate::scan::ScanPageR
 pub fn folio_encode_page_jpeg(rgb: Vec<u8>, width: u32, height: u32, quality: u8, saved: bool) -> Result<Vec<u8>, MobileError> {
     let encoder = if saved { pdfcraft_scan::jpeg::encode_saved_page } else { pdfcraft_scan::jpeg::encode_standard_page };
     encoder(&rgb, width, height, quality).map_err(|e| MobileError::Command(e.to_string()))
+}
+
+/// Produce the full-size, quality-95 trim consumed by the Pro editor before enhancement.
+#[uniffi::export]
+pub fn folio_encode_trim_jpeg(rgb: Vec<u8>, width: u32, height: u32, geometry: Vec<i32>) -> Result<Vec<u8>, MobileError> {
+    let q = geometry.try_into().map_err(|_| MobileError::Command("invalid trim coordinates".into()))?;
+    let page =
+        pdfcraft_scan::folio_geometry::file_trim(&rgb, width, height, &q).ok_or_else(|| MobileError::Command("invalid trim geometry".into()))?;
+    drop(rgb);
+    pdfcraft_scan::jpeg::encode_standard_page(&page.data, page.width, page.height, 95).map_err(|e| MobileError::Command(e.to_string()))
+}
+
+#[cfg(test)]
+mod gallery_tests {
+    use super::folio_gallery_corners;
+
+    #[test]
+    fn gallery_corners_use_the_bundled_model_on_a_printed_sheet() {
+        let (w, h) = (320, 200);
+        let mut rgb = Vec::with_capacity(w * h * 3);
+        for y in 0..h {
+            for x in 0..w {
+                let page = (74..=246).contains(&x) && (18..=185).contains(&y);
+                let text = (87..=235).contains(&x) && (39..=162).contains(&y) && (x - 87) % 26 <= 18 && (y - 39) % 12 <= 3;
+                rgb.extend(if text { [40, 40, 40] } else if page { [242, 242, 238] } else { [63, 94, 108] });
+            }
+        }
+        let q = folio_gallery_corners(rgb, w as u32, h as u32);
+        let truth = [74. / 320., 18. / 200., 246. / 320., 18. / 200., 246. / 320., 185. / 200., 74. / 320., 185. / 200.];
+        assert_eq!(q.len(), 8);
+        assert!(q.iter().zip(truth).all(|(actual, expected)| (actual - expected).abs() < 0.025), "{q:?}");
+        assert!(folio_gallery_corners(Vec::new(), 320, 200).is_empty());
+    }
 }

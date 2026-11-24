@@ -12,9 +12,10 @@ final class SceneOutput {
       originals = new ArrayList<>();
   final int mode;
   final ArrayList<String> reviewed, books;
-  final boolean landscape;
+  final boolean landscape, gallery;
 
   SceneOutput(Intent data) {
+    gallery = data == null || data.getBooleanExtra("fromGallery", false);
     mode =
         data == null
             ? CaptureScenes.SINGLE
@@ -38,7 +39,7 @@ final class SceneOutput {
         if (mode != CaptureScenes.BOOK && crop.isEmpty()) {
           Bitmap small = Images.readPage(file, 350);
           try {
-            crop = Images.guessCrop(store.context, file, small);
+            crop = Images.guessCrop(store.context, file, small, gallery);
           } finally {
             small.recycle();
           }

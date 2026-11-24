@@ -14,6 +14,7 @@ fn opaque_rgb_matches_the_reference_presets_and_adjustments() {
         (Look::Lighten, "a8ed5783becb0a912b6bd8c4966a904210dbf5df5a33bbfc2f88b4668055eae4"),
         (Look::Ink, "93dd23c6013febf288edcbad3b26f83d0789e37bceed1051c608f1893207c851"),
         (Look::Eco, "0365f3a6ea3f2c62b7d325d1ba3a56920492b617e70a82442ffd9a908ce5508e"),
+        (Look::FastMagicColor, "54ce385b6e974bd352c49f8c94c216079f4a6ba62702e6554aec1778c53c4def"),
         (Look::MagicColor, "75e1c2742997584b86ffc5903afaa3658346b32bd7fc7ba511da256bbebea07b"),
         (Look::NeutralGrey, "ec9caaf5b40cf70641e8f9f996d0e8a7657cdc1def4945ec3b141ea1dd4b3812"),
         (Look::Invert, "d5756dd70b1d82f77cba22732f05cffafb0c785dafe44a0dd23e3eb0c6ab825d"),

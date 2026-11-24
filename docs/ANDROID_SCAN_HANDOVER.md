@@ -1,5 +1,11 @@
 # Scanner: handover
 
+## Gallery boundaries and Pro editor trim
+
+The portable gallery looks for the foreground sheet first. For other photos it can use the bundled document-edge network. Camera preview retains its existing path. On 37 held-out gallery photographs the mean intersection-over-union against the reference crop improved from 0.727 to 0.808. On 30 separately labelled SmartDoc photos it rose from 0.674 to 0.947. The original and the portable app still select different corners on some photos.
+
+Ordinary Magic Pro pages now use a full-resolution JPEG master for the editor and neutral export. The Rust file trim projects the ordered paper corners with a white outside colour and retains the reference file path's minimum 3000-pixel long edge and standard quality-95 encoding. The resulting enhanced master is encoded once at quality 70 or 60 according to page area. The portable curved edit and already-composed outputs retain their selected geometry. Scan keeping records crop coordinates, trim and master dimensions, and output quality. On 100 archived pages with reference geometry and source pixels, the Rust trim wrote 99 JPEGs byte for byte. The remaining page had six levels of summed absolute error per RGB channel across 6,672,000 pixels. This measures the trim stage; independently selected corners and learned deformation affect the finished page.
+
 ## All nine scanner presets and output encoding
 
 The portable Android editor exposes Original, Lighten, Magic Color, Magic Pro, No Shadow, B&W, Eco, Grayscale and Invert. The camera thumbnail, editor and full-resolution export use the filter's stored ID. IDs 5 and 8 now call the Rust adaptive ink and Eco implementations. On five full-size reference crops from three documents, each of Lighten, classic Magic Color, Grayscale, B&W, No Shadow and Eco matched all 33,120,000 RGB pixels. Two original runs repeated the same inputs. The Invert channel complement also matched execution of the original ARM64 pixel loop on those crops. The 100-page Java comparisons cover the prior portable implementation separately.

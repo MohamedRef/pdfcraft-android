@@ -8,7 +8,9 @@ this order: normalized signal, fine paper white, fine white minus fine mean, cha
 luma, channel minus four-neighbour mean, global white minus fine white. See magic_pro.rs for
 the sampling and rounding conventions. Only input/render observations are used. A reference
 with a final geometric warp requires prior pixel registration and a validity mask. Runtime
-does not require Python or NumPy.
+does not require Python or NumPy. For fast-device Magic Color, the first two
+features are the classic Magic Color channel and normalized input respectively.
+The runtime mixes three parts corrected classic with five parts classic.
 """
 import argparse
 import json
@@ -77,14 +79,18 @@ def train(manifest):
     return np.rint(coefficients * 8).astype(np.int16)
 
 
-def rust_source(coefficients):
+def rust_source(coefficients, fast_color=False):
     out = [
         "//! PDF Craft tone response knots, in eighths of a channel level. Rows follow normalized",
         "//! input intensity, columns follow the context named by the table. Independently fitted",
         "//! to registered document-render pairs. No inference runtime or external model is needed.",
     ]
+    if fast_color:
+        out[0] = "//! PDF Craft tone response knots, in eighths of a channel level. Rows follow classic Magic Color"
     start = 0
     for name, _, sy, sx, low, high in SURFACES:
+        if fast_color and name == "WHITE":
+            name = "NORMALIZED"
         width = (high - low) // sx + 1
         count = (256 // sy + 1) * width
         out.extend(["#[rustfmt::skip]", f"pub(super) const {name}: [i16; {count}] = ["])
@@ -99,5 +105,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("output", type=Path, help="Destination for magic_pro_tone.rs")
+    parser.add_argument("--fast-color", action="store_true", help="Write the fast-device Magic Color response")
     args = parser.parse_args()
-    args.output.write_text(rust_source(train(args.manifest)))
+    args.output.write_text(rust_source(train(args.manifest), fast_color=args.fast_color))

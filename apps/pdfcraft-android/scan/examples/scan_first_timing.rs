@@ -105,6 +105,7 @@ fn main() {
                 "neutral_grey" => Look::NeutralGrey,
                 "invert" => Look::Invert,
                 "magic_color" => Look::MagicColor,
+                "magic_color_fast" => Look::FastMagicColor,
                 "ink" => Look::Ink,
                 "eco" => Look::Eco,
                 "magic_pro" => Look::MagicPro,

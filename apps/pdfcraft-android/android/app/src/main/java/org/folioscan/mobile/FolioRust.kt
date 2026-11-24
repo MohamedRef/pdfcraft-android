@@ -22,6 +22,35 @@ internal object FolioRust {
         return folioDetectRgb(rgb, width.toUInt(), height.toUInt()).takeIf { it.size == 8 }?.toFloatArray()
     }
 
+    /** Runs on the gallery import worker. Use the application's normal asset preparation so
+     * opening the scanner before the main screen has prepared its models works too. */
+    @JvmStatic fun galleryCorners(context: android.content.Context, bitmap: Bitmap): FloatArray? {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (minOf(w, h) < 16 || maxOf(w, h) > 350) return null
+        return try {
+            val app = context.applicationContext as? io.github.artcraftandroid.pdfcraft.PdfcraftApplication ?: return null
+            val engine = kotlinx.coroutines.runBlocking { app.engine.await() }.getOrNull() ?: return null
+            engine.prepareModels(app)
+            val pixels = IntArray(w * h)
+            bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+            val rgb = ByteArray(pixels.size * 3)
+            pack(pixels, rgb, 0)
+            val start = android.os.SystemClock.elapsedRealtime()
+            val corners = io.github.artcraftandroid.pdfcraft.core.folioGalleryCorners(rgb, w.toUInt(), h.toUInt())
+                .takeIf { it.size == 8 }?.toFloatArray()?.takeIf(Images::valid)
+            io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Scan,
+                "gallery_corner_model", "found" to (corners != null), "ms" to (android.os.SystemClock.elapsedRealtime() - start))
+            corners
+        } catch (e: Exception) {
+            android.util.Log.w("PdfCraftScan", "Gallery corner model unavailable", e)
+            null
+        } catch (e: LinkageError) {
+            android.util.Log.w("PdfCraftScan", "Gallery corner model unavailable", e)
+            null
+        }
+    }
+
     private var shadowModel: Pair<ByteArray, ByteArray>? = null
 
     @Synchronized private fun shadowParameters(assets: android.content.res.AssetManager): Pair<ByteArray, ByteArray> {
@@ -44,6 +73,9 @@ internal object FolioRust {
     @JvmStatic fun adjust(bitmap: Bitmap, brightness: Int, contrast: Int, detail: Int, packed: Boolean, quantizeOnly: Boolean) {
         transform(bitmap) { rgb -> io.github.artcraftandroid.pdfcraft.core.folioAdjustRgb(rgb, brightness, contrast, detail, packed, quantizeOnly) }
     }
+
+    @JvmStatic fun encodeTrimJpeg(bitmap: Bitmap, geometry: IntArray): ByteArray =
+        io.github.artcraftandroid.pdfcraft.core.folioEncodeTrimJpeg(rgbPixels(bitmap), bitmap.width.toUInt(), bitmap.height.toUInt(), geometry.toList())
 
     @JvmStatic fun encodePageJpeg(bitmap: Bitmap, quality: Int, saved: Boolean): ByteArray =
         io.github.artcraftandroid.pdfcraft.core.folioEncodePageJpeg(rgbPixels(bitmap), bitmap.width.toUInt(), bitmap.height.toUInt(), quality.toUByte(), saved)

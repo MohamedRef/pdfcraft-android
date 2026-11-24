@@ -68,6 +68,7 @@ pub fn apply(page: &Rgb, look: Look, strength: u8) -> Option<Vec<u8>> {
         Look::Invert => page.data.iter().map(|v| 255 - v).collect(),
         Look::Ink => crate::magic_color::ink(pixels, w, h),
         Look::Eco => crate::eco::apply(pixels, w, h),
+        Look::FastMagicColor => crate::magic_pro::fast_color::apply(pixels, w, h),
         Look::MagicColor => crate::magic_color::apply(pixels, w, h),
         Look::MagicPro => crate::magic_pro::apply(pixels, w, h),
         Look::ShadowBalance => shadow_scene::render(pixels, w, h),

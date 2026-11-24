@@ -46,6 +46,8 @@ pub enum Look {
     MagicPro,
     /// Classic local-paper colour response with fine-stroke sharpening.
     MagicColor,
+    /// Portable fast-device Magic Color response, fitted to its separate native route.
+    FastMagicColor,
     /// Local paper and green-channel ink response from the document editor.
     Ink,
     /// Monochrome printing with a gradient mask and illumination correction.
@@ -67,6 +69,7 @@ impl Look {
             | Look::Invert
             | Look::ShadowBalance
             | Look::MagicPro
+            | Look::FastMagicColor
             | Look::MagicColor
             | Look::Ink
             | Look::Eco => None,
@@ -214,9 +217,15 @@ pub fn apply_prepared(page: &Rgb, look: Look, params: &LookParams, photos: Optio
     };
     let Some(engine) = look.engine() else {
         return Some(match look {
-            Look::Lighten | Look::NeutralGrey | Look::Invert | Look::ShadowBalance | Look::MagicPro | Look::MagicColor | Look::Ink | Look::Eco => {
-                plain(Pixels::Rgb(crate::folio_filters::apply(page, look, strength)?))
-            }
+            Look::Lighten
+            | Look::NeutralGrey
+            | Look::Invert
+            | Look::ShadowBalance
+            | Look::MagicPro
+            | Look::FastMagicColor
+            | Look::MagicColor
+            | Look::Ink
+            | Look::Eco => plain(Pixels::Rgb(crate::folio_filters::apply(page, look, strength)?)),
             Look::BlackWhite => plain(Pixels::Bilevel(black_white(page, &BwParams { strength, dither_photos: true, dpi: params.dpi, threads })?)),
             _ => {
                 let made = auto_prepared(page, &auto_params(params), photos, prepared)?;

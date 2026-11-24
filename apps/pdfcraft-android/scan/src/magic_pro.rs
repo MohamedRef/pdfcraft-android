@@ -189,3 +189,7 @@ pub(super) fn apply(pixels: &[Pixel], w: usize, h: usize) -> Vec<u8> {
     }
     out
 }
+
+// The fast-device treatment reuses only the paper-grid and interpolation primitives.
+#[path = "magic_color_fast.rs"]
+pub(super) mod fast_color;
