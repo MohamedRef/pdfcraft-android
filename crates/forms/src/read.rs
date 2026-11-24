@@ -406,6 +406,33 @@ pub struct Fields {
     pub adopted_page_fields: usize,
 }
 
+/// A field list bound to the exact document state that produced it, transferable from an open worker.
+pub struct FieldReading {
+    state: pdfcraft_cos::ReadState,
+    fields: Fields,
+}
+
+impl FieldReading {
+    /// Discover fields on this thread and retain the state for a later handoff.
+    pub fn capture(doc: &Document) -> Self {
+        Self { fields: fields_with_adopted(doc), state: doc.read_state() }
+    }
+
+    /// Fields for drawing the appearance on the worker that captured this reading.
+    pub fn fields(&self) -> &Fields {
+        &self.fields
+    }
+
+    /// Reuse the worker's discovery for the first edit on this thread if the source still matches.
+    pub fn resume(self, doc: &Document) -> Fields {
+        if !self.state.matches(doc) {
+            return fields_with_adopted(doc);
+        }
+        remember_reading(self.state, &self.fields);
+        self.fields
+    }
+}
+
 /// Read all terminal fields and the page-only adoption count in one enumeration.
 ///
 /// The last reading on this thread is kept with the state of the document it read
@@ -427,13 +454,17 @@ pub fn fields_with_adopted(doc: &Document) -> Fields {
     }
     let (items, adopted_page_fields) = enumerate(doc);
     let fields = Fields { items, adopted_page_fields };
+    remember_reading(doc.read_state(), &fields);
+    fields
+}
+
+fn remember_reading(state: pdfcraft_cos::ReadState, fields: &Fields) {
     // Not kept (the thread is ending, or the slot is in use) costs only a later walk.
     let _ = LAST_READING.try_with(|last| {
         if let Ok(mut last) = last.try_borrow_mut() {
-            *last = Some((doc.read_state(), fields.clone()));
+            *last = Some((state, fields.clone()));
         }
     });
-    fields
 }
 
 thread_local! {
