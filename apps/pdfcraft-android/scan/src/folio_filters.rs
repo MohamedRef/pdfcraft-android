@@ -3,6 +3,9 @@
 
 use crate::{Look, Rgb};
 
+#[path = "shadow_scene.rs"]
+mod shadow_scene;
+
 fn lighten_table(pixels: &[[u8; 3]], w: usize, h: usize) -> [u8; 256] {
     let mut hist = [0usize; 256];
     for y in (0..h).step_by(2) {
@@ -127,7 +130,7 @@ pub fn apply(page: &Rgb, look: Look, strength: u8) -> Option<Vec<u8>> {
             })
             .collect(),
         Look::Invert => page.data.iter().map(|v| 255 - v).collect(),
-        Look::ShadowBalance => remove_shadow(pixels, w, h),
+        Look::ShadowBalance => shadow_scene::render(pixels, w, h),
         _ => return None,
     };
     // The reference preset is full strength. PdfCraft also allows a per-page strength.
