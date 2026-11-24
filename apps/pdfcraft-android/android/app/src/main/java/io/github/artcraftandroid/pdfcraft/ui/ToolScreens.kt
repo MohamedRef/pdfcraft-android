@@ -893,7 +893,7 @@ data class ScanPage(
 }
 
 /** The looks a scan can have, and how the engine's camera clean-up gives each. */
-enum class ScanFilter(@StringRes val label: Int, val mode: String, val level: Int) {
+enum class ScanFilter(@StringRes val label: Int, val mode: String, val level: Int, val documentPreset: Int? = null) {
     Original(R.string.tools_filter_original, "original", 0),
     /** The scan crate's Auto look (#298): no shadows, white paper, dark ink, real colours. */
     CleanScan(R.string.tools_filter_clean_scan, "auto", 60),
@@ -903,6 +903,15 @@ enum class ScanFilter(@StringRes val label: Int, val mode: String, val level: In
     Whiteboard(R.string.tools_filter_whiteboard, "whiteboard", 90),
     /** Black and white (#300); the level is how faint a stroke may be and still be kept. */
     LightText(R.string.tools_filter_light_text, "bw", 75),
+    MagicPro(R.string.scan_filter_magic_pro, "magic_pro", 100, 3),
+    MagicColor(R.string.scan_filter_magic_color, "magic_color", 100, 2),
+    Eco(R.string.scan_filter_eco, "eco", 100, 8),
+    Ink(R.string.scan_filter_ink, "ink", 100, 5),
+    NoShadow(R.string.scan_filter_no_shadow, "no_shadow", 100, 7),
+    Lighten(R.string.tools_lighten, "lighten", 100, 1),
+    NeutralGrey(R.string.tools_neutral_grey, "neutral_grey", 100, 4),
+    Invert(R.string.tools_invert, "invert", 100, 6),
+    ShadowBalance(R.string.tools_shadow_balance, "shadow_balance", 100),
 }
 
 /** Scan: pages taken with the camera, reviewed (name, retake, crop, delete, look), then saved as a PDF. */
@@ -1412,7 +1421,7 @@ fun ScanScreen(vm: AppViewModel) {
         if (page != null && lab.lookStrip && stepsOn) {
             // Enhance (#459): smaller tiles, and the sliders button for a look that has settings
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                io.github.artcraftandroid.pdfcraft.ui.scan.ScanLooksStrip(vm, shownAt, page.look, exact?.image, Modifier.weight(1f), tileWidth = 56, tileHeight = 72, from = "strip")
+                io.github.artcraftandroid.pdfcraft.ui.scan.ScanLooksStrip(vm, shownAt, page.look, exact?.image, Modifier.weight(1f), from = "strip", onAdjust = { adjusting = true })
                 if (page.look.hasStrength || page.look.hasPaper || vm.scanCanFlatten) {
                     io.github.artcraftandroid.pdfcraft.ui.scan.ScanAdjustButton {
                         io.github.artcraftandroid.pdfcraft.ui.scan.logScanAdjustOpen(shownAt, page.look)
@@ -1442,6 +1451,7 @@ fun ScanScreen(vm: AppViewModel) {
         if (stepsOn && adjusting && page != null) {
             io.github.artcraftandroid.pdfcraft.ui.scan.ScanAdjustSheet({ adjusting = false }) {
                 io.github.artcraftandroid.pdfcraft.ui.scan.ScanStrengthRow(vm, shownAt, page.look, kindStrength)
+                io.github.artcraftandroid.pdfcraft.ui.scan.ScanToneRows(vm, shownAt, page.look)
                 io.github.artcraftandroid.pdfcraft.ui.scan.ScanPaperRow(vm, shownAt, page.look)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (page.look.filter == ScanFilter.CleanScan && lab.presets) io.github.artcraftandroid.pdfcraft.ui.scan.ScanPresetChip(vm, shownAt, page.preset, preview?.kind?.preset)
@@ -1456,6 +1466,7 @@ fun ScanScreen(vm: AppViewModel) {
             }
         }
         if (!stepsOn && page != null) io.github.artcraftandroid.pdfcraft.ui.scan.ScanStrengthRow(vm, shownAt, page.look, kindStrength)
+        if (!stepsOn && page != null) io.github.artcraftandroid.pdfcraft.ui.scan.ScanToneRows(vm, shownAt, page.look)
         // the paper's colour for Clean scan and Whiteboard (#301)
         if (!stepsOn && page != null) io.github.artcraftandroid.pdfcraft.ui.scan.ScanPaperRow(vm, shownAt, page.look)
         if (!stepsOn) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

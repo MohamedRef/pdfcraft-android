@@ -3,7 +3,7 @@
 //! ```text
 //! cargo run --release -p pdfcraft-scan --features synth --bin scan-eval -- \
 //!     (--synthetic N [--seed S] [--size WxH] | <folder> | --clean N [--seed S] [--groups a,b]) \
-//!     [--finder auto|network|lines|off] [--no-refine] [--second-look] [--unchecked] \
+//!     [--finder auto|network|lines|colour_lines|off] [--no-refine] [--second-look] [--unchecked] \
 //!     [--json out.json] [--md out.md] [--baseline base.json] [--contact-sheet <folder>]
 //! ```
 //!
@@ -56,7 +56,7 @@ enum Source {
     Clean { n: usize, seed: u64, groups: Vec<Group> },
 }
 
-const USAGE: &str = "usage: scan-eval (--synthetic N [--seed S] [--size WxH] | <folder> | --clean N [--seed S] [--groups text,receipt,pencil,colour,photo,shadow,lowlight]) [--finder auto|network|lines|off] [--no-refine] [--second-look] [--unchecked] [--json out.json] [--md out.md] [--baseline base.json] [--contact-sheet <folder>]";
+const USAGE: &str = "usage: scan-eval (--synthetic N [--seed S] [--size WxH] | <folder> | --clean N [--seed S] [--groups text,receipt,pencil,colour,photo,shadow,lowlight]) [--finder auto|network|lines|colour_lines|off] [--no-refine] [--second-look] [--unchecked] [--json out.json] [--md out.md] [--baseline base.json] [--contact-sheet <folder>]";
 
 fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
     let (mut synthetic, mut seed, mut size, mut folder) = (None, 0u64, (800u32, 1066u32), None);
@@ -84,6 +84,7 @@ fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
                     "network" => Finder::Network,
                     "lines" => Finder::Lines,
                     "off" => Finder::Off,
+                    "colour_lines" => Finder::ColourLines,
                     other => return Err(format!("unknown finder {other}")),
                 }
             }

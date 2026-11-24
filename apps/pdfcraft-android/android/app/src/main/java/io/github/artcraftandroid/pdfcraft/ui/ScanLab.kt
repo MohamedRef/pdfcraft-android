@@ -509,6 +509,7 @@ internal data class ScanLab(
             ScanFinder.NETWORK -> "network"
             ScanFinder.LINES -> "lines"
             ScanFinder.OFF -> "off"
+            ScanFinder.COLOUR_LINES -> "colour_lines"
         }
 
         /** The options in [text]; anything missing or not understood is the default. */

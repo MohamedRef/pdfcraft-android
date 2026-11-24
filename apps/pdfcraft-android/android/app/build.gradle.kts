@@ -251,6 +251,13 @@ abstract class ScanAndOcrModels : DefaultTask() {
 }
 
 android {
+    // The checked-out project's locally prepared ARM64 codecs and models serve every scan entry point.
+    // A checkout without a prepared pack continues to build with the portable scanner.
+    if ("arm64-v8a" in rustAbis) {
+        val runtime = rootDir.resolve("local-scan-runtime/bbca24041956")
+        sourceSets.getByName("main").assets.srcDir(runtime.resolve("assets"))
+        sourceSets.getByName("main").jniLibs.srcDir(runtime.resolve("jni"))
+    }
     namespace = "io.github.artcraftandroid.pdfcraft"
     compileSdk = 37
     // Robolectric draws the screens with the app's own resources (#462)

@@ -3,6 +3,7 @@ package io.github.artcraftandroid.pdfcraft.ui
 import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.viewModelScope
 import io.github.artcraftandroid.pdfcraft.R
@@ -169,7 +170,7 @@ internal fun AppViewModel.requestScanDetail(index: Int, page: ScanPage, flatten:
     scanDetailJob?.cancel()
     val look = page.look
     scanDetailJob = viewModelScope.launch(scanPreviewDispatcher) {
-        val request = scanPageRequest(page.file.absolutePath, page.corners, look.filter, flatten, lab, "", page.turns, autoUpright, io.github.artcraftandroid.pdfcraft.ui.scan.scanPresetFor(page, lab), page.finding?.curvedSides ?: 0, page.finding?.curvedOpposite ?: false, page.book != null, look.strength, look.paper, autoFlatten, io.github.artcraftandroid.pdfcraft.ui.scan.scanRemovesFingers(lab, page.auto), markup = io.github.artcraftandroid.pdfcraft.ui.scan.scanNativeMarkup(io.github.artcraftandroid.pdfcraft.ui.scan.scanMarksFor(page, lab)))
+        val request = scanPageRequest(page.file.absolutePath, page.corners, look.filter, flatten, lab, "", page.turns, autoUpright, io.github.artcraftandroid.pdfcraft.ui.scan.scanPresetFor(page, lab), page.finding?.curvedSides ?: 0, page.finding?.curvedOpposite ?: false, page.book != null, look.strength, look.paper, autoFlatten, io.github.artcraftandroid.pdfcraft.ui.scan.scanRemovesFingers(lab, page.auto), markup = io.github.artcraftandroid.pdfcraft.ui.scan.scanNativeMarkup(io.github.artcraftandroid.pdfcraft.ui.scan.scanMarksFor(page, lab)), tone = look.tone)
         val started = android.os.SystemClock.elapsedRealtime()
         val made = runCatching { io.github.artcraftandroid.pdfcraft.core.scanPreviewPage(request, SCAN_DETAIL_SIDE.toUInt()) }
         made.exceptionOrNull()?.let { Diag.failure(DiagArea.Scan, "scan_preview_detail", it) }
@@ -220,6 +221,17 @@ internal fun AppViewModel.requestScanTiles(index: Int, page: ScanPage, flatten: 
         for (f in todo) {
             // a page preview asked for meanwhile goes first
             kotlinx.coroutines.yield()
+            val preset = f.documentPreset
+            if (preset != null) {
+                val one = android.os.SystemClock.elapsedRealtime()
+                val tile = runCatching {
+                    org.folioscan.mobile.ScanFilters.thumbnail(page.thumb.asAndroidBitmap(), page.corners, preset, tileSide)
+                }.onFailure { Diag.failure(DiagArea.Scan, "scan_look_tile", it) }.getOrNull() ?: continue
+                slowest = maxOf(slowest, android.os.SystemClock.elapsedRealtime() - one)
+                withContext(Dispatchers.Main) { if (scanTilesFor == base) scanTiles[f] = tile.asImageBitmap() }
+                made++
+                continue
+            }
             val request = scanPageRequest(page.file.absolutePath, page.corners, f, flatten, lab, "", page.turns, autoUpright, io.github.artcraftandroid.pdfcraft.ui.scan.scanPresetFor(page, lab), page.finding?.curvedSides ?: 0, page.finding?.curvedOpposite ?: false, page.book != null, autoFlatten = autoFlatten, removeFingers = io.github.artcraftandroid.pdfcraft.ui.scan.scanRemovesFingers(lab, page.auto))
             val one = android.os.SystemClock.elapsedRealtime()
             val p = runCatching { io.github.artcraftandroid.pdfcraft.core.scanPreviewPageWith(request, SCAN_PREVIEW_SIDE.toUInt(), stop) }

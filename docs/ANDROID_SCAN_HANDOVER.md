@@ -14,6 +14,22 @@ in [section 1a](#1a-what-has-run-on-the-owners-phone). Everything else, and ever
 listed there, was measured on a desktop. A row below that says "not run on a phone" means that
 change was made after the build he ran, or his logs have no line for it.
 
+## Document presets and import borders (24 November 2026)
+
+The existing scan camera and image picker open the PDF Craft crop editor and Enhance filmstrip. New documents start with Magic color. A saved page retains its look, strength, brightness, contrast and detail when its session resumes. The selected tile opens adjustments. The ordinary PDF Craft looks and their stored IDs are still supported.
+
+The scanner crate implements the color-and-line border candidate search, polygon inset, four pixel treatments and the adjustment curves. Scan Lab exposes the color-and-line detector, and kept scans record the selected detector and look. On Android the automatic still-image detector and ordinary camera preview can also use the local page-border model. The preview tracks seven observations and uses the camera frame's rotation. The app still owns capture timing, camera controls, navigation and recovery.
+
+For the private ARM64 comparison build, run `python3 apps/pdfcraft-android/android/build-scan-comparison.py /path/to/reference.apk` with the Android SDK, NDK, cargo-ndk and the workspace Rust toolchain available. The helper checks reference SHA-256 `bbca2404195646e4f069a1c7596d9abdd16179fca14da3e20c6125049c92ad0e` and prepares the Android models and native runtimes in this checkout’s ignored local-scan-runtime directory. Subsequent normal ARM64 builds reuse the same pack, including release builds from that checkout. Pass --prepare-only to install the pack without starting a build. These include 11 MNN graphs, 2 shadow-decoder parameter files, the ARM64 inference and image-processing libraries and the JPEG encoder. A clean checkout uses its portable fallback when those assets are absent. JNI class names are internal to the image runtime.
+
+The Arabic crop editor anchors its accessibility handles and magnifier in absolute image coordinates. A right-to-left window still uses the physical left edge of the image as its x origin.
+
+At original size, a neutral Magic pro page keeps its rectified and enhanced JPEG on disk. PDF Craft embeds the selected JPEG stream directly in an A4 PDF, centered at its original aspect ratio. The Best size in the Save sheet and any Best variant prepared in the background reuse the same bytes. This avoids a second JPEG encode when a person saves from the actual screen. Explicit turns, markup and smaller size choices go through the page processor. A PDF containing mixed PDF Craft looks uses the existing document writer. Camera frames, filters and export have distinct checks. Exact JPEG parity for one path does not establish capture latency, book or ID workflows, sharing behavior or parity for every look.
+
+On the Android 35 ARM64 emulator, the private APK matched all 100 reference input hashes, corner vectors, page dimensions and full-resolution Magic pro JPEG hashes recorded on the Samsung SM-X730. All 100 Best-size PDFs embedded those same JPEG bytes, including when the copy came from the Save size sheet. The actual Arabic image picker, crop, Enhance, Save PDF and Best quality UI sequence also produced the expected JPEG on input 001. A standard local Gradle build with the prepared pack reproduced the tested APK byte for byte. Both detectors used the full frame on image 057. On 30 annotated SmartDoc inputs, the learned path had median polygon IoU 0.938 and mean 0.818. The existing PDF Craft network measured 0.977 and 0.973 respectively in the host harness, with its second pass disabled. Cases 025–030 account for the largest misses in the learned path.
+
+On the same emulator, 27 JPEGs across eight document presets and a ninth adjusted-color recipe matched the reference on three inputs. Thirty prerecorded live preview frames matched, including resolution changes after a 90-degree turn. In the paired nine-image timing repeat, after host tests had ended, median first-pass detection plus saving took 2.010 seconds for PDF Craft and 1.764 seconds for the reference. Reopening an existing master took a median of 1 millisecond. The earlier run under concurrent host work measured 6.166 and 4.388 seconds. Physical shutter, autofocus and capture-to-screen latency remain unmeasured.
+
 ## 1. Where each issue stands
 
 | Issue | What | State | Merged in | What is left |

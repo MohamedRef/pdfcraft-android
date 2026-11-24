@@ -152,6 +152,15 @@ class ScanSessionTest {
     }
 
     @Test
+    fun documentAdjustmentsSurviveSessionRestore() {
+        val tone = io.github.artcraftandroid.pdfcraft.ui.scan.ScanTone(-44, 20, 75)
+        val look = io.github.artcraftandroid.pdfcraft.ui.scan.ScanPageLook(ScanFilter.MagicPro, tone = tone)
+        val page = ScanSession.Page("/c/page.jpg", crop, null, look = look)
+        val saved = ScanSession(null, null, false, "Scan", listOf(page))
+        assertEquals(look, ScanSession.decode(saved.encode())!!.pages.single().look)
+    }
+
+    @Test
     fun aPagesPaperChoiceComesBack() {
         val keep = io.github.artcraftandroid.pdfcraft.ui.scan.ScanPageLook(ScanFilter.Whiteboard, null, io.github.artcraftandroid.pdfcraft.ui.scan.ScanPaperChoice.Keep)
         val back = ScanSession.decode(ScanSession(null, null, false, "Scan", listOf(ScanSession.Page("/c/a.jpg", crop, null, look = keep))).encode())!!

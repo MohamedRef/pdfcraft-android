@@ -1,0 +1,100 @@
+package org.folioscan.mobile;
+
+import android.graphics.Bitmap;
+
+/** Independent image treatments for camera and imported pages. Original pixels remain on disk. */
+public final class ScanFilters {
+    static final String[] NAMES = {
+        "Original", "Lighten", "Magic Color", "Magic Pro", "Grayscale",
+        "B&W", "Invert", "No Shadow", "Eco"
+    };
+    static final int[] DISPLAY_ORDER = {0, 1, 2, 7, 5, 8, 4, 3, 6};
+
+    private static android.content.Context app;
+
+    private ScanFilters() {}
+
+    /** The strip only needs a small preview. Full resolution is reserved for the selected page. */
+    public static Bitmap thumbnail(Bitmap source, float[] corners, int preset, int side) {
+        Bitmap crop = ClassicRectifier.render(source, corners, side);
+        try {
+            Bitmap result = apply(crop, preset, 0, 0, 100);
+            if (result != crop) crop.recycle();
+            return result;
+        } catch (RuntimeException | LinkageError failure) {
+            crop.recycle();
+            throw failure;
+        }
+    }
+
+    public static void initialize(android.content.Context context) {
+        app = context.getApplicationContext();
+        AdjustmentPreview.initialize(app);
+    }
+
+    private static boolean learnedAvailable() {
+        return app != null && LearnedCorners.available(app);
+    }
+
+    private static boolean fastCpu() {
+        long fastest = 0;
+        for (int index = 0; ; index++) {
+            java.io.File core = new java.io.File("/sys/devices/system/cpu/cpu" + index);
+            try {
+                if (!core.exists()) break;
+            } catch (SecurityException inaccessible) { break; }
+            java.io.File source = new java.io.File(core, "cpufreq/cpuinfo_max_freq");
+            try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(source))) {
+                String line = reader.readLine();
+                if (line != null) fastest = Math.max(fastest, Long.parseLong(line));
+            } catch (java.io.IOException | NumberFormatException | SecurityException ignored) { }
+        }
+        return fastest > 1710000;
+    }
+
+    static Bitmap apply(Bitmap image, int preset, int brightness, int contrast, int detail) {
+        return apply(image, preset, brightness, contrast, detail, null);
+    }
+
+    static Bitmap apply(Bitmap image, int preset, int brightness, int contrast, int detail,
+                        AdjustmentPreview preview) {
+        if (preset < 0 || preset >= NAMES.length) throw new IllegalArgumentException("Unknown filter");
+        boolean packed = preview != null && preview.packed();
+        if (packed) PageAdjustments.quantizePreview(image);
+        switch (preset) {
+            case 0: break;
+            case 1: case 4: case 6:
+                FolioRust.apply(image, preset);
+                break;
+            case 2:
+                if (learnedAvailable() && fastCpu()) {
+                    // An unset local preference reads AppConfigJson.enhance_with_sharpen, initially 0.
+                    image = ProPipeline.magicColor(app.getAssets(), image, false);
+                } else ClassicColor.apply(image, false);
+                break;
+            case 3:
+                if (learnedAvailable()) image = ProPipeline.magicPro(app.getAssets(), image);
+                else {
+                    PaperTone.apply(image);
+                }
+                break;
+            case 5: ClassicColor.apply(image, true); break;
+            case 7:
+                Bitmap recovered = learnedAvailable() ? LegacyShadow.renderRecoveredClass(app.getAssets(), image) : null;
+                if (recovered != null) image = recovered;
+                else FolioRust.apply(image, preset);
+                break;
+            case 8: EcoFilter.apply(image); break;
+        }
+        // Convert through the displayed position so legacy odd values use the same slot as the slider.
+        int light = (bound(brightness) + 100) / 2 - 50;
+        int contrastIndex = (bound(contrast) + 100) / 2 - 50;
+        int detailIndex = Math.min(100, Math.max(0, detail));
+        if ((preview != null && preview.multiPage) || light != 0 || contrastIndex != 0 || detailIndex != 100)
+            PageAdjustments.apply(image, light, contrastIndex, detailIndex, packed);
+        else if (packed) PageAdjustments.quantizePreview(image);
+        return image;
+    }
+
+    private static int bound(int x) { return Math.min(100, Math.max(-100, x)); }
+}

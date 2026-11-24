@@ -34,9 +34,11 @@ uniffi::setup_scaffolding!();
 pub mod scan;
 pub mod scan_book;
 pub mod scan_first;
+pub mod scan_folio;
 pub mod scan_inspect;
 pub mod scan_model_timing;
 pub mod scan_models;
+mod scan_pdf;
 
 #[cfg(test)]
 mod progressive_tests;

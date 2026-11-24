@@ -23,6 +23,14 @@ pub mod clean_eval;
 pub mod clean_pages;
 pub mod defects;
 pub mod detect;
+pub mod folio_adjust;
+mod folio_edges;
+mod folio_filters;
+pub mod folio_geometry;
+#[cfg(test)]
+mod tests_document_pixels;
+pub use folio_edges::detect_pixels as folio_detect_pixels;
+pub use folio_filters::apply as folio_apply;
 pub mod encode;
 pub mod enhance;
 mod error;

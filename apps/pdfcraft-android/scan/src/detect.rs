@@ -34,6 +34,8 @@ pub enum QuadSource {
     Lines,
     /// Nothing convincing was found.
     None,
+    /// Folio’s model-free still-image detector.
+    ColourLines,
 }
 
 /// Which detector is asked (#288). The scanner's own choice is [`Finder::Auto`]; the others
@@ -49,6 +51,8 @@ pub enum Finder {
     Lines,
     /// Nothing is looked for: the page is the whole photo.
     Off,
+    /// Folio’s model-free still-image detector.
+    ColourLines,
 }
 
 /// The page found in a photo.
@@ -662,6 +666,12 @@ pub fn detect_in_order(photo: &Photo, finder: Finder, rule: CornerRule, order: L
         Finder::Auto => network().unwrap_or_else(|| with_lines(photo)),
         Finder::Network => network().unwrap_or(Detection::NOTHING),
         Finder::Lines => with_lines(photo),
+        Finder::ColourLines => crate::folio_edges::detect(photo).map_or(Detection::NOTHING, |(quad, confidence)| Detection {
+            quad: Some(quad),
+            confidence,
+            source: QuadSource::ColourLines,
+            ..Detection::NOTHING
+        }),
         Finder::Off => Detection::NOTHING,
     }
 }

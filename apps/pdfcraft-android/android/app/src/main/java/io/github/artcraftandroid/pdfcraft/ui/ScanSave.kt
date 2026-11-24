@@ -23,6 +23,15 @@ internal fun scanLookOf(mode: String): ScanLook = when (mode) {
     "greyscale" -> ScanLook.GREYSCALE
     "bw" -> ScanLook.BLACK_WHITE
     "whiteboard" -> ScanLook.WHITEBOARD
+    "magic_pro" -> ScanLook.MAGIC_PRO
+    "magic_color" -> ScanLook.MAGIC_COLOR
+    "eco" -> ScanLook.ECO
+    "ink" -> ScanLook.INK
+    "no_shadow" -> ScanLook.NO_SHADOW
+    "lighten" -> ScanLook.LIGHTEN
+    "neutral_grey" -> ScanLook.NEUTRAL_GREY
+    "invert" -> ScanLook.INVERT
+    "shadow_balance" -> ScanLook.SHADOW_BALANCE
     else -> ScanLook.COLOUR
 }
 
@@ -105,9 +114,11 @@ internal fun scanPageRequest(
     paperHint: io.github.artcraftandroid.pdfcraft.core.ScanPaper? = null,
     /** Whether the page may be matched to ID card (#759). */
     cardPaper: Boolean = true,
+    tone: io.github.artcraftandroid.pdfcraft.ui.scan.ScanTone = io.github.artcraftandroid.pdfcraft.ui.scan.ScanTone(),
 ): io.github.artcraftandroid.pdfcraft.core.ScanPageRequest = scanTurnAsk(turns, autoUpright, lab.upright).let { ask ->
     io.github.artcraftandroid.pdfcraft.core.ScanPageRequest(
     photoPath = photoPath,
+    documentAdjustments = tone.native(),
     corners = corners.toList(),
     look = scanLookOf(scanLookWord(filter, lab)),
     strength = scanLookStrength(io.github.artcraftandroid.pdfcraft.ui.scan.ScanPageLook(filter, strength), lab).toUByte(),
@@ -253,20 +264,21 @@ internal data class ScanPreviewKey(
     /** The scan's own paper the page is asked to take, and whether it may be an ID card (#759): both change its shape. */
     val paperHint: io.github.artcraftandroid.pdfcraft.core.ScanPaper? = null,
     val cardPaper: Boolean = true,
+    val tone: io.github.artcraftandroid.pdfcraft.ui.scan.ScanTone = io.github.artcraftandroid.pdfcraft.ui.scan.ScanTone(),
 ) {
     /** The look this preview shows, as the page keeps it. */
-    val look: io.github.artcraftandroid.pdfcraft.ui.scan.ScanPageLook get() = io.github.artcraftandroid.pdfcraft.ui.scan.ScanPageLook(filter, strength, paper)
+    val look: io.github.artcraftandroid.pdfcraft.ui.scan.ScanPageLook get() = io.github.artcraftandroid.pdfcraft.ui.scan.ScanPageLook(filter, strength, paper, tone)
 
     /**
      * Whether this preview and [other] show the same page apart from its look: while the preview
      * of a new look or strength is made, the old one stays on screen instead of the photo (#301).
      */
-    fun samePage(other: ScanPreviewKey?): Boolean = other != null && copy(filter = other.filter, strength = other.strength, paper = other.paper, marks = other.marks) == other
+    fun samePage(other: ScanPreviewKey?): Boolean = other != null && copy(filter = other.filter, strength = other.strength, paper = other.paper, tone = other.tone, marks = other.marks) == other
 
     companion object {
         /** The preview of [page] in [look] (by default the page's own). */
         fun of(page: ScanPage, flatten: Boolean, lab: ScanLab, autoUpright: Boolean = true, look: io.github.artcraftandroid.pdfcraft.ui.scan.ScanPageLook = page.look, autoFlatten: Boolean = false, paperHint: io.github.artcraftandroid.pdfcraft.core.ScanPaper? = null, cardPaper: Boolean = true) =
-            ScanPreviewKey(page.file.absolutePath, page.corners.toList(), look.filter, flatten, lab.copy(keep = false, inspect = false, removeFingers = io.github.artcraftandroid.pdfcraft.ui.scan.scanRemovesFingers(lab, page.auto)), page.turns, autoUpright, io.github.artcraftandroid.pdfcraft.ui.scan.scanPresetFor(page, lab), look.strength, look.paper, autoFlatten, io.github.artcraftandroid.pdfcraft.ui.scan.scanMarksFor(page, lab), paperHint, cardPaper)
+            ScanPreviewKey(page.file.absolutePath, page.corners.toList(), look.filter, flatten, lab.copy(keep = false, inspect = false, removeFingers = io.github.artcraftandroid.pdfcraft.ui.scan.scanRemovesFingers(lab, page.auto)), page.turns, autoUpright, io.github.artcraftandroid.pdfcraft.ui.scan.scanPresetFor(page, lab), look.strength, look.paper, autoFlatten, io.github.artcraftandroid.pdfcraft.ui.scan.scanMarksFor(page, lab), paperHint, cardPaper, look.tone)
     }
 }
 
