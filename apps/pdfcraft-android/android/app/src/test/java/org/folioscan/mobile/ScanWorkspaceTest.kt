@@ -29,6 +29,22 @@ class ScanWorkspaceTest {
     }
 
     @Test
+    fun smallOpposingCornerJitterEasesAndNewPageAppearsImmediately() {
+        val page = floatArrayOf(.1f,.2f,.8f,.2f,.8f,.7f,.1f,.7f)
+        val jitter = page.clone().apply { this[0] += .006f; this[2] -= .006f }
+        val transition = OutlineTransition()
+        val out = FloatArray(8)
+        transition.update(page, jitter, 1000, 1400, 0)
+        assertEquals(true, transition.draw(jitter, out, 115))
+        assertEquals(.103f, out[0], .0001f)
+        assertEquals(.797f, out[2], .0001f)
+        val different = jitter.clone().apply { this[4] -= .3f }
+        transition.update(out, different, 1000, 1400, 140)
+        assertEquals(false, transition.draw(different, out, 140))
+        assertEquals(different.toList(), out.toList())
+    }
+
+    @Test
     fun stillBorderCheckRequiresBothExtrapolationAndSeverePerspective() {
         val mixed = intArrayOf(100, 200, 1050, 325, 690, 830, 555, 820)
         assertEquals(true, OverlapCrop.suspect(mixed, 1000, 1000))

@@ -298,6 +298,7 @@ public final class ScanActivity extends Activity {
         new Intent(this, CameraActivity.class)
             .putExtra(MediaStore.EXTRA_OUTPUT, u)
             .putExtra("replacePage", replacePage != 0)
+            .putExtra("replacementLook", replacePage == 0 ? null : replacementLook)
             .addFlags(
                 Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
     shot.setClipData(ClipData.newRawUri("Camera output", u));

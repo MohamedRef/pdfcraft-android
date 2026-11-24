@@ -262,4 +262,6 @@
     <string name="scan_caption_zoom_out">Zoom out</string>
     <string name="scan_lab_workspace">Use the integrated camera and scan editor</string>
     <string name="scan_caption_review_crop">Review crop</string>
+    <string name="scan_caption_live_filter">Live filter preview</string>
+    <string name="scan_lab_capture_card">Show the cropped and filtered page after capture</string>
 </resources>

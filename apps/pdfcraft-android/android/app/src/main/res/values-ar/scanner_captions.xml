@@ -262,4 +262,6 @@
     <string name="scan_caption_zoom_out">تصغير</string>
     <string name="scan_lab_workspace">استخدام الكاميرا ومحرر المسح المدمجين</string>
     <string name="scan_caption_review_crop">راجع القص</string>
+    <string name="scan_caption_live_filter">معاينة الفلتر أثناء التصوير</string>
+    <string name="scan_lab_capture_card">عرض الصفحة بعد القص وتطبيق الفلتر عند التصوير</string>
 </resources>
