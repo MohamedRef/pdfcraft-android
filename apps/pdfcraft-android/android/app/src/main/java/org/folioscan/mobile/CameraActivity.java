@@ -274,7 +274,7 @@ public final class CameraActivity extends Activity {
             return true;
         });
         menu.getMenu().add(autoCapture?CameraActivity.this.getString(R.string.scan_caption_turn_off_auto_capture):CameraActivity.this.getString(R.string.scan_caption_auto_capture_steady_documents)).setOnMenuItemClickListener(i->{
-            autoCapture=!autoCapture;resetBookMonitor();autoShutter.reset(SystemClock.uptimeMillis());savePrefs();
+            autoCapture=!autoCapture;resetBookMonitor();savePrefs();
             toast(autoCapture?CameraActivity.this.getString(R.string.scan_caption_hold_a_detected_page_steady_to_capture):CameraActivity.this.getString(R.string.scan_caption_auto_capture_off));return true;});
         menu.getMenu().add(volumeShutter?CameraActivity.this.getString(R.string.scan_caption_turn_off_volume_shutter):CameraActivity.this.getString(R.string.scan_caption_use_volume_keys_as_shutter)).setOnMenuItemClickListener(i->{volumeShutter=!volumeShutter;savePrefs();return true;});
         if (!pictureChoices.isEmpty() && !frontFacing())
@@ -582,7 +582,7 @@ public final class CameraActivity extends Activity {
     }
 
     private void closeCamera(){
-        generation++;resetBookMonitor();opening=false;taking=false;autoShutter.reset(SystemClock.uptimeMillis());
+        generation++;resetBookMonitor();opening=false;taking=false;
         if(session!=null){session.close();session=null;}if(camera!=null){camera.close();camera=null;}
         closeAnalysis();
         if(jpeg!=null){jpeg.close();jpeg=null;}if(surface!=null){surface.release();surface=null;}repeating=null;
@@ -937,6 +937,7 @@ public final class CameraActivity extends Activity {
     }
 
     private void resetBookMonitor() {
+        autoShutter.reset(SystemClock.uptimeMillis());
         bookGeneration++;
         liveSlideBounds=null;
         shutterSlideBounds=null;
@@ -995,13 +996,14 @@ public final class CameraActivity extends Activity {
     private static float frameDifference(int[] a,int[] b){long difference=0;for(int i=0;i<a.length;i++)difference+=Math.abs(a[i]-b[i]);return difference/(float)a.length;}
     private void handleOutline(float[] q,CameraPreviewFrame raw,int frameWidth,int frameHeight){
         io.github.artcraftandroid.pdfcraft.core.ScanShutterPhase state=null;
-        if(autoCapture&&scene!=CaptureScenes.BOOK&&session!=null&&!taking&&!saving){
+        if(scene!=CaptureScenes.BOOK&&session!=null&&!taking&&!saving){
             int w=Math.max(1,frameWidth),h=Math.max(1,frameHeight);
             state=autoShutter.update(q,w,h,dp(7),dp(10),SystemClock.uptimeMillis());
             if(q!=null)q=autoShutter.retainedCorners();
         }
         showOutline(raw==null?q:displayOutline(q,raw));
-        if(state==null)return;
+        // Keep the outline steady in manual mode without arming the automatic shutter.
+        if(!autoCapture || state==null)return;
         switch (state) {
             case CLOSER: status.setText(CameraActivity.this.getString(R.string.scan_caption_move_closer_to_the_page)); break;
             case NOT_FOUND: status.setText(CameraActivity.this.getString(R.string.scan_caption_align_the_document_inside_the_frame)); break;
