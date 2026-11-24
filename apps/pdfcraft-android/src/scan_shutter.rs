@@ -51,6 +51,28 @@ impl ScanShutterTracker {
 #[derive(Default, uniffi::Object)]
 pub struct BookShutterTracker(Mutex<BookShutter>);
 
+/// Independent public book-shutter observer. A complete sample covers the detected paper.
+#[derive(Default, uniffi::Object)]
+pub struct PortableBookTracker(Mutex<pdfcraft_scan::shutter::PortableBookShutter>);
+
+#[uniffi::export]
+impl PortableBookTracker {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    pub fn observe(&self, sample: Vec<u8>, bounds: Vec<i32>) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).observe(&sample, &bounds)
+    }
+    pub fn reset(&self) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Default::default();
+    }
+    pub fn released(&self) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).released();
+    }
+}
+
 #[derive(Default, uniffi::Object)]
 pub struct ScanBorderSearch(Mutex<BorderSearch>);
 

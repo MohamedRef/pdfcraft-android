@@ -34,9 +34,6 @@ public final class CameraActivity extends Activity {
     private final ArrayList<String> reviewedCorners=new ArrayList<>(), bookShapes=new ArrayList<>();
     private int scene=CaptureScenes.SINGLE;
     private String layout="portrait";
-    private int[] lastBookSample,stableBookSample;
-    private int steadyBookFrames;
-    private boolean bookChanged=true;
     private final BookTurn bookTurn = new BookTurn();
     private boolean bookInferencePending, bookModelFailed;
     private int bookGeneration;
@@ -797,7 +794,6 @@ public final class CameraActivity extends Activity {
                 bookTurn.shutterReleased();
                 bookGeneration++;
             }
-            if(scene==CaptureScenes.BOOK&&stableBookSample!=null){lastBookSample=stableBookSample;bookChanged=false;steadyBookFrames=0;}
             shutterSlideBounds=scene==CaptureScenes.SLIDES?liveSlideBounds:null;
             slideRotation=jpegRotation();
             captureGuide = guides.quad == null ? null : guides.quad.clone();
@@ -941,16 +937,18 @@ public final class CameraActivity extends Activity {
             if(session==null||!resumed)return;
             if(!taking&&!saving&&preview.isAvailable()){
                 try {
-                    if (scene!=CaptureScenes.BOOK && LearnedCorners.available(CameraActivity.this)) {
-                        if (analysisReader==null) scheduleLearnedOutline(null);
+                    if (scene!=CaptureScenes.BOOK) {
+                        if (analysisReader==null) scheduleOutline(null);
                         else if (!outlinePending) requestAnalysisFrame=true;
                     }
                     else {
-                        Bitmap frame=preview.getBitmap(112,144);
+                        int w = preview.getWidth(), h = preview.getHeight();
+                        float scale = 224f / Math.max(1, Math.max(w,h));
+                        Bitmap frame=preview.getBitmap(Math.max(1,Math.round(w*scale)), Math.max(1,Math.round(h*scale)));
                         if (frame!=null) try {
                             float[] quad=PageCorners.detect(frame);
                             handleOutline(quad,null,preview.getWidth(),preview.getHeight());
-                            if (scene==CaptureScenes.BOOK) monitorBook(frame);
+                            if (scene==CaptureScenes.BOOK) monitorBook(frame,quad);
                         } finally { frame.recycle(); }
                     }
                 } catch (RuntimeException ignored) {}
@@ -1050,7 +1048,7 @@ public final class CameraActivity extends Activity {
             if (image==null || !requestAnalysisFrame || outlinePending || !resumed || taking || saving
                     || scene==CaptureScenes.BOOK || session==null) return;
             requestAnalysisFrame=false;
-            scheduleLearnedOutline(CameraPreviewFrame.copy(image));
+            scheduleOutline(CameraPreviewFrame.copy(image));
         } catch (RuntimeException | OutOfMemoryError error) {
             android.util.Log.w("PdfCraftScan","Could not read the preview planes",error);
             handleOutline(null,null,reader.getWidth(),reader.getHeight());
@@ -1086,14 +1084,15 @@ public final class CameraActivity extends Activity {
         return sensor==null?90:sensor;
     }
 
-    private void scheduleLearnedOutline(CameraPreviewFrame raw) {
+    private void scheduleOutline(CameraPreviewFrame raw) {
         if (outlinePending || previewSize==null) return;
         Bitmap texture=raw==null?trackingFrame():null;
         if (raw==null && texture==null) return;
         int sw=previewSize.getWidth(), sh=previewSize.getHeight();
         boolean transpose=texture!=null && ((sw>sh)!=(texture.getWidth()>texture.getHeight()));
-        int logicalW=raw!=null?raw.width:(transpose?sh:sw);
-        int logicalH=raw!=null?raw.height:(transpose?sw:sh);
+        boolean learned=LearnedCorners.available(this);
+        int logicalW=raw!=null?raw.width:learned?(transpose?sh:sw):preview.getWidth();
+        int logicalH=raw!=null?raw.height:learned?(transpose?sw:sh):preview.getHeight();
         PreviewCorners tracker=previewTracker;
         long cameraGeneration=generation;
         outlinePending=true;
@@ -1102,7 +1101,15 @@ public final class CameraActivity extends Activity {
             Bitmap frame=texture;
             try {
                 if (raw!=null) frame=raw.bitmap();
-                detected=tracker.detect(this,frame,logicalW,logicalH);
+                if (learned) {
+                    detected=tracker.detect(this,frame,logicalW,logicalH);
+                } else {
+                    float[] parent=PageCorners.detect(frame);
+                    if (parent!=null) {
+                        float[] front=ForegroundSheet.find(this,frame,parent);
+                        detected=front==null?parent:front;
+                    }
+                }
             } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
                 android.util.Log.w("PdfCraftScan","Could not track the live border",error);
             } finally { if (frame!=null) frame.recycle(); }
@@ -1131,13 +1138,9 @@ public final class CameraActivity extends Activity {
         previewTracker=new PreviewCorners();
         bookTurn.reset();
         bookModelFailed=false;
-        lastBookSample=null;
-        stableBookSample=null;
-        steadyBookFrames=0;
-        bookChanged=true;
     }
 
-    private void monitorBook(Bitmap image) {
+    private void monitorBook(Bitmap image, float[] quad) {
         if(!autoCapture||taking||saving)return;
         if (!bookModelFailed && LearnedCorners.available(this)) {
             if (bookInferencePending || !preview.isAvailable()) return;
@@ -1169,17 +1172,8 @@ public final class CameraActivity extends Activity {
             }
             return;
         }
-        int[] sample=new int[16*16];int total=0;
-        for(int y=0;y<16;y++)for(int x=0;x<16;x++){int pixel=image.getPixel((x+2)*image.getWidth()/20,(y+2)*image.getHeight()/20);
-            int gray=(77*Color.red(pixel)+150*Color.green(pixel)+29*Color.blue(pixel))>>8;sample[y*16+x]=gray;total+=gray;}
-        int mean=total/sample.length;for(int i=0;i<sample.length;i++)sample[i]-=mean;
-        if(lastBookSample!=null&&frameDifference(lastBookSample,sample)>16)bookChanged=true;
-        if(stableBookSample!=null&&frameDifference(stableBookSample,sample)<5)steadyBookFrames++;else steadyBookFrames=0;
-        stableBookSample=sample;
-        if(bookChanged&&steadyBookFrames>=4&&SystemClock.uptimeMillis()-lastCaptureAt>2500){
-            bookChanged=false;lastBookSample=sample;steadyBookFrames=0;capture();}
+        if (bookTurn.capturePortable(image,quad)) capture();
     }
-    private static float frameDifference(int[] a,int[] b){long difference=0;for(int i=0;i<a.length;i++)difference+=Math.abs(a[i]-b[i]);return difference/(float)a.length;}
     private void handleOutline(float[] q,CameraPreviewFrame raw,int frameWidth,int frameHeight){
         io.github.artcraftandroid.pdfcraft.core.ScanShutterPhase state=null;
         if(scene!=CaptureScenes.BOOK&&session!=null&&!taking&&!saving){

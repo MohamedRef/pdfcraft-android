@@ -599,7 +599,11 @@ pub fn page_sizes(request: &PageRequest<'_>) -> Result<Vec<crate::size::Stored>,
 }
 
 fn store_page_choice(
-    request: &PageRequest<'_>, made: &crate::size::Made<'_>, choice: crate::size::SizeChoice, auto: bool, preserve_master: bool,
+    request: &PageRequest<'_>,
+    made: &crate::size::Made<'_>,
+    choice: crate::size::SizeChoice,
+    auto: bool,
+    preserve_master: bool,
 ) -> Result<crate::size::Stored, ScanError> {
     if preserve_master && choice == crate::size::SizeChoice::Best {
         let best = PageRequest { size: choice, ..request.clone() };
@@ -1192,6 +1196,49 @@ fn flatten_by_lines_grid(
     };
     let outcome = LineFlatten { gave_up: None, fit: Some(fit), check: Some(check) };
     (check.kept.then_some((lined, grid)), outcome)
+}
+
+/// Straighten an already rectified book leaf. Fit and check a small image first, then sample
+/// the full resolution pixels once if the change measurably improves the text lines.
+pub fn straighten_book_leaf(page: Rgb) -> Rgb {
+    straighten_leaf_checked(page).0
+}
+
+/// Return the measured reason retained in the test scan.
+pub fn straighten_leaf_checked(page: Rgb) -> (Rgb, &'static str) {
+    let (w, h) = (page.width, page.height);
+    if w.min(h) < 48
+        || u64::from(w) * u64::from(h) > crate::MAX_PHOTO_PIXELS
+        || usize::try_from(u64::from(w) * u64::from(h) * 3).ok() != Some(page.data.len())
+    {
+        return (page, "too_small");
+    }
+    let scale = (768.0 / f64::from(w.max(h))).min(1.0);
+    let (sw, sh) = ((f64::from(w) * scale).round() as u32, (f64::from(h) * scale).round() as u32);
+    if sw.min(sh) < 48 {
+        return (page, "too_small");
+    }
+    let small = Rgb { width: sw, height: sh, data: crate::size::resize_area(&page.data, w, h, 3, sw, sh) };
+    let full_quad = |x: u32, y: u32| {
+        let (x, y) = (f64::from(x - 1), f64::from(y - 1));
+        Quad([[0., 0.], [x, 0.], [x, y], [0., y]])
+    };
+    let small_photo = Photo { width: sw, height: sh, rgb: small.data.clone() };
+    let (checked, outcome) = flatten_by_lines_grid(&small_photo, &full_quad(sw, sh), &small, 1, MIN_LINES, None);
+    let Some((preview, _)) = checked else {
+        return (page, outcome.gave_up.or(outcome.check.map(|c| c.why)).unwrap_or("unmeasured"));
+    };
+    if sw == w && sh == h {
+        return (preview, "straightened");
+    }
+    let Some(grid) = outcome.fit.and_then(|fit| fit.grid(&full_quad(w, h)).ok()) else {
+        return (page, "no_grid");
+    };
+    let original = Photo { width: w, height: h, rgb: page.data };
+    match unwarp(&original, &grid, w, h, 2) {
+        Ok(flat) => (flat, "straightened"),
+        Err(_) => (Rgb { width: w, height: h, data: original.rgb }, "no_grid"),
+    }
 }
 
 /// Measures the lines of text on the page straightened by its corners and on the flattened one,

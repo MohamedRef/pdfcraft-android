@@ -127,6 +127,53 @@ pub struct BookShutter {
     armed: bool,
 }
 
+/// Appearance of the detected spread on a 16×16 grid in paper coordinates.
+/// Subtracting the mean distinguishes a turn from a global change in exposure.
+#[derive(Default)]
+pub struct PortableBookShutter {
+    gate: BookShutter,
+    previous: Option<[i16; 256]>,
+    captured: Option<[i16; 256]>,
+    anchor_next: bool,
+}
+
+impl PortableBookShutter {
+    pub fn released(&mut self) {
+        self.captured = self.previous;
+        self.anchor_next = self.previous.is_none();
+        self.gate.released();
+    }
+
+    pub fn observe(&mut self, pixels: &[u8], bounds: &[i32]) -> bool {
+        let (Ok(pixels), Ok(bounds)) = (<&[u8; 256]>::try_from(pixels), <[i32; 4]>::try_from(bounds)) else {
+            self.previous = None;
+            self.gate.observe(BookObservation { bounds: [0; 4], blur: 0., ready: false, turning: false });
+            return false;
+        };
+        let mean = pixels.iter().map(|&v| i32::from(v)).sum::<i32>() / 256;
+        let grid = pixels.map(|v| i16::from(v) - mean as i16);
+        let difference = |other: &[i16; 256]| grid.iter().zip(other).map(|(a, b)| u32::from(a.abs_diff(*b))).sum::<u32>() as f64 / 256.;
+        if self.anchor_next {
+            self.captured = Some(grid);
+            self.anchor_next = false;
+        }
+        let motion = self.previous.as_ref().map_or(f64::INFINITY, difference);
+        let changed = self.captured.as_ref().is_some_and(|last| difference(last) > 16.);
+        let ink_detail = grid.iter().map(|v| u32::from(v.unsigned_abs())).sum::<u32>() as f64 / 256.;
+        self.previous = Some(grid);
+        if self.gate.observe(BookObservation {
+            bounds,
+            blur: ink_detail,
+            ready: ink_detail > 5. && motion < 5. && (self.captured.is_none() || changed),
+            turning: changed,
+        }) {
+            self.captured = self.previous;
+            return true;
+        }
+        false
+    }
+}
+
 /// Search the last neighborhood only after five of the six prior outlines agree with this one.
 #[derive(Default)]
 pub struct BorderSearch {
@@ -219,6 +266,20 @@ impl BookShutter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn portable_book_requires_a_page_and_only_rearms_on_new_content() {
+        let mut gate = PortableBookShutter::default();
+        let bounds = [10, 20, 300, 200];
+        let page: [u8; 256] = std::array::from_fn(|i| if i % 5 == 1 { 60 } else { 200 });
+        let other: [u8; 256] = std::array::from_fn(|i| if i % 5 == 3 { 60 } else { 200 });
+        assert!(!(0..16).any(|_| gate.observe(&[128; 256], &bounds)));
+        assert_eq!((0..24).filter(|_| gate.observe(&page, &bounds)).count(), 1);
+        let brighter = page.map(|v| v + 22);
+        assert!(!(0..20).any(|_| gate.observe(&brighter, &bounds)));
+        assert!(!(0..15).any(|_| gate.observe(&[], &[])));
+        assert_eq!((0..24).filter(|_| gate.observe(&other, &bounds)).count(), 1);
+    }
 
     #[test]
     fn search_region_recovers_full_frame_after_a_miss_or_rotation() {

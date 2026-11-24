@@ -310,3 +310,27 @@ pub fn split_photo(pyramid: &crate::Pyramid, quad: &Quad, look_for_gutter: bool)
     let spread = split(quad, &gutter)?;
     Some(BookSplit { gutter, spread, searched: (out_w, out_h) })
 }
+
+/// Estimate both reviewed leaves from an upright camera thumbnail. Without a measured outer
+/// edge, a dark binding inside a frame-filling spread is the only evidence for splitting it.
+pub fn detect_spread(photo: &crate::Photo, look_for_gutter: bool) -> Option<BookSplit> {
+    let (w, h) = (photo.width, photo.height);
+    if !(12..=600).contains(&w) || !(12..=600).contains(&h) || photo.rgb.len() != w as usize * h as usize * 3 {
+        return None;
+    }
+    let pyramid = crate::Pyramid::new(photo.luma());
+    if let Some((quad, _)) = crate::folio_edges::detect(photo) {
+        let [top, right, bottom, left] = quad.side_lengths();
+        if top.max(bottom) >= left.max(right)
+            && let Some(result) = split_photo(&pyramid, &quad, look_for_gutter)
+        {
+            return Some(result);
+        }
+    }
+    // A portrait page's vertical rule is not evidence for two facing book pages.
+    if w < h || !look_for_gutter {
+        return None;
+    }
+    let full = Quad([[0., 0.], [f64::from(w - 1), 0.], [f64::from(w - 1), f64::from(h - 1)], [0., f64::from(h - 1)]]);
+    split_photo(&pyramid, &full, true).filter(|s| s.gutter.found && s.gutter.confidence >= 0.5)
+}

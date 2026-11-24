@@ -25,7 +25,9 @@ pub mod defects;
 pub mod detect;
 pub mod folio_adjust;
 mod folio_edges;
+pub mod foreground;
 mod folio_filters;
+mod magic_pro;
 pub mod folio_geometry;
 #[cfg(test)]
 mod tests_document_pixels;

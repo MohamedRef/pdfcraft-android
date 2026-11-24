@@ -52,6 +52,31 @@ internal object FolioRust {
         }
     }
 
+    @JvmStatic fun bookLeaves(image: Bitmap, w: Int, h: Int, gutter: Boolean): Array<FloatArray>? {
+        val sample = Bitmap.createScaledBitmap(image, w, h, true)
+        val rgb = ByteArray(w * h * 3)
+        val row = IntArray(w)
+        try {
+            for (y in 0 until h) {
+                sample.getPixels(row, 0, w, 0, y, w, 1)
+                pack(row, rgb, y * w * 3)
+            }
+        } finally {
+            if (sample !== image) sample.recycle()
+        }
+        val q = io.github.artcraftandroid.pdfcraft.core.folioBookLeavesRgb(rgb, w.toUInt(), h.toUInt(), gutter)
+        return if (q.size == 16) arrayOf(q.subList(0, 8).toFloatArray(), q.subList(8, 16).toFloatArray()) else null
+    }
+
+    @JvmStatic fun finishBookLeaf(image: Bitmap, facts: BookScanFacts) {
+        transform(image) { rgb ->
+            val result = io.github.artcraftandroid.pdfcraft.core.folioBookFinishRgb(
+                rgb, image.width.toUInt(), image.height.toUInt(), facts.lab.lineFlatten, facts.lab.removeFingers)
+            facts.processed(result.geometry, result.fingersFilled.toInt())
+            result.rgb
+        }
+    }
+
     @JvmStatic fun offsetBorder(points: IntArray, distance: Float) {
         io.github.artcraftandroid.pdfcraft.core.folioOffsetBorder(points.toList(), distance).forEachIndexed { i, value -> points[i] = value }
     }

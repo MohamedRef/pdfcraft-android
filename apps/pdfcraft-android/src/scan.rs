@@ -1283,8 +1283,9 @@ pub(crate) fn page_request<'a>(
         ScanLook::NeutralGrey => Look::NeutralGrey,
         ScanLook::Invert => Look::Invert,
         ScanLook::ShadowBalance => Look::ShadowBalance,
+        ScanLook::MagicPro => Look::MagicPro,
         // Android masters are prepared before page_request.
-        ScanLook::MagicPro | ScanLook::MagicColor | ScanLook::Eco | ScanLook::Ink | ScanLook::NoShadow => Look::Original,
+        ScanLook::MagicColor | ScanLook::Eco | ScanLook::Ink | ScanLook::NoShadow => Look::Original,
     };
     PageRequest {
         look,

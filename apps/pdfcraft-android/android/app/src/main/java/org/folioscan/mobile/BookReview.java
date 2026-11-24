@@ -69,10 +69,10 @@ final class BookReview extends View {
         dialog.setOnCancelListener(d->discard.run());
         dialog.setOnDismissListener(d->preview.recycle());
         dialog.show();
-        if (LearnedCorners.available(host)) worker.execute(()->{
+        worker.execute(()->{
             Bitmap full=null;
             try {
-                full=Images.readPage(source,Integer.MAX_VALUE);
+                full=Images.readPage(source,LearnedCorners.available(host) ? Integer.MAX_VALUE : 1200);
                 float[][] pair=BookSpread.detect(host,full);
                 if (pair!=null && pair[0]!=null && pair[1]!=null) host.runOnUiThread(()->{
                     if(dialog.isShowing() && !host.isDestroyed()){

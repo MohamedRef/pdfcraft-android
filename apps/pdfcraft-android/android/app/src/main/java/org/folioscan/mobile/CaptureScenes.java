@@ -99,7 +99,7 @@ final class CaptureScenes {
     return splitUpright(source, q);
   }
 
-  static List<Bitmap> bookPages(Context context, Bitmap source, String recipe) {
+  static List<Bitmap> bookPages(Context context, Bitmap source, String recipe, BookScanFacts facts) {
     String[] fields = recipe.split(",");
     boolean automatic = (fields.length == 6 || fields.length == 22) && Float.parseFloat(fields[5]) == 1f;
     if (!automatic) return split(source, recipe);
@@ -114,14 +114,16 @@ final class CaptureScenes {
         quads = BookSpread.detect(context, source);
       }
       if (quads != null) {
+        boolean learned = LearnedCorners.available(context);
         for (float[] leaf : quads) {
           if (leaf == null) continue;
           int[] pixels = BorderGeometry.orderForDewarp(
               CurvedOutline.sourceCorners(leaf, source.getWidth(), source.getHeight()));
-          Bitmap out = CurvedOutline.unmasked(context, source, pixels, false);
+          Bitmap out = learned ? CurvedOutline.unmasked(context, source, pixels, false) : null;
           if (out == null) out = ClassicRectifier.renderPixels(source, pixels, Integer.MAX_VALUE);
           leaves.add(out);
-          BookSpread.fillEdgeFingers(out);
+          if (learned) BookSpread.fillEdgeFingers(out);
+          else FolioRust.finishBookLeaf(out, facts);
         }
       }
       if (!leaves.isEmpty()) {

@@ -130,6 +130,7 @@ pub fn apply(page: &Rgb, look: Look, strength: u8) -> Option<Vec<u8>> {
             })
             .collect(),
         Look::Invert => page.data.iter().map(|v| 255 - v).collect(),
+        Look::MagicPro => crate::magic_pro::apply(pixels, w, h),
         Look::ShadowBalance => shadow_scene::render(pixels, w, h),
         _ => return None,
     };

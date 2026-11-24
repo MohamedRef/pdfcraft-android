@@ -43,3 +43,31 @@ fn paper_and_blank_return_the_reference_corners() {
     assert_eq!(q, [7. / 47., 4. / 35., 39. / 47., 4. / 35., 39. / 47., 30. / 35., 7. / 47., 30. / 35.]);
     assert_eq!(offset_border([0, 0, 100, 0, 100, 80, 0, 80], 5.), [5, 5, 95, 5, 95, 75, 5, 75]);
 }
+
+#[test]
+fn portable_magic_balances_shaded_paper_and_preserves_coloured_and_fine_marks() {
+    let mut data = Vec::new();
+    for _ in 0..64 {
+        for x in 0..160 {
+            let light = 140 + x / 2;
+            let pixel = match x {
+                28 => [22, 23, 25],
+                69..=70 => [21, 45, 128],
+                120..=122 => [159, 25, 49],
+                _ => [light, light, light],
+            };
+            data.extend(pixel);
+        }
+    }
+    let page = Rgb { width: 160, height: 64, data };
+    let output = folio_apply(&page, Look::MagicPro, 100).unwrap();
+    let p = |x: usize| &output[(160 * 30 + x) * 3..(160 * 30 + x) * 3 + 3];
+    assert!(p(12)[0] > 228 && p(151)[0] > 228);
+    assert!(p(28)[0] < 70);
+    assert!(p(69)[2] > p(69)[0] + 55);
+    assert!(p(121)[0] > p(121)[1] + 55);
+    assert_eq!(folio_apply(&page, Look::MagicPro, 0).unwrap(), page.data);
+    assert!(folio_apply(&Rgb { width: 1, height: 1, data: vec![] }, Look::MagicPro, 100).is_none());
+    let tiny = Rgb { width: 1, height: 1, data: vec![4, 4, 4] };
+    assert_eq!(crate::look::apply(&tiny, Look::MagicPro, 100), Some(crate::look::Pixels::Rgb(folio_apply(&tiny, Look::MagicPro, 100).unwrap())));
+}

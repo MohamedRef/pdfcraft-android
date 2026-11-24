@@ -293,7 +293,10 @@ final class Images {
     }
     float[] proposal = PageCorners.detect(sample);
     if (proposal == null || !valid(proposal)) return Store.FULL;
-    return encode(BorderGeometry.trim(proposal, header.displayWidth, header.displayHeight, 5f));
+    float[] front = ForegroundSheet.still(context, sample, proposal);
+    float[] chosen = front == null ? proposal : front;
+    return encode(BorderGeometry.trim(chosen, header.displayWidth, header.displayHeight, 5f)) +
+        (front == null ? "" : OverlapCrop.RECOVERED);
   }
 
   static float[] guess(Bitmap source) {

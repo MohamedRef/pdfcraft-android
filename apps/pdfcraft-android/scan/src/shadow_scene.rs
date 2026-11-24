@@ -199,19 +199,25 @@ pub(super) fn render(pixels: &[[u8; 3]], w: usize, h: usize) -> Vec<u8> {
         return super::remove_shadow(pixels, w, h);
     }
     let resize = |data: &[u8], from: (usize, usize), to: (usize, usize)| {
-        let src = ImageBuffer::<Rgb<u8>, _>::from_raw(from.0 as u32, from.1 as u32, data).expect("validated RGB extent");
-        imageops::resize(&src, to.0 as u32, to.1 as u32, imageops::FilterType::Triangle).into_raw()
+        let src = ImageBuffer::<Rgb<u8>, _>::from_raw(from.0 as u32, from.1 as u32, data)?;
+        Some(imageops::resize(&src, to.0 as u32, to.1 as u32, imageops::FilterType::Triangle).into_raw())
     };
     let scale = (1600. / w.max(h) as f64).min(1.);
     let shape = ((w as f64 * scale).round().max(1.) as usize, (h as f64 * scale).round().max(1.) as usize);
-    let mut work = if shape == (w, h) { pixels.as_flattened().to_vec() } else { resize(pixels.as_flattened(), (w, h), shape) };
+    let mut work = if shape == (w, h) {
+        pixels.as_flattened().to_vec()
+    } else if let Some(work) = resize(pixels.as_flattened(), (w, h), shape) {
+        work
+    } else {
+        return pixels.as_flattened().to_vec();
+    };
     let rows = work.as_chunks_mut::<3>().0;
     if scene == Scene::BalancePaper {
         balance_channels(rows);
         normalize_paper(rows, shape.0, shape.1);
     }
     detail(rows, shape.0, shape.1);
-    if shape == (w, h) { work } else { resize(&work, shape, (w, h)) }
+    if shape == (w, h) { work } else { resize(&work, shape, (w, h)).unwrap_or_else(|| pixels.as_flattened().to_vec()) }
 }
 
 #[cfg(test)]

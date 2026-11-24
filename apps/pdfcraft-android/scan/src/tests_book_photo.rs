@@ -127,3 +127,18 @@ fn the_same_photo_gives_the_same_split_twice() {
     let pyramid = Pyramid::new(photo(2000, 1500, quad, &|_| 0.52, 0.2));
     assert_eq!(split_photo(&pyramid, &Quad(quad), true), split_photo(&pyramid, &Quad(quad), true));
 }
+
+#[test]
+fn portable_review_recovers_binding_and_rejects_flat_background() {
+    let q = [[30., 20.], [330., 20.], [330., 220.], [30., 220.]];
+    let luma = photo(360, 240, q, &|_| 0.46, 0.55);
+    let rgb = luma.data.iter().flat_map(|&v| [v; 3]).collect();
+    let page = crate::Photo { width: 360, height: 240, rgb };
+    let found = crate::book::detect_spread(&page, true).expect("paper and a visible binding");
+    assert!(found.gutter.found);
+    assert!((found.spread.left.0[1][0] - 168.).abs() < 10., "{found:?}");
+    let flat = crate::Photo { width: 320, height: 240, rgb: vec![235; 320 * 240 * 3] };
+    assert!(crate::book::detect_spread(&flat, true).is_none());
+    let blank = crate::Rgb { width: 120, height: 100, data: vec![237; 120 * 100 * 3] };
+    assert_eq!(crate::page::straighten_book_leaf(blank.clone()), blank);
+}

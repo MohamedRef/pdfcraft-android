@@ -33,7 +33,7 @@ final class PreviewCorners {
         BorderGeometry.adjust(points, 0f);
         // Keep the model's search window on the whole stack so both paper edges stay observable.
         float[] parent = BorderGeometry.scanBounds(points, width, height);
-        float[] front = LearnedCorners.frontPage(context, frame, parent);
+        float[] front = ForegroundSheet.find(context, frame, parent);
         return front == null ? parent : front;
     }
 }

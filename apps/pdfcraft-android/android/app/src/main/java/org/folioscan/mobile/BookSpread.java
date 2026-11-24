@@ -15,7 +15,8 @@ final class BookSpread {
     double scale = Math.min(1., 600. / Math.max(width, height));
     int w = width >= height ? Math.min(600, width) : (int)(width * scale);
     int h = height >= width ? Math.min(600, height) : (int)(height * scale);
-    if (w < 10 || h < 10 || !LearnedCorners.available(context)) return null;
+    if (w < 10 || h < 10) return null;
+    if (!LearnedCorners.available(context)) return FolioRust.bookLeaves(source, w, h, BookScanFacts.options(context).getBookGutter());
     float[] input = prepare(source, w, h);
     float[] prediction = ProCpu.forwardCpu(context.getAssets(), "page-border", input, 0, 4);
     int side = (int)Math.sqrt(prediction.length / 2);
