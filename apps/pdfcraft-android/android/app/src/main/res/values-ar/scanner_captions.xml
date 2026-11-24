@@ -67,6 +67,7 @@
     <string name="scan_caption_crop">قص</string>
     <string name="scan_caption_crop_corners_or_edges_drag_a_handle_to_adjust_the_page">اسحب إحدى الزوايا أو الحواف لضبط قص الصفحة.</string>
     <string name="scan_caption_crop_options">خيارات القص</string>
+    <string name="scan_caption_straighten_curved_text">فرد سطور النص المنحنية</string>
     <string name="scan_caption_curved_crop_for_classic_filters">قص الحواف المنحنية مع الفلاتر الكلاسيكية</string>
     <string name="scan_caption_delete">حذف</string>
     <string name="scan_caption_delete_document">حذف المستند</string>

@@ -137,3 +137,17 @@ Not a file in `assets/models/` and never one: DocRes's weights have no licence f
 authors. The script writes the network at a fixed 1 × 6 × 512 × 384 so it can be picked in
 ScanLab's **Time a document model from a file** on the developer's own phone; see
 `docs/ANDROID_SCAN_MAX_QUALITY.md`. It checks the weights' SHA-256 before exporting.
+
+## Reproducing the portable Magic Pro tone tables
+
+Use a JSON manifest containing only training pages. Each row supplies `id`, `document`, and the path to its `samples` NPZ relative to the manifest. Keep different views of one source document together. The measured split used 56 training views, seven tuning views and 37 test views.
+
+Each archive contains `features` (int16, N×3×6), the prior registered `target` (RGB8, N×3), a boolean `valid` registration mask (N), the enhancement-only `aligned_target` (RGB8, N×3), and a `page_context` vector of three integers. Both targets use the same input sample coordinates. The enhancement-only target is observed before the final geometric deformation. The script docstring specifies the six per-channel features. The three page features come from the 48×48 pixel-centre sample grid in `magic_pro.rs`. In order, they are mean RGB range, the fraction of pixels below luma 110 scaled to 255, and mean horizontal/vertical absolute luma difference. They use integer rounding to nearest.
+
+With NumPy and SciPy installed, run the calibration locally.
+
+```sh
+python3 tools/scan-models/fit_magic_tone.py TRAINING.json magic_pro_tone.rs --aligned-magic-pro
+```
+
+The script fits the earlier five-surface response to the registered outputs and an eight-surface response to the aligned outputs, with extra weight for ink and colour. It averages the two quantized fits using the blend selected on the tuning documents. The release contains 330 fitted coefficients and computes the three page-dependent corrections once per signal level.

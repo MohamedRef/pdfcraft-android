@@ -42,6 +42,16 @@ pub enum Look {
     NeutralGrey,
     Invert,
     ShadowBalance,
+    /// Multiscale paper illumination and locally conditioned colour and stroke response.
+    MagicPro,
+    /// Classic local-paper colour response with fine-stroke sharpening.
+    MagicColor,
+    /// Portable fast-device Magic Color response, fitted to its separate native route.
+    FastMagicColor,
+    /// Local paper and green-channel ink response from the document editor.
+    Ink,
+    /// Monochrome printing with a gradient mask and illumination correction.
+    Eco,
 }
 
 impl Look {
@@ -51,7 +61,18 @@ impl Look {
             Look::Original => Some(camera_clean::Look::Original),
             Look::Colour => Some(camera_clean::Look::Colour),
             Look::Greyscale => Some(camera_clean::Look::Greyscale),
-            Look::BlackWhite | Look::Auto | Look::Whiteboard | Look::Lighten | Look::NeutralGrey | Look::Invert | Look::ShadowBalance => None,
+            Look::BlackWhite
+            | Look::Auto
+            | Look::Whiteboard
+            | Look::Lighten
+            | Look::NeutralGrey
+            | Look::Invert
+            | Look::ShadowBalance
+            | Look::MagicPro
+            | Look::FastMagicColor
+            | Look::MagicColor
+            | Look::Ink
+            | Look::Eco => None,
         }
     }
 }
@@ -196,9 +217,15 @@ pub fn apply_prepared(page: &Rgb, look: Look, params: &LookParams, photos: Optio
     };
     let Some(engine) = look.engine() else {
         return Some(match look {
-            Look::Lighten | Look::NeutralGrey | Look::Invert | Look::ShadowBalance => {
-                plain(Pixels::Rgb(crate::folio_filters::apply(page, look, strength)?))
-            }
+            Look::Lighten
+            | Look::NeutralGrey
+            | Look::Invert
+            | Look::ShadowBalance
+            | Look::MagicPro
+            | Look::FastMagicColor
+            | Look::MagicColor
+            | Look::Ink
+            | Look::Eco => plain(Pixels::Rgb(crate::folio_filters::apply(page, look, strength)?)),
             Look::BlackWhite => plain(Pixels::Bilevel(black_white(page, &BwParams { strength, dither_photos: true, dpi: params.dpi, threads })?)),
             _ => {
                 let made = auto_prepared(page, &auto_params(params), photos, prepared)?;

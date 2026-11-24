@@ -17,7 +17,15 @@ final class ClassicRectifier {
   }
 
   static Bitmap render(Bitmap source, float[] normalized, int outputLimit, AdjustmentPreview preview) {
+    return render(source, normalized, outputLimit, preview, null);
+  }
+
+  static Bitmap render(Bitmap source, float[] normalized, int outputLimit, AdjustmentPreview preview, CurveGrid curve) {
     int width = source.getWidth(), height = source.getHeight();
+    if (normalized == null && curve != null) {
+      int[] full = {width, 0, 0, 0, 0, height, width, height};
+      return renderPixels(source, full, outputLimit, preview, curve, true);
+    }
     if (normalized == null || normalized.length != 8)
       throw new IllegalArgumentException("Four corners are required");
     int[] points = new int[8];
@@ -28,17 +36,17 @@ final class ClassicRectifier {
       // of 1 is the outer edge. The sampler handles the last row/column and outside points.
       points[i] = Math.round(normalized[i] * dimension);
     }
-    return renderPixels(source, points, outputLimit, preview);
+    return renderPixels(source, points, outputLimit, preview, curve, false);
   }
 
   static Bitmap renderPixels(Bitmap source, int[] sourceCorners, int outputLimit) {
-    return renderPixels(source, sourceCorners, outputLimit, null);
+    return renderPixels(source, sourceCorners, outputLimit, null, null, false);
   }
 
-  private static Bitmap renderPixels(Bitmap source, int[] sourceCorners, int outputLimit, AdjustmentPreview preview) {
+  private static Bitmap renderPixels(Bitmap source, int[] sourceCorners, int outputLimit, AdjustmentPreview preview, CurveGrid curve, boolean whole) {
     int width = source.getWidth(), height = source.getHeight();
     int[] q = canonical(sourceCorners);
-    int[] dimensions = targetSize(q);
+    int[] dimensions = whole ? new int[] {width, height} : targetSize(q);
     int outW = dimensions[0], outH = dimensions[1];
     if (preview != null) {
       int sample = preview.sample(outW, outH);
@@ -61,10 +69,27 @@ final class ClassicRectifier {
     SourceRows pixels = new SourceRows(source);
     int[] xs = new int[outW], row = new int[outW];
     for (int x = 0; x < outW; x++) xs[x] = GRID * x / outW;
+    // Evaluate just one mesh row per scanline. The mesh maps into the selected crop's
+    // plane, so the source photo supplies each output pixel with only one interpolation.
+    float[] meshRow = curve == null ? null : new float[curve.cols * 2];
     for (int y = 0; y < outH; y++) {
+      if (curve != null) curve.interpolateRow((float)y / outH, meshRow);
       int v = GRID * y / outH;
       for (int x = 0; x < outW; x++) {
-        long point = projection.at(xs[x], v);
+        int u = xs[x], mappedV = v;
+        if (curve != null) {
+          float gx = (float)x / outW * (curve.cols - 1);
+          int cell = Math.min((int)gx, curve.cols - 2);
+          float frac = gx - cell;
+          int i = cell * 2;
+          u = Math.round(GRID * (meshRow[i] + frac * (meshRow[i + 2] - meshRow[i])));
+          mappedV = Math.round(GRID * (meshRow[i + 1] + frac * (meshRow[i + 3] - meshRow[i + 1])));
+          if (u < 0 || u > GRID || mappedV < 0 || mappedV > GRID) {
+            row[x] = 0xffffffff;
+            continue;
+          }
+        }
+        long point = projection.at(u, mappedV);
         int sx = (int) (point >> 32), sy = (int) point;
         if (!inside(sx, sy, width, height)) {
           row[x] = 0xffffffff;
@@ -166,6 +191,29 @@ final class ClassicRectifier {
       height = 6000;
     }
     return new int[] {width, height};
+  }
+
+  /** Normalized source points for each vertex of the Rust line fit's regular output grid. */
+  static final class CurveGrid {
+    final int cols, rows;
+    final float[] xy;
+
+    CurveGrid(int cols, int rows, float[] xy) {
+      this.cols = cols;
+      this.rows = rows;
+      this.xy = xy;
+    }
+
+    void interpolateRow(float v, float[] dest) {
+      float gy = v * (rows - 1);
+      int top = Math.min((int)gy, rows - 2);
+      float fraction = gy - top;
+      int stride = cols * 2;
+      for (int i = 0; i < stride; i++) {
+        int from = top * stride + i;
+        dest[i] = xy[from] + fraction * (xy[from + stride] - xy[from]);
+      }
+    }
   }
 
   private static final class MatrixCoefficients {

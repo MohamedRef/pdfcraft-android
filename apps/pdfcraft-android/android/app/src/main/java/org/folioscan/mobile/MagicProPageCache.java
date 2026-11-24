@@ -15,20 +15,25 @@ import java.util.Comparator;
 /** Store the rectified source and enhanced master once; all view sizes derive from those masters. */
 final class MagicProPageCache {
     private static final long DISK_LIMIT = 500L * 1024 * 1024;
-    private static final String VERSION = "7.29-trim3000-prewarp-q3-trellis-pointer-size-v6";
+    private static final String VERSION = "7.29-trim3000-prewarp-q3-trellis-pointer-size-v8";
     private MagicProPageCache() {}
 
+    static boolean useMaster(Store store, Store.Page page) {
+        return LearnedCorners.available(store.context) || (!page.curvedCrop && !CaptureScenes.preserveSource(page.corners));
+    }
+
     static Bitmap before(Store store, Store.Page neutral, int limit) throws IOException {
-        if (!LearnedCorners.available(store.context)) return Images.renderBase(store, neutral, limit);
+        if (!useMaster(store, neutral)) return Images.renderBase(store, neutral, limit);
         return Images.orientPage(read(store, neutral, limit, false), neutral.turns);
     }
 
     static Bitmap preview(Store store, Store.Page neutral, int limit) throws IOException {
-        if (LearnedCorners.available(store.context))
+        if (useMaster(store, neutral))
             return Images.orientPage(read(store, neutral, limit, true), neutral.turns);
         Store.Page copy = new Store.Page();
         copy.file = neutral.file;
         copy.corners = neutral.corners;
+        copy.curvedCrop = neutral.curvedCrop;
         copy.turns = neutral.turns;
         copy.filter = 3;
         return Images.renderBase(store, copy, limit);
@@ -54,7 +59,7 @@ final class MagicProPageCache {
     static byte[] unmodifiedMaster(Store store, Store.Page page) throws IOException {
         if (page.filter != 3 || page.turns % 4 != 0 || page.brightness != 0 || page.contrast != 0 ||
             page.sharpness != Store.NEUTRAL_DETAIL || !(page.ink == null || page.ink.isEmpty() || page.ink.equals("[]")) ||
-            !LearnedCorners.available(store.context)) return null;
+            !useMaster(store, page)) return null;
         return fromMaster(store, page, true, file -> {
             byte[] jpeg = Files.readAllBytes(file.toPath());
             int end = jpeg.length;
@@ -75,14 +80,17 @@ final class MagicProPageCache {
         if (!source.isFile()) throw new IOException("Missing source page");
         // Store gives each source JPEG its own immutable name. A crop edit selects a different master.
         String key = digest(VERSION + "|" + source.getName() + "|" + source.length() + "|" +
-                            source.lastModified() + "|" + page.corners);
+                            source.lastModified() + "|" + page.corners + ScanFilters.portableRecipe(store.context, 3));
         File trim = new File(keyDir, key + "-trim.jpg"), pro = new File(keyDir, key + "-pro.jpg");
         File wanted = enhanced ? pro : trim;
         IOException invalid = null;
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
                 if (!wanted.isFile()) {
-                    prepare(store, page, source, trim, pro, enhanced);
+                    float[] corners = Images.corners(page.corners == null ? Store.FULL : page.corners);
+                    prepare(store.context, corners, PageJpeg.describe(source), trim, pro, enhanced);
+                    if (enhanced && !LearnedCorners.available(store.context))
+                        ProMasterFacts.record(store.context, source, corners, trim, pro);
                     prune(keyDir, trim, pro);
                 }
                 T out = reader.read(wanted);
@@ -96,45 +104,23 @@ final class MagicProPageCache {
         throw invalid;
     }
 
-    private static void prepare(Store store, Store.Page page, File source, File trim, File pro,
-                                boolean enhanced) throws IOException {
-        if (!trim.isFile()) {
-            File temp = File.createTempFile("encode-", ".jpg", trim.getParentFile());
-            try {
-                File input = PageJpeg.describe(source).workingFile();
-                trimFile(input.getPath(), temp.getPath(), Images.corners(page.corners));
-                Files.move(temp.toPath(), trim.toPath(), StandardCopyOption.ATOMIC_MOVE,
-                           StandardCopyOption.REPLACE_EXISTING);
-            } finally { Files.deleteIfExists(temp.toPath()); }
-        }
-        if (!enhanced || pro.isFile()) return;
-        Bitmap decoded;
-        try { decoded = readFull(trim.getPath()); }
-        catch (IllegalStateException corrupt) {
-            Files.deleteIfExists(trim.toPath());
-            throw new IOException("Cannot decode rectified page", corrupt);
-        }
-        Bitmap output;
-        try { output = ProPipeline.magicPro(store.context.getAssets(), decoded); }
-        finally { decoded.recycle(); }
-        try {
-            long pixels = (long) output.getWidth() * output.getHeight();
-            save(pro, output, pixels <= 2_000_000L ? 70 : 60);
-        } finally { output.recycle(); }
-    }
-
     static synchronized File render(android.content.Context context, File source, float[] corners, int preset, int strength, int brightness, int contrast, int detail) throws IOException {
         File directory = new File(context.getCacheDir(), "scan-page-masters");
         Files.createDirectories(directory.toPath());
         String key = digest(VERSION + "|" + source.getCanonicalPath() + "|" + source.length() + "|" + source.lastModified() + "|" + Arrays.toString(corners));
+        String treatment = ScanFilters.portableRecipe(context, preset);
+        if (!treatment.isEmpty()) key = digest(key + treatment);
         File trim = new File(directory, key + "-trim.jpg");
         File result = new File(directory, key + "-" + preset + "-" + strength + "-" + brightness + "-" + contrast + "-" + detail + ".jpg");
         if (!result.isFile()) {
-            if (preset == 3 && strength == 100 && LearnedCorners.available(context)) {
+            if (preset == 3 && strength == 100) {
                 File master = new File(directory, key + "-3-100-0-0-100.jpg");
-                prepare(context, corners, source, trim, master);
+                boolean newMaster = !master.isFile();
+                prepare(context, corners, PageJpeg.describe(context, source), trim, master, true);
+                if (newMaster && !LearnedCorners.available(context))
+                    ProMasterFacts.record(context, source, corners, trim, master);
                 if (!master.equals(result)) {
-                    Bitmap decoded = readFull(master.getPath());
+                    Bitmap decoded = decodeMaster(context, master);
                     try {
                         PageAdjustments.apply(decoded, (brightness + 100)/2-50, (contrast + 100)/2-50, detail, false);
                         save(result, decoded, (long)decoded.getWidth()*decoded.getHeight() <= 2_000_000L ? 70 : 60);
@@ -178,30 +164,52 @@ final class MagicProPageCache {
         } finally { page.recycle(); if (original != null) original.recycle(); }
     }
 
-    private static void prepare(android.content.Context context, float[] corners, File source, File trim, File pro) throws IOException {
+    private static Bitmap decodeMaster(android.content.Context context, File file) throws IOException {
+        if (LearnedCorners.available(context)) return readFull(file.getPath());
+        android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+        options.inMutable = true;
+        options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        Bitmap image = android.graphics.BitmapFactory.decodeFile(file.getPath(), options);
+        if (image == null) throw new IOException("Cannot decode rectified page");
+        return image;
+    }
+
+    private static void prepare(android.content.Context context, float[] corners, PageJpeg header, File trim, File pro,
+                                boolean enhanced) throws IOException {
+        boolean comparison = LearnedCorners.available(context);
         if (!trim.isFile()) {
             File temp = File.createTempFile("encode-", ".jpg", trim.getParentFile());
             try {
-                File input = PageJpeg.describe(context, source).workingFile();
-                trimFile(input.getPath(), temp.getPath(), corners);
+                if (comparison) {
+                    trimFile(header.workingFile().getPath(), temp.getPath(), corners);
+                } else {
+                    Bitmap image = header.read(Integer.MAX_VALUE);
+                    try {
+                        int[] geometry = trimGeometry(corners, image.getWidth(), image.getHeight());
+                        Files.write(temp.toPath(), FolioRust.encodeTrimJpeg(image, geometry));
+                    } finally { image.recycle(); }
+                }
                 Files.move(temp.toPath(), trim.toPath(), StandardCopyOption.ATOMIC_MOVE,
                            StandardCopyOption.REPLACE_EXISTING);
             } finally { Files.deleteIfExists(temp.toPath()); }
         }
-        if (pro.isFile()) return;
+        if (!enhanced || pro.isFile()) return;
         Bitmap decoded;
-        try { decoded = readFull(trim.getPath()); }
-        catch (IllegalStateException corrupt) {
+        try { decoded = decodeMaster(context, trim); }
+        catch (IllegalStateException | IOException corrupt) {
             Files.deleteIfExists(trim.toPath());
             throw new IOException("Cannot decode rectified page", corrupt);
         }
-        Bitmap output;
-        try { output = ProPipeline.magicPro(context.getAssets(), decoded); }
-        finally { decoded.recycle(); }
+        Bitmap output = decoded;
         try {
+            output = comparison ? ProPipeline.magicPro(context.getAssets(), decoded)
+                                : ScanFilters.apply(decoded, 3, 0, 0, Store.NEUTRAL_DETAIL);
             long pixels = (long) output.getWidth() * output.getHeight();
             save(pro, output, pixels <= 2_000_000L ? 70 : 60);
-        } finally { output.recycle(); }
+        } finally {
+            if (output != decoded) output.recycle();
+            decoded.recycle();
+        }
     }
 
     private static void save(File target, Bitmap page, int quality) throws IOException {
@@ -240,6 +248,7 @@ final class MagicProPageCache {
     private static Bitmap allocate(int w, int h) { return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); }
     // DewarpImagePos sorts by angle around the centroid, then starts at the upper of the two leftmost points.
     private static int[] trimGeometry(float[] normalized, int width, int height) {
+        if (normalized == null || normalized.length != 8) throw new IllegalArgumentException("Four page corners are required");
         int[] xy = new int[8];
         int[] dims = {width, height};
         for (int i = 0; i < xy.length; ++i) {

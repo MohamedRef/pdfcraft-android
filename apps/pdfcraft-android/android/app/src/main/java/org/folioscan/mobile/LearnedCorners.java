@@ -43,20 +43,9 @@ final class LearnedCorners {
     BorderGeometry.adjust(points, 5f);
     float[] normalized = BorderGeometry.scanBounds(points, fullWidth, fullHeight);
     if (suspect) return OverlapCrop.check(context, source, normalized, fullWidth, fullHeight);
-    float[] front = frontPage(context, source, normalized);
+    float[] front = ForegroundSheet.find(context, source, normalized);
     return front == null ? Images.encode(normalized)
         : Images.encode(BorderGeometry.trim(front, fullWidth, fullHeight, 5f)) + OverlapCrop.RECOVERED;
-  }
-
-  private static final class Foreground {
-    static { System.loadLibrary("pdfcraft_foreground"); }
-    private static native float[] select(Bitmap source, float[] parent);
-  }
-
-  static float[] frontPage(Context context, Bitmap source, float[] parent) {
-    if (!Images.valid(parent) || !OverlapCrop.enabled(context)) return null;
-    float[] result = Foreground.select(source, parent);
-    return result != null && Images.valid(result) ? result : null;
   }
 
   static int[] preview(Context context, Bitmap source) {

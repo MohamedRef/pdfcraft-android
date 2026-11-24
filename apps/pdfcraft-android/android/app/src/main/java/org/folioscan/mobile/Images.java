@@ -165,7 +165,7 @@ final class Images {
   }
 
   private static Bitmap renderBase(Store store, Store.Page p, int limit, AdjustmentPreview preview) throws IOException {
-    if (p.filter == 3 && LearnedCorners.available(store.context)) {
+    if (p.filter == 3 && MagicProPageCache.useMaster(store, p)) {
       Bitmap enhanced = preview == null ? MagicProPageCache.read(store, p, limit, true)
                                         : MagicProPageCache.readAdjustment(store, p, preview);
       return applyEdits(enhanced, p, 0, preview, p.turns);
@@ -191,6 +191,10 @@ final class Images {
     try {
       float[] quad = p.corners == null || CaptureScenes.preserveSource(p.corners) ? null : corners(p.corners);
       boolean learned = LearnedCorners.available(store.context);
+      if (!learned && p.curvedCrop) {
+        ClassicRectifier.CurveGrid grid = CurvedPage.fit(store.context, file, p.corners, source, quad, limit == 0 && preview == null);
+        if (grid != null) return ClassicRectifier.render(source, quad, limit, preview, grid);
+      }
       Bitmap rectified = learned && quad != null ? ScannerBounds.correctFullFrame(store.context, source, quad) : null;
       if (rectified == null && p.curvedCrop && learned && quad != null)
         rectified = CurvedOutline.correctScanner(store.context, source, quad);
@@ -253,6 +257,10 @@ final class Images {
   }
 
   static String guessCrop(Context context, File file, Bitmap sample) {
+    return guessCrop(context, file, sample, false);
+  }
+
+  static String guessCrop(Context context, File file, Bitmap sample, boolean gallery) {
     PageJpeg header;
     try {
       header = PageJpeg.describe(file);
@@ -292,8 +300,20 @@ final class Images {
       }
     }
     float[] proposal = PageCorners.detect(sample);
-    if (proposal == null || !valid(proposal)) return Store.FULL;
-    return encode(BorderGeometry.trim(proposal, header.displayWidth, header.displayHeight, 5f));
+    if (proposal != null && !valid(proposal)) proposal = null;
+    float[] front = proposal == null ? null : ForegroundSheet.still(context, sample, proposal);
+    // The colour detector can see the sheet beneath an aligned front page. Once the seam
+    // check finds that front page, keep it even if the network favours the larger one.
+    if (gallery && front == null) {
+      float[] learnedGallery = FolioRust.galleryCorners(context, sample);
+      // The seam selector is calibrated on the colour detector's enclosing sheet. A second
+      // pass on a different outline can interpret a printed panel as a separate page.
+      if (learnedGallery != null) proposal = learnedGallery;
+    }
+    float[] chosen = front == null ? proposal : front;
+    if (chosen == null) return Store.FULL;
+    return encode(BorderGeometry.trim(chosen, header.displayWidth, header.displayHeight, 5f)) +
+        (front == null ? "" : OverlapCrop.RECOVERED);
   }
 
   static float[] guess(Bitmap source) {

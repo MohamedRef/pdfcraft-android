@@ -35,7 +35,7 @@ final class PageJpeg {
   private final boolean oversizedEdge, requiresWork;
 
   static void configure(Context context) {
-    cacheRoot = new File(context.getApplicationContext().getCacheDir(), "gallery-jpeg-v2");
+    cacheRoot = new File(context.getApplicationContext().getCacheDir(), "gallery-jpeg-v3");
   }
 
   /** Persist the import's two budgets in its unique filename so cache eviction is reversible. */

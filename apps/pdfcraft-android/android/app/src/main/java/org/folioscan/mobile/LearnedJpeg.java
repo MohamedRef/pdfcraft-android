@@ -20,6 +20,7 @@ final class LearnedJpeg {
             ProCpu.ensureLoaded();
             return encodeRgb(image, quality, lumaBase, chromaBase, optimizeCoefficients);
         } catch (UnsatisfiedLinkError | NoClassDefFoundError missingNative) {
+            if (lumaBase != null) return FolioRust.encodePageJpeg(image, quality, optimizeCoefficients);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             if (!image.compress(Bitmap.CompressFormat.JPEG, quality, out))
                 throw new IllegalStateException("Cannot encode scanned page");

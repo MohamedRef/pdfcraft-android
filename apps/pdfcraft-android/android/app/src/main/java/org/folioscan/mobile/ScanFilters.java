@@ -8,6 +8,15 @@ public final class ScanFilters {
         "Original", "Lighten", "Magic Color", "Magic Pro", "Grayscale",
         "B&W", "Invert", "No Shadow", "Eco"
     };
+    // The stored editor preset is always 2. The negative ID selects its faster-device RGB renderer.
+    private static final int CLASSIC_MAGIC_COLOR = 17;
+    private static final int FAST_MAGIC_COLOR = -11;
+    static String portableRecipe(android.content.Context context, int preset) {
+        if (preset == 8) return "|pdfcraft-eco-v2";
+        if ((preset != 2 && preset != 3 && preset != 7) || LearnedCorners.available(context)) return "";
+        if (preset == 2) return magicColorRecipe(magicColorSelector(fastestCpuKHz()));
+        return preset == 3 ? "|pdfcraft-magic-tone-v2" : "|pdfcraft-shadow-background-v3";
+    }
     static final int[] DISPLAY_ORDER = {0, 1, 2, 3, 7, 5, 8, 4, 6};
 
     private static android.content.Context app;
@@ -36,7 +45,7 @@ public final class ScanFilters {
         return app != null && LearnedCorners.available(app);
     }
 
-    private static boolean fastCpu() {
+    private static long fastestCpuKHz() {
         long fastest = 0;
         for (int index = 0; ; index++) {
             java.io.File core = new java.io.File("/sys/devices/system/cpu/cpu" + index);
@@ -49,7 +58,22 @@ public final class ScanFilters {
                 if (line != null) fastest = Math.max(fastest, Long.parseLong(line));
             } catch (java.io.IOException | NumberFormatException | SecurityException ignored) { }
         }
-        return fastest > 1710000;
+        return fastest;
+    }
+
+    static int magicColorSelector(long fastestKHz) {
+        return fastestKHz > 1_710_000L ? FAST_MAGIC_COLOR : CLASSIC_MAGIC_COLOR;
+    }
+
+    static String magicColorRecipe(int selector) {
+        return selector == FAST_MAGIC_COLOR ? "|pdfcraft-magic-color-fast-v2" : "";
+    }
+
+    static Bitmap applyMagicColor(Bitmap image, int selector) {
+        // An unset local preference reads AppConfigJson.enhance_with_sharpen, initially 0.
+        if (selector == FAST_MAGIC_COLOR && learnedAvailable()) return ProPipeline.magicColor(app.getAssets(), image, false);
+        FolioRust.apply(image, selector);
+        return image;
     }
 
     static Bitmap apply(Bitmap image, int preset, int brightness, int contrast, int detail) {
@@ -63,28 +87,21 @@ public final class ScanFilters {
         if (packed) PageAdjustments.quantizePreview(image);
         switch (preset) {
             case 0: break;
-            case 1: case 4: case 6:
+            case 1: case 4: case 5: case 6: case 8:
                 FolioRust.apply(image, preset);
                 break;
             case 2:
-                if (learnedAvailable() && fastCpu()) {
-                    // An unset local preference reads AppConfigJson.enhance_with_sharpen, initially 0.
-                    image = ProPipeline.magicColor(app.getAssets(), image, false);
-                } else ClassicColor.apply(image, false);
+                image = applyMagicColor(image, magicColorSelector(fastestCpuKHz()));
                 break;
             case 3:
                 if (learnedAvailable()) image = ProPipeline.magicPro(app.getAssets(), image);
-                else {
-                    PaperTone.apply(image);
-                }
+                else FolioRust.apply(image, preset);
                 break;
-            case 5: ClassicColor.apply(image, true); break;
             case 7:
                 Bitmap recovered = learnedAvailable() ? LegacyShadow.renderRecoveredClass(app.getAssets(), image) : null;
                 if (recovered != null) image = recovered;
                 else FolioRust.apply(image, preset);
                 break;
-            case 8: EcoFilter.apply(image); break;
         }
         // Convert through the displayed position so legacy odd values use the same slot as the slider.
         int light = (bound(brightness) + 100) / 2 - 50;

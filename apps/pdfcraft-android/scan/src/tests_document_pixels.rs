@@ -12,9 +12,14 @@ fn opaque_rgb_matches_the_reference_presets_and_adjustments() {
     let page = Rgb { data: raw, width: 48, height: 36 };
     for (look, expected) in [
         (Look::Lighten, "a8ed5783becb0a912b6bd8c4966a904210dbf5df5a33bbfc2f88b4668055eae4"),
+        (Look::Ink, "93dd23c6013febf288edcbad3b26f83d0789e37bceed1051c608f1893207c851"),
+        (Look::Eco, "0365f3a6ea3f2c62b7d325d1ba3a56920492b617e70a82442ffd9a908ce5508e"),
+        (Look::FastMagicColor, "fe40036e18d9da80db48874106da84641a8d228ba865c254956528ea5973262b"),
+        (Look::MagicColor, "75e1c2742997584b86ffc5903afaa3658346b32bd7fc7ba511da256bbebea07b"),
         (Look::NeutralGrey, "ec9caaf5b40cf70641e8f9f996d0e8a7657cdc1def4945ec3b141ea1dd4b3812"),
         (Look::Invert, "d5756dd70b1d82f77cba22732f05cffafb0c785dafe44a0dd23e3eb0c6ab825d"),
-        (Look::ShadowBalance, "b03dead27d79f8098cbe1054b6162a47fc64d6d92b74c213df12464ccd110b2f"),
+        // The original pointer call leaves the colour ramp unchanged in class 4.
+        (Look::ShadowBalance, "9575b02add3c039399d3efc3c8fdedc533f6688200573883d8a7b4c00e0c7d5c"),
     ] {
         assert_eq!(digest(&folio_apply(&page, look, 100).unwrap()), expected);
         assert_eq!(folio_apply(&page, look, 0).unwrap(), page.data);
@@ -42,4 +47,81 @@ fn paper_and_blank_return_the_reference_corners() {
     let (q, _) = folio_detect_pixels(&pixels, 48, 36).unwrap();
     assert_eq!(q, [7. / 47., 4. / 35., 39. / 47., 4. / 35., 39. / 47., 30. / 35., 7. / 47., 30. / 35.]);
     assert_eq!(offset_border([0, 0, 100, 0, 100, 80, 0, 80], 5.), [5, 5, 95, 5, 95, 75, 5, 75]);
+}
+
+#[test]
+fn portable_magic_balances_shaded_paper_and_preserves_coloured_and_fine_marks() {
+    let mut data = Vec::new();
+    for _ in 0..64 {
+        for x in 0..160 {
+            let light = 140 + x / 2;
+            let pixel = match x {
+                28 => [22, 23, 25],
+                69..=70 => [21, 45, 128],
+                120..=122 => [159, 25, 49],
+                _ => [light, light, light],
+            };
+            data.extend(pixel);
+        }
+    }
+    let page = Rgb { width: 160, height: 64, data };
+    let output = folio_apply(&page, Look::MagicPro, 100).unwrap();
+    assert_eq!(digest(&output), "7322b0f50f4255506c786f026b6ffdf984c44fa81cc999d15409e9a0936a472e");
+    let p = |x: usize| &output[(160 * 30 + x) * 3..(160 * 30 + x) * 3 + 3];
+    assert!(p(12)[0] > 228 && p(151)[0] > 228);
+    assert!(p(28)[0] < 70);
+    assert!(p(69)[2] > p(69)[0] + 55);
+    assert!(p(121)[0] > p(121)[1] + 55);
+    assert_eq!(folio_apply(&page, Look::MagicPro, 0).unwrap(), page.data);
+    assert!(folio_apply(&Rgb { width: 1, height: 1, data: vec![] }, Look::MagicPro, 100).is_none());
+    let tiny = Rgb { width: 1, height: 1, data: vec![4, 4, 4] };
+    assert_eq!(crate::look::apply(&tiny, Look::MagicPro, 100), Some(crate::look::Pixels::Rgb(folio_apply(&tiny, Look::MagicPro, 100).unwrap())));
+}
+
+/// Java portable RGB goldens span partial tiles, 32x32 histogram smoothing, and each
+/// size of the replicated-edge detail box. Pixel data are generated entirely here.
+#[test]
+fn portable_magic_color_matches_classic_across_tile_and_detail_boundaries() {
+    for (width, height, expected) in [
+        (1u32, 1u32, "709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c"),
+        (7u32, 2u32, "a5b729b884b46b494e9e5486bb6690101b4ac04bf385111b3573fde1df7b4319"),
+        (707u32, 49u32, "ccf20ab1d16a5ec5e78ac9a110b43a52347b2de98599e4b876d139aae3e74cec"),
+        (405u32, 401u32, "8a1bad4101d84f79441f63efa418c6362defc9fb246c4374214a3807db445acb"),
+        (1623u32, 1601u32, "249c1b5eb4721e8c287340f96c3cf1acae9f200c17129da790905b93f7b1965b"),
+    ] {
+        let data =
+            (0..height).flat_map(|y| (0..width).flat_map(move |x| [(13 * x + 5 * y) as u8, (5 * x + 7 * y) as u8, (17 * x + 3 * y) as u8])).collect();
+        let page = Rgb { width, height, data };
+        let out = folio_apply(&page, Look::MagicColor, 100).unwrap();
+        assert_eq!(digest(&out), expected, "{width}x{height}");
+        assert_eq!(crate::look::apply(&page, Look::MagicColor, 100), Some(crate::look::Pixels::Rgb(out)));
+    }
+}
+
+#[test]
+fn eco_matches_both_illumination_kernel_boundaries_on_odd_sized_pages() {
+    // These digests come from rendering the same RGB ramp with the previous Android Eco filter.
+    for (width, height, expected) in [
+        (17u32, 18u32, "b323ebaabd69e0babb03f264df0c1ad96605f386551aed15323417b9619052c5"),
+        (18u32, 18u32, "97e77b58455d89bf1bf548f4639e010f99cf5e30105d89aae2b117e31fff1f41"),
+        (95u32, 97u32, "47daba6a7308d4ab5a0ee824352555958c14e194380d297ea931c36b5afdc553"),
+        (96u32, 97u32, "b58cca9df1a847ff0df53850bd31330b791ad12c796d32cf9936ad5af4146fab"),
+        (201u32, 211u32, "92f565ed7456b3b25d7c3037e413efb17557554457aaad9b3f6926d703a7b6f9"),
+    ] {
+        let data =
+            (0..height).flat_map(|y| (0..width).flat_map(move |x| [(13 * x + 5 * y) as u8, (5 * x + 7 * y) as u8, (17 * x + 3 * y) as u8])).collect();
+        let page = Rgb { width, height, data };
+        assert_eq!(digest(&folio_apply(&page, Look::Eco, 100).unwrap()), expected, "{width}x{height}");
+    }
+}
+
+#[test]
+fn eco_matches_reference_on_ink_at_the_right_paper_edge() {
+    // The input is a synthetic grid of gray 8x8 blocks. Both digests were measured
+    // on the original Android file-processing route before and after preset 16.
+    let pixels = image::load_from_memory(include_bytes!("../tests/data/eco-paper-blocks.jpg")).unwrap().to_rgb8();
+    let (width, height) = pixels.dimensions();
+    let page = Rgb { width, height, data: pixels.into_raw() };
+    assert_eq!(digest(&page.data), "88a6a3d47b0773dd4b7954079f16c9779104a536cd4be6a5fafdf2261571afde");
+    assert_eq!(digest(&folio_apply(&page, Look::Eco, 100).unwrap()), "ad32f0cd5381f1adfdad17f9a70bf0b9add96fa077914f911eebd123fa3ec095");
 }

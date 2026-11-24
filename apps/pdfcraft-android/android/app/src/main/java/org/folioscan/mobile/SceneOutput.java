@@ -12,9 +12,10 @@ final class SceneOutput {
       originals = new ArrayList<>();
   final int mode;
   final ArrayList<String> reviewed, books;
-  final boolean landscape;
+  final boolean landscape, gallery;
 
   SceneOutput(Intent data) {
+    gallery = data == null || data.getBooleanExtra("fromGallery", false);
     mode =
         data == null
             ? CaptureScenes.SINGLE
@@ -38,7 +39,7 @@ final class SceneOutput {
         if (mode != CaptureScenes.BOOK && crop.isEmpty()) {
           Bitmap small = Images.readPage(file, 350);
           try {
-            crop = Images.guessCrop(store.context, file, small);
+            crop = Images.guessCrop(store.context, file, small, gallery);
           } finally {
             small.recycle();
           }
@@ -46,15 +47,19 @@ final class SceneOutput {
         if (mode == CaptureScenes.BOOK) {
           String shape = at(books, i);
           if (shape.isEmpty()) shape = "0.5,0.5,0.5,0,0,1";
+          BookScanFacts facts = new BookScanFacts(store.context);
           List<Bitmap> leaves;
           try {
-            leaves = bookPages(store, file, shape, Integer.MAX_VALUE);
+            leaves = bookPages(store, file, shape, Integer.MAX_VALUE, facts);
           } catch (OutOfMemoryError fullResolution) {
-            leaves = bookPages(store, file, shape, 2350);
+            facts.reset();
+            leaves = bookPages(store, file, shape, 2350, facts);
           }
           try {
             byte[] profile = JpegProfile.read(file);
+            int first = files.size();
             for (Bitmap leaf : leaves) addBitmap(store, leaf, profile);
+            facts.keep(file, store.photos, files.subList(first, files.size()), shape);
           } finally {
             for (Bitmap leaf : leaves) leaf.recycle();
           }
@@ -100,10 +105,10 @@ final class SceneOutput {
     }
   }
 
-  private List<Bitmap> bookPages(Store store, File file, String shape, int limit) throws IOException {
+  private List<Bitmap> bookPages(Store store, File file, String shape, int limit, BookScanFacts facts) throws IOException {
     Bitmap source = Images.readPage(file, limit);
     try {
-      return CaptureScenes.bookPages(store.context, source, shape);
+      return CaptureScenes.bookPages(store.context, source, shape, facts);
     } finally {
       source.recycle();
     }

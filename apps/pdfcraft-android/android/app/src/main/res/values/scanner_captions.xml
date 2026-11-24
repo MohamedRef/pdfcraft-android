@@ -67,6 +67,7 @@
     <string name="scan_caption_crop">Crop</string>
     <string name="scan_caption_crop_corners_or_edges_drag_a_handle_to_adjust_the_page">Crop corners or edges. Drag a handle to adjust the page.</string>
     <string name="scan_caption_crop_options">Crop options</string>
+    <string name="scan_caption_straighten_curved_text">Straighten curved text lines</string>
     <string name="scan_caption_curved_crop_for_classic_filters">Curved crop for classic filters</string>
     <string name="scan_caption_delete">Delete</string>
     <string name="scan_caption_delete_document">Delete document</string>

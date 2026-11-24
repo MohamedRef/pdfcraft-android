@@ -17,7 +17,7 @@ import java.util.Comparator;
 
 /** Full-resolution, encoded output of an ordinary local page and its saved edit recipe. */
 final class RegularPageMaster {
-    private static final String VERSION = "7.29-regular-save-v4";
+    private static final String VERSION = "7.29-regular-save-v5";
     private static final long LIMIT = 500L * 1024 * 1024;
 
     private RegularPageMaster() {}
@@ -51,8 +51,11 @@ final class RegularPageMaster {
         boolean batch = saved.batchRender && !book;
         String recipe = VERSION + "|" + saved.file + "|" + source.length() + "|" + source.lastModified()
                 + "|" + saved.corners + "|" + saved.curvedCrop + "|" + saved.turns;
+        if (saved.curvedCrop && !LearnedCorners.available(store.context))
+            recipe += CurvedPage.recipe(store.context);
         recipe += trimOnly ? "|trim" : "|result|" + batch + "|" + saved.filter + "|" + saved.brightness
                 + "|" + saved.contrast + "|" + saved.sharpness + "|" + saved.ink;
+        if (!trimOnly) recipe += ScanFilters.portableRecipe(store.context, saved.filter);
         File jpeg = new File(directory, digest(recipe) + ".jpg");
         if (!valid(jpeg)) {
             File temp = File.createTempFile("render-", ".tmp", directory);
