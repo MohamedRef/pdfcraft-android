@@ -9,6 +9,15 @@ import org.junit.Test
 /** The camera's modes, zoom and badge (#457). */
 class ScanCameraModesTest {
     @Test
+    fun processedPreviewFollowsOnlyANewSinglePhoto() {
+        assertTrue(scanDirectCaptureReview(true, true, true, ScanCameraMode.Single, false))
+        assertFalse(scanDirectCaptureReview(true, true, true, ScanCameraMode.Batch, false))
+        assertFalse(scanDirectCaptureReview(true, true, true, ScanCameraMode.Book, false))
+        assertFalse(scanDirectCaptureReview(true, true, true, ScanCameraMode.Single, true))
+        assertFalse(scanDirectCaptureReview(false, true, true, ScanCameraMode.Single, false))
+    }
+
+    @Test
     fun aNewInstallStartsInOnePageAndAModeIsRemembered() {
         assertEquals(ScanCameraMode.Single, ScanCameraMode.decode(null))
         assertEquals(ScanCameraMode.Single, ScanCameraMode.decode("moon"))

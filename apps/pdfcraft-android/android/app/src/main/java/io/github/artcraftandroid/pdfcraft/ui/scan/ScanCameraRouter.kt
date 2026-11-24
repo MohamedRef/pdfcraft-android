@@ -136,7 +136,9 @@ internal class ScanCameraRouter(private val activity: ComponentActivity, private
         val lab = v.scanLab.options
         if (lab.cameraButtons) Diag.event(DiagArea.Scan, "camera_action", *scanCameraActionDiag(action, "ok", ScanCameraBlock.None, v.scanPages.size, pending))
         // closed with pages taken: the document screen shows them (#460)
-        if (!merging && v.scanPages.isNotEmpty() && scanDocumentAfterCamera(lab.steps, v.scanRetaking, null)) v.scanSteps.showDocument("camera", v.scanPages.size)
+        if (!merging && v.scanPages.isNotEmpty() && scanDocumentAfterCamera(lab.steps, v.scanRetaking, null)) {
+            v.scanSteps.showDocument("camera", v.scanPages.size, captureGrid = lab.quickCameraReview && action == "done" && m.modeShown(v.scanBook) == ScanCameraMode.Batch)
+        }
         // the photo not taken: with no page yet, the scan ends (a burst being merged still goes to the scan)
         if (!merging) v.onScanPhoto(false)
         // every photo was undone (#780): the scan's name and steps do not stay for the next scan
@@ -162,7 +164,13 @@ internal class ScanCameraRouter(private val activity: ComponentActivity, private
         m.hide(keepSession = true)
         val lab = v.scanLab.options
         when (scanReviewTarget(lab.reviewReturn, lab.steps, lab.continuousPages)) {
-            ScanReviewTarget.Pages -> v.scanSteps.showReview(ScanDocAnchor(v.scanPages.lastOrNull()?.key, pages - 1), pages)
+            ScanReviewTarget.Pages -> {
+                v.scanSteps.showReview(ScanDocAnchor(v.scanPages.lastOrNull()?.key, pages - 1), pages)
+                if (lab.quickCameraReview) {
+                    v.scanShowAt = pages - 1
+                    v.scanSteps.openEnhance(pages, pages)
+                }
+            }
             // the camera opened from the pages (Add page): the newest page, not the grid again
             ScanReviewTarget.Enhance -> if (lab.steps && v.scanSteps.document) v.scanSteps.openEnhance(pages, pages)
         }
@@ -204,7 +212,8 @@ internal class ScanCameraRouter(private val activity: ComponentActivity, private
                 vm().scanLab.options.cameraBar, vm().scanLab.options.liveTurned, vm().scanLab.options.autoEased, vm().scanLab.options.sheetCheck,
                 // Review pages, Undo and Done each a button (#780); the pages' photos tell which are this camera's
                 buttons = vm().scanLab.options.cameraButtons, pagePaths = vm().scanPages.map { it.file.path },
-                captureGuards = vm().scanLab.options.captureGuards,
+                captureGuards = vm().scanLab.options.captureGuards, fillPreview = vm().scanLab.options.fillCameraPreview,
+                quickReview = vm().scanLab.options.quickCameraReview,
             )
         }
     }
@@ -230,10 +239,15 @@ internal class ScanCameraRouter(private val activity: ComponentActivity, private
         if (!more) {
             val lab = v.scanLab.options
             val mode = model().modeShown(v.scanBook)
-            v.scanSteps.pending = scanBordersAfterCapture(lab.steps, lab.cameraBar, mode, v.scanRetaking, v.scanSteps.retakeFromBorders)
+            val directReview = scanDirectCaptureReview(lab.quickCameraReview, lab.steps, lab.cameraBar, mode, v.scanRetaking)
+            v.scanSteps.pending = if (directReview) null else scanBordersAfterCapture(lab.steps, lab.cameraBar, mode, v.scanRetaking, v.scanSteps.retakeFromBorders)
             v.scanSteps.pendingMode = scanCameraModeId(lab.cameraBar, mode)
-            // Done in Many pages or Book: the document screen, with the pages in a grid (#460)
-            if (scanDocumentAfterCamera(lab.steps, v.scanRetaking, v.scanSteps.pending)) v.scanSteps.showDocument("camera", v.scanPages.size + 1)
+            if (directReview) {
+                v.scanSteps.openEnhance(v.scanPages.size + 1, v.scanPages.size + 1)
+            } else if (scanDocumentAfterCamera(lab.steps, v.scanRetaking, v.scanSteps.pending)) {
+                v.scanSteps.showDocument("camera", v.scanPages.size + 1, captureGrid = lab.quickCameraReview && mode == ScanCameraMode.Batch)
+            }
+            Diag.event(DiagArea.Scan, "camera_capture_review", "direct" to directReview, "mode" to mode.id, "retake" to v.scanRetaking)
         }
         v.onScanPhoto(true)
         if (handed != null) model().sessionHanded(handed.path, android.os.SystemClock.elapsedRealtime())

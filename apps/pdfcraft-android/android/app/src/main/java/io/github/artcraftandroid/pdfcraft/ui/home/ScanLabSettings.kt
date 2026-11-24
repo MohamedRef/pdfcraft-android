@@ -170,6 +170,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     io.github.artcraftandroid.pdfcraft.ui.scan.ScanAutoSetting()
     io.github.artcraftandroid.pdfcraft.ui.scan.ScanMergeSettingRow()
     // the camera's modes, icon bar and zoom (#457)
+    Sw(R.string.scan_lab_quick_camera_review, o.quickCameraReview) { lab.update(o.copy(quickCameraReview = it)) }
+    Sw(R.string.scan_lab_fill_camera_preview, o.fillCameraPreview) { lab.update(o.copy(fillCameraPreview = it)) }
     Sw(R.string.scan_lab_camera_bar, o.cameraBar) { lab.update(o.copy(cameraBar = it)) }
     // the live outline tries turned looks while it finds nothing (#295)
     Sw(R.string.scan_lab_live_turned, o.liveTurned) { lab.update(o.copy(liveTurned = it)) }

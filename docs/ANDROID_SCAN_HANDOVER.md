@@ -14,9 +14,15 @@ in [section 1a](#1a-what-has-run-on-the-owners-phone). Everything else, and ever
 listed there, was measured on a desktop. A row below that says "not run on a phone" means that
 change was made after the build he ran, or his logs have no line for it.
 
+## Camera preview and page review (24 November 2026)
+
+The SM-X730 showed a small landscape picture inside a portrait-shaped box. In portrait the outline could extend into the black space outside the image. The scanner now uses the camera preview's sensor-to-view transform for the outline and the same view for focus metering. Display rotation updates preview and analysis even when Android keeps the activity alive. Scan testing can choose a filled viewfinder or a fitted whole frame. Capture diagnostics and kept-page camera metadata record the choice.
+
+The reference camera on SM-S928B opened the processed page directly after a Single capture. Crop and Retake were available from that preview. Batch kept the camera open, showed a count and a Modify thumbnail, and completed into an ordered document. Retaking page three in a three-page batch left three pages. On the tablet's different reference version, Single opened Crop first. PDF Craft follows the observed phone flow with quick camera review enabled. Turning it off in Scan testing restores the existing crop-first Single flow and review bar. Import still opens crop first for a single image. The phone reference recordings are local. No content from the owner's papers belongs here.
+
 ## Document presets and import borders (24 November 2026)
 
-The existing scan camera and image picker open the PDF Craft crop editor and Enhance filmstrip. New documents start with Clean scan. Clean scan and Auto color are the first two choices in Enhance, including on narrow screens. A saved page retains its look, strength, brightness, contrast and detail when its session resumes. The selected tile opens adjustments. The ordinary PDF Craft looks and their stored IDs are still supported.
+The existing scan camera and image picker open the PDF Craft crop editor and Enhance filmstrip. New documents start with Clean scan. Clean scan, Magic Pro and Auto color appear at the start of the Enhance strip, including on narrow screens. A saved page retains its look, strength, brightness, contrast and detail when its session resumes. The selected tile opens adjustments. The ordinary PDF Craft looks and their stored IDs are still supported.
 
 The scanner crate implements the color-and-line border candidate search, polygon inset, four pixel treatments and the adjustment curves. Scan Lab exposes the color-and-line detector, and kept scans record the selected detector and look. Auto uses the bundled document detector and full-size edge refinement for stills. Scan Lab can explicitly select the optional page-border model. The ordinary camera preview can also use that model when installed. The preview tracks seven observations and uses the camera frame's rotation. The app still owns capture timing, camera controls, navigation and recovery.
 

@@ -1132,7 +1132,7 @@ fun ScanScreen(vm: AppViewModel) {
         stringResource(if (stepsOn) R.string.scan_camera_done_short else R.string.tools_save_pdf), pages.isNotEmpty(),
         {
             vm.endScanLookBatch("done")
-            if (stepsOn) vm.scanSteps.showDocument("enhance", pages.size) else vm.saveScan()
+            if (stepsOn) vm.scanSteps.showDocument("enhance", pages.size, captureGrid = vm.scanSteps.reviewing && vm.scanLab.options.quickCameraReview) else vm.saveScan()
         },
         trailing = if (deleteOnTop) {
             {
