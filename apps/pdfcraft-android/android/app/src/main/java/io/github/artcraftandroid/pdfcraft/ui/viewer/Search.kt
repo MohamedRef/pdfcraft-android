@@ -10,6 +10,7 @@ import io.github.artcraftandroid.pdfcraft.core.SearchHit
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 import io.github.artcraftandroid.pdfcraft.engine.Engine
+import io.github.artcraftandroid.pdfcraft.ui.DisplayText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -155,7 +156,7 @@ fun searchTextSample(pageCount: Int, max: Int = 40): List<Int> {
     return (0 until max).map { i -> (i.toLong() * (pageCount - 1) / (max - 1)).toInt() }.distinct()
 }
 
-/** The results list's rows: a page heading before the first hit of each page, then the hits. */
+/** The results list's rows: a page heading before the first hit of each page, then the hits, their text cleaned for the UI font (#816). */
 sealed interface SearchRow {
     data class Page(val page: Int, val count: Int) : SearchRow
     data class Hit(val index: Int, val page: Int, val context: String) : SearchRow
@@ -168,7 +169,7 @@ fun searchRows(hits: List<SearchHit>): List<SearchRow> = buildList {
         var j = i
         while (j < hits.size && hits[j].range.page.toInt() == page) j++
         add(SearchRow.Page(page, j - i))
-        for (k in i until j) add(SearchRow.Hit(k, page, hits[k].context.trim()))
+        for (k in i until j) add(SearchRow.Hit(k, page, DisplayText.clean(hits[k].context).trim()))
         i = j
     }
 }
