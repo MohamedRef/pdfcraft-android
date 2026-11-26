@@ -115,13 +115,16 @@ final class PageInk {
         LinearLayout header=row(a),tools=row(a);
         InkView sheet=new InkView(a,preview,page);
         final int[] stagedMagicOptions = {page.magicOptions};
+        final boolean deferBatchSave = a.editor != null && a.editor.batchEdit;
         Button cancel=button(a,a.getString(R.string.scan_caption_cancel),dialog::dismiss);
         TextView title=new TextView(a);title.setText(signing?a.getString(R.string.scan_caption_sign):a.getString(R.string.scan_caption_markup));title.setTextColor(WHITE);title.setTextSize(20);title.setGravity(Gravity.CENTER);
         Button done=button(a,a.getString(R.string.scan_caption_done),()->{
             try{
                 String value=encode(sheet.strokes);
-                String old=page.ink; int oldOptions=page.magicOptions; page.ink=value; page.magicOptions=stagedMagicOptions[0]; page.ocr="";page.ocrLayout="";
-                try{a.store.edit(page);}catch(RuntimeException e){page.ink=old;page.magicOptions=oldOptions;throw e;}
+                String old=page.ink, oldOcr=page.ocr, oldOcrLayout=page.ocrLayout;
+                int oldOptions=page.magicOptions;
+                page.ink=value; page.magicOptions=stagedMagicOptions[0]; page.ocr="";page.ocrLayout="";
+                try{if(!deferBatchSave)a.store.edit(page);}catch(RuntimeException e){page.ink=old;page.magicOptions=oldOptions;page.ocr=oldOcr;page.ocrLayout=oldOcrLayout;throw e;}
                 dialog.dismiss();refresh.run();
             }catch(Exception e){a.error(e);}
         });
@@ -130,9 +133,10 @@ final class PageInk {
         tools.addView(button(a,a.getString(R.string.scan_caption_pen),()->{sheet.color=0xff202020;sheet.width=.006f;sheet.effect="ink";}));
         tools.addView(button(a,a.getString(R.string.scan_caption_blue),()->{sheet.color=0xff164aa6;sheet.width=.006f;sheet.effect="ink";}));
         if(!signing)tools.addView(button(a,a.getString(R.string.scan_caption_highlight),()->{sheet.color=0x72ffcc00;sheet.width=.052f;sheet.effect="ink";}));
-        if (!signing && page.filter == 3) {
-            tools.addView(optionButton(a, a.getString(R.string.scan_caption_magic_fill), stagedMagicOptions, MagicProOptions.FILL));
-            tools.addView(optionButton(a, a.getString(R.string.scan_caption_magic_remove_fingers), stagedMagicOptions, MagicProOptions.FINGERS));
+        if (!signing) {
+            tools.addView(optionButton(a, a.getString(R.string.scan_caption_flatten_page), stagedMagicOptions, MagicProOptions.FLATTEN));
+            tools.addView(optionButton(a, a.getString(R.string.scan_caption_fill_margins), stagedMagicOptions, MagicProOptions.FILL));
+            tools.addView(optionButton(a, a.getString(R.string.scan_caption_remove_fingers), stagedMagicOptions, MagicProOptions.fingerBit(page.filter)));
         }
         if(!signing){
             tools.addView(button(a,"Whiteout",()->sheet.eraseTool(false)));

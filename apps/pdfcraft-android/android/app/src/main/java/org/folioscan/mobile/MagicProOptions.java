@@ -1,6 +1,6 @@
 package org.folioscan.mobile;
 
-/** Per-page Magic Pro operations. Keep these bits aligned with the native renderer. */
+/** Shared page geometry and per-look finger-removal choices, stored in the page recipe. */
 final class MagicProOptions {
   static final int FLATTEN = 1;
   static final int FILL = 2;
@@ -15,11 +15,25 @@ final class MagicProOptions {
 
   static boolean has(int options, int bit) { return (options & bit) != 0; }
 
+  // Bit 2 is the existing Magic Pro choice. Other looks have opt-in bits above the original three.
+  static int fingerBit(int filter) {
+    if (filter < 0 || filter >= ScanFilters.NAMES.length) throw new IllegalArgumentException("Unknown filter");
+    return filter == 3 ? FINGERS : 1 << (filter + 3);
+  }
+
+  static boolean removeFingers(int filter, int options) {
+    return has(options, fingerBit(filter));
+  }
+
+  static int forFilter(int filter, int options) {
+    return options & (FLATTEN | FILL | fingerBit(filter));
+  }
+
   static boolean flattenGeometry(int filter, boolean curvedCrop, int options) {
-    return filter == 3 ? has(options, FLATTEN) : curvedCrop;
+    return has(options, FLATTEN);
   }
 
   static boolean fillMargins(int filter, int options) {
-    return filter != 3 || has(options, FILL);
+    return has(options, FILL);
   }
 }

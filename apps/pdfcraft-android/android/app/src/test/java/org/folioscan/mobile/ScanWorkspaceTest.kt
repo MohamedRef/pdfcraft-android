@@ -129,22 +129,72 @@ class ScanWorkspaceTest {
     }
 
     @Test
-    fun magicProOptionBitsRemainIndependentAndDefaultOn() {
-        var options = MagicProOptions.DEFAULT
-        assertEquals(true, MagicProOptions.has(options, MagicProOptions.FLATTEN))
-        assertEquals(true, MagicProOptions.has(options, MagicProOptions.FILL))
-        assertEquals(true, MagicProOptions.has(options, MagicProOptions.FINGERS))
-        options = MagicProOptions.set(options, MagicProOptions.FILL, false)
-        assertEquals(false, MagicProOptions.has(options, MagicProOptions.FILL))
-        assertEquals(true, MagicProOptions.has(options, MagicProOptions.FLATTEN))
-        assertEquals(true, MagicProOptions.has(options, MagicProOptions.FINGERS))
-        options = MagicProOptions.set(options, MagicProOptions.FILL, true)
-        assertEquals(MagicProOptions.DEFAULT, options)
-        assertEquals(true, MagicProOptions.flattenGeometry(3, false, options))
-        assertEquals(false, MagicProOptions.flattenGeometry(3, true, MagicProOptions.set(options, MagicProOptions.FLATTEN, false)))
-        assertEquals(true, MagicProOptions.flattenGeometry(1, true, 0))
-        assertEquals(true, MagicProOptions.fillMargins(1, 0))
-        assertEquals(false, MagicProOptions.fillMargins(3, MagicProOptions.set(options, MagicProOptions.FILL, false)))
+    fun geometryOptionsAreGlobalAndFingerDefaultsDependOnThePreset() {
+        val defaults = MagicProOptions.DEFAULT
+        val withoutFlatten = MagicProOptions.set(defaults, MagicProOptions.FLATTEN, false)
+        val withoutFill = MagicProOptions.set(defaults, MagicProOptions.FILL, false)
+        assertEquals(7, defaults)
+        for (preset in ScanFilters.NAMES.indices) {
+            assertEquals(true, MagicProOptions.flattenGeometry(preset, false, defaults))
+            assertEquals(false, MagicProOptions.flattenGeometry(preset, true, withoutFlatten))
+            assertEquals(true, MagicProOptions.fillMargins(preset, withoutFlatten))
+            assertEquals(false, MagicProOptions.fillMargins(preset, withoutFill))
+            assertEquals(true, MagicProOptions.flattenGeometry(preset, false, withoutFill))
+            assertEquals(preset == 3, MagicProOptions.removeFingers(preset, defaults))
+            assertEquals(preset == 3, MagicProOptions.removeFingers(preset, withoutFill))
+        }
+    }
+
+    @Test
+    fun enablingFingerCleanupNeverChangesTheOtherEightPresets() {
+        val presets = ScanFilters.NAMES.indices
+        val bits = presets.map(MagicProOptions::fingerBit)
+        assertEquals(presets.count(), bits.distinct().size)
+        for (preset in presets) {
+            val bit = bits[preset]
+            val enabled = MagicProOptions.set(0, bit, true)
+            for (other in presets) {
+                assertEquals(other == preset, MagicProOptions.removeFingers(other, enabled))
+            }
+            assertEquals(0, MagicProOptions.set(enabled, bit, false))
+            assertEquals(0, bit and (MagicProOptions.FLATTEN or MagicProOptions.FILL))
+        }
+    }
+
+    @Test
+    fun switchingPresetsPersistsTheirIndividualFingerOptInsAndSharedGeometry() {
+        val app = RuntimeEnvironment.getApplication()
+        val document = Store(app).use { store ->
+            val id = store.append(0, "Preset choices", listOf("choices.jpg"))
+            val page = store.pages(id).single()
+            page.filter = 1
+            page.magicOptions = MagicProOptions.set(page.magicOptions, MagicProOptions.fingerBit(1), true)
+            page.magicOptions = MagicProOptions.set(page.magicOptions, MagicProOptions.FILL, false)
+            store.edit(page)
+            val switched = store.pages(id).single()
+            switched.filter = 2
+            assertEquals(false, MagicProOptions.removeFingers(switched.filter, switched.magicOptions))
+            assertEquals(false, MagicProOptions.fillMargins(switched.filter, switched.magicOptions))
+            switched.magicOptions = MagicProOptions.set(switched.magicOptions, MagicProOptions.fingerBit(2), true)
+            store.edit(switched)
+            id
+        }
+        Store(app).use { reopened ->
+            val saved = reopened.pages(document).single()
+            assertEquals(2, saved.filter)
+            assertEquals(false, MagicProOptions.fillMargins(saved.filter, saved.magicOptions))
+            assertEquals(listOf(1, 2, 3), ScanFilters.NAMES.indices.filter {
+                MagicProOptions.removeFingers(it, saved.magicOptions)
+            })
+            saved.filter = 1
+            saved.magicOptions = MagicProOptions.set(saved.magicOptions, MagicProOptions.fingerBit(1), false)
+            reopened.edit(saved)
+            val changed = reopened.pages(document).single()
+            assertEquals(1, changed.filter)
+            assertEquals(listOf(2, 3), ScanFilters.NAMES.indices.filter {
+                MagicProOptions.removeFingers(it, changed.magicOptions)
+            })
+        }
     }
 
     @Test
@@ -174,6 +224,72 @@ class ScanWorkspaceTest {
             val pages = reopened.pages(document)
             assertEquals(listOf(firstId, secondId), pages.map { it.id })
             assertEquals(MagicProOptions.set(MagicProOptions.DEFAULT, MagicProOptions.FINGERS, false), pages[1].magicOptions)
+        }
+    }
+
+    @Test
+    fun batchLookSharesGeometryAndActiveFingerChoiceWhileRetainingHiddenOptIns() {
+        val app = RuntimeEnvironment.getApplication()
+        Store(app).use { store ->
+            val document = store.append(0, "Separate finger choices", listOf("source.jpg", "target.jpg"))
+            val (source, target) = store.pages(document)
+            source.filter = 1
+            source.magicOptions = MagicProOptions.set(MagicProOptions.DEFAULT, MagicProOptions.FILL, false)
+            source.magicOptions = MagicProOptions.set(source.magicOptions, MagicProOptions.fingerBit(0), true)
+            source.magicOptions = MagicProOptions.set(source.magicOptions, MagicProOptions.fingerBit(1), true)
+            target.filter = 2
+            target.magicOptions = MagicProOptions.set(MagicProOptions.DEFAULT, MagicProOptions.fingerBit(3), false)
+            target.magicOptions = MagicProOptions.set(target.magicOptions, MagicProOptions.fingerBit(2), true)
+            store.edit(target)
+
+            store.edit(source, true)
+            val (selected, changed) = store.pages(document)
+            assertEquals(listOf(1, 1), listOf(selected.filter, changed.filter))
+            assertEquals(source.magicOptions, selected.magicOptions)
+            assertEquals(true, MagicProOptions.flattenGeometry(changed.filter, false, changed.magicOptions))
+            assertEquals(false, MagicProOptions.fillMargins(changed.filter, changed.magicOptions))
+            assertEquals(listOf(1, 2), ScanFilters.NAMES.indices.filter {
+                MagicProOptions.removeFingers(it, changed.magicOptions)
+            })
+
+            selected.magicOptions = MagicProOptions.set(selected.magicOptions, MagicProOptions.fingerBit(1), false)
+            store.edit(selected, true)
+            val savedTarget = store.pages(document)[1]
+            assertEquals(listOf(2), ScanFilters.NAMES.indices.filter {
+                MagicProOptions.removeFingers(it, savedTarget.magicOptions)
+            })
+        }
+    }
+
+    @Test
+    fun explicitBatchTurnAppliesTheSameRelativeDeltaToEachExistingRotation() {
+        val app = RuntimeEnvironment.getApplication()
+        Store(app).use { store ->
+            val doc = store.append(0, "Rotate remaining pages", listOf("rotate-a.jpg", "rotate-b.jpg", "rotate-c.jpg"))
+            val other = store.append(0, "Unrelated", listOf("rotate-unrelated.jpg"))
+            val pages = store.pages(doc)
+            val independent = store.pages(other).single()
+            val initial = listOf(1, 0, 3)
+            val corners = "0.1,0.2,0.9,0.1,0.9,0.9,0.1,0.8"
+            for ((index, page) in pages.withIndex()) {
+                page.turns = initial[index]
+                if (index == 1) page.corners = corners
+                if (index == 1) page.ink = "[{}]"
+                page.ocr = "before"
+                store.edit(page)
+            }
+            independent.turns = 2
+            store.edit(independent)
+
+            val selected = store.pages(doc).first()
+            selected.turns = 0
+            store.edit(selected, true, -1)
+            val rotated = store.pages(doc)
+            assertEquals(listOf(0, 3, 2), rotated.map { it.turns })
+            assertEquals(pages.map { it.id }, rotated.map { it.id })
+            assertEquals(listOf(Store.FULL, corners, Store.FULL), rotated.map { it.corners })
+            assertEquals("[{}]", rotated[1].ink)
+            assertEquals(2, store.pages(other).single().turns)
         }
     }
 

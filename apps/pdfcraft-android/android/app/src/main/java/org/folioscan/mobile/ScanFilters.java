@@ -78,8 +78,12 @@ public final class ScanFilters {
 
     /** The transient single-shot card uses the compact Rust look while the editor owns the master. */
     static Bitmap captureCard(Bitmap image, int preset, int brightness, int contrast, int detail) {
-        if (preset != 3) return apply(image, preset, brightness, contrast, detail);
-        FolioRust.apply(image, preset);
+        return captureCard(image, preset, brightness, contrast, detail, MagicProOptions.DEFAULT);
+    }
+
+    static Bitmap captureCard(Bitmap image, int preset, int brightness, int contrast, int detail, int options) {
+        if (preset != 3) return apply(image, preset, brightness, contrast, detail, null, options);
+        FolioRust.applyMagicPro(image, MagicProOptions.removeFingers(preset, options));
         return applyAdjustments(image, brightness, contrast, detail, null, false);
     }
 
@@ -95,6 +99,21 @@ public final class ScanFilters {
     static Bitmap apply(Bitmap image, int preset, int brightness, int contrast, int detail,
                         AdjustmentPreview preview, int magicOptions) {
         if (preset < 0 || preset >= NAMES.length) throw new IllegalArgumentException("Unknown filter");
+        // Skin evidence is available before B&W, grayscale or invert discard the original color.
+        Bitmap cleaned = preset != 3 && MagicProOptions.removeFingers(preset, magicOptions)
+                ? FolioRust.removeFingersCopy(image) : null;
+        if (cleaned == null) return applyLook(image, preset, brightness, contrast, detail, preview, magicOptions);
+        try {
+            Bitmap result = applyLook(cleaned, preset, brightness, contrast, detail, preview, magicOptions);
+            if (result == cleaned) cleaned = null;
+            return result;
+        } finally {
+            if (cleaned != null) cleaned.recycle();
+        }
+    }
+
+    private static Bitmap applyLook(Bitmap image, int preset, int brightness, int contrast, int detail,
+                                    AdjustmentPreview preview, int magicOptions) {
         boolean packed = preview != null && preview.packed();
         if (packed) PageAdjustments.quantizePreview(image);
         switch (preset) {
@@ -107,7 +126,7 @@ public final class ScanFilters {
                 break;
             case 3:
                 if (learnedAvailable()) image = ProPipeline.magicPro(app.getAssets(), image, magicOptions);
-                else FolioRust.applyMagicPro(image, (magicOptions & MagicProOptions.FINGERS) != 0);
+                else FolioRust.applyMagicPro(image, MagicProOptions.removeFingers(preset, magicOptions));
                 break;
             case 7:
                 Bitmap recovered = learnedAvailable() ? LegacyShadow.renderRecoveredClass(app.getAssets(), image) : null;

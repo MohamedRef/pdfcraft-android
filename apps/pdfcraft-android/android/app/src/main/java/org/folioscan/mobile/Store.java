@@ -216,6 +216,10 @@ final class Store extends SQLiteOpenHelper {
   }
 
   void edit(Page p, boolean applyToAll) {
+    edit(p, applyToAll, 0);
+  }
+
+  void edit(Page p, boolean applyToAll, int relativeTurns) {
     SQLiteDatabase db = getWritableDatabase();
     db.beginTransaction();
     try {
@@ -227,16 +231,24 @@ final class Store extends SQLiteOpenHelper {
             p.turns, p.filter, p.corners, p.ocr, p.brightness, p.contrast, p.sharpness, p.ink, p.ocr.isEmpty() ? "" : p.ocrLayout, p.curvedCrop ? 1 : 0, p.batchRender ? 1 : 0, p.magicOptions, p.id
           });
       if (applyToAll) {
-        db.execSQL("UPDATE pages SET filter=?,brightness=?,contrast=?,sharpness=?,magic_options=?,ocr='',ocr_layout='' WHERE doc=? AND id<>?"
-                + " AND (filter<>? OR brightness<>? OR contrast<>? OR sharpness<>? OR magic_options<>?)",
-            new Object[]{p.filter,p.brightness,p.contrast,p.sharpness,p.magicOptions,p.doc,p.id,p.filter,p.brightness,p.contrast,p.sharpness,p.magicOptions});
+        int optionMask = MagicProOptions.FLATTEN | MagicProOptions.FILL | MagicProOptions.fingerBit(p.filter);
+        int retainMask = ~optionMask;
+        int selectedOptions = p.magicOptions & optionMask;
+        db.execSQL("UPDATE pages SET filter=?,brightness=?,contrast=?,sharpness=?,magic_options=((magic_options & ?) | ?),ocr='',ocr_layout='' WHERE doc=? AND id<>?"
+                + " AND (filter<>? OR brightness<>? OR contrast<>? OR sharpness<>? OR (magic_options & ?)<>?)",
+            new Object[]{p.filter,p.brightness,p.contrast,p.sharpness,retainMask,selectedOptions,p.doc,p.id,p.filter,p.brightness,p.contrast,p.sharpness,optionMask,selectedOptions});
+        int rotation = ((relativeTurns % 4) + 4) % 4;
+        if (rotation != 0) {
+          db.execSQL("UPDATE pages SET turns=((turns+?+4)%4),ocr='',ocr_layout='' WHERE doc=? AND id<>?",
+              new Object[]{rotation,p.doc,p.id});
+        }
       }
       touch(p.doc);
       db.setTransactionSuccessful();
     } finally {
       db.endTransaction();
     }
-    if (p.filter == 3) MagicProOptionsDiagnostics.saved(p.magicOptions);
+    MagicProOptionsDiagnostics.saved(p.filter, p.magicOptions);
   }
 
   void swap(Page a, Page b) {

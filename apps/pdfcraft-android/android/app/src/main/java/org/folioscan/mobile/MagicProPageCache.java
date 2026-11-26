@@ -60,7 +60,7 @@ final class MagicProPageCache {
 
     static byte[] unmodifiedMaster(Store store, Store.Page page) throws IOException {
         if (page.filter != 3 || page.turns % 4 != 0 || page.brightness != 0 || page.contrast != 0 ||
-            page.sharpness != Store.NEUTRAL_DETAIL || page.magicOptions != MagicProOptions.DEFAULT || !(page.ink == null || page.ink.isEmpty() || page.ink.equals("[]")) ||
+            page.sharpness != Store.NEUTRAL_DETAIL || MagicProOptions.forFilter(3, page.magicOptions) != MagicProOptions.DEFAULT || !(page.ink == null || page.ink.isEmpty() || page.ink.equals("[]")) ||
             !useMaster(store, page)) return null;
         return fromMaster(store, page, true, file -> {
             byte[] jpeg = Files.readAllBytes(file.toPath());
@@ -82,7 +82,7 @@ final class MagicProPageCache {
         if (!source.isFile()) throw new IOException("Missing source page");
         // Store gives each source JPEG its own immutable name. A crop edit selects a different master.
         String key = digest(VERSION + "|" + source.getName() + "|" + source.length() + "|" +
-                            source.lastModified() + "|" + page.corners + "|" + page.magicOptions + ScanFilters.portableRecipe(store.context, 3));
+                            source.lastModified() + "|" + page.corners + "|" + MagicProOptions.forFilter(3, page.magicOptions) + ScanFilters.portableRecipe(store.context, 3));
         File trim = new File(keyDir, key + "-trim.jpg"), pro = new File(keyDir, key + "-pro.jpg");
         File wanted = enhanced ? pro : trim;
         IOException invalid = null;
