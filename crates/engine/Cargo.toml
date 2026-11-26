@@ -9,6 +9,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+rten-tensor = "0.26.0"
 rten = { version = "0.26.0", default-features = false, features = ["onnx_format"] }
 craft-docpath = { workspace = true }
 craft-image-codecs = { workspace = true }

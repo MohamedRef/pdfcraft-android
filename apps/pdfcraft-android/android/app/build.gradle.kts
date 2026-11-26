@@ -295,6 +295,8 @@ android {
         versionName = appVersion
         ndk { abiFilters.addAll(rustAbis) }
         externalNativeBuild.ndkBuild.arguments += "APP_STL=c++_static"
+        val preparedCv = rootDir.resolve("local-scan-runtime/bbca24041956/jni/arm64-v8a/libopencv.so")
+        if (preparedCv.isFile) externalNativeBuild.ndkBuild.arguments += "PDFCRAFT_WARP_OPENCV=${preparedCv.absolutePath}"
     }
 
     signingConfigs {
@@ -310,6 +312,11 @@ android {
 
     buildTypes {
         debug {
+            providers.gradleProperty("pdfcraftLocalDebugScanRuntime").orNull?.let { path ->
+                val cv = file(path).resolve("jni/arm64-v8a/libopencv.so")
+                require(cv.isFile) { "Missing comparison pack OpenCV" }
+                externalNativeBuild.ndkBuild.arguments += "PDFCRAFT_WARP_OPENCV=${cv.absolutePath}"
+            }
             applicationIdSuffix = ".debug"
             // the pseudo-languages (English with accents, mirrored text) show any text not yet in strings.xml
             isPseudoLocalesEnabled = true

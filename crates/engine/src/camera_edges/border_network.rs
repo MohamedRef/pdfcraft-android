@@ -54,11 +54,27 @@ impl BorderNetwork {
         work: (usize, usize),
         mode: BorderInputMode,
     ) -> Result<Option<Vec<u8>>, String> {
+        self.mask_plane(rgba, source, stride, work, mode, usize::from(matches!(mode, BorderInputMode::Book)))
+    }
+
+    /// Book spread detection uses book preprocessing but reads the outside border plane.
+    pub fn book_outer_mask(&self, rgba: &[u8], source: (usize, usize), stride: usize, work: (usize, usize)) -> Result<Option<Vec<u8>>, String> {
+        self.mask_plane(rgba, source, stride, work, BorderInputMode::Book, 0)
+    }
+
+    fn mask_plane(
+        &self,
+        rgba: &[u8],
+        source: (usize, usize),
+        stride: usize,
+        work: (usize, usize),
+        mode: BorderInputMode,
+        channel: usize,
+    ) -> Result<Option<Vec<u8>>, String> {
         let Some(input) = border_input::prepare(rgba, source, stride, work, mode) else {
             return Ok(None);
         };
         let planes = self.forward(&input)?;
-        let channel = usize::from(matches!(mode, BorderInputMode::Book));
         border_mask::decode_probabilities(planes.into_iter(), SIDE, work.0, work.1, channel)
             .map(Some)
             .ok_or_else(|| "invalid page-border working dimensions".into())

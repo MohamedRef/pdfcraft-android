@@ -12,6 +12,21 @@ impl ScanBorderNetwork {
         BorderNetwork::load(onnx).map(|model| Arc::new(Self(model))).map_err(MobileError::Command)
     }
 
+    pub fn book_outer_mask(
+        &self,
+        rgba: Vec<u8>,
+        width: u32,
+        height: u32,
+        stride: u32,
+        work_width: u32,
+        work_height: u32,
+    ) -> Result<Vec<u8>, MobileError> {
+        self.0
+            .book_outer_mask(&rgba, (width as usize, height as usize), stride as usize, (work_width as usize, work_height as usize))
+            .map(Option::unwrap_or_default)
+            .map_err(MobileError::Command)
+    }
+
     pub fn geometry(
         &self,
         rgba: Vec<u8>,

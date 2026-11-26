@@ -268,4 +268,8 @@
     <string name="scan_caption_live_filter">Live filter preview</string>
     <string name="scan_lab_capture_card">Show the cropped and filtered page after capture</string>
     <string name="scan_lab_model_camera_bounds">Use the page model for camera framing and cropping</string>
+    <string name="scan_caption_magic_flatten">Flatten page</string>
+    <string name="scan_caption_magic_fill">Fill margins</string>
+    <string name="scan_caption_magic_remove_fingers">Remove fingers</string>
+    <string name="scan_caption_batch_edit">Batch Edit</string>
 </resources>

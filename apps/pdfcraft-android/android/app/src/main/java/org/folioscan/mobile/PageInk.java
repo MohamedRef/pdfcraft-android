@@ -114,13 +114,14 @@ final class PageInk {
         LinearLayout panel=new LinearLayout(a);panel.setOrientation(LinearLayout.VERTICAL);panel.setBackgroundColor(DARK);
         LinearLayout header=row(a),tools=row(a);
         InkView sheet=new InkView(a,preview,page);
+        final int[] stagedMagicOptions = {page.magicOptions};
         Button cancel=button(a,a.getString(R.string.scan_caption_cancel),dialog::dismiss);
         TextView title=new TextView(a);title.setText(signing?a.getString(R.string.scan_caption_sign):a.getString(R.string.scan_caption_markup));title.setTextColor(WHITE);title.setTextSize(20);title.setGravity(Gravity.CENTER);
         Button done=button(a,a.getString(R.string.scan_caption_done),()->{
             try{
                 String value=encode(sheet.strokes);
-                String old=page.ink;page.ink=value;page.ocr="";page.ocrLayout="";
-                try{a.store.edit(page);}catch(RuntimeException e){page.ink=old;throw e;}
+                String old=page.ink; int oldOptions=page.magicOptions; page.ink=value; page.magicOptions=stagedMagicOptions[0]; page.ocr="";page.ocrLayout="";
+                try{a.store.edit(page);}catch(RuntimeException e){page.ink=old;page.magicOptions=oldOptions;throw e;}
                 dialog.dismiss();refresh.run();
             }catch(Exception e){a.error(e);}
         });
@@ -129,6 +130,10 @@ final class PageInk {
         tools.addView(button(a,a.getString(R.string.scan_caption_pen),()->{sheet.color=0xff202020;sheet.width=.006f;sheet.effect="ink";}));
         tools.addView(button(a,a.getString(R.string.scan_caption_blue),()->{sheet.color=0xff164aa6;sheet.width=.006f;sheet.effect="ink";}));
         if(!signing)tools.addView(button(a,a.getString(R.string.scan_caption_highlight),()->{sheet.color=0x72ffcc00;sheet.width=.052f;sheet.effect="ink";}));
+        if (!signing && page.filter == 3) {
+            tools.addView(optionButton(a, a.getString(R.string.scan_caption_magic_fill), stagedMagicOptions, MagicProOptions.FILL));
+            tools.addView(optionButton(a, a.getString(R.string.scan_caption_magic_remove_fingers), stagedMagicOptions, MagicProOptions.FINGERS));
+        }
         if(!signing){
             tools.addView(button(a,"Whiteout",()->sheet.eraseTool(false)));
             tools.addView(button(a,"Erase rectangle",()->sheet.eraseTool(true)));
@@ -144,6 +149,15 @@ final class PageInk {
         dialog.setContentView(panel);dialog.setOnDismissListener(ignored->{preview.recycle();sheet.matte.recycle();});dialog.show();
         Window win=dialog.getWindow();if(win!=null){win.setBackgroundDrawableResource(android.R.color.black);win.setLayout(-1,-1);}
     }
+    private static android.widget.CheckBox optionButton(ScanActivity activity, String label, int[] staged, int bit) {
+        android.widget.CheckBox toggle = new android.widget.CheckBox(activity);
+        toggle.setText(label);
+        toggle.setTextColor(WHITE);
+        toggle.setChecked(MagicProOptions.has(staged[0], bit));
+        toggle.setOnCheckedChangeListener((view, checked) -> staged[0] = MagicProOptions.set(staged[0], bit, checked));
+        return toggle;
+    }
+
     private static LinearLayout row(ScanActivity a){LinearLayout l=new LinearLayout(a);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
     private static Button button(ScanActivity a,String text,Runnable action){Button b=new Button(a,null,android.R.attr.borderlessButtonStyle);b.setText(text);b.setTextColor(WHITE);b.setAllCaps(false);b.setOnClickListener(v->action.run());return b;}
 

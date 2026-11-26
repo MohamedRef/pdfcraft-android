@@ -42,6 +42,7 @@ public final class ScanActivity extends Activity {
   int docTab = 0;
   DocumentSurface docSurface;
   int nextEditor = EditorSurface.EDIT;
+  boolean batchEditOnOpen = false;
   Bundle restoredEditor;
   final ExecutorService worker = Executors.newSingleThreadExecutor();
   final Handler handler = new Handler(Looper.getMainLooper());
@@ -239,7 +240,7 @@ public final class ScanActivity extends Activity {
 
   void retake(Store.Page p) {
     replacePage = p.id;
-    replacementLook = new int[]{p.filter,p.brightness,p.contrast,p.sharpness};
+    replacementLook = new int[]{p.filter,p.brightness,p.contrast,p.sharpness,p.magicOptions};
     openCamera(p.doc);
   }
 
@@ -619,8 +620,8 @@ public final class ScanActivity extends Activity {
                     "UPDATE pages SET corners=?,filter=?,gallery_pending=?,batch_render=?,turns=? WHERE file=?",
                     new Object[] {scene.crops.get(i), defaultMode, saveGallery ? 1 : 0, files.size() > 1 || (old != null && old.batchRender) ? 1 : 0, uprightTurns[i], files.get(i)});
               if (old != null && look != null) {
-                db.execSQL("UPDATE pages SET filter=?,brightness=?,contrast=?,sharpness=? WHERE id=?",
-                    new Object[]{look[0],look[1],look[2],look[3],old.id});
+                db.execSQL("UPDATE pages SET filter=?,brightness=?,contrast=?,sharpness=?,magic_options=? WHERE id=?",
+                    new Object[]{look[0],look[1],look[2],look[3],look.length > 4 ? look[4] : MagicProOptions.DEFAULT,old.id});
               }
               store.rememberSources(used, scene.originals);
               db.setTransactionSuccessful();

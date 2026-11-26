@@ -48,6 +48,10 @@ fn luma([r, g, b]: [u8; 3]) -> i32 {
 }
 
 pub fn apply(page: &Rgb, look: Look, strength: u8) -> Option<Vec<u8>> {
+    apply_with_finger_removal(page, look, strength, true)
+}
+
+pub fn apply_with_finger_removal(page: &Rgb, look: Look, strength: u8, remove_fingers: bool) -> Option<Vec<u8>> {
     let (w, h) = (page.width as usize, page.height as usize);
     if w == 0 || h == 0 || w.checked_mul(h)?.checked_mul(3)? != page.data.len() {
         return None;
@@ -73,7 +77,7 @@ pub fn apply(page: &Rgb, look: Look, strength: u8) -> Option<Vec<u8>> {
         Look::MagicPro => {
             let data = crate::magic_pro::apply(pixels, w, h);
             let mut enhanced = Rgb { width: page.width, height: page.height, data };
-            if w.min(h) >= 224 && crate::defects::remove_fingers_magic_pro(&mut enhanced).filled == 0 {
+            if remove_fingers && w.min(h) >= 224 && crate::defects::remove_fingers_magic_pro(&mut enhanced).filled == 0 {
                 // Whitening can remove the skin colour used for detection. The portable look
                 // preserves page coordinates, so a source mask can be filled on the toned page.
                 if let Some(mut found) = crate::defects::find(page, None) {

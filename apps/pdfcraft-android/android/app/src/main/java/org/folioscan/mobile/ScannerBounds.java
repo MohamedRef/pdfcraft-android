@@ -29,10 +29,14 @@ final class ScannerBounds {
 
     /** Returns a separately owned corrected bitmap, or null if an actual trim is needed. */
     static Bitmap correctFullFrame(Context context, Bitmap source, float[] quad) {
+        return correctFullFrame(context, source, quad, true);
+    }
+
+    static Bitmap correctFullFrame(Context context, Bitmap source, float[] quad, boolean fillMargins) {
         int w = source.getWidth(), h = source.getHeight();
         int[] q = pixels(quad, w, h);
         if (q == null || needsTrim(q, w, h)) return null;
-        Bitmap warped = PagePrewarp.correct(context.getAssets(), source, false).image;
+        Bitmap warped = PagePrewarp.correct(context.getAssets(), source, false, 1, fillMargins).image;
         if (warped == source) return source.copy(Bitmap.Config.ARGB_8888, true);
         if (warped.getWidth() == w && warped.getHeight() == h) return warped;
         try {

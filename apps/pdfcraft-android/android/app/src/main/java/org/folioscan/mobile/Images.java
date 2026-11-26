@@ -191,13 +191,17 @@ final class Images {
     try {
       float[] quad = p.corners == null || CaptureScenes.preserveSource(p.corners) ? null : corners(p.corners);
       boolean learned = LearnedCorners.available(store.context);
-      if (!learned && p.curvedCrop) {
+      boolean flattenPage = MagicProOptions.flattenGeometry(p.filter, p.curvedCrop, p.magicOptions);
+      boolean fullFrameWarp = p.filter != 3 || flattenPage;
+      if (!learned && flattenPage) {
         ClassicRectifier.CurveGrid grid = CurvedPage.fit(store.context, file, p.corners, source, quad, limit == 0 && preview == null);
-        if (grid != null) return ClassicRectifier.render(source, quad, limit, preview, grid);
+        if (grid != null) return ClassicRectifier.render(source, quad, limit, preview, grid, MagicProOptions.fillMargins(p.filter, p.magicOptions));
       }
-      Bitmap rectified = learned && quad != null ? ScannerBounds.correctFullFrame(store.context, source, quad) : null;
-      if (rectified == null && p.curvedCrop && learned && quad != null)
-        rectified = CurvedOutline.correctScanner(store.context, source, quad);
+      boolean fillMargins = MagicProOptions.fillMargins(p.filter, p.magicOptions);
+      Bitmap rectified = learned && fullFrameWarp && quad != null
+          ? ScannerBounds.correctFullFrame(store.context, source, quad, fillMargins) : null;
+      if (rectified == null && flattenPage && learned && quad != null)
+        rectified = CurvedOutline.correctScanner(store.context, source, quad, fillMargins);
       if (rectified == null && quad == null) rectified = source.copy(Bitmap.Config.ARGB_8888, true);
       if (rectified != null) {
         int w = rectified.getWidth(), h = rectified.getHeight();
@@ -216,7 +220,7 @@ final class Images {
           rectified.recycle();
           rectified = limited;
         }
-      } else rectified = ClassicRectifier.render(source, quad, limit, preview);
+      } else rectified = ClassicRectifier.render(source, quad, limit, preview, null, MagicProOptions.fillMargins(p.filter, p.magicOptions));
       return rectified;
     } finally {
       source.recycle();
@@ -229,7 +233,7 @@ final class Images {
       dest.recycle();
       dest = mutable;
     }
-    Bitmap processed = ScanFilters.apply(dest, preset, p.brightness, p.contrast, p.sharpness, preview);
+    Bitmap processed = ScanFilters.apply(dest, preset, p.brightness, p.contrast, p.sharpness, preview, p.magicOptions);
     if (processed != dest) {
       dest.recycle();
       dest = processed;

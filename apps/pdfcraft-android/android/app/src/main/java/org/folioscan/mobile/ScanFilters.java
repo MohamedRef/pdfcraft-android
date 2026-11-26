@@ -89,6 +89,11 @@ public final class ScanFilters {
 
     static Bitmap apply(Bitmap image, int preset, int brightness, int contrast, int detail,
                         AdjustmentPreview preview) {
+        return apply(image, preset, brightness, contrast, detail, preview, MagicProOptions.DEFAULT);
+    }
+
+    static Bitmap apply(Bitmap image, int preset, int brightness, int contrast, int detail,
+                        AdjustmentPreview preview, int magicOptions) {
         if (preset < 0 || preset >= NAMES.length) throw new IllegalArgumentException("Unknown filter");
         boolean packed = preview != null && preview.packed();
         if (packed) PageAdjustments.quantizePreview(image);
@@ -101,8 +106,8 @@ public final class ScanFilters {
                 image = applyMagicColor(image, magicColorSelector(fastestCpuKHz()));
                 break;
             case 3:
-                if (learnedAvailable()) image = ProPipeline.magicPro(app.getAssets(), image);
-                else FolioRust.apply(image, preset);
+                if (learnedAvailable()) image = ProPipeline.magicPro(app.getAssets(), image, magicOptions);
+                else FolioRust.applyMagicPro(image, (magicOptions & MagicProOptions.FINGERS) != 0);
                 break;
             case 7:
                 Bitmap recovered = learnedAvailable() ? LegacyShadow.renderRecoveredClass(app.getAssets(), image) : null;

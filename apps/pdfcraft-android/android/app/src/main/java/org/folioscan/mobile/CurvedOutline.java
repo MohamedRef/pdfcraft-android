@@ -15,16 +15,20 @@ final class CurvedOutline {
   }
 
   static Bitmap correctScanner(Context context, Bitmap source, float[] reference) {
+    return correctScanner(context, source, reference, true);
+  }
+
+  static Bitmap correctScanner(Context context, Bitmap source, float[] reference, boolean fillMargins) {
     if (reference == null || reference.length != 8 || !Images.valid(reference)) return null;
     if (!LearnedCorners.available(context)) return null;
     int[] crop = BorderGeometry.orderForDewarp(
         sourceCorners(reference, source.getWidth(), source.getHeight()));
     CurvedOutline outline = detect(context, source, crop);
     if (outline != null) {
-      Bitmap result = outline.render(context, source);
+      Bitmap result = outline.render(context, source, fillMargins);
       if (result != source) return result;
     }
-    return unmasked(context, source, crop, true);
+    return unmasked(context, source, crop, true, fillMargins);
   }
 
   static int[] sourceCorners(float[] reference, int w, int h) {
@@ -34,13 +38,17 @@ final class CurvedOutline {
   }
 
   static Bitmap unmasked(Context context, Bitmap source, int[] crop, boolean enlarge) {
+    return unmasked(context, source, crop, enlarge, true);
+  }
+
+  static Bitmap unmasked(Context context, Bitmap source, int[] crop, boolean enlarge, boolean fillMargins) {
     int[] size = targetSize(crop, enlarge);
     if (size == null) return null;
     Bitmap flat = Bitmap.createBitmap(size[0], size[1], Bitmap.Config.ARGB_8888);
     Bitmap result = null;
     try {
       if (!rectifyPage(source, crop, flat)) return null;
-      result = PagePrewarp.correct(context.getAssets(), flat, false, enlarge ? 1 : 4).image;
+      result = PagePrewarp.correct(context.getAssets(), flat, false, enlarge ? 1 : 4, fillMargins).image;
       return result;
     } finally {
       if (result != flat) flat.recycle();
@@ -54,7 +62,8 @@ final class CurvedOutline {
     if (mw < 2 || mh < 2) return null;
     float[] input = prepare(leaf, mw, mh);
     if (input == null) return null;
-    float[] mask = ProCpu.forward(context.getAssets(), GRAPH, input, SIDE * SIDE);
+    float[] mask = RustBookNetwork.curveOutlineIfAvailable(context.getAssets(), input);
+    if (mask == null) mask = ProCpu.forward(context.getAssets(), GRAPH, input, SIDE * SIDE);
     int[] contour = extract(mask, mw, mh, scale, w, h);
     if (contour == null) return null;
     byte[] paper = raster(projectForOverlap(contour, w, h), SIDE, SIDE, false);
@@ -118,7 +127,7 @@ final class CurvedOutline {
     return new int[]{w, h};
   }
 
-  Bitmap render(Context context, Bitmap leaf) {
+  Bitmap render(Context context, Bitmap leaf, boolean fillMargins) {
     int[] size = targetSize(crop);
     if (size == null) return leaf;
     Bitmap rectified = Bitmap.createBitmap(size[0], size[1], Bitmap.Config.ARGB_8888);
@@ -128,7 +137,7 @@ final class CurvedOutline {
       if (outside == null) return leaf;
       // Fresh local configuration selects the old Java session, which calls the FALSE model
       // constructor through InitDewarpContext.
-      result = BookDewarp.apply(context, rectified, outside, false, true);
+      result = BookDewarp.apply(context, rectified, outside, false, fillMargins);
       return result;
     } finally {
       if (result != rectified) rectified.recycle();

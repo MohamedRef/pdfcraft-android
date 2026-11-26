@@ -117,6 +117,7 @@ fn portable_magic_pro_fills_a_thumb_that_loses_its_colour_after_whitening() {
     let actual = folio_apply(&page, Look::MagicPro, 100).unwrap();
     assert_eq!(actual, cleaned.data);
     assert_ne!(actual, tone);
+    assert_eq!(crate::folio_apply_with_finger_removal(&page, Look::MagicPro, 100, false).unwrap(), tone);
     let printed_line = (((H - 200) * W + 750) * 3) as usize;
     assert_eq!(&actual[printed_line..printed_line + 120], &tone[printed_line..printed_line + 120]);
 }

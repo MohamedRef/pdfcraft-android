@@ -82,6 +82,13 @@ pub fn folio_filter_rgb(rgb: Vec<u8>, width: u32, height: u32, preset: i32) -> R
     pdfcraft_scan::folio_apply(&Rgb { width, height, data: rgb }, look, 100).ok_or_else(|| MobileError::Command("invalid scan image size".into()))
 }
 
+/// Apply the portable Magic Pro tone with the editor's per-page finger setting.
+#[uniffi::export]
+pub fn folio_magic_pro_rgb(rgb: Vec<u8>, width: u32, height: u32, remove_fingers: bool) -> Result<Vec<u8>, MobileError> {
+    pdfcraft_scan::folio_apply_with_finger_removal(&Rgb { width, height, data: rgb }, Look::MagicPro, 100, remove_fingers)
+        .ok_or_else(|| MobileError::Command("invalid scan image size".into()))
+}
+
 /// Pixels changed by the learned look's conservative pre-normalization finger pass.
 #[derive(uniffi::Record)]
 pub struct FingerRemovalPixels {

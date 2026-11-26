@@ -67,6 +67,16 @@ final class DocumentSurface {
     title.setFocusable(true);
     head.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
     title.setOnClickListener(v -> rename());
+    boolean multi = a.docTab == 0 && pages.size() > 1;
+    if (multi) {
+      TextView batch = label(a.getString(R.string.scan_caption_batch_edit), 12, INK);
+      batch.setSingleLine(true);
+      batch.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      batch.setContentDescription(a.getString(R.string.scan_caption_batch_edit));
+      batch.setFocusable(true);
+      batch.setOnClickListener(v -> batchEdit());
+      head.addView(batch, new LinearLayout.LayoutParams(dp(88), -1));
+    }
     button(head, "⋮", a.getString(R.string.scan_caption_document_options), 40, this::more);
     LinearLayout tabs = new LinearLayout(a);
     container.addView(tabs, new LinearLayout.LayoutParams(-1, dp(46)));
@@ -88,7 +98,6 @@ final class DocumentSurface {
             a.draw();
           });
     }
-    boolean multi = a.docTab == 0 && pages.size() > 1;
     if (multi) {
       GridView grid = new GridView(a);
       grid.setNumColumns(2);
@@ -142,7 +151,7 @@ final class DocumentSurface {
             tile.setLayoutParams(new AbsListView.LayoutParams(-1, height));
             int viewWidth = parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight();
             int previewPixels = Math.max(height, multi ? viewWidth/2 : viewWidth);
-            String token = p.file + ":" + i + ":" + previewPixels;
+            String token = p.file + ":" + i + ":" + p.filter + ":" + p.magicOptions + ":" + p.brightness + ":" + p.contrast + ":" + p.sharpness + ":" + previewPixels;
             iv.setTag(token);
             a.worker.execute(
                 () -> {
@@ -211,6 +220,14 @@ final class DocumentSurface {
 
   int current() {
     return Math.min(Math.max(0, list.getFirstVisiblePosition()), Math.max(0, pages.size() - 1));
+  }
+
+  void batchEdit() {
+    if (pages.size() < 2) return;
+    a.active = pages.get(0).id;
+    a.nextEditor = EditorSurface.FILTER;
+    a.batchEditOnOpen = true;
+    a.draw();
   }
 
   void open(int index) {
