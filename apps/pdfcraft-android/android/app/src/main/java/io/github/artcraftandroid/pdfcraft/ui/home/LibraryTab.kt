@@ -55,6 +55,7 @@ import io.github.artcraftandroid.pdfcraft.engine.LibraryItem
 import io.github.artcraftandroid.pdfcraft.engine.SearchHit
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.BarIcon
+import io.github.artcraftandroid.pdfcraft.ui.DisplayText
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import io.github.artcraftandroid.pdfcraft.ui.PdfDialog
 import io.github.artcraftandroid.pdfcraft.ui.PdfField
@@ -286,9 +287,8 @@ private fun HitRow(vm: AppViewModel, hit: SearchHit, query: String) {
             Text(where, color = c.accent, fontSize = 12.sp)
         }
         if (hit.kind != HitKind.Name) {
-            val s = hit.snippet
-            val start = hit.start.coerceIn(0, s.length)
-            val end = (hit.start + hit.length).coerceIn(start, s.length)
+            // #816: symbol-font characters from the page would show as empty "no glyph" boxes
+            val (s, start, end) = remember(hit) { DisplayText.cleanAround(hit.snippet, hit.start, hit.start + hit.length) }
             Text(buildAnnotatedString {
                 append(s.substring(0, start))
                 pushStyle(SpanStyle(fontWeight = FontWeight.Bold, background = Color(0x66FFEB3B)))
