@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Compact page tools in the scanner editor
+
+Enhance and Adjust float a narrow translucent capsule at the lower edge of the page preview. Android 12 and later can diffuse the page behind the controls in hardware. Markup places the same switches below its drawable area so the entire page accepts ink. Each labeled switch has a touch target at least 48 dp tall, reports its checked state to Android accessibility and shows a short underline when enabled. Flattening and margin fill follow the page. Each look remembers its own finger cleanup setting, initially enabled in Magic Pro. Crop also offers flattening and quarter-turn rotation.
+
 ## Shutter preview and scanner page review in 0.0.48-beta.9 (48092)
 
 Single capture holds the last Camera2 preview buffer in its existing TextureView while the still request completes. The display uses the camera preview's original transform. The previous build enlarged a 480-pixel copy of that view. Single and Batch now prepare their transient page card for the actual viewport and crop, with at most 1.6 million output pixels and 4 million decoded source pixels. The crop detector keeps its original input size. The saved JPEG still comes directly from Camera2. The existing capture-card option controls the animation.
