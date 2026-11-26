@@ -35,6 +35,7 @@ pub mod scan;
 pub mod scan_book;
 pub mod scan_first;
 pub mod scan_folio;
+pub mod scan_preview_pixels;
 pub mod scan_shutter;
 pub mod scan_inspect;
 pub mod scan_model_timing;

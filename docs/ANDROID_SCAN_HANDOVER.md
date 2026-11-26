@@ -1,5 +1,10 @@
 # Scanner: handover
 
+## Camera preview pixel conversion
+
+The existing Camera2 preview now converts its sensor-oriented NV21 buffer to an RGBA bitmap in the shared Rust engine. The Android caller retains the camera crop, row stride and existing display transform. On an ARM64 emulator the shared converter matched the previous decoder for all 16,777,216 possible 8-bit Y/U/V triples (67,108,864 channel comparisons). The Android bitmap entry also matched on a cropped image with padded planes. Buffer copying across the Android bridge adds overhead. Physical sensor timing, document selection and outline stability require separate camera tests.
+
+
 ## Gallery boundaries and Pro editor trim
 
 The portable gallery looks for the foreground sheet first. For other photos it can use the bundled document-edge network. Camera preview retains its existing path. On 37 held-out gallery photographs the mean intersection-over-union against the reference crop improved from 0.727 to 0.808. On 30 separately labelled SmartDoc photos it rose from 0.674 to 0.947. The original and the portable app still select different corners on some photos.
