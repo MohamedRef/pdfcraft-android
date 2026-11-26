@@ -60,8 +60,9 @@ final class MagicProPageCache {
 
     static byte[] unmodifiedMaster(Store store, Store.Page page) throws IOException {
         if (page.filter != 3 || page.turns % 4 != 0 || page.brightness != 0 || page.contrast != 0 ||
-            page.sharpness != Store.NEUTRAL_DETAIL || MagicProOptions.forFilter(3, page.magicOptions) != MagicProOptions.DEFAULT || !(page.ink == null || page.ink.isEmpty() || page.ink.equals("[]")) ||
+            page.sharpness != Store.NEUTRAL_DETAIL || !(page.ink == null || page.ink.isEmpty() || page.ink.equals("[]")) ||
             !useMaster(store, page)) return null;
+        // The cached master already includes this page's active geometry and cleanup choices.
         return fromMaster(store, page, true, file -> {
             byte[] jpeg = Files.readAllBytes(file.toPath());
             int end = jpeg.length;
