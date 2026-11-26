@@ -1656,6 +1656,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (scanPages.isEmpty()) io.github.artcraftandroid.pdfcraft.ui.scan.ScanCaptures.startedFrom = from
         Diag.event(DiagArea.Scan, "scan_start", "workspace" to scanLab.options.scanWorkspace, "from" to from.id, "picker" to photos, "pages" to scanPages.size)
         if (scanLab.options.scanWorkspace && scanPages.isEmpty() && scanRestoring == null) {
+            home.showScanner()
             val intent = Intent(getApplication<Application>(), org.folioscan.mobile.ScanActivity::class.java)
             intent.putExtra(org.folioscan.mobile.ScanActivity.EXTRA_INSERT, insertScanAt != null)
             intent.action = if (photos) org.folioscan.mobile.ScanActivity.ACTION_PHOTOS else org.folioscan.mobile.ScanActivity.ACTION_CAMERA
@@ -1670,7 +1671,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     internal fun openScanLibrary() {
-        intents.trySend(Intent(getApplication<Application>(), org.folioscan.mobile.ScanActivity::class.java))
+        if (document != null) tabs.openAnother()
+        home.showScanner()
     }
 
     internal fun onScanWorkspaceClosed(uri: Uri?, inserting: Boolean) {

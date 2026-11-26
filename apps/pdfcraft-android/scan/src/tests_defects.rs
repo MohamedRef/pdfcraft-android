@@ -1,7 +1,7 @@
 //! Fingers, glare and stains (#306), on pages drawn here: what is found, what is filled, and
 //! that nothing over print is filled.
 
-use crate::defects::{fill_blank, fill_fingers, find, normalise_stains, remove_fingers};
+use crate::defects::{fill_blank, fill_fingers, find, normalise_stains, remove_fingers, remove_fingers_magic_pro};
 use crate::warp::Rgb;
 
 const W: u32 = 1200;
@@ -57,6 +57,18 @@ fn finger_from_bottom(page: &mut Rgb, cx: u32, width: u32, length: u32) {
             }
             let shade = 1.0 - 0.15 * (dx / r).powi(2);
             set(page, x, y, [(212.0 * shade) as u8, (160.0 * shade) as u8, (128.0 * shade) as u8]);
+        }
+    }
+}
+
+fn finger_from_bottom_colour(page: &mut Rgb, cx: u32, width: u32, length: u32, colour: [u8; 3]) {
+    let r = width as f32 / 2.0;
+    for y in H - length..H {
+        for x in cx - width / 2..cx + width / 2 {
+            let dx = x as f32 - cx as f32;
+            let tip = (H - length) as f32 + r;
+            if (y as f32) < tip && dx.hypot(y as f32 - tip) > r { continue; }
+            set(page, x, y, colour);
         }
     }
 }
@@ -490,6 +502,82 @@ fn a_thumb_with_a_side_in_shadow_is_filled_whole() {
     }
     for (x, y) in [(150, 200), (400, 1095), (1040, 600)] {
         assert_eq!(get(&page, x, y), get(&before, x, y), "({x}, {y})");
+    }
+}
+
+#[test]
+fn magic_pro_fills_a_single_edge_finger_but_leaves_corner_color_patches() {
+    let mut thumb = printed();
+    finger_from_bottom(&mut thumb, 300, 110, 260);
+    let hit = remove_fingers_magic_pro(&mut thumb);
+    assert_eq!((hit.found, hit.filled), (1, 1));
+
+    // A candidate that spans the bottom and right edges resembles the crop-retained desk patch
+    // seen on folded or corner-cropped pages; Magic Pro leaves it for manual review.
+    let mut corner = printed();
+    finger_from_bottom(&mut corner, 1110, 180, 260);
+    let before = corner.clone();
+    let found = find(&corner, None).unwrap();
+    assert_eq!(found.fingers.len(), 1);
+    assert!(crate::defects::magic_pro_candidates(&corner, &found).is_empty());
+    let result = remove_fingers_magic_pro(&mut corner);
+    assert_eq!((result.found, result.filled), (1, 0));
+    assert!(same(&corner, &before));
+}
+
+#[test]
+fn magic_pro_leaves_a_yellow_marker_like_edge_patch() {
+    let mut page = printed();
+    finger_from_bottom_colour(&mut page, 300, 110, 260, [254, 220, 169]);
+    let found = find(&page, None).unwrap();
+    assert_eq!(found.fingers.len(), 1);
+    assert!(found.fingers[0].fills_clean());
+    assert!(crate::defects::magic_pro_candidates(&page, &found).is_empty());
+    let before = page.clone();
+    assert_eq!(remove_fingers_magic_pro(&mut page).filled, 0);
+    assert!(same(&page, &before));
+}
+
+#[test]
+fn magic_pro_does_not_fill_skin_tint_when_print_remains_visible_inside_mask() {
+    let mut page = printed();
+    finger_from_bottom(&mut page, 300, 110, 260);
+    // A tinted fold/overlap can resemble skin while the underlying lines remain readable.
+    print(&mut page, 275, 1370, 325, 1520);
+    let before = page.clone();
+    let found = find(&page, None).unwrap();
+    assert_eq!(found.fingers.len(), 1, "{:?}", found.fingers.iter().map(|r| (r.area, r.ragged)).collect::<Vec<_>>());
+    assert!(crate::defects::magic_pro_candidates(&page, &found).is_empty());
+    let report = remove_fingers_magic_pro(&mut page);
+    assert_eq!((report.found, report.filled), (1, 0), "{report:?}");
+    assert!(same(&page, &before));
+}
+
+#[test]
+fn magic_pro_leaves_shallow_coloured_borders_on_each_page_edge() {
+    use crate::defects::{Defects, Region, magic_pro_candidates};
+    let side = 240;
+    for rotation in 0..4 {
+        let mut page = Rgb { width: side as u32, height: side as u32, data: vec![245; side * side * 3] };
+        let mut pixels = Vec::new();
+        for x in 38..168 {
+            for y in 0..15 {
+                // Only a short segment of this long printed band meets the cut edge.
+                if y < 3 && !(80..113).contains(&x) { continue; }
+                let (px, py) = match rotation {
+                    0 => (x, y),
+                    1 => (side - 1 - y, x),
+                    2 => (side - 1 - x, side - 1 - y),
+                    _ => (y, side - 1 - x),
+                };
+                let i = py * side + px;
+                pixels.push(i);
+                page.data[i * 3..i * 3 + 3].copy_from_slice(&[215, 168, 142]);
+            }
+        }
+        let region = Region { area: pixels.len() as f32 / (side * side) as f32, pixels, covers_ink: false, ragged: 0.0 };
+        let found = Defects { work_width: side, work_height: side, fingers: vec![region], glare: vec![], stains: vec![] };
+        assert!(magic_pro_candidates(&page, &found).is_empty(), "rotation {rotation}");
     }
 }
 

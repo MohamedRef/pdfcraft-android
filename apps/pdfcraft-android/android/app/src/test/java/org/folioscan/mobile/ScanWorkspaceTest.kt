@@ -1,6 +1,9 @@
 package org.folioscan.mobile
 
 import android.app.Application
+import io.github.artcraftandroid.pdfcraft.core.ScanOutlineDecision
+import io.github.artcraftandroid.pdfcraft.core.ScanOutlineTweenInterface
+import io.github.artcraftandroid.pdfcraft.core.ScanPageTrackerInterface
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -12,36 +15,79 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 class ScanWorkspaceTest {
     @Test
-    fun drawingAnIsolatedCornerCorrectionKeepsCameraMotionImmediate() {
-        val old = floatArrayOf(.1f,.2f,.8f,.2f,.8f,.7f,.1f,.7f)
-        val single = old.clone().also { it[2] += .04f }
-        val out = FloatArray(8)
-        val transition = OutlineTransition()
-        transition.update(old, single, 1000, 1500, 100)
-        assertEquals(true, transition.draw(single, out, 350))
-        assertEquals(.82f, out[2], .0001f)
-        assertEquals(false, transition.draw(single, out, 600))
-        assertEquals(single.toList(), out.toList())
-        val moved = FloatArray(8) { old[it] + .035f }
-        transition.update(old, moved, 1000, 1500, 700)
-        assertEquals(false, transition.draw(moved, out, 700))
-        assertEquals(moved.toList(), out.toList())
+    fun liveGuidePreservesDetectorArrayIdentityAcrossRustDecisions() {
+        val page = floatArrayOf(.1f,.2f,.8f,.2f,.8f,.7f,.1f,.7f)
+        val duplicate = page.copyOf()
+        var decision = ScanOutlineDecision.ACCEPTED
+        var reset = false
+        var closed = false
+        val native = object : ScanPageTrackerInterface, AutoCloseable {
+            override fun observe(quad: List<Float>, width: Int, height: Int, now: Long): ScanOutlineDecision {
+                assertEquals(if (decision == ScanOutlineDecision.CLEARED) emptyList<Float>() else page.asList(), quad)
+                assertEquals(720, width)
+                assertEquals(1080, height)
+                assertEquals(160L, now)
+                return decision
+            }
+            override fun reset() { reset = true }
+            override fun close() { closed = true }
+        }
+        TrackedPageOutline(native).use { guide ->
+            fun see(q: FloatArray?) = guide.observe(q, 720, 1080, 160)
+            assertEquals(page, see(page))
+            decision = ScanOutlineDecision.HELD
+            assertEquals(page, see(duplicate))
+            assertEquals(false, guide.accepted(duplicate))
+            decision = ScanOutlineDecision.ACCEPTED
+            assertEquals(duplicate, see(duplicate))
+            assertEquals(true, guide.accepted(duplicate))
+            decision = ScanOutlineDecision.CLEARED
+            assertEquals(null, see(null))
+            assertEquals(false, guide.accepted(duplicate))
+            decision = ScanOutlineDecision.ACCEPTED
+            see(duplicate)
+            guide.reset()
+            assertEquals(true, reset)
+            assertEquals(false, guide.accepted(duplicate))
+        }
+        assertEquals(true, closed)
     }
 
     @Test
-    fun smallOpposingCornerJitterEasesAndNewPageAppearsImmediately() {
+    fun drawingUsesRustFramesWhileAnimatingThenPaintsTheExactTarget() {
         val page = floatArrayOf(.1f,.2f,.8f,.2f,.8f,.7f,.1f,.7f)
-        val jitter = page.clone().apply { this[0] += .006f; this[2] -= .006f }
-        val transition = OutlineTransition()
+        val next = page.copyOf().apply { this[2] += .04f }
+        val midpoint = page.copyOf().apply { this[2] += .02f }
         val out = FloatArray(8)
-        transition.update(page, jitter, 1000, 1400, 0)
-        assertEquals(true, transition.draw(jitter, out, 115))
-        assertEquals(.103f, out[0], .0001f)
-        assertEquals(.797f, out[2], .0001f)
-        val different = jitter.clone().apply { this[4] -= .3f }
-        transition.update(out, different, 1000, 1400, 140)
-        assertEquals(false, transition.draw(different, out, 140))
-        assertEquals(different.toList(), out.toList())
+        var samples = 0
+        var closed = false
+        val native = object : ScanOutlineTweenInterface, AutoCloseable {
+            override fun retarget(shown: List<Float>, target: List<Float>, width: Int, height: Int, now: Long, easePanJitter: Boolean): Boolean {
+                assertEquals(page.asList(), shown)
+                assertEquals(next.asList(), target)
+                assertEquals(1000, width)
+                assertEquals(1500, height)
+                assertEquals(100L, now)
+                assertEquals(false, easePanJitter)
+                return true
+            }
+            override fun sample(target: List<Float>, now: Long): List<Float> {
+                samples++
+                assertEquals(next.asList(), target)
+                return if (now == 350L) midpoint.asList() else emptyList()
+            }
+            override fun close() { closed = true }
+        }
+        OutlineTransition(native).use { transition ->
+            transition.update(page, next, 1000, 1500, 100, false)
+            assertEquals(true, transition.draw(next, out, 350))
+            assertEquals(midpoint.asList(), out.asList())
+            assertEquals(false, transition.draw(next, out, 600))
+            assertEquals(next.asList(), out.asList())
+            assertEquals(false, transition.draw(next, out, 610))
+            assertEquals(2, samples)
+        }
+        assertEquals(true, closed)
     }
 
     @Test

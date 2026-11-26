@@ -23,6 +23,7 @@
 //! `docs/ANDROID_SCAN_MAX_QUALITY.md`.
 
 use crate::warp::Rgb;
+use pdfcraft_engine::camera_edges::border_mask::resize_linear_u8 as resize;
 
 /// The side of the square DocRes computes its prompts on.
 pub const PROMPT_SIDE: usize = 1024;
@@ -86,42 +87,6 @@ fn stretch(plane: &[u8]) -> Vec<u8> {
     let shift = (-f64::from(lo) * scale) as f32;
     let scale = scale as f32;
     plane.iter().map(|&v| (f32::from(v) * scale + shift).round_ties_even().clamp(0.0, 255.0) as u8).collect()
-}
-
-/// Bilinear resize as OpenCV 5.0 does it for 8-bit pictures (`INTER_LINEAR`): pixel centres in
-/// single precision, the edge pixel repeated, no averaging when shrinking; weights in 1/2048, each
-/// rounded on its own; the rows' sums combined as its vector code does (a sixteenth of each sum,
-/// the products' high halves, then the last two bits rounded off). Checked against OpenCV on the
-/// fixtures, enlarging and shrinking: the same bytes.
-fn resize(src: &[u8], (sw, sh): (usize, usize), (dw, dh): (usize, usize)) -> Vec<u8> {
-    let taps = |s: usize, d: usize| -> Vec<(usize, usize, i64, i64)> {
-        let scale = 1.0 / (d as f64 / s as f64);
-        (0..d)
-            .map(|i| {
-                // in single precision, as OpenCV computes it; the indices are clamped but the
-                // weight is kept, which matters on the first and last rows
-                let f = ((i as f64 + 0.5) * scale - 0.5) as f32;
-                let x = f.floor();
-                let t = f - x;
-                let last = s as i64 - 1;
-                let x = x as i64;
-                let (x0, x1) = (x.clamp(0, last) as usize, (x + 1).clamp(0, last) as usize);
-                (x0, x1, ((1.0 - t) * 2048.0).round_ties_even() as i64, (t * 2048.0).round_ties_even() as i64)
-            })
-            .collect()
-    };
-    let (xs, ys) = (taps(sw, dw), taps(sh, dh));
-    let row =
-        |y: usize| -> Vec<i64> { xs.iter().map(|&(x0, x1, c0, c1)| i64::from(src[y * sw + x0]) * c0 + i64::from(src[y * sw + x1]) * c1).collect() };
-    let mut out = vec![0u8; dw * dh];
-    for (dy, &(y0, y1, b0, b1)) in ys.iter().enumerate() {
-        let (r0, r1) = (row(y0), row(y1));
-        for dx in 0..dw {
-            let v = (((b0 * (r0[dx] >> 4)) >> 16) + ((b1 * (r1[dx] >> 4)) >> 16) + 2) >> 2;
-            out[dy * dw + dx] = v.clamp(0, 255) as u8;
-        }
-    }
-    out
 }
 
 /// The largest value in a `size` × `size` square around each pixel (cut off at the borders, as

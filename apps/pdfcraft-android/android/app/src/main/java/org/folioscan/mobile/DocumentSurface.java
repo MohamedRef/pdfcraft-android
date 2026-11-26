@@ -55,11 +55,10 @@ final class DocumentSurface {
     button(
         head,
         "←",
-        a.getString(R.string.scan_caption_back_to_library),
+        a.getString(a.embeddedScan() ? R.string.scan_caption_back : R.string.scan_caption_back_to_library),
         46,
         () -> {
-          a.doc = 0;
-          a.draw();
+          a.onBackPressed();
         });
     TextView title = a.text(a.store.title(a.doc), 19, INK, false);
     title.setGravity(Gravity.CENTER_VERTICAL);
@@ -265,8 +264,7 @@ final class DocumentSurface {
                       a.getString(R.string.scan_caption_delete_this_document_and_its_pages),
                       () -> {
                         a.store.removeDoc(a.doc);
-                        a.doc = 0;
-                        a.draw();
+                        a.finish();
                       });
               }
             })

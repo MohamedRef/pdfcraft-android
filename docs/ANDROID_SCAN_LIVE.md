@@ -1,5 +1,7 @@
 # Scanner: the live page outline (#295)
 
+For the public Single/Batch Camera2 viewfinder, see the 26 November **Single and Batch document framing** section in [the scanner handover](ANDROID_SCAN_HANDOVER.md). It describes the bundled model, the independent auto-shutter sample timing, and the Scan testing control. The CameraX analysis path below has its own frame coordinates and preferences.
+
 While the in-app camera (#294, `ANDROID_SCAN_CAMERA.md`) shows, the page's outline follows it in
 the viewfinder, turns green when the shot is steady, and one line under the viewfinder says what
 to change. **Nothing here has run on a phone**: it was compiled, its logic tested on the JVM,

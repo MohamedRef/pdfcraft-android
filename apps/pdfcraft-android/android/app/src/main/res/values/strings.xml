@@ -86,8 +86,21 @@
     <!-- Home: the bottom bar's tabs (also the Files and Tools screens' titles) -->
     <string name="home_tab_home">Home</string>
     <string name="home_tab_files">Files</string>
+    <string name="home_tab_scanner">Scanner</string>
     <string name="home_tab_tools">Tools</string>
     <string name="home_tab_search">Search</string>
+    <string name="scanner_import_files">Import files</string>
+    <string name="scanner_settings">Scanner settings</string>
+    <string name="scanner_archive_title">Scan drafts</string>
+    <string name="scanner_refresh">Refresh</string>
+    <string name="scanner_search_hint">Search saved scans</string>
+    <string name="scanner_manage">Manage</string>
+    <string name="scanner_archive_empty">Your saved scans will appear here.</string>
+    <string name="scanner_untitled">Untitled scan</string>
+    <plurals name="scanner_page_count">
+        <item quantity="one">%1$d page</item>
+        <item quantity="other">%1$d pages</item>
+    </plurals>
 
     <!-- Home: header, welcome and the file lists -->
     <string name="home_settings">Settings</string>

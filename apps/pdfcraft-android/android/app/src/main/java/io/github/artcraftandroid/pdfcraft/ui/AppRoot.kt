@@ -68,7 +68,7 @@ import io.github.artcraftandroid.pdfcraft.ui.viewer.AdaptiveViewer
 
 /** Home or the viewer, and everything that can come over them: tools, settings, dialogs, snackbars. */
 @Composable
-fun AppRoot(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () -> Unit) {
+fun AppRoot(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () -> Unit, onViewerBack: (() -> Unit)? = null) {
     val c = pdfColors
     val doc = vm.document
     // a message about a document goes when that document leaves the front (#618)
@@ -94,7 +94,9 @@ fun AppRoot(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () -> 
     }
     // Back in the viewer closes the document (saving it) and returns to Home
     // (with other tabs open it goes Home and keeps them, #138)
-    androidx.activity.compose.BackHandler(enabled = doc != null && vm.tools.toolScreen == null) { vm.tabs.back() }
+    androidx.activity.compose.BackHandler(enabled = doc != null && vm.tools.toolScreen == null) {
+        if (onViewerBack != null) onViewerBack() else vm.tabs.back()
+    }
     // sideways, the camera cutout and the navigation bar sit at the sides: content stays between
     // them, on black, as the reference's does. With Extra Features' status bar in documents the
     // page goes under the camera too, as it does upright (#45): the viewer is laid out full width
@@ -102,7 +104,7 @@ fun AppRoot(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () -> 
     val fullWidthViewer = doc != null && vm.settings.statusBarInDocuments
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (fullWidthViewer && doc != null) {
-            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))) { androidx.compose.runtime.key(doc) { AdaptiveViewer(vm, doc) } }
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))) { androidx.compose.runtime.key(doc) { AdaptiveViewer(vm, doc, onViewerBack) } }
         }
         Box(
             Modifier.fillMaxSize()
@@ -112,7 +114,7 @@ fun AppRoot(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () -> 
             when {
                 fullWidthViewer -> Unit
                 // keyed on the document: another tab brings a fresh viewer, never this one's remembered state (#138)
-                doc != null -> androidx.compose.runtime.key(doc) { AdaptiveViewer(vm, doc) }
+                doc != null -> androidx.compose.runtime.key(doc) { AdaptiveViewer(vm, doc, onViewerBack) }
                 else -> HomeRoot(vm, onBrowse)
             }
             // documents still open in tabs (#138): HomeRoot shows the way back, above its bottom bar (#615)

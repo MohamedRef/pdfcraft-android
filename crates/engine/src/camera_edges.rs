@@ -8,9 +8,24 @@
 //! edge's own gradient direction, give or take a few degrees); pair two near-horizontal with two near-vertical lines; keep
 //! the quadrilaterals whose four sides lie on edges, and choose the largest.
 
+mod aperture;
+pub mod border_decode;
+pub mod border_input;
+pub mod border_refine;
 pub mod border_mask;
-pub(crate) mod border_input;
+pub mod border_network;
+pub mod colour;
+pub mod foreground;
+pub mod outline_motion;
+pub mod page_appearance;
 pub mod preview_pixels;
+mod outer_sheet;
+mod sampling;
+pub mod shutter;
+
+pub use aperture::is_aperture;
+pub use outer_sheet::outer_sheet;
+pub use sampling::outer_sheet_from_rgb;
 
 use pdfcraft_geom::perspective::{Point, order_quad};
 

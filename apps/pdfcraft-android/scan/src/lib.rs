@@ -25,7 +25,7 @@ pub mod defects;
 pub mod detect;
 pub mod folio_adjust;
 mod folio_edges;
-pub mod foreground;
+pub use pdfcraft_engine::camera_edges::{foreground, shutter};
 mod folio_filters;
 mod eco;
 mod magic_color;
@@ -33,7 +33,7 @@ mod magic_pro;
 pub mod folio_geometry;
 #[cfg(test)]
 mod tests_document_pixels;
-pub use folio_edges::detect_pixels as folio_detect_pixels;
+pub use folio_edges::{backlit_page, clear_backdrop, detect_pixels as folio_detect_pixels};
 pub use folio_filters::apply as folio_apply;
 pub mod encode;
 pub mod enhance;
@@ -69,7 +69,6 @@ mod quad;
 pub mod refine;
 pub mod shadow_network;
 pub mod sharpness;
-pub mod shutter;
 pub mod size;
 pub mod straightness;
 #[cfg(any(test, feature = "synth"))]

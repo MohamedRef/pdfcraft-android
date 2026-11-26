@@ -17,7 +17,7 @@ final class BookSpread {
     int h = height >= width ? Math.min(600, height) : (int)(height * scale);
     if (w < 10 || h < 10) return null;
     if (!LearnedCorners.available(context)) return FolioRust.bookLeaves(source, w, h, BookScanFacts.options(context).getBookGutter());
-    float[] input = prepare(source, w, h);
+    float[] input = LearnedCorners.prepareBook(source, w, h);
     float[] prediction = ProCpu.forwardCpu(context.getAssets(), "page-border", input, 0, 4);
     int side = (int)Math.sqrt(prediction.length / 2);
     if (side < 1 || 2 * side * side != prediction.length) return null;
@@ -225,6 +225,5 @@ final class BookSpread {
   }
 
   static native void fillEdgeFingers(Bitmap leaf);
-  private static native float[] prepare(Bitmap source,int width,int height);
   private static native byte[] grayPixels(Bitmap source,int width,int height);
 }

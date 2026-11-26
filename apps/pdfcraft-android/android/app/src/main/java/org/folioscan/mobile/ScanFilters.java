@@ -76,6 +76,13 @@ public final class ScanFilters {
         return image;
     }
 
+    /** The transient single-shot card uses the compact Rust look while the editor owns the master. */
+    static Bitmap captureCard(Bitmap image, int preset, int brightness, int contrast, int detail) {
+        if (preset != 3) return apply(image, preset, brightness, contrast, detail);
+        FolioRust.apply(image, preset);
+        return applyAdjustments(image, brightness, contrast, detail, null, false);
+    }
+
     static Bitmap apply(Bitmap image, int preset, int brightness, int contrast, int detail) {
         return apply(image, preset, brightness, contrast, detail, null);
     }
@@ -103,6 +110,11 @@ public final class ScanFilters {
                 else FolioRust.apply(image, preset);
                 break;
         }
+        return applyAdjustments(image, brightness, contrast, detail, preview, packed);
+    }
+
+    private static Bitmap applyAdjustments(Bitmap image, int brightness, int contrast, int detail,
+                                          AdjustmentPreview preview, boolean packed) {
         // Convert through the displayed position so legacy odd values use the same slot as the slider.
         int light = (bound(brightness) + 100) / 2 - 50;
         int contrastIndex = (bound(contrast) + 100) / 2 - 50;

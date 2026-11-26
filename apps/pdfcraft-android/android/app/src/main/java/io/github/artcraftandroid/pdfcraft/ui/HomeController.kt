@@ -30,6 +30,20 @@ class HomeController internal constructor(private val vm: AppViewModel) {
 
     var homeTab by mutableStateOf(io.github.artcraftandroid.pdfcraft.ui.home.HomeTab.Home)
 
+    /** The tab to return to when leaving Scanner with system Back. */
+    var scannerReturnTab by mutableStateOf(io.github.artcraftandroid.pdfcraft.ui.home.HomeTab.Home)
+        private set
+
+    fun showScanner() {
+        if (homeTab != io.github.artcraftandroid.pdfcraft.ui.home.HomeTab.Scanner) scannerReturnTab = homeTab
+        homeTab = io.github.artcraftandroid.pdfcraft.ui.home.HomeTab.Scanner
+    }
+
+    fun leaveScanner() {
+        homeTab = scannerReturnTab.takeUnless { it == io.github.artcraftandroid.pdfcraft.ui.home.HomeTab.Scanner }
+            ?: io.github.artcraftandroid.pdfcraft.ui.home.HomeTab.Home
+    }
+
     /** Words a search by name found nothing for, handed to Library's search inside documents (#539). */
     var libraryQuery by mutableStateOf<String?>(null)
 

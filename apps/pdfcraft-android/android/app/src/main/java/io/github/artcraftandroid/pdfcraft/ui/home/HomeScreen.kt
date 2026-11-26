@@ -89,7 +89,7 @@ import java.util.Calendar
 import java.util.Date
 
 /** The tabs along the bottom of the app. */
-enum class HomeTab(@StringRes val label: Int) { Home(R.string.home_tab_home), Files(R.string.home_tab_files), Library(R.string.library_title), Tools(R.string.home_tab_tools), Search(R.string.home_tab_search) }
+enum class HomeTab(@StringRes val label: Int) { Home(R.string.home_tab_home), Files(R.string.home_tab_files), Scanner(R.string.home_tab_scanner), Library(R.string.library_title), Tools(R.string.home_tab_tools), Search(R.string.home_tab_search) }
 
 /** A file as the lists show it, wherever it comes from (recent, starred, on this device). */
 data class FileRow(
@@ -110,6 +110,9 @@ fun HomeRoot(vm: AppViewModel, onBrowse: () -> Unit) {
     val c = pdfColors
     // Home and its tabs sit on the reference's home background: white, or black in dark mode
     val wide = io.github.artcraftandroid.pdfcraft.ui.isWideScreen()
+    val selectTab: (HomeTab) -> Unit = { tab ->
+        if (tab == HomeTab.Scanner) vm.home.showScanner() else vm.home.homeTab = tab
+    }
     val content = @Composable {
         // on a tablet the lists keep a readable width, centred (#613)
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -117,6 +120,7 @@ fun HomeRoot(vm: AppViewModel, onBrowse: () -> Unit) {
                 when (vm.home.homeTab) {
                     HomeTab.Home -> HomeTabScreen(vm, onBrowse)
                     HomeTab.Files -> FilesTab(vm, onBrowse)
+                    HomeTab.Scanner -> ScannerTab(vm)
                     HomeTab.Library -> LibraryTab(vm)
                     HomeTab.Tools -> ToolsTab(vm)
                     HomeTab.Search -> SearchTab(vm)
@@ -127,7 +131,7 @@ fun HomeRoot(vm: AppViewModel, onBrowse: () -> Unit) {
     if (wide) {
         // a side rail instead of the bottom bar on a wide screen (#613)
         Row(Modifier.fillMaxSize().background(c.home)) {
-            SideRail(vm.home.homeTab) { vm.home.homeTab = it }
+            SideRail(vm.home.homeTab, selectTab)
             Column(Modifier.weight(1f).fillMaxHeight().navigationBarsPadding()) {
                 Box(Modifier.weight(1f)) { content() }
                 OpenTabsLine(vm)
@@ -137,7 +141,7 @@ fun HomeRoot(vm: AppViewModel, onBrowse: () -> Unit) {
         Column(Modifier.fillMaxSize().background(c.home)) {
             Box(Modifier.weight(1f)) { content() }
             OpenTabsLine(vm)
-            BottomNav(vm.home.homeTab) { vm.home.homeTab = it }
+            BottomNav(vm.home.homeTab, selectTab)
         }
     }
 }
@@ -156,6 +160,7 @@ private fun OpenTabsLine(vm: AppViewModel) {
 private fun HomeTab.icon(): ImageVector = when (this) {
     HomeTab.Home -> LucideIcons.House
     HomeTab.Files -> LucideIcons.Folder
+    HomeTab.Scanner -> LucideIcons.ScanText
     HomeTab.Library -> LucideIcons.Layers
     HomeTab.Tools -> LucideIcons.LayoutGrid
     HomeTab.Search -> LucideIcons.Search
@@ -198,6 +203,7 @@ private fun BottomNav(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
                 val icon = when (t) {
                     HomeTab.Home -> LucideIcons.House
                     HomeTab.Files -> LucideIcons.Folder
+                    HomeTab.Scanner -> LucideIcons.ScanText
                     HomeTab.Library -> LucideIcons.Layers
                     HomeTab.Tools -> LucideIcons.LayoutGrid
                     HomeTab.Search -> LucideIcons.Search

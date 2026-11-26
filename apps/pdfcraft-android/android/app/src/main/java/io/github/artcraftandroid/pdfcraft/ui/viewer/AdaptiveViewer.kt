@@ -56,7 +56,7 @@ import io.github.artcraftandroid.pdfcraft.ui.pdfColors
  * and the full Pages organizer keep the plain viewer; a phone keeps the sheet.
  */
 @Composable
-fun AdaptiveViewer(vm: AppViewModel, doc: OpenDocument) {
+fun AdaptiveViewer(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)? = null) {
     val configuration = LocalConfiguration.current
     val context = LocalContext.current
     val place = contentsPlace(
@@ -88,7 +88,7 @@ fun AdaptiveViewer(vm: AppViewModel, doc: OpenDocument) {
                 Box(Modifier.width(1.dp).fillMaxHeight().background(pdfColors.divider))
             }
             // split view (#139) keeps ViewerScreen at the same call site, the second pane beside it
-            Box(Modifier.weight(1f).fillMaxHeight()) { SplitLayout(vm, doc) { ViewerScreen(vm, doc) } }
+            Box(Modifier.weight(1f).fillMaxHeight()) { SplitLayout(vm, doc) { ViewerScreen(vm, doc, onViewerBack) } }
         }
         if (shown == ContentsPlace.Overlay) {
             BackHandler(enabled = ctl.overlayOpen, onBack = closeOverlay)

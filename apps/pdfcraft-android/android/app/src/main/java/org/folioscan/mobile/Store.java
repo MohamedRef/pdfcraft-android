@@ -119,12 +119,21 @@ final class Store extends SQLiteOpenHelper {
   }
 
   List<Page> pages(long doc) {
+    return pages(doc, false);
+  }
+
+  Page firstPage(long doc) {
+    List<Page> first = pages(doc, true);
+    return first.isEmpty() ? null : first.get(0);
+  }
+
+  private List<Page> pages(long doc, boolean firstOnly) {
     ArrayList<Page> out = new ArrayList<>();
     try (Cursor c =
         getReadableDatabase()
             .rawQuery(
                 "SELECT id,doc,file,ord,turns,filter,corners,ocr,brightness,contrast,sharpness,ink,ocr_layout,gallery_pending,curved_crop,batch_render"
-                    + " FROM pages WHERE doc=? ORDER BY ord,id",
+                    + " FROM pages WHERE doc=? ORDER BY ord,id" + (firstOnly ? " LIMIT 1" : ""),
                 new String[] {"" + doc})) {
       while (c.moveToNext()) {
         Page p = new Page();
@@ -239,7 +248,7 @@ final class Store extends SQLiteOpenHelper {
     getWritableDatabase()
         .execSQL(
             "UPDATE pages SET"
-                + " file=?,turns=0,filter=0,brightness=0,contrast=0,sharpness=100,ink='[]',ocr='',ocr_layout='',gallery_pending=0,curved_crop=0,batch_render=0,corners=?"
+                + " file=?,filter=0,brightness=0,contrast=0,sharpness=100,ink='[]',ocr='',ocr_layout='',gallery_pending=0,curved_crop=0,batch_render=0,corners=?"
                 + " WHERE id=?",
             new Object[] {file, FULL, p.id});
     touch(p.doc);

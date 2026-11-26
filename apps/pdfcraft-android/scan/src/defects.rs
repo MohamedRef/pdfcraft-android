@@ -814,10 +814,90 @@ pub struct FingerFill {
 /// brings that print back. A finger is its skin with its sides in shadow and the dark line beside
 /// it ([`whole_finger`]); one that goes on past what was found is not filled.
 pub fn remove_fingers(page: &mut Rgb) -> FingerFill {
+    remove_fingers_where(page, false, |_, _, _, _| true)
+}
+
+/// The Magic Pro optional cleanup is more conservative at page corners: candidates must enter
+/// through exactly one page edge. A connected color patch at a corner can be a folded sheet or
+/// colored desk accidentally retained by crop; leaving it is safer than erasing page content.
+pub fn remove_fingers_magic_pro(page: &mut Rgb) -> FingerFill {
+    remove_fingers_where(page, true, |region, found, work, paper_luma| {
+        work.is_some_and(|w| magic_pro_candidate_work(region, found, w, paper_luma))
+    })
+}
+
+/// Candidate regions that pass Magic Pro's optional-correction safety gate.
+pub fn magic_pro_candidates(page: &Rgb, found: &Defects) -> Vec<Region> {
+    let Some(work) = Work::new(page) else { return Vec::new() };
+    let paper_luma = luma(paper(&work)).max(1.0);
+    found.fingers.iter().filter(|r| magic_pro_candidate_work(r, found, &work, paper_luma)).cloned().collect()
+}
+
+/// Require a single edge attachment and a warm color less yellow than the measured highlighter
+/// false positive (mean G−B 51); the target finger proxy measured 30 and the field finger 8.
+/// This narrows optional cleanup to likely skin while leaving corner color patches and markers.
+fn magic_pro_candidate_work(region: &Region, found: &Defects, work: &Work, paper_luma: f32) -> bool {
+    let (w, h) = (found.work_width, found.work_height);
+    if w == 0 || h == 0 || region.pixels.is_empty() || (work.w, work.h) != (w, h) { return false; }
+    let (mut left, mut top, mut right, mut bottom) = (w, h, 0, 0);
+    for &i in &region.pixels {
+        let (x, y) = (i % w, i / w);
+        left = left.min(x);
+        right = right.max(x);
+        top = top.min(y);
+        bottom = bottom.max(y);
+    }
+    let (across, down) = (right - left + 1, bottom - top + 1);
+    // Use the size of the entire erase mask. A coloured page border can have
+    // a short contact at the crop edge and spread sideways across printed matter.
+    let (along_edge, into_page) = match (left == 0, right + 1 == w, top == 0, bottom + 1 == h) {
+        (true, false, false, false) | (false, true, false, false) => (down, across),
+        (false, false, true, false) | (false, false, false, true) => (across, down),
+        _ => return false,
+    };
+    if (into_page as f32) < FINGER_DEPTH * along_edge as f32 { return false; }
+    let green_blue: f32 = region.pixels.iter().map(|&i| work.rgb[i][1] - work.rgb[i][2]).sum::<f32>() / region.pixels.len().max(1) as f32;
+    if green_blue > 45.0 || visible_print_in_mask(region, work, paper_luma) { return false; }
+    true
+}
+
+/// Do not erase legible print that remains visible within a candidate. A translucent fold or
+/// tinted overlap can look like skin while text is still readable underneath; that is content,
+/// not a removable finger. The threshold is measured on the same even-lit working copy as `find`.
+fn visible_print_in_mask(region: &Region, work: &Work, paper_luma: f32) -> bool {
+    if region.pixels.is_empty() { return false; }
+    let threshold = INK_SHARE * paper_luma;
+    let mut ink_pixels = 0usize;
+    let mut rows = vec![(0usize, work.w, 0usize); work.h];
+    for &i in &region.pixels {
+        if luma(work.rgb[i]) < threshold {
+            ink_pixels += 1;
+            let x = i % work.w;
+            let row = &mut rows[i / work.w];
+            row.0 += 1;
+            row.1 = row.1.min(x);
+            row.2 = row.2.max(x);
+        }
+    }
+    let ink_share = ink_pixels as f32 / region.pixels.len() as f32;
+    let text_span = ((work.w.min(work.h) as f32 * 0.025).ceil() as usize).max(8);
+    let printed_rows = rows.iter().filter(|&&(count, left, right)| count >= 2 && right.saturating_sub(left) >= text_span).count();
+    ink_share >= 0.08 || printed_rows >= 5
+}
+
+fn remove_fingers_where(
+    page: &mut Rgb,
+    needs_work: bool,
+    allowed: impl Fn(&Region, &Defects, Option<&Work>, f32) -> bool,
+) -> FingerFill {
     let clock = std::time::Instant::now();
     let ms = |clock: std::time::Instant| u32::try_from(clock.elapsed().as_millis()).unwrap_or(u32::MAX);
     let Some(found) = find(page, None) else { return FingerFill { ms: ms(clock), ..FingerFill::default() } };
-    let filled = if found.fingers.is_empty() { 0 } else { fill_fingers(page, &found) };
+    let work = needs_work.then(|| Work::new(page)).flatten();
+    let paper_luma = work.as_ref().filter(|_| !found.fingers.is_empty()).map(|w| luma(paper(w)).max(1.0)).unwrap_or(1.0);
+    let eligible: Vec<Region> = found.fingers.iter().filter(|r| allowed(r, &found, work.as_ref(), paper_luma)).cloned().collect();
+    let filtered = Defects { work_width: found.work_width, work_height: found.work_height, fingers: eligible, glare: Vec::new(), stains: Vec::new() };
+    let filled = if filtered.fingers.is_empty() { 0 } else { fill_fingers(page, &filtered) };
     FingerFill {
         found: u32::try_from(found.fingers.len()).unwrap_or(u32::MAX),
         over_print: u32::try_from(found.fingers_over_print()).unwrap_or(u32::MAX),

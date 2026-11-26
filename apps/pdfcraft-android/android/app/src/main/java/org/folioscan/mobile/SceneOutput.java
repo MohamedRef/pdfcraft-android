@@ -39,7 +39,7 @@ final class SceneOutput {
         if (mode != CaptureScenes.BOOK && crop.isEmpty()) {
           Bitmap small = Images.readPage(file, 350);
           try {
-            crop = Images.guessCrop(store.context, file, small, gallery);
+            crop = Images.guessCrop(store.context, file, small, gallery || ((mode == CaptureScenes.SINGLE || mode == CaptureScenes.BATCH) && CameraCaptureDiagnostics.modelBounds(store.context)), !gallery);
           } finally {
             small.recycle();
           }

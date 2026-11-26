@@ -14,6 +14,7 @@ import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.provider.Settings
 import android.view.WindowManager
+import androidx.compose.runtime.snapshotFlow
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
@@ -36,16 +37,38 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import io.github.artcraftandroid.pdfcraft.ui.onBatesFilesPicked
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
 
+    /** A scan PDF may ask for one camera session after its own viewer is left. */
+    private var reopenScannerForUri: Uri? = null
+    private var waitingForScanViewerExit = false
+
+    private companion object {
+        const val STATE_REOPEN_SCANNER_URI = "pdfcraft.reopenScannerUri"
+        const val STATE_WAITING_FOR_SCAN_VIEWER_EXIT = "pdfcraft.waitingForScanViewerExit"
+    }
+
     /** Browse: any PDF a document provider offers, opened with write access when it allows. */
     private val scanWorkspace = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
-        vm.onScanWorkspaceClosed(data?.data.takeIf { result.resultCode == RESULT_OK },
-            data?.getBooleanExtra(org.folioscan.mobile.ScanActivity.EXTRA_INSERT, false) == true)
+        // Older scanner screens finish with this action to request the in-app archive.
+        if (data?.action == org.folioscan.mobile.ScanActivity.ACTION_LIBRARY) {
+            vm.openScanLibrary()
+            return@registerForActivityResult
+        }
+        val uri = data?.data.takeIf { result.resultCode == RESULT_OK }
+        val inserting = data?.getBooleanExtra(org.folioscan.mobile.ScanActivity.EXTRA_INSERT, false) == true
+        val reopenScanner = data?.getBooleanExtra(org.folioscan.mobile.ScanActivity.EXTRA_REOPEN_SCANNER_ON_VIEWER_EXIT, false) == true
+        // Insert remains an edit of the existing document and never arms a reader follow-up.
+        if (uri != null && !inserting && reopenScanner) {
+            reopenScannerForUri = uri
+            waitingForScanViewerExit = false
+        }
+        vm.onScanWorkspaceClosed(uri, inserting)
     }
     private val pickPdf = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::open) }
 
@@ -91,6 +114,8 @@ class MainActivity : ComponentActivity() {
         )
         window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
+        reopenScannerForUri = savedInstanceState?.getString(STATE_REOPEN_SCANNER_URI)?.let(Uri::parse)
+        waitingForScanViewerExit = savedInstanceState?.getBoolean(STATE_WAITING_FOR_SCAN_VIEWER_EXIT) == true
         // A process recreated from a saved task still needs its incoming PDF. Avoid reopening
         // when the retained ViewModel already owns the document or an open request.
         if (shouldRouteInitialPdfIntent(
@@ -109,11 +134,47 @@ class MainActivity : ComponentActivity() {
                         vm,
                         onBrowse = { launchSafely { pickPdf.launch(arrayOf("application/pdf")) } },
                         onPickSignatureImage = { launchSafely { pickSignature.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
+                        onViewerBack = ::onViewerBack,
                     )
                     // the in-app scan camera, over everything while a photo is wanted (#294)
                     scanCamera.Screen()
                 }
             }
+        }
+        if (waitingForScanViewerExit) reopenScannerAfterViewerExit()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        reopenScannerForUri?.let { outState.putString(STATE_REOPEN_SCANNER_URI, it.toString()) }
+        outState.putBoolean(STATE_WAITING_FOR_SCAN_VIEWER_EXIT, waitingForScanViewerExit)
+        super.onSaveInstanceState(outState)
+    }
+
+    /** Keep the normal tab/back behavior; marked scan PDFs return to the native Scanner tab. */
+    private fun onViewerBack() {
+        val target = reopenScannerForUri
+        val current = vm.document
+        if (target == null || current?.source != target) {
+            vm.tabs.back()
+            return
+        }
+        if (waitingForScanViewerExit) return
+        waitingForScanViewerExit = true
+        vm.tabs.openAnother()
+        reopenScannerAfterViewerExit()
+    }
+
+    /** Wait until the marked reader is no longer active and any tab reopen has settled. */
+    private fun reopenScannerAfterViewerExit() {
+        val expected = reopenScannerForUri ?: run { waitingForScanViewerExit = false; return }
+        lifecycleScope.launch {
+            snapshotFlow { vm.document?.source?.toString() to vm.opening }
+                .first { (source, opening) -> source != expected.toString() && !opening }
+            if (reopenScannerForUri != expected || !waitingForScanViewerExit || isFinishing || isDestroyed) return@launch
+            // Consume before switching tabs so closing the reader cannot trigger another return.
+            reopenScannerForUri = null
+            waitingForScanViewerExit = false
+            vm.openScanLibrary()
         }
     }
 

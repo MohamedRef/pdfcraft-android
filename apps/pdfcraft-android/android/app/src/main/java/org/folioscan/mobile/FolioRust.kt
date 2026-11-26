@@ -1,8 +1,11 @@
 package org.folioscan.mobile
 
+import android.content.Context
 import android.graphics.Bitmap
 import io.github.artcraftandroid.pdfcraft.core.folioDetectRgb
 import io.github.artcraftandroid.pdfcraft.core.folioFilterRgb
+import io.github.artcraftandroid.pdfcraft.core.folioRemoveFingersRgb
+import io.github.artcraftandroid.pdfcraft.core.folioUprightTurn
 
 /** Bridge Android's packed ARGB pixels to the Rust scanner's interleaved, opaque RGB input. */
 internal object FolioRust {
@@ -15,6 +18,35 @@ internal object FolioRust {
         }
     }
 
+    @JvmStatic fun autoUprightEnabled(context: Context): Boolean =
+        io.github.artcraftandroid.pdfcraft.ui.scan.ScanUprightSetting.get(context.getSharedPreferences("app", Context.MODE_PRIVATE))
+
+    /** Classify an already cropped page, leaving its source pixels and corners unchanged. */
+    @JvmStatic fun uprightTurn(context: Context, bitmap: Bitmap): Int {
+        if (bitmap.width < 16 || bitmap.height < 16) return -1
+        return try {
+            val app = context.applicationContext as? io.github.artcraftandroid.pdfcraft.PdfcraftApplication ?: return -1
+            val engine = kotlinx.coroutines.runBlocking { app.engine.await() }.getOrNull() ?: return -1
+            engine.prepareModels(app)
+            val scale = minOf(1f, 1120f / maxOf(bitmap.width, bitmap.height))
+            val w = Math.max(1, Math.round(bitmap.width * scale))
+            val h = Math.max(1, Math.round(bitmap.height * scale))
+            val small = Bitmap.createScaledBitmap(bitmap, w, h, true)
+            val pixels = IntArray(w * h)
+            try { small.getPixels(pixels, 0, w, 0, 0, w, h) }
+            finally { if (small !== bitmap) small.recycle() }
+            val rgb = ByteArray(pixels.size * 3)
+            pack(pixels, rgb, 0)
+            folioUprightTurn(rgb, w.toUInt(), h.toUInt()).takeIf { it in 0..3 } ?: -1
+        } catch (e: Exception) {
+            android.util.Log.w("PdfCraftScan", "Could not classify page reading orientation", e)
+            -1
+        } catch (e: LinkageError) {
+            android.util.Log.w("PdfCraftScan", "Could not classify page reading orientation", e)
+            -1
+        }
+    }
+
     @JvmStatic fun corners(pixels: IntArray, width: Int, height: Int): FloatArray? {
         if (width !in 12..224 || height !in 12..224 || pixels.size != width * height) return null
         val rgb = ByteArray(pixels.size * 3)
@@ -22,31 +54,93 @@ internal object FolioRust {
         return folioDetectRgb(rgb, width.toUInt(), height.toUInt()).takeIf { it.size == 8 }?.toFloatArray()
     }
 
-    /** Runs on the gallery import worker. Use the application's normal asset preparation so
-     * opening the scanner before the main screen has prepared its models works too. */
-    @JvmStatic fun galleryCorners(context: android.content.Context, bitmap: Bitmap): FloatArray? {
-        val w = bitmap.width
-        val h = bitmap.height
-        if (minOf(w, h) < 16 || maxOf(w, h) > 350) return null
+    class SheetPixels(private val rgb: ByteArray, private val width: UInt, private val height: UInt) {
+        fun outerSheet(): FloatArray? = io.github.artcraftandroid.pdfcraft.core.folioOuterSheet(rgb, width, height)
+            .takeIf { it.size == 8 }?.toFloatArray()?.takeIf(Images::valid)
+
+        fun isAperture(corners: FloatArray): Boolean =
+            io.github.artcraftandroid.pdfcraft.core.folioPreviewAperture(rgb, width, height, corners.asList())
+    }
+
+    @JvmStatic fun sheetPixels(frame: Bitmap): SheetPixels? {
+        val w = frame.width
+        val h = frame.height
+        if (minOf(w, h) < 16 || maxOf(w, h) > 2048) return null
+        val pixels = IntArray(w * h)
+        frame.getPixels(pixels, 0, w, 0, 0, w, h)
+        val rgb = ByteArray(pixels.size * 3)
+        pack(pixels, rgb, 0)
+        return SheetPixels(rgb, w.toUInt(), h.toUInt())
+    }
+
+    @JvmStatic fun outerSheet(frame: Bitmap): FloatArray? = sheetPixels(frame)?.outerSheet()
+
+    @JvmStatic fun foregroundPage(frame: Bitmap, parent: FloatArray?, live: Boolean): FloatArray? {
+        val scale = minOf(1f, 224f / maxOf(frame.width, frame.height))
+        val w = Math.round(frame.width * scale)
+        val h = Math.round(frame.height * scale)
+        if (minOf(w, h) < 12) return null
+        val small = Bitmap.createScaledBitmap(frame, w, h, true)
+        val pixels = IntArray(w * h)
+        try {
+            small.getPixels(pixels, 0, w, 0, 0, w, h)
+        } finally {
+            if (small !== frame) small.recycle()
+        }
+        val rgb = ByteArray(w * h * 3)
+        pack(pixels, rgb, 0)
+        return io.github.artcraftandroid.pdfcraft.core.folioForegroundPage(rgb, w.toUInt(), h.toUInt(),
+            parent?.asList().orEmpty(), live).takeIf { it.size == 8 }?.toFloatArray()?.takeIf(Images::valid)
+    }
+
+    @JvmStatic fun previewModelReady(context: android.content.Context): Boolean {
+        val app = context.applicationContext as? io.github.artcraftandroid.pdfcraft.PdfcraftApplication ?: return false
+        return app.cameraModelPreparation.isCompleted
+    }
+
+    /** Coordinates are shares of the upright input. Still images may retry rotated looks.
+     * The viewfinder spends at most one network pass per frame. Both run on scanner workers. */
+    @JvmStatic fun modelCorners(context: android.content.Context, bitmap: Bitmap, preview: Boolean): FloatArray? {
+        val scale = minOf(1f, 350f / maxOf(bitmap.width, bitmap.height))
+        val w = Math.round(bitmap.width * scale)
+        val h = Math.round(bitmap.height * scale)
+        if (minOf(w, h) < 16) return null
         return try {
             val app = context.applicationContext as? io.github.artcraftandroid.pdfcraft.PdfcraftApplication ?: return null
             val engine = kotlinx.coroutines.runBlocking { app.engine.await() }.getOrNull() ?: return null
             engine.prepareModels(app)
-            val pixels = IntArray(w * h)
-            bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
-            val rgb = ByteArray(pixels.size * 3)
-            pack(pixels, rgb, 0)
             val start = android.os.SystemClock.elapsedRealtime()
-            val corners = io.github.artcraftandroid.pdfcraft.core.folioGalleryCorners(rgb, w.toUInt(), h.toUInt())
-                .takeIf { it.size == 8 }?.toFloatArray()?.takeIf(Images::valid)
-            io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Scan,
-                "gallery_corner_model", "found" to (corners != null), "ms" to (android.os.SystemClock.elapsedRealtime() - start))
+            val pixels = IntArray(w * h)
+            val small = Bitmap.createScaledBitmap(bitmap, w, h, true)
+            try {
+                small.getPixels(pixels, 0, w, 0, 0, w, h)
+            } finally {
+                if (small !== bitmap) small.recycle()
+            }
+            val points = if (preview) {
+                val rgba = ByteArray(pixels.size * 4)
+                for ((i, color) in pixels.withIndex()) {
+                    rgba[4*i] = (color ushr 16).toByte()
+                    rgba[4*i+1] = (color ushr 8).toByte()
+                    rgba[4*i+2] = color.toByte()
+                    rgba[4*i+3] = -1
+                }
+                val result = io.github.artcraftandroid.pdfcraft.core.scanDetectFrame(rgba, w.toUInt(), h.toUInt(), 0u)
+                result.points.takeIf { result.found }
+            } else {
+                val rgb = ByteArray(pixels.size * 3)
+                pack(pixels, rgb, 0)
+                io.github.artcraftandroid.pdfcraft.core.folioGalleryCorners(rgb, w.toUInt(), h.toUInt())
+            }
+            val corners = points?.takeIf { it.size == 8 }?.toFloatArray()?.takeIf(Images::valid)
+            if (!preview) io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Scan,
+                "still_corner_model", "found" to (corners != null), "ms" to (android.os.SystemClock.elapsedRealtime() - start))
             corners
         } catch (e: Exception) {
-            android.util.Log.w("PdfCraftScan", "Gallery corner model unavailable", e)
+            android.util.Log.w("PdfCraftScan", "Page corner model unavailable", e)
             null
         } catch (e: LinkageError) {
-            android.util.Log.w("PdfCraftScan", "Gallery corner model unavailable", e)
+            android.util.Log.w("PdfCraftScan", "Page corner model unavailable", e)
             null
         }
     }
@@ -70,6 +164,36 @@ internal object FolioRust {
         transform(bitmap) { rgb -> folioFilterRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), preset) }
     }
 
+    /** Return a private, cleaned copy only when the core's finger/raggedness policy filled one. */
+    @JvmStatic fun removeFingersCopy(bitmap: Bitmap): Bitmap? {
+        if (bitmap.config != Bitmap.Config.ARGB_8888 || bitmap.width < 1 || bitmap.height < 1) return null
+        return try {
+            val result = folioRemoveFingersRgb(rgbPixels(bitmap), bitmap.width.toUInt(), bitmap.height.toUInt()) ?: return null
+            if (result.filled == 0u || result.rgb.size != Math.multiplyExact(Math.multiplyExact(bitmap.width, bitmap.height), 3)) return null
+            val copy = bitmap.copy(Bitmap.Config.ARGB_8888, true) ?: throw OutOfMemoryError("Unable to allocate finger-cleaned page")
+            try {
+                writeRgb(copy, result.rgb)
+                copy
+            } catch (failure: RuntimeException) {
+                copy.recycle()
+                throw failure
+            } catch (failure: Error) {
+                copy.recycle()
+                throw failure
+            }
+        } catch (failure: Exception) {
+            android.util.Log.w("PdfCraftScan", "Safe page-finger removal unavailable", failure)
+            null
+        } catch (failure: LinkageError) {
+            android.util.Log.w("PdfCraftScan", "Safe page-finger removal unavailable", failure)
+            null
+        } catch (failure: OutOfMemoryError) {
+            // This optional cleanup must never make a page fail to save under memory pressure.
+            android.util.Log.w("PdfCraftScan", "Skipping page-finger removal under memory pressure")
+            null
+        }
+    }
+
     @JvmStatic fun adjust(bitmap: Bitmap, brightness: Int, contrast: Int, detail: Int, packed: Boolean, quantizeOnly: Boolean) {
         transform(bitmap) { rgb -> io.github.artcraftandroid.pdfcraft.core.folioAdjustRgb(rgb, brightness, contrast, detail, packed, quantizeOnly) }
     }
@@ -90,6 +214,23 @@ internal object FolioRust {
             pack(row, rgb, y * w * 3)
         }
         return rgb
+    }
+
+    private fun writeRgb(bitmap: Bitmap, rgb: ByteArray) {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (rgb.size != Math.multiplyExact(Math.multiplyExact(w, h), 3)) throw IllegalArgumentException("Invalid cleaned RGB size")
+        val row = IntArray(w)
+        var p = 0
+        for (y in 0 until h) {
+            for (x in row.indices) {
+                val r = rgb[p++].toInt() and 255
+                val g = rgb[p++].toInt() and 255
+                val b = rgb[p++].toInt() and 255
+                row[x] = (255 shl 24) or (r shl 16) or (g shl 8) or b
+            }
+            bitmap.setPixels(row, 0, w, 0, y, w, 1)
+        }
     }
 
     private inline fun transform(bitmap: Bitmap, process: (ByteArray) -> ByteArray) {

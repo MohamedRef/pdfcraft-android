@@ -1,5 +1,25 @@
 # Scanner: handover
 
+## Camera, editor and PDF reader navigation in 0.0.48-beta.7 (48072)
+
+PDF Craft opens a scan in its own PDF reader when the user leaves the editor with Back or the checkmark. In Batch the user can first review the ordered page grid. The scan is written atomically under private app storage. The reader gets its content URI only after the PDF is complete. Back from this reader returns to the scanner once. Closing the scanner returns to PDF Craft. The Scans entry in PDF Craft opens a searchable list of saved scans. Ordinary PDF opens and insertion into an existing PDF keep their own navigation.
+
+An optional crop opened from Enhance returns to Enhance on cancellation. Leaving the editor also invalidates queued filter previews. The Single capture animation reveals the processed card and sends it down through the bottom edge. Batch uses the on-screen thumbnail as its destination. The physical baseline on the S24 Ultra reproduced Enhance, Crop, page editor, document grid and the nested Recents screen on successive Back presses in build 48062.
+
+### Native scanner tab in 0.0.48-beta.8 (48082)
+
+PDF Craft owns the scanner tab and its saved draft list. The previous scanner home and its Home, Files, Tools and Me navigation were removed. The archive reads the existing local database. Each selected draft opens its editable pages with their original ordering and settings. New captures and edits open real documents in the PDF Craft reader. Each exported document has its own backing file so editing an old draft cannot overwrite a reader tab or its annotations. Camera, imports and capture preferences are reachable from the scanner tab.
+
+The ARM64 comparison build of 0.0.48-beta.8 (48082) produced the archived reference JPEG bytes on all 100 gallery fixtures. The local pack supplies the comparison networks. Public builds use the portable pipeline. ARM64 emulator runs covered Single, Batch, the reader return and draft reopening. The installed S24 Ultra package matched the verified local APK digest. Finger removal next to a stamp and strong page folds still need work.
+
+## Single and Batch document framing (26 November 2026)
+
+The public Camera2 scanner now uses its bundled page model in both the viewfinder and the JPEG crop. Scan testing → **Use the page model for camera framing and cropping** switches both decisions together. Disabling it restores the previous colour-based camera path. Gallery import keeps its own model decision. Manual crops remain authoritative. The viewfinder asks for one model look per available frame, at most every 160 ms with a single request in flight. The JPEG crop can search rotated looks. In both paths a confirmed foreground seam on the colour proposal takes priority over the network. A missing model falls back to the colour proposal. The auto-shutter keeps an independent 550 ms evidence cadence. A briefly retained visual outline cannot trigger it.
+
+An ARM64 Android replay used 100 original evaluation photos and the reference scanner's four corners for each file. Missing preview detections scored zero. Mean polygon IoU rose from 0.678 to 0.780 for independent live frames and 0.723 to 0.817 for shutter crops. On 30 photos with independent annotations, the means rose from 0.677 to 0.962 and 0.669 to 0.947. On two separate aligned-sheet controls, the maximum change was zero: both modes retained the foreground sheet. These numbers measure boundaries, not filters. A subsequent local prototype adds a backlit-surface candidate in Rust. On 12 labeled samples of an S24 screen recording, the recorded overlay had mean IoU 0.452, the candidate preview proposals had 0.467, and its JPEG crop proposals had 0.442. The recording includes a printed division within the page and a bright opening in the background. These replay results do not qualify the portable tracker for release; it still selects internal rules. End-to-end sensor-frame tracking on the S24 remains unverified.
+
+The ScanLab option is serialized as `model_camera_bounds` in settings, the diagnostics options and the kept-scan options. The log includes `camera_outline_window` (30 observations, found, held, and elapsed milliseconds), `still_corner_model` (model proposal present and time), and the selected corners on `camera_capture_preview`.
+
 ## Learned border confidence maps
 
 The learned page and book paths now select the corresponding probability plane, quantize to bytes, and resize the confidence map in Rust. The inference and corner-selection stages can be evaluated independently. On an ARM64 reference run the Rust code matched all 10,010,088 output bytes across 348 cases, including three actual page predictions, both planes, and generated inputs covering kernel boundaries. These checks measure the confidence maps before choosing a document outline.
@@ -123,7 +143,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #292 | Crop screen: magnifier, side handles, snap, rotate | Done in code, not run on a phone | #381, #400 | Rotate is on the scan screen (#387, with #339's turns in `ScanSession` 2); the crop screen itself has no Rotate button, so the issue's bottom-row Rotate is not built. All of it on a phone (`docs/ANDROID_SCAN_CROP.md`) |
 | #293 | True proportions, paper sizes | Core done | #353 | The focal length from the in-app camera (#294, section 7 there) |
 | #294 | In-app camera (CameraX) | Done in code, not run on a phone | #390; #398, #405, #407, #408 and #413 build on it | Everything on the owner's phone (`ANDROID_SCAN_CAMERA.md`); the focal length from the camera's calibration for #293 |
-| #295 | Live page outline, hints | Done in code, not run on a phone | #398, #405 | Detection rate, lag, flicker, heat and the hint thresholds on the phone; using the live outline when the still's detection fails (section 6 of the issue; `preview_quad` is recorded first so the gain can be judged). See `ANDROID_SCAN_LIVE.md` |
+| #295 | Live page outline, hints | Portable Camera2 model tested on an ARM64 image replay. See Single and Batch document framing above. | #398, #405 | Detection rate, lag, flicker, heat and the hint thresholds on the phone; using the live outline when the still's detection fails (section 6 of the issue; `preview_quad` is recorded first so the gain can be judged). See `ANDROID_SCAN_LIVE.md` |
 | #295 | Live outline: turned looks. The owner's log of 2026-11-19: the outline was there on 4 of 12 shots, and the still search found five of the pages only at a turn (30°, −30°, 60°, −90°). On 640 px frames made from his 12 photos on the Mac, the look as it is found the page on 3, the turns on 11 | Done in code, not run on a phone | this PR | Native `scan_detect_frame_at` (the frame's look turned by 0, ±30, ±60, ±90; others refused); the app's `ScanLiveLooks` takes the next turn on each frame while nothing is found, keeps the one that found the page and holds it two frames once lost. Testing option `liveTurned` (`live_turned`, on). Log `angle` on `live_frame`, `found_turned` on `live_summary`. Kept page file: the option (in `options`). Not checked: on the phone, how many frames it takes to find a slanted page, and whether auto-capture then fires |
 | #296 | Auto-capture, blur check | Done in code except the retake prompt, not run on a phone | #389, #407 | The retake prompt for blurred photos, left out on purpose: `scan_sharpness` does not detect motion blur and its threshold is from drawn pages, so real photos' recorded scores must set it first. Timings, thresholds and the issue's acceptance items on the phone (`docs/ANDROID_SCAN_CAPTURE.md`) |
 | #549 | Every page's flattening decision kept. The owner's log of 2026-11-20, 0.0.45-beta (45012): after a new look on all 12 pages of a reopened scan, 8 of them were flattened again (`flatten_reused` false, flattening 0.4–1.0 s each, about 5 s in all) and the other 4, the last previews kept, were not; Share then waited 6.8 s for 10 pages. A decision is a small grid, but only the last four previews' were kept | Done in code, not run on a phone | this PR | Native `ScanPageRequest.flatten_keep_all` (default false): up to 64 decisions kept by photo, corners and flattening choices until the scan ends; a memory trim drops only the previews' pages. Testing option `flattenKeepAll` (`flatten_keep_all`, on). How much Share and Save then wait is for the owner's phone |
@@ -436,6 +456,20 @@ The list in #286 ("Rules for every scan PR") is the reference. The ones that hav
   models become optional downloads; the flattening model (15.8 MB) is the candidate. The owner
   chose on 12 November 2026 to keep all three bundled for now. The download code is in
   (`engine/ModelDownload.kt`); `docs/ANDROID_SCAN_MODELS.md` says how to make a model a pack.
+
+### Local 240-pixel border model
+
+The ARM64 comparison helper compiles its local page-border network for RTen with Python and NumPy. It checks the source model and compiled output digests, and caches the converted weights under debug assets. To verify a separately staged debug pack, use
+`tools/scan-models/compile_scan_graph.py` on the pinned local MNN model, place
+`page-border.onnx` beside it in `assets/pro-graphs/`, and pass
+`-PpdfcraftLocalDebugScanRuntime=/absolute/path/to/pack` to the Android debug build.
+The script validates its source digest, expands per-channel signed kernels, folds the
+fixed input-shape arithmetic and emits both 240 × 240 probability planes. The
+runtime consumes those planes in Rust. Keep both the converted weights and the pack
+with the local comparison artifacts. For the public camera, the optional model-bounds
+control selects the portable detector. For private build measurements, record which
+network ran, the input digest, the saved page corners, and the viewfinder result over
+time. One static outline cannot establish tracking quality.
 
 ## 7. Learned the hard way
 

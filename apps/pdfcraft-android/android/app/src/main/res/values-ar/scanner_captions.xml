@@ -265,4 +265,5 @@
     <string name="scan_caption_review_crop">راجع القص</string>
     <string name="scan_caption_live_filter">معاينة الفلتر أثناء التصوير</string>
     <string name="scan_lab_capture_card">عرض الصفحة بعد القص وتطبيق الفلتر عند التصوير</string>
+    <string name="scan_lab_model_camera_bounds">استخدام نموذج كشف الورق في إطار الكاميرا والقص</string>
 </resources>

@@ -29,10 +29,12 @@ final class EditorSurface {
   int channel = 0;
   boolean applyAll;
   int cropTurns;
+  int cropReturn = EDIT;
   boolean cropFullTapped;
   int[] adjustmentBackup;
   float[] cropOriginal;
   final AtomicInteger generation = new AtomicInteger();
+  final AtomicInteger surfaceGeneration = new AtomicInteger();
   int[] snapshot;
   boolean held;
   CropView cropper;
@@ -40,6 +42,9 @@ final class EditorSurface {
   Bitmap source;
   LinearLayout layout, panel;
   ImageView photo;
+  ProgressBar renderProgress;
+  Runnable filterThumbnails;
+  String displayGeometry;
   TextView sliderText, compareButton;
   Bitmap compareBitmap;
   String compareKey;
@@ -53,6 +58,7 @@ final class EditorSurface {
     screen = start;
     if (state != null && state.getLong("page") == page.id) {
       screen = state.getInt("screen");
+      cropReturn = state.getInt("cropReturn", EDIT);
       channel = state.getInt("channel");
       applyAll = state.getBoolean("applyAll");
       snapshot = state.getIntArray("snapshot");
@@ -85,6 +91,7 @@ final class EditorSurface {
     Bundle b = new Bundle();
     b.putLong("page", page.id);
     b.putInt("screen", screen);
+    b.putInt("cropReturn", cropReturn);
     b.putInt("channel", channel);
     b.putBoolean("applyAll",applyAll);
     b.putIntArray("snapshot", snapshot);
@@ -198,10 +205,15 @@ final class EditorSurface {
   }
 
   void show() {
-    generation.incrementAndGet();
+    detach();
+    String geometry = page.corners + "|" + page.curvedCrop + "|" + page.turns;
+    android.graphics.drawable.Drawable previous = photo != null && !held && geometry.equals(displayGeometry)
+        ? photo.getDrawable() : null;
+    displayGeometry = geometry;
     held = false;
     cropper = null;
     photo = null;
+    filterThumbnails = null;
     compareButton = null;
     a.getWindow().setStatusBarColor(DARK);
     a.getWindow().setNavigationBarColor(DARK);
@@ -263,6 +275,18 @@ final class EditorSurface {
     FrameLayout.LayoutParams imageArea = new FrameLayout.LayoutParams(-1, -1);
     if (screen == FILTER) imageArea.setMargins(dp(10), 0, dp(10), dp(10));
     stage.addView(photo, imageArea);
+    if (a.openingCapturePreview != null) {
+      Bitmap first = a.openingCapturePreview;
+      if (page.turns % 4 != 0) {
+        Matrix rotation = new Matrix();
+        rotation.setRotate(90f * (page.turns % 4));
+        first = Bitmap.createBitmap(first, 0, 0, first.getWidth(), first.getHeight(), rotation, true);
+      }
+      photo.setImageBitmap(first);
+    } else if (previous != null) photo.setImageDrawable(previous);
+    renderProgress = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
+    renderProgress.setIndeterminate(true);
+    stage.addView(renderProgress, new FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM));
     if (screen == EDIT && pages.size() > 1) {
       android.view.GestureDetector gestures = new android.view.GestureDetector(a,
           new android.view.GestureDetector.SimpleOnGestureListener() {
@@ -339,6 +363,7 @@ final class EditorSurface {
           cropLabel(),
           false,
           () -> {
+            cropReturn = EDIT;
             draftCurve = page.curvedCrop;
             cropTurns = page.turns;
             cropOriginal = Images.corners(page.corners);
@@ -369,11 +394,21 @@ final class EditorSurface {
   }
 
   void leave() {
+    if (a.embeddedScan() && !a.extractAfterScan) {
+      a.openScannedPdf();
+      return;
+    }
     a.active = 0;
     a.draw();
   }
 
+  void detach() {
+    generation.incrementAndGet();
+    surfaceGeneration.incrementAndGet();
+  }
+
   boolean back() {
+    if (a.busy) return true;
     if (screen == EDIT) {
       leave();
       return true;
@@ -390,6 +425,15 @@ final class EditorSurface {
       return true;
     }
     if (screen == FILTER) {
+      if (a.embeddedScan()) {
+        boolean changed = snapshot == null || page.filter != snapshot[0]
+            || page.brightness != snapshot[1] || page.contrast != snapshot[2]
+            || page.sharpness != snapshot[3] || (snapshot.length > 4 && page.turns != snapshot[4]);
+        if (changed || (applyAll && pages.size() > 1)) storeEdit(applyAll);
+        snapshot = null;
+        a.openScannedPdf();
+        return true;
+      }
       revert();
       a.store.edit(page);
       draftCurve = page.curvedCrop;
@@ -399,7 +443,7 @@ final class EditorSurface {
       show();
       return true;
     }
-    screen = EDIT;
+    screen = cropReturn;
     show();
     return true;
   }
@@ -464,27 +508,62 @@ final class EditorSurface {
     boolean adjusting = screen == ADJUST;
     boolean pickingFilter = screen == FILTER;
     boolean multiPage = pages.size() > 1;
+    final boolean needsFirstImage = dst.getDrawable() == null;
+    final ProgressBar progress = renderProgress;
+    progress.setVisibility(View.VISIBLE);
     a.worker.execute(
         () -> {
           if (generation.get() != id) return;
           try {
+            if (needsFirstImage) {
+              Bitmap first = draftPreview(current);
+              if (first != null) a.handler.post(() -> {
+                if (generation.get() == id && !held && a.editor == this && !a.isDestroyed())
+                  dst.setImageBitmap(first);
+                else first.recycle();
+              });
+            }
+            if (generation.get() != id) return;
             Bitmap result;
             if (adjusting) result = Images.renderAdjustmentPreview(a.store, current, multiPage);
             else if (pickingFilter) result = Images.renderLive(a.store, current, previewPixels);
             else result = Images.render(a.store, current, previewPixels);
             a.handler.post(
                 () -> {
-                  if (generation.get() == id && !held && a.editor == this && !a.isDestroyed())
+                  if (generation.get() == id && !held && a.editor == this && !a.isDestroyed()) {
                     dst.setImageBitmap(result);
-                  else result.recycle();
+                    progress.setVisibility(View.GONE);
+                  } else result.recycle();
                 });
           } catch (Exception e) {
             a.handler.post(
                 () -> {
-                  if (generation.get() == id && a.editor == this) a.error(e);
+                  if (generation.get() == id && a.editor == this) {
+                    progress.setVisibility(View.GONE);
+                    a.error(e);
+                  }
                 });
           }
         });
+    if (filterThumbnails != null) {
+      a.worker.execute(filterThumbnails);
+      filterThumbnails = null;
+    }
+  }
+
+  private Bitmap draftPreview(Store.Page current) {
+    Bitmap source = null, draft = null;
+    try {
+      // Decode the archived photo directly. Preparing a full gallery working JPEG can wait.
+      source = Images.decode(ImageDecoder.createSource(new File(a.store.photos, current.file)), 512);
+      draft = CaptureScenes.preserveSource(current.corners) || current.corners == null
+          ? source : ClassicRectifier.render(source, Images.corners(current.corners), 512);
+      return Images.orientPage(draft, current.turns);
+    } catch (Exception | LinkageError | OutOfMemoryError unavailable) {
+      return null;
+    } finally {
+      if (source != null && source != draft) source.recycle();
+    }
   }
 
   void compare(LinearLayout l) {
@@ -721,11 +800,15 @@ final class EditorSurface {
         });
     }
     if (!missing.isEmpty()) {
-      a.worker.execute(() -> {
+      // The first layout submits the page render before any swatches on the same worker.
+      int surface = surfaceGeneration.get();
+      filterThumbnails = () -> {
         Bitmap input = null;
         try {
+          if (surfaceGeneration.get() != surface) return;
           input = Images.renderBase(a.store, neutral, 130);
           for (Map.Entry<Integer, ImageView> entry : missing.entrySet()) {
+            if (surfaceGeneration.get() != surface) return;
             int preset = entry.getKey();
             ImageView target = entry.getValue();
             Bitmap result;
@@ -753,7 +836,7 @@ final class EditorSurface {
         } finally {
           if (input != null) input.recycle();
         }
-      });
+      };
     }
     LinearLayout tools = line(BAR);
     tools.setPadding(dp(16), 0, dp(16), 0);
@@ -769,6 +852,7 @@ final class EditorSurface {
           show();
         });
     action(tools, "⌗", cropLabel(), false, () -> {
+      cropReturn=FILTER;
       draftCurve=page.curvedCrop;
       cropTurns=page.turns;
       cropOriginal=Images.corners(page.corners);
@@ -799,7 +883,7 @@ final class EditorSurface {
           storeEdit(applyAll);
           snapshot = null;
           leave();
-          if (page.galleryPending && !a.extractAfterScan) a.publishScansToGallery(page.doc,page.id);
+          if (!a.embeddedScan() && page.galleryPending && !a.extractAfterScan) a.publishScansToGallery(page.doc,page.id);
           if (a.extractAfterScan) {
             a.extractAfterScan = false;
             a.readText(page);

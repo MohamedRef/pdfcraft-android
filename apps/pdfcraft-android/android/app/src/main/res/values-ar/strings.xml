@@ -61,8 +61,25 @@
     <string name="common_wrong_password">كلمة المرور غير صحيحة.</string>
     <string name="home_tab_home">الرئيسية</string>
     <string name="home_tab_files">الملفات</string>
+    <string name="home_tab_scanner">الماسح</string>
     <string name="home_tab_tools">الأدوات</string>
     <string name="home_tab_search">بحث</string>
+    <string name="scanner_import_files">استيراد ملفات</string>
+    <string name="scanner_settings">إعدادات الماسح</string>
+    <string name="scanner_archive_title">مسودات المسح</string>
+    <string name="scanner_refresh">تحديث</string>
+    <string name="scanner_search_hint">البحث في المسحات المحفوظة</string>
+    <string name="scanner_manage">إدارة</string>
+    <string name="scanner_archive_empty">ستظهر المسحات المحفوظة هنا.</string>
+    <string name="scanner_untitled">مسح بلا عنوان</string>
+    <plurals name="scanner_page_count">
+        <item quantity="zero">لا صفحات</item>
+        <item quantity="one">صفحة واحدة</item>
+        <item quantity="two">صفحتان</item>
+        <item quantity="few">%1$d صفحات</item>
+        <item quantity="many">%1$d صفحة</item>
+        <item quantity="other">%1$d صفحة</item>
+    </plurals>
     <string name="home_settings">الإعدادات</string>
     <string name="home_welcome">مرحبًا</string>
     <string name="home_welcome_back">مرحبًا بعودتك</string>

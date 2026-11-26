@@ -2,6 +2,18 @@
 use crate::MobileError;
 use pdfcraft_scan::{Look, Rgb};
 
+/// Classify a rectified page's reading orientation. Returns clockwise corrective quarter-turns
+/// (0–3) only when the pinned text-orientation model is sure; -1 means unknown/unavailable.
+#[uniffi::export]
+pub fn folio_upright_turn(rgb: Vec<u8>, width: u32, height: u32) -> i32 {
+    let (w, h) = (width as usize, height as usize);
+    if w < 16 || h < 16 || w > 4096 || h > 4096 || w.checked_mul(h).and_then(|n| n.checked_mul(3)) != Some(rgb.len()) {
+        return -1;
+    }
+    let Some(found) = pdfcraft_scan::upright(&Rgb { width, height, data: rgb }) else { return -1 };
+    if found.sure { i32::from(found.quarter_turns) } else { -1 }
+}
+
 #[uniffi::export]
 pub fn folio_detect_rgb(rgb: Vec<u8>, width: u32, height: u32) -> Vec<f32> {
     let (pixels, tail) = rgb.as_chunks::<3>();
@@ -9,6 +21,36 @@ pub fn folio_detect_rgb(rgb: Vec<u8>, width: u32, height: u32) -> Vec<f32> {
         return Vec::new();
     }
     pdfcraft_scan::folio_detect_pixels(pixels, width as usize, height as usize).map_or_else(Vec::new, |(corners, _)| corners.to_vec())
+}
+
+/// Detect the printed sheet against a bright opening on an upright camera frame.
+#[uniffi::export]
+pub fn folio_outer_sheet(rgb: Vec<u8>, width: u32, height: u32) -> Vec<f32> {
+    pdfcraft_engine::camera_edges::outer_sheet_from_rgb(&rgb, width as usize, height as usize)
+        .map_or_else(Vec::new, |corners| corners.to_vec())
+}
+
+/// Reject a bright opening before it can seed the viewfinder's page and shutter trackers.
+#[uniffi::export]
+pub fn folio_preview_aperture(rgb: Vec<u8>, width: u32, height: u32, quad: Vec<f32>) -> bool {
+    <&[f32; 8]>::try_from(quad.as_slice())
+        .is_ok_and(|quad| pdfcraft_engine::camera_edges::is_aperture(&rgb, width as usize, height as usize, quad))
+}
+
+/// Disambiguate a backlit sheet before asking the page network. In the viewfinder a
+/// colour quad with four clear edges on a uniform background is already sufficient.
+#[uniffi::export]
+pub fn folio_foreground_page(rgb: Vec<u8>, width: u32, height: u32, parent: Vec<f32>, live: bool) -> Vec<f32> {
+    let (pixels, tail) = rgb.as_chunks::<3>();
+    let (w, h) = (width as usize, height as usize);
+    if !tail.is_empty() || !(12..=224).contains(&w) || !(12..=224).contains(&h) || pixels.len() != w*h {
+        return Vec::new();
+    }
+    if let Some(page) = pdfcraft_scan::backlit_page(pixels,w,h) { return page.to_vec(); }
+    if live && let Ok(q) = <&[f32;8]>::try_from(parent.as_slice()) && pdfcraft_scan::clear_backdrop(pixels,w,h,q) {
+        return parent;
+    }
+    Vec::new()
 }
 
 /// Search a gallery thumbnail using the pinned public corner network and its rotated
@@ -38,6 +80,38 @@ pub fn folio_filter_rgb(rgb: Vec<u8>, width: u32, height: u32, preset: i32) -> R
         _ => return Err(MobileError::Command("unknown scan filter".into())),
     };
     pdfcraft_scan::folio_apply(&Rgb { width, height, data: rgb }, look, 100).ok_or_else(|| MobileError::Command("invalid scan image size".into()))
+}
+
+/// Pixels changed by the learned look's conservative pre-normalization finger pass.
+#[derive(uniffi::Record)]
+pub struct FingerRemovalPixels {
+    pub rgb: Vec<u8>,
+    pub found: u32,
+    pub over_print: u32,
+    pub filled: u32,
+}
+
+/// Apply the scan core's whole-finger and raggedness rules to a cropped page before whitening.
+/// `None` means no finger was safely filled and the source RGB must remain byte-identical.
+#[uniffi::export]
+pub fn folio_remove_fingers_rgb(rgb: Vec<u8>, width: u32, height: u32) -> Result<Option<FingerRemovalPixels>, MobileError> {
+    // Tiny preview and test images do not carry enough shape for reliable finger geometry.
+    if width.min(height) < 224 {
+        return Ok(None);
+    }
+    let pixels = u64::from(width)
+        .checked_mul(u64::from(height))
+        .filter(|&n| n > 0 && n <= pdfcraft_scan::MAX_PHOTO_PIXELS)
+        .ok_or_else(|| MobileError::Command("invalid finger-removal image size".into()))?;
+    if pixels.checked_mul(3) != Some(rgb.len() as u64) {
+        return Err(MobileError::Command("invalid finger-removal RGB buffer".into()));
+    }
+    let mut page = Rgb { width, height, data: rgb };
+    let report = pdfcraft_scan::defects::remove_fingers_magic_pro(&mut page);
+    if report.filled == 0 {
+        return Ok(None);
+    }
+    Ok(Some(FingerRemovalPixels { rgb: page.data, found: report.found, over_print: report.over_print, filled: report.filled }))
 }
 
 /// Evaluate the optional shadow classifier with graph parameters from the supplied asset pack.
@@ -214,5 +288,99 @@ mod gallery_tests {
         assert_eq!(q.len(), 8);
         assert!(q.iter().zip(truth).all(|(actual, expected)| (actual - expected).abs() < 0.025), "{q:?}");
         assert!(folio_gallery_corners(Vec::new(), 320, 200).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod upright_bridge_tests {
+    use super::folio_upright_turn;
+
+    #[test]
+    fn upright_bridge_returns_confident_reading_turn_and_safe_unknown() {
+        let image = image::load_from_memory(include_bytes!("../scan/tests/data/upright-english.png"))
+            .expect("orientation fixture")
+            .to_rgb8();
+        assert_eq!(folio_upright_turn(image.clone().into_raw(), image.width(), image.height()), 0);
+        assert_eq!(folio_upright_turn(vec![0; 3 * 16 * 16], 16, 16), -1);
+        assert_eq!(folio_upright_turn(vec![0; 3], 1, 1), -1);
+    }
+}
+
+#[cfg(test)]
+mod finger_bridge_tests {
+    use super::folio_remove_fingers_rgb;
+    use crate::MobileError;
+
+    const W: u32 = 1200;
+    const H: u32 = 1600;
+    const PAPER: [u8; 3] = [245, 243, 238];
+
+    fn page(with_finger: bool) -> Vec<u8> {
+        let mut rgb = PAPER.repeat((W * H) as usize);
+        for y in 200..1100 {
+            if (y - 200) % 30 >= 10 { continue; }
+            for x in 150..1050 {
+                if (x - 150) % 70 < 58 {
+                    let i = ((y * W + x) * 3) as usize;
+                    rgb[i..i + 3].copy_from_slice(&[30, 30, 35]);
+                }
+            }
+        }
+        // A skin-coloured seal in the page margin must not be mistaken for an edge finger.
+        for y in 1200..1300 {
+            for x in 700..800 {
+                if (x as f32 - 750.0).hypot(y as f32 - 1250.0) < 45.0 {
+                    let i = ((y * W + x) * 3) as usize;
+                    rgb[i..i + 3].copy_from_slice(&[212, 160, 128]);
+                }
+            }
+        }
+        if with_finger {
+            // A form frame crosses the thumb; pixels away from the finger must survive filling.
+            for y in [H - 200, H - 190] {
+                for yy in y..y + 4 {
+                    for x in 100..1100 {
+                        let i = ((yy * W + x) * 3) as usize;
+                        rgb[i..i + 3].copy_from_slice(&[30, 30, 35]);
+                    }
+                }
+            }
+            let (cx, width, length) = (300u32, 110u32, 260u32);
+            let radius = width as f32 / 2.0;
+            for y in H - length..H {
+                for x in cx - width / 2..cx + width / 2 {
+                    let dx = x as f32 - cx as f32;
+                    let tip = (H - length) as f32 + radius;
+                    if (y as f32) < tip && dx.hypot(y as f32 - tip) > radius { continue; }
+                    let shade = 1.0 - 0.15 * (dx / radius).powi(2);
+                    let colour = [(212.0 * shade) as u8, (160.0 * shade) as u8, (128.0 * shade) as u8];
+                    let i = ((y * W + x) * 3) as usize;
+                    rgb[i..i + 3].copy_from_slice(&colour);
+                }
+            }
+        }
+        rgb
+    }
+
+    fn pixel(rgb: &[u8], x: u32, y: u32) -> [u8; 3] {
+        let i = ((y * W + x) * 3) as usize;
+        [rgb[i], rgb[i + 1], rgb[i + 2]]
+    }
+
+    #[test]
+    fn bridge_removes_the_finger_but_keeps_visible_print_and_is_a_noop_on_clean_pages() -> Result<(), MobileError> {
+        let result = folio_remove_fingers_rgb(page(true), W, H)?.ok_or_else(|| MobileError::Command("finger fixture was not found".into()))?;
+        assert_eq!((result.found, result.over_print, result.filled), (1, 1, 1));
+        assert_eq!(pixel(&result.rgb, 300, 1500), PAPER);
+        assert_eq!(pixel(&result.rgb, 750, 1250), [212, 160, 128]);
+        for x in [100, 149, 451, 1099] {
+            for y in [H - 200, H - 197, H - 190, H - 187] {
+                assert_eq!(pixel(&result.rgb, x, y), [30, 30, 35], "({x},{y})");
+            }
+        }
+
+        assert!(folio_remove_fingers_rgb(page(false), W, H)?.is_none());
+        assert!(folio_remove_fingers_rgb(vec![0; 5], W, H).is_err());
+        Ok(())
     }
 }

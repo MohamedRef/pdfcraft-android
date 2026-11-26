@@ -172,6 +172,7 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     // the camera's modes, icon bar and zoom (#457)
     Sw(R.string.scan_lab_workspace, o.scanWorkspace) { lab.update(o.copy(scanWorkspace = it)) }
     Sw(R.string.scan_lab_capture_card, o.captureCard) { lab.update(o.copy(captureCard = it)) }
+    Sw(R.string.scan_lab_model_camera_bounds, o.modelCameraBounds) { lab.update(o.copy(modelCameraBounds = it)) }
     Sw(R.string.scan_lab_quick_camera_review, o.quickCameraReview) { lab.update(o.copy(quickCameraReview = it)) }
     Sw(R.string.scan_lab_fill_camera_preview, o.fillCameraPreview) { lab.update(o.copy(fillCameraPreview = it)) }
     Sw(R.string.scan_lab_camera_bar, o.cameraBar) { lab.update(o.copy(cameraBar = it)) }

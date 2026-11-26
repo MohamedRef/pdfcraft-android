@@ -4,5 +4,6 @@
 <paths>
     <cache-path name="share" path="share/" />
     <cache-path name="camera" path="camera/" />
+    <files-path name="scan-pdfs" path="scan-pdfs/" />
     <files-path name="verified-updates" path="updates/verified/" />
 </paths>

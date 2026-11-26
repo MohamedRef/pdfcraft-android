@@ -19,13 +19,23 @@ final class ProPipeline {
 
     static Bitmap magicPro(AssetManager assets, Bitmap original, int engineSuperfilterDewarp,
                            int androidClearAndCorrect) {
-        if (engineSuperfilterDewarp != 1) return enhanceAndWarp(assets, original, true);
-        PagePrewarp.Result surface = PagePrewarp.correct(assets, original, androidClearAndCorrect == 2);
-        try {
-            return enhancePointer(assets, surface.image, surface.status != 4);
-        } finally {
-            if (surface.image != original) surface.image.recycle();
+        Bitmap enhanced;
+        if (engineSuperfilterDewarp != 1) {
+            enhanced = enhanceAndWarp(assets, original, true);
+        } else {
+            PagePrewarp.Result surface = PagePrewarp.correct(assets, original, androidClearAndCorrect == 2);
+            try {
+                enhanced = enhancePointer(assets, surface.image, surface.status != 4);
+            } finally {
+                if (surface.image != original) surface.image.recycle();
+            }
         }
+        // Evaluate the fingertip on the flattened, whitened page. Editing before the
+        // lighting network changes the background and text even far outside its mask.
+        Bitmap cleaned = FolioRust.removeFingersCopy(enhanced);
+        if (cleaned == null) return enhanced;
+        enhanced.recycle();
+        return cleaned;
     }
 
     // The pointer JNI writes the enhanced pixels back into its existing image structure.
@@ -63,7 +73,7 @@ final class ProPipeline {
     static Bitmap magicColorShadowOnly(AssetManager assets, Bitmap original) {
         float[] pixels=ProCpu.rgbPixels(original,BACKGROUND,BACKGROUND,false);
         scale(pixels,1.0f/255.0f);
-        float[] bg=ProCpu.forward(assets,"background",pixels,samples(BACKGROUND));
+        float[] bg=ProCpu.forward(assets, "background", pixels, samples(BACKGROUND));
         Bitmap out=original.copy(Bitmap.Config.ARGB_8888,true);
         if (out==null) throw new OutOfMemoryError("Unable to allocate page");
         try {
