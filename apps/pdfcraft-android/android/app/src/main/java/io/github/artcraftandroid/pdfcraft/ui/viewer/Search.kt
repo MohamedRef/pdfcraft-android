@@ -69,27 +69,30 @@ class SearchState(private val engine: Engine, private val doc: ULong, private va
             var pagesRead = 0
             var hitCount = 0
             try {
-                for (k in 0 until pageCount) {
+                // #812: a few pages a call, which the engine reads on several cores; between calls
+                // the hits found so far show and a new search can stop this one
+                for (batch in searchBatches(pageCount, fromPage)) {
                     if (!isActive) return@launch
-                    val page = (fromPage + k) % pageCount
                     val found = runCatching {
-                        withContext(engine.documentText) { engine.session.findInPage(doc, page.toUInt(), text, case, whole) }
+                        withContext(engine.documentText) {
+                            engine.session.findInPages(doc, batch.map { it.toUInt() }, text, case, whole)
+                        }
                     }.getOrDefault(emptyList())
-                    if (found.isNotEmpty()) {
+                    for (pageHits in found.groupBy { it.range.page.toInt() }.values) {
                         // keep reading order: insert this page's hits where they belong
-                        val at = insertionPoint(hits, page)
-                        hits.addAll(at, found)
-                        hitCount += found.size
-                        if (current >= at) current += found.size
+                        val at = insertionPoint(hits, pageHits.first().range.page.toInt())
+                        hits.addAll(at, pageHits)
+                        hitCount += pageHits.size
+                        if (current >= at) current += pageHits.size
                         if (!announced) {
                             announced = true
                             firstHitMs = android.os.SystemClock.elapsedRealtime() - started
                             current = at
-                            onFirst(found.first())
+                            onFirst(pageHits.first())
                         }
                     }
-                    searched = k + 1
-                    pagesRead = k + 1
+                    searched += batch.size
+                    pagesRead += batch.size
                 }
                 finished = true
                 running = false
@@ -127,6 +130,19 @@ class SearchState(private val engine: Engine, private val doc: ULong, private va
     }
 
     val currentHit: SearchHit? get() = hits.getOrNull(current)
+}
+
+/** How many pages one engine call searches (#812). */
+internal const val SEARCH_BATCH = 16
+
+/**
+ * The pages a search reads, in calls of [batch]: from [fromPage] to the last page, then from the
+ * first page round to the one before [fromPage] (#812).
+ */
+internal fun searchBatches(pageCount: Int, fromPage: Int, batch: Int = SEARCH_BATCH): List<List<Int>> {
+    if (pageCount <= 0) return emptyList()
+    val start = fromPage.coerceIn(0, pageCount - 1)
+    return (0 until pageCount).map { (start + it) % pageCount }.chunked(batch.coerceAtLeast(1))
 }
 
 /**

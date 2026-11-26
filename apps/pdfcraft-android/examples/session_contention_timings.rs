@@ -4,6 +4,7 @@
 //! `session_contention_timings edit /abs/file.pdf`  first repaint after one comment edit
 //! `session_contention_timings save /abs/file.pdf`  a render while `doc_save` holds the session
 //! `session_contention_timings text /abs/file.pdf`  search every page, then report the text cache
+//! `session_contention_timings search /abs/file.pdf`  three searches as the app runs them, a few pages a call (#812)
 //! `session_contention_timings cancel /abs/file.pdf`  a page render, then the same one stopped 5 ms in
 use pdfcraft_android::MobileSession;
 use serde_json::json;
@@ -32,7 +33,7 @@ fn open(s: &MobileSession, path: &str) -> Result<u64, Box<dyn std::error::Error>
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
-    let mode = args.next().ok_or("usage: session_contention_timings edit|save|text|lower|cancel /absolute/file.pdf")?;
+    let mode = args.next().ok_or("usage: session_contention_timings edit|save|text|search|lower|cancel /absolute/file.pdf")?;
     let path = args.next().ok_or("missing PDF path")?;
     let s = Arc::new(MobileSession::new());
     let doc = open(&s, &path)?;
@@ -99,6 +100,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let t = Instant::now();
             s.word_at(doc, 0, 60.0, 45.0, 4.0)?;
             println!("word_at_after_search_ms={}", ms(t));
+        }
+        "search" => {
+            // as the app searches (#812): from page 0 in calls of SEARCH_BATCH pages, a new word
+            // each time, then the first word again
+            const SEARCH_BATCH: usize = 16;
+            let order: Vec<u32> = (0..pages).collect();
+            for word in ["fox", "the", "zebra", "fox"] {
+                let t = Instant::now();
+                let mut first_hit = None;
+                let mut hits = 0usize;
+                for batch in order.chunks(SEARCH_BATCH) {
+                    let found = s.find_in_pages(doc, batch.to_vec(), word.into(), false, false);
+                    if first_hit.is_none() && !found.is_empty() {
+                        first_hit = Some(ms(t));
+                    }
+                    hits += found.len();
+                }
+                println!("word={word} pages={pages} hits={hits} search_ms={} first_hit_ms={first_hit:?} rss_mib={}", ms(t), rss_mib());
+            }
         }
         "lower" => {
             // one whole page at the 4 MP mobile cap, then the UniFFI lowering the app pays (#86)

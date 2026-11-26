@@ -1643,3 +1643,57 @@ fn android_fast_color_ink_and_eco_use_their_distinct_rgb_recipes() {
         assert_eq!(via_android, pdfcraft_scan::folio_apply(&page, look, 100).unwrap());
     }
 }
+
+/// #812: searching several pages at once, and skipping pages whose search key lacks the query,
+/// finds exactly what a page-by-page search with nothing kept finds, in page order, on the first
+/// search (keys being made) and the next ones (keys used), with every find option.
+#[test]
+fn searching_pages_at_once_finds_what_page_by_page_search_finds() {
+    let text: String = (0..24)
+        .map(|i| match i % 4 {
+            0 => format!("Page {i}: the quick brown fox jumps over the lazy dog\nexam-\nple office\u{c}"),
+            1 => format!("Seite {i}: Mitarbeiter\u{AD}innen und FOX sowie Fuchs\u{c}"),
+            2 => format!("page {i} has nothing of note here\u{c}"),
+            _ => format!("Istanbul {i} ırmak ΣΟΦΙΑ cat category Cat\u{c}"),
+        })
+        .collect();
+    let path = text_pdf(&text);
+    let pages = {
+        let s = MobileSession::new();
+        let doc = s.open(path.clone(), None).unwrap().id;
+        s.document(doc).unwrap().pages.len() as u32
+    };
+    assert!(pages >= 24, "{pages} pages");
+    let order: Vec<u32> = (0..pages).map(|k| (k + 5) % pages).collect();
+    let s = MobileSession::new();
+    let doc = s.open(path.clone(), None).unwrap().id;
+    let queries =
+        ["fox", "FOX", "the", "example", "exam-ple", "Mitarbeiterinnen", "istanbul", "irmak", "σοφια", "cat", "nothing", "zebra", "o", "  "];
+    for round in 0..2 {
+        for q in queries {
+            for (case, whole) in [(false, false), (true, false), (false, true), (true, true)] {
+                // the reference: a fresh session, one page at a time, nothing kept between pages
+                let fresh = MobileSession::new();
+                let fdoc = fresh.open(path.clone(), None).unwrap().id;
+                let want: Vec<_> = order.iter().flat_map(|&p| fresh.find_in_page(fdoc, p, q.into(), case, whole).unwrap()).collect();
+                let got = s.find_in_pages(doc, order.clone(), q.into(), case, whole);
+                let key = |h: &SearchHit| (h.range.page, h.range.start, h.range.end, h.rects.clone(), h.context.clone());
+                assert_eq!(
+                    got.iter().map(key).collect::<Vec<_>>(),
+                    want.iter().map(key).collect::<Vec<_>>(),
+                    "round {round} {q:?} case={case} whole={whole}"
+                );
+                let single: Vec<_> = order.iter().flat_map(|&p| s.find_in_page(doc, p, q.into(), case, whole).unwrap()).collect();
+                assert_eq!(single.iter().map(key).collect::<Vec<_>>(), want.iter().map(key).collect::<Vec<_>>());
+            }
+        }
+        // every page's key is kept after the first round
+        assert_eq!(s.texts().get(&doc).map_or(0, |t| t.keys.len()), pages as usize);
+    }
+    assert!(!s.find_in_pages(doc, order.clone(), "fox".into(), false, false).is_empty());
+    // an edit makes a new version: its keys start again
+    s.execute("page_rotate".into(), format!(r#"{{"doc": {doc}, "degrees": 90}}"#)).unwrap();
+    assert!(!s.find_in_pages(doc, vec![0], "Page".into(), false, false).is_empty());
+    assert!(s.find_in_pages(doc, vec![], "fox".into(), false, false).is_empty());
+    assert!(s.find_in_pages(doc, vec![pages + 3], "fox".into(), false, false).is_empty(), "a page out of range gives no hits");
+}

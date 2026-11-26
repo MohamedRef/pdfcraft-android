@@ -6,6 +6,7 @@ import io.github.artcraftandroid.pdfcraft.core.TextRange
 import io.github.artcraftandroid.pdfcraft.trimFor
 import io.github.artcraftandroid.pdfcraft.ui.viewer.THUMBNAIL_MARGIN
 import io.github.artcraftandroid.pdfcraft.ui.viewer.insertionPoint
+import io.github.artcraftandroid.pdfcraft.ui.viewer.searchBatches
 import io.github.artcraftandroid.pdfcraft.ui.viewer.thumbnailWindow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,6 +27,20 @@ class PerformanceBoundsTest {
         // the hits drawn for pages 3..6 are exactly those pages' hits
         val drawn = (insertionPoint(hits, 2) until insertionPoint(hits, 6)).map { hits[it].range.page.toInt() }
         assertEquals(listOf(3, 3, 3), drawn)
+    }
+
+    /** #812: a search reads every page once, from the page in view round to the one before it, a batch a call. */
+    @Test fun searchBatchesCoverEveryPageFromTheOneInView() {
+        assertEquals(listOf(listOf(3, 4, 0), listOf(1, 2)), searchBatches(5, 3, batch = 3))
+        for ((count, from) in listOf(1 to 0, 16 to 0, 17 to 16, 1000 to 437, 33 to 99, 7 to -2)) {
+            val batches = searchBatches(count, from)
+            assertTrue(batches.all { it.size in 1..16 })
+            val pages = batches.flatten()
+            assertEquals(count, pages.size)
+            assertEquals((0 until count).toSet(), pages.toSet())
+            assertEquals(from.coerceIn(0, count - 1), pages.first())
+        }
+        assertTrue(searchBatches(0, 0).isEmpty())
     }
 
     /** #95: the Pages grid keeps a bounded window of thumbnails round the pages in view. */
