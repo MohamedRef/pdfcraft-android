@@ -59,7 +59,8 @@ public final class CameraActivity extends Activity {
     // Both activities run in the same process. Keep one small preview out of the Binder result.
     private static final android.util.LruCache<Uri, Bitmap> reviewHandoff = new android.util.LruCache<>(1);
     private Bitmap singleReview;
-    private ImageView shutterFrame;
+    private boolean singlePreviewPaused;
+    private volatile Size captureViewport;
 
     static Bitmap takeReviewPreview(Uri output) {
         return reviewHandoff.remove(output);
@@ -610,9 +611,9 @@ public final class CameraActivity extends Activity {
         }catch(Exception e){opening=false;error(CameraActivity.this.getString(R.string.scan_caption_cannot_open_camera_gallery_is_available));}
     }
     private void error(String s){
-        if (shutterFrame != null) {
-            stage.removeView(shutterFrame);
-            shutterFrame = null;
+        if (singlePreviewPaused) {
+            singlePreviewPaused = false;
+            repeat();
         }
         if(status!=null)status.setText(s);refreshControls();
     }
@@ -684,7 +685,7 @@ public final class CameraActivity extends Activity {
     }
 
     private void closeCamera(){
-        generation++;resetLivePreview();resetBookMonitor();opening=false;taking=false;
+        generation++;singlePreviewPaused=false;resetLivePreview();resetBookMonitor();opening=false;taking=false;
         if(session!=null){session.close();session=null;}if(camera!=null){camera.close();camera=null;}
         closeAnalysis();
         if(jpeg!=null){jpeg.close();jpeg=null;}if(surface!=null){surface.release();surface=null;}repeating=null;
@@ -845,6 +846,7 @@ public final class CameraActivity extends Activity {
             shutterSlideBounds=scene==CaptureScenes.SLIDES?liveSlideBounds:null;
             slideRotation=jpegRotation();
             captureGuide = guides.quad == null ? null : guides.quad.clone();
+            captureViewport = new Size(Math.max(1, stage.getWidth()), Math.max(1, stage.getHeight()));
             taking=true;lastCaptureAt=SystemClock.uptimeMillis();
             autoShutter.reset(SystemClock.uptimeMillis());
             refreshControls();status.setText(CameraActivity.this.getString(R.string.scan_caption_capturing));
@@ -862,20 +864,16 @@ public final class CameraActivity extends Activity {
     }
 
     private void holdShutterFrame() {
+        // TextureView keeps the last camera buffer and its display transform while the
+        // session is open. The still request has already been accepted by Camera2.
         try {
-            Bitmap frame = trackingFrame(480);
-            if (frame == null) return;
-            if (shutterFrame == null) {
-                shutterFrame = new ImageView(this);
-                shutterFrame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                shutterFrame.setScaleType(ImageView.ScaleType.FIT_XY);
-                stage.addView(shutterFrame, stage.indexOfChild(preview) + 1, new FrameLayout.LayoutParams(-1, -1));
-            }
-            shutterFrame.setImageBitmap(frame);
-        } catch (RuntimeException | OutOfMemoryError unavailable) {
-            // Camera2 already accepted the capture. Continue saving if no texture is available.
+            session.stopRepeating();
+            singlePreviewPaused = true;
+        } catch (CameraAccessException | IllegalStateException unavailable) {
+            // The full-resolution viewfinder can keep running until the JPEG arrives.
         }
     }
+
     private File captureDir()throws IOException{
         File dir=new File(getCacheDir(),"capture");if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException(CameraActivity.this.getString(R.string.scan_caption_cannot_create_capture_directory));return dir;
     }
@@ -914,7 +912,7 @@ public final class CameraActivity extends Activity {
             final Bitmap quickReview;
             if (scene == CaptureScenes.SINGLE && display != null) {
                 Bitmap rectified = null;
-                try { rectified = ClassicRectifier.render(display, hint, 480); }
+                try { rectified = renderDisplayCrop(f, display, hint); }
                 catch (RuntimeException | OutOfMemoryError ignored) { /* The saved JPEG is authoritative. */ }
                 quickReview = rectified;
             } else quickReview = null;
@@ -939,12 +937,42 @@ public final class CameraActivity extends Activity {
             });
         }catch(Exception | OutOfMemoryError e){if(saved!=null)saved.delete();ui.post(()->{if(g==generation){taking=false;error(CameraActivity.this.getString(R.string.scan_caption_could_not_save_photo_try_again));}});}
     }
+    /** Size the display crop separately from the detector and from the saved JPEG. */
+    private Bitmap renderDisplayCrop(File file, Bitmap sample, float[] corners) {
+        Size view = captureViewport;
+        int sw = sample.getWidth(), sh = sample.getHeight();
+        int[] points = new int[8];
+        for (int i = 0; i < points.length; i++) {
+            points[i] = Math.round(corners[i] * ((i & 1) == 0 ? sw : sh));
+        }
+        int[] crop = ClassicRectifier.targetSize(ClassicRectifier.canonical(points));
+        CapturePreviewSize size = CapturePreviewSize.fit(sw, sh, crop[0], crop[1],
+                view == null ? sw : view.getWidth(), view == null ? sh : view.getHeight());
+        Bitmap detail = sample;
+        try {
+            if (size.sourceLongEdge > Math.max(sw, sh)) {
+                try {
+                    detail = Images.readPage(file, size.sourceLongEdge);
+                } catch (IOException | OutOfMemoryError unavailable) {
+                    // The detector sample is still available in memory.
+                }
+            }
+            Bitmap result = ClassicRectifier.render(detail, corners, size.cropLongEdge);
+            android.util.Log.d("PdfCraftScan", "capture_display crop=" + result.getWidth() + "x"
+                    + result.getHeight() + " input=" + detail.getWidth() + "x" + detail.getHeight()
+                    + " viewport=" + view);
+            return result;
+        } finally {
+            if (detail != sample) detail.recycle();
+        }
+    }
+
     /** Runs on camera I/O. A missing preview must never discard a successfully written JPEG. */
     private void renderCaptureCard(long g,File file,Bitmap sample,String selected){
         Bitmap crop=null,filtered=null;
         try{
             if(sample!=null){
-                crop=ClassicRectifier.render(sample,Images.corners(selected),480);
+                crop=renderDisplayCrop(file, sample, Images.corners(selected));
                 int[] look=captureLook();
                 if(look[0]!=0 || look[1]!=0 || look[2]!=0 || look[3]!=100){
                     filtered=crop.copy(Bitmap.Config.ARGB_8888,true);

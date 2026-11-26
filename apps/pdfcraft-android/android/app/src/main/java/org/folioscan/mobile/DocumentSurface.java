@@ -55,7 +55,7 @@ final class DocumentSurface {
     button(
         head,
         "←",
-        a.getString(a.embeddedScan() ? R.string.scan_caption_back : R.string.scan_caption_back_to_library),
+        a.getString(a.embeddedScan() ? R.string.scan_caption_back_to_scanner : R.string.scan_caption_back_to_library),
         46,
         () -> {
           a.onBackPressed();
@@ -193,9 +193,9 @@ final class DocumentSurface {
     tool(
         bar,
         "▤",
-        "Edit PDF",
+        a.getString(R.string.scan_caption_open_pdf),
         () -> {
-          if (!pages.isEmpty()) open(current());
+          if (!pages.isEmpty()) a.openScannedPdf();
         });
     tool(
         bar,

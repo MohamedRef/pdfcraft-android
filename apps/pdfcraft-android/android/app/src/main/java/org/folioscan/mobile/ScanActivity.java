@@ -891,7 +891,8 @@ public final class ScanActivity extends Activity {
       active = 0;
       draw();
     } else if (doc != 0) {
-      if (ACTION_EDIT_DRAFT.equals(getIntent().getAction())) finish();
+      if (embeddedScan() && !getIntent().getBooleanExtra(EXTRA_INSERT, false)) finish();
+      else if (ACTION_EDIT_DRAFT.equals(getIntent().getAction())) finish();
       else openScannedPdf();
     } else super.onBackPressed();
   }

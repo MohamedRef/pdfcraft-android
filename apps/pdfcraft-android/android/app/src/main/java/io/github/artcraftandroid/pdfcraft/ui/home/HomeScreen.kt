@@ -193,7 +193,7 @@ private fun SideRail(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
     }
 }
 
-/** The bottom bar: Home, Files, Tools, Search; the chosen one in the accent colour. */
+/** The bottom bar: the app's main tabs, with the chosen one in the accent colour. */
 @Composable
 private fun BottomNav(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
     val c = pdfColors

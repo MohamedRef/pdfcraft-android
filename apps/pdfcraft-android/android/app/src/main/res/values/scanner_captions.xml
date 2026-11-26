@@ -23,6 +23,7 @@
     <string name="scan_caption_b_w">B&amp;W</string>
     <string name="scan_caption_back">Back</string>
     <string name="scan_caption_back_to_library">Back to library</string>
+    <string name="scan_caption_back_to_scanner">Back to Scanner</string>
     <string name="scan_caption_batch">Batch</string>
     <string name="scan_caption_batch_scan">Batch scan</string>
     <string name="scan_caption_blue">Blue</string>
@@ -164,6 +165,7 @@
     <string name="scan_caption_ocr_language">OCR Language</string>
     <string name="scan_caption_text_regions_language">Text regions · %1$s</string>
     <string name="scan_caption_ok">OK</string>
+    <string name="scan_caption_open_pdf">Open PDF</string>
     <string name="scan_caption_opening_book_spread">Opening book spread…</string>
     <string name="scan_caption_opening_camera">Opening camera…</string>
     <string name="scan_caption_opening_text_regions">Opening text regions…</string>

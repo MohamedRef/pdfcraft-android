@@ -43,7 +43,7 @@ import io.github.artcraftandroid.pdfcraft.ui.onBatesFilesPicked
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
 
-    /** A scan PDF may ask for one camera session after its own viewer is left. */
+    /** A PDF saved from the scanner returns to the native Scanner tab after the reader is left. */
     private var reopenScannerForUri: Uri? = null
     private var waitingForScanViewerExit = false
 

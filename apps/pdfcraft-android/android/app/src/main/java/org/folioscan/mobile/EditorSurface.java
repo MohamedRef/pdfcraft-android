@@ -388,16 +388,39 @@ final class EditorSurface {
   }
 
   void storeEdit(boolean applyToAll) {
-    page.ocr = "";
+    storeEdit(applyToAll, true);
+  }
+
+  void storeEdit(boolean applyToAll, boolean clearCurrentOcr) {
+    if (clearCurrentOcr) page.ocr = "";
     page.batchRender = pages.size() > 1;
     a.store.edit(page, applyToAll);
   }
 
+  boolean filterChanged() {
+    return snapshot == null || page.filter != snapshot[0]
+        || page.brightness != snapshot[1] || page.contrast != snapshot[2]
+        || page.sharpness != snapshot[3] || (snapshot.length > 4 && page.turns != snapshot[4]);
+  }
+
+  boolean applyAllChanges() {
+    if (pages.size() < 2) return false;
+    for (Store.Page other : pages) {
+      if (other.id != page.id && (other.filter != page.filter
+          || other.brightness != page.brightness || other.contrast != page.contrast
+          || other.sharpness != page.sharpness)) return true;
+    }
+    return false;
+  }
+
   void leave() {
-    if (a.embeddedScan() && !a.extractAfterScan) {
+    if (a.embeddedScan() && !a.extractAfterScan
+        && a.getIntent().getBooleanExtra(ScanActivity.EXTRA_INSERT, false)) {
       a.openScannedPdf();
       return;
     }
+    if (a.embeddedScan() && pages.stream().anyMatch(item -> item.galleryPending))
+      a.publishScansToGallery(page.doc, 0);
     a.active = 0;
     a.draw();
   }
@@ -426,12 +449,16 @@ final class EditorSurface {
     }
     if (screen == FILTER) {
       if (a.embeddedScan()) {
-        boolean changed = snapshot == null || page.filter != snapshot[0]
-            || page.brightness != snapshot[1] || page.contrast != snapshot[2]
-            || page.sharpness != snapshot[3] || (snapshot.length > 4 && page.turns != snapshot[4]);
-        if (changed || (applyAll && pages.size() > 1)) storeEdit(applyAll);
+        boolean changed = filterChanged();
+        boolean propagate = applyAll && applyAllChanges();
+        if (changed || propagate) storeEdit(applyAll, changed);
         snapshot = null;
-        a.openScannedPdf();
+        if (a.getIntent().getBooleanExtra(ScanActivity.EXTRA_INSERT, false)) {
+          a.openScannedPdf();
+          return true;
+        }
+        screen = EDIT;
+        show();
         return true;
       }
       revert();
@@ -880,9 +907,14 @@ final class EditorSurface {
     done(
         tools,
         () -> {
-          storeEdit(applyAll);
+          boolean changed = filterChanged();
+          boolean propagate = applyAll && applyAllChanges();
+          if (changed || propagate) storeEdit(applyAll, changed);
           snapshot = null;
-          leave();
+          if (a.embeddedScan() && !a.getIntent().getBooleanExtra(ScanActivity.EXTRA_INSERT, false)) {
+            screen = EDIT;
+            show();
+          } else leave();
           if (!a.embeddedScan() && page.galleryPending && !a.extractAfterScan) a.publishScansToGallery(page.doc,page.id);
           if (a.extractAfterScan) {
             a.extractAfterScan = false;

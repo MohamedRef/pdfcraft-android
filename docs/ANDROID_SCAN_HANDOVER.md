@@ -1,5 +1,11 @@
 # Scanner: handover
 
+## Shutter preview and scanner page review in 0.0.48-beta.9 (48092)
+
+Single capture holds the last Camera2 preview buffer in its existing TextureView while the still request completes. The display uses the camera preview's original transform. The previous build enlarged a 480-pixel copy of that view. Single and Batch now prepare their transient page card for the actual viewport and crop, with at most 1.6 million output pixels and 4 million decoded source pixels. The crop detector keeps its original input size. The saved JPEG still comes directly from Camera2. The existing capture-card option controls the animation.
+
+After Enhance, Back or the checkmark displays the scanner's page editing tools. The next Back shows the ordered document pages, followed by the native Scanner tab. Open PDF on the document grid explicitly opens the host reader. Capture and editor quality checks include comparing the card with the JPEG on the same photographed page.
+
 ## Camera, editor and PDF reader navigation in 0.0.48-beta.7 (48072)
 
 PDF Craft opens a scan in its own PDF reader when the user leaves the editor with Back or the checkmark. In Batch the user can first review the ordered page grid. The scan is written atomically under private app storage. The reader gets its content URI only after the PDF is complete. Back from this reader returns to the scanner once. Closing the scanner returns to PDF Craft. The Scans entry in PDF Craft opens a searchable list of saved scans. Ordinary PDF opens and insertion into an existing PDF keep their own navigation.

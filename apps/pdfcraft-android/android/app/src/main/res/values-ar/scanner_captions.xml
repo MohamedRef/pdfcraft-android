@@ -23,6 +23,7 @@
     <string name="scan_caption_b_w">أبيض وأسود</string>
     <string name="scan_caption_back">رجوع</string>
     <string name="scan_caption_back_to_library">الرجوع إلى المكتبة</string>
+    <string name="scan_caption_back_to_scanner">العودة إلى تبويب الماسح</string>
     <string name="scan_caption_batch">دفعة</string>
     <string name="scan_caption_batch_scan">مسح عدة صفحات</string>
     <string name="scan_caption_blue">أزرق</string>
@@ -164,6 +165,7 @@
     <string name="scan_caption_ocr_language">لغة التعرّف على النص</string>
     <string name="scan_caption_text_regions_language">مناطق النص · %1$s</string>
     <string name="scan_caption_ok">موافق</string>
+    <string name="scan_caption_open_pdf">فتح ملف PDF</string>
     <string name="scan_caption_opening_book_spread">جارٍ فتح صفحتي الكتاب…</string>
     <string name="scan_caption_opening_camera">جارٍ فتح الكاميرا…</string>
     <string name="scan_caption_opening_text_regions">جارٍ فتح مناطق النص…</string>
