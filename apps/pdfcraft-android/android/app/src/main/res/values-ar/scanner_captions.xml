@@ -268,4 +268,8 @@
     <string name="scan_caption_live_filter">معاينة الفلتر أثناء التصوير</string>
     <string name="scan_lab_capture_card">عرض الصفحة بعد القص وتطبيق الفلتر عند التصوير</string>
     <string name="scan_lab_model_camera_bounds">استخدام نموذج كشف الورق في إطار الكاميرا والقص</string>
+    <string name="scan_caption_magic_flatten">فرد الصفحة</string>
+    <string name="scan_caption_magic_fill">ملء الهوامش</string>
+    <string name="scan_caption_magic_remove_fingers">إزالة الأصابع</string>
+    <string name="scan_caption_batch_edit">تعديل جماعي</string>
 </resources>

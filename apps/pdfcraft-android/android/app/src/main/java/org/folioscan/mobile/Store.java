@@ -13,7 +13,7 @@ final class Store extends SQLiteOpenHelper {
   final Context context;
 
   Store(Context c) {
-    super(c, "folios.db", null, 7);
+    super(c, "folios.db", null, 8);
     context = c.getApplicationContext();
     PageJpeg.configure(context);
     photos = new File(c.getFilesDir(), "pages");
@@ -38,6 +38,7 @@ final class Store extends SQLiteOpenHelper {
     addScannerFields(db);
     addPageCorrection(db);
     addSaveProfile(db);
+    addMagicProOptions(db);
   }
 
   private void addPageCorrection(SQLiteDatabase db) {
@@ -48,6 +49,10 @@ final class Store extends SQLiteOpenHelper {
     db.execSQL("ALTER TABLE pages ADD COLUMN batch_render INTEGER NOT NULL DEFAULT 0");
   }
 
+  private static void addMagicProOptions(SQLiteDatabase db) {
+    db.execSQL("ALTER TABLE pages ADD COLUMN magic_options INTEGER NOT NULL DEFAULT 7");
+  }
+
   public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
     if (oldVersion < 2)
       for (String col : new String[] {"brightness", "contrast", "sharpness"})
@@ -56,6 +61,7 @@ final class Store extends SQLiteOpenHelper {
     if (oldVersion < 4) addScannerFields(db);
     if (oldVersion < 6) addPageCorrection(db);
     if (oldVersion < 7) addSaveProfile(db);
+    if (oldVersion < 8) addMagicProOptions(db);
     if (oldVersion < 5) {
       // Legacy zero was untouched; nonzero legacy values retain their old displayed slider position.
       db.execSQL("UPDATE pages SET sharpness=CASE WHEN sharpness=0 THEN 100 ELSE max(0,min(100,(sharpness+100)/2)) END");
@@ -84,7 +90,7 @@ final class Store extends SQLiteOpenHelper {
 
   static final class Page {
     long id, doc;
-    int ord, turns, filter, brightness, contrast;
+    int ord, turns, filter, brightness, contrast, magicOptions = MagicProOptions.DEFAULT;
     int sharpness = NEUTRAL_DETAIL;
     String file, corners, ocr, ink = "[]", ocrLayout = "";
     boolean galleryPending, curvedCrop, batchRender;
@@ -132,7 +138,7 @@ final class Store extends SQLiteOpenHelper {
     try (Cursor c =
         getReadableDatabase()
             .rawQuery(
-                "SELECT id,doc,file,ord,turns,filter,corners,ocr,brightness,contrast,sharpness,ink,ocr_layout,gallery_pending,curved_crop,batch_render"
+                "SELECT id,doc,file,ord,turns,filter,corners,ocr,brightness,contrast,sharpness,ink,ocr_layout,gallery_pending,curved_crop,batch_render,magic_options"
                     + " FROM pages WHERE doc=? ORDER BY ord,id" + (firstOnly ? " LIMIT 1" : ""),
                 new String[] {"" + doc})) {
       while (c.moveToNext()) {
@@ -153,6 +159,7 @@ final class Store extends SQLiteOpenHelper {
         p.galleryPending = c.getInt(13) != 0;
         p.curvedCrop = c.getInt(14) != 0;
         p.batchRender = c.getInt(15) != 0;
+        p.magicOptions = c.getInt(16);
         out.add(p);
       }
     }
@@ -214,21 +221,22 @@ final class Store extends SQLiteOpenHelper {
     try {
       db.execSQL(
           "UPDATE pages SET"
-              + " turns=?,filter=?,corners=?,ocr=?,brightness=?,contrast=?,sharpness=?,ink=?,ocr_layout=?,curved_crop=?,batch_render=? WHERE"
+              + " turns=?,filter=?,corners=?,ocr=?,brightness=?,contrast=?,sharpness=?,ink=?,ocr_layout=?,curved_crop=?,batch_render=?,magic_options=? WHERE"
               + " id=?",
           new Object[] {
-            p.turns, p.filter, p.corners, p.ocr, p.brightness, p.contrast, p.sharpness, p.ink, p.ocr.isEmpty() ? "" : p.ocrLayout, p.curvedCrop ? 1 : 0, p.batchRender ? 1 : 0, p.id
+            p.turns, p.filter, p.corners, p.ocr, p.brightness, p.contrast, p.sharpness, p.ink, p.ocr.isEmpty() ? "" : p.ocrLayout, p.curvedCrop ? 1 : 0, p.batchRender ? 1 : 0, p.magicOptions, p.id
           });
       if (applyToAll) {
-        db.execSQL("UPDATE pages SET filter=?,brightness=?,contrast=?,sharpness=?,ocr='',ocr_layout='' WHERE doc=? AND id<>?"
-                + " AND (filter<>? OR brightness<>? OR contrast<>? OR sharpness<>?)",
-            new Object[]{p.filter,p.brightness,p.contrast,p.sharpness,p.doc,p.id,p.filter,p.brightness,p.contrast,p.sharpness});
+        db.execSQL("UPDATE pages SET filter=?,brightness=?,contrast=?,sharpness=?,magic_options=?,ocr='',ocr_layout='' WHERE doc=? AND id<>?"
+                + " AND (filter<>? OR brightness<>? OR contrast<>? OR sharpness<>? OR magic_options<>?)",
+            new Object[]{p.filter,p.brightness,p.contrast,p.sharpness,p.magicOptions,p.doc,p.id,p.filter,p.brightness,p.contrast,p.sharpness,p.magicOptions});
       }
       touch(p.doc);
       db.setTransactionSuccessful();
     } finally {
       db.endTransaction();
     }
+    if (p.filter == 3) MagicProOptionsDiagnostics.saved(p.magicOptions);
   }
 
   void swap(Page a, Page b) {
@@ -248,7 +256,7 @@ final class Store extends SQLiteOpenHelper {
     getWritableDatabase()
         .execSQL(
             "UPDATE pages SET"
-                + " file=?,filter=0,brightness=0,contrast=0,sharpness=100,ink='[]',ocr='',ocr_layout='',gallery_pending=0,curved_crop=0,batch_render=0,corners=?"
+                + " file=?,filter=0,brightness=0,contrast=0,sharpness=100,magic_options=7,ink='[]',ocr='',ocr_layout='',gallery_pending=0,curved_crop=0,batch_render=0,corners=?"
                 + " WHERE id=?",
             new Object[] {file, FULL, p.id});
     touch(p.doc);

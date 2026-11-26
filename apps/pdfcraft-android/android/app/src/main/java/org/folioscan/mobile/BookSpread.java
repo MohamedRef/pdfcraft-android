@@ -16,12 +16,19 @@ final class BookSpread {
     int w = width >= height ? Math.min(600, width) : (int)(width * scale);
     int h = height >= width ? Math.min(600, height) : (int)(height * scale);
     if (w < 10 || h < 10) return null;
-    if (!LearnedCorners.available(context)) return FolioRust.bookLeaves(source, w, h, BookScanFacts.options(context).getBookGutter());
-    float[] input = LearnedCorners.prepareBook(source, w, h);
-    float[] prediction = ProCpu.forwardCpu(context.getAssets(), "page-border", input, 0, 4);
-    int side = (int)Math.sqrt(prediction.length / 2);
-    if (side < 1 || 2 * side * side != prediction.length) return null;
-    byte[] edge = BorderConfidence.resize(prediction, side, w, h, 0);
+    io.github.artcraftandroid.pdfcraft.core.ScanBorderNetwork network = RustBorderNetwork.get(context);
+    byte[] edge;
+    if (network != null) {
+      edge = RustBorderNetwork.bookOuterMask(network, source, w, h);
+      if (edge.length != w * h) return null;
+    } else {
+      if (!LearnedCorners.available(context)) return FolioRust.bookLeaves(source, w, h, BookScanFacts.options(context).getBookGutter());
+      float[] input = LearnedCorners.prepareBook(source, w, h);
+      float[] prediction = ProCpu.forwardCpu(context.getAssets(), "page-border", input, 0, 4);
+      int side = (int)Math.sqrt(prediction.length / 2);
+      if (side < 1 || 2 * side * side != prediction.length) return null;
+      edge = BorderConfidence.resize(prediction, side, w, h, 0);
+    }
     byte[] gray = grayPixels(source, w, h);
     // The first source map supplies the two outside lines. A vertical opening on the
     // grayscale difference suppresses isolated text strokes when looking for the binding.

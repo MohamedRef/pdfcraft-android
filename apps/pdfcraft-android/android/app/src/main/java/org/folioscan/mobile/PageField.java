@@ -11,6 +11,6 @@ final class PageField {
         float[] bgr = ProCpu.samplePixels(image, SIZE, SIZE, true, 3);
         for (int i = 0; i < bgr.length; i++) bgr[i] /= 255f;
         String graph = trueModel ? "page-dewarp-true" : "page-dewarp-false";
-        return ProCpu.forwardCpu(assets, graph, bgr, 2 * SIZE * SIZE, threads);
+        return RustImageNetworks.forward(assets, graph, bgr, 2 * SIZE * SIZE, threads);
     }
 }

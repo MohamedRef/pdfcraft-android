@@ -15,11 +15,12 @@ import java.util.Comparator;
 /** Store the rectified source and enhanced master once; all view sizes derive from those masters. */
 final class MagicProPageCache {
     private static final long DISK_LIMIT = 500L * 1024 * 1024;
-    private static final String VERSION = "7.29-trim3000-prewarp-q3-trellis-pointer-size-fingers-post-v13";
+    private static final String VERSION = "7.29-trim3000-prewarp-q3-trellis-pointer-size-fingers-post-v13-magicopts";
     private MagicProPageCache() {}
 
     static boolean useMaster(Store store, Store.Page page) {
-        return LearnedCorners.available(store.context) || (!page.curvedCrop && !CaptureScenes.preserveSource(page.corners));
+        boolean flattenPage = MagicProOptions.flattenGeometry(page.filter, page.curvedCrop, page.magicOptions);
+        return LearnedCorners.available(store.context) || (!flattenPage && !CaptureScenes.preserveSource(page.corners));
     }
 
     static Bitmap before(Store store, Store.Page neutral, int limit) throws IOException {
@@ -35,6 +36,7 @@ final class MagicProPageCache {
         copy.corners = neutral.corners;
         copy.curvedCrop = neutral.curvedCrop;
         copy.turns = neutral.turns;
+        copy.magicOptions = neutral.magicOptions;
         copy.filter = 3;
         return Images.renderBase(store, copy, limit);
     }
@@ -58,7 +60,7 @@ final class MagicProPageCache {
 
     static byte[] unmodifiedMaster(Store store, Store.Page page) throws IOException {
         if (page.filter != 3 || page.turns % 4 != 0 || page.brightness != 0 || page.contrast != 0 ||
-            page.sharpness != Store.NEUTRAL_DETAIL || !(page.ink == null || page.ink.isEmpty() || page.ink.equals("[]")) ||
+            page.sharpness != Store.NEUTRAL_DETAIL || page.magicOptions != MagicProOptions.DEFAULT || !(page.ink == null || page.ink.isEmpty() || page.ink.equals("[]")) ||
             !useMaster(store, page)) return null;
         return fromMaster(store, page, true, file -> {
             byte[] jpeg = Files.readAllBytes(file.toPath());
@@ -80,7 +82,7 @@ final class MagicProPageCache {
         if (!source.isFile()) throw new IOException("Missing source page");
         // Store gives each source JPEG its own immutable name. A crop edit selects a different master.
         String key = digest(VERSION + "|" + source.getName() + "|" + source.length() + "|" +
-                            source.lastModified() + "|" + page.corners + ScanFilters.portableRecipe(store.context, 3));
+                            source.lastModified() + "|" + page.corners + "|" + page.magicOptions + ScanFilters.portableRecipe(store.context, 3));
         File trim = new File(keyDir, key + "-trim.jpg"), pro = new File(keyDir, key + "-pro.jpg");
         File wanted = enhanced ? pro : trim;
         IOException invalid = null;
@@ -88,7 +90,7 @@ final class MagicProPageCache {
             try {
                 if (!wanted.isFile()) {
                     float[] corners = Images.corners(page.corners == null ? Store.FULL : page.corners);
-                    prepare(store.context, corners, PageJpeg.describe(source), trim, pro, enhanced);
+                    prepare(store.context, corners, PageJpeg.describe(source), trim, pro, enhanced, page.magicOptions);
                     if (enhanced && !LearnedCorners.available(store.context))
                         ProMasterFacts.record(store.context, source, corners, trim, pro);
                     prune(keyDir, trim, pro);
@@ -116,7 +118,7 @@ final class MagicProPageCache {
             if (preset == 3 && strength == 100) {
                 File master = new File(directory, key + "-3-100-0-0-100.jpg");
                 boolean newMaster = !master.isFile();
-                prepare(context, corners, PageJpeg.describe(context, source), trim, master, true);
+                prepare(context, corners, PageJpeg.describe(context, source), trim, master, true, MagicProOptions.DEFAULT);
                 if (newMaster && !LearnedCorners.available(context))
                     ProMasterFacts.record(context, source, corners, trim, master);
                 if (!master.equals(result)) {
@@ -149,7 +151,7 @@ final class MagicProPageCache {
         }
         Bitmap original = strength < 100 ? page.copy(Bitmap.Config.ARGB_8888, false) : null;
         try {
-            Bitmap filtered = ScanFilters.apply(page, preset, brightness, contrast, detail);
+            Bitmap filtered = ScanFilters.apply(page, preset, brightness, contrast, detail, null, MagicProOptions.DEFAULT);
             if (filtered != page) { page.recycle(); page = filtered; }
             if (original != null) {
                 if (original.getWidth() != page.getWidth() || original.getHeight() != page.getHeight()) {
@@ -175,7 +177,7 @@ final class MagicProPageCache {
     }
 
     private static void prepare(android.content.Context context, float[] corners, PageJpeg header, File trim, File pro,
-                                boolean enhanced) throws IOException {
+                                boolean enhanced, int magicOptions) throws IOException {
         boolean comparison = LearnedCorners.available(context);
         if (!trim.isFile()) {
             File temp = File.createTempFile("encode-", ".jpg", trim.getParentFile());
@@ -202,8 +204,8 @@ final class MagicProPageCache {
         }
         Bitmap output = decoded;
         try {
-            output = comparison ? ProPipeline.magicPro(context.getAssets(), decoded)
-                                : ScanFilters.apply(decoded, 3, 0, 0, Store.NEUTRAL_DETAIL);
+            output = comparison ? ProPipeline.magicPro(context.getAssets(), decoded, magicOptions)
+                                : ScanFilters.apply(decoded, 3, 0, 0, Store.NEUTRAL_DETAIL, null, magicOptions);
             long pixels = (long) output.getWidth() * output.getHeight();
             save(pro, output, pixels <= 2_000_000L ? 70 : 60);
         } finally {

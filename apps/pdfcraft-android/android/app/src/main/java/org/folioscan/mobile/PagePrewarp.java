@@ -21,9 +21,13 @@ final class PagePrewarp {
     }
 
     static Result correct(AssetManager assets, Bitmap original, boolean useNewSession, int threads) {
+        return correct(assets, original, useNewSession, threads, true);
+    }
+
+    static Result correct(AssetManager assets, Bitmap original, boolean useNewSession, int threads, boolean fillMargins) {
         float[] field = PageField.predict(assets, original, useNewSession, threads);
         int[] status = new int[1];
-        Bitmap image = applyField(original, field, status);
+        Bitmap image = fillMargins ? applyField(original, field, status) : UnfilledPageWarp.apply(original, field, status);
         return new Result(image, status[0]);
     }
 

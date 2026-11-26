@@ -14,16 +14,28 @@ final class ProPipeline {
 
     /** Defaults from the local AppConfigJson constructor used by ImageScannerViewModel. */
     static Bitmap magicPro(AssetManager assets, Bitmap original) {
-        return magicPro(assets, original, 1, 0);
+        return magicPro(assets, original, MagicProOptions.DEFAULT);
+    }
+
+    static Bitmap magicPro(AssetManager assets, Bitmap original, int magicOptions) {
+        return magicPro(assets, original, 1, 0, magicOptions);
     }
 
     static Bitmap magicPro(AssetManager assets, Bitmap original, int engineSuperfilterDewarp,
                            int androidClearAndCorrect) {
+        return magicPro(assets, original, engineSuperfilterDewarp, androidClearAndCorrect, MagicProOptions.DEFAULT);
+    }
+
+    private static Bitmap magicPro(AssetManager assets, Bitmap original, int engineSuperfilterDewarp,
+                                   int androidClearAndCorrect, int options) {
         Bitmap enhanced;
-        if (engineSuperfilterDewarp != 1) {
+        if ((options & MagicProOptions.FLATTEN) == 0) {
+            enhanced = enhanceBeforeDewarp(assets, original);
+        } else if (engineSuperfilterDewarp != 1) {
             enhanced = enhanceAndWarp(assets, original, true);
         } else {
-            PagePrewarp.Result surface = PagePrewarp.correct(assets, original, androidClearAndCorrect == 2);
+            PagePrewarp.Result surface = PagePrewarp.correct(assets, original, androidClearAndCorrect == 2, 1,
+                    (options & MagicProOptions.FILL) != 0);
             try {
                 enhanced = enhancePointer(assets, surface.image, surface.status != 4);
             } finally {
@@ -32,6 +44,7 @@ final class ProPipeline {
         }
         // Evaluate the fingertip on the flattened, whitened page. Editing before the
         // lighting network changes the background and text even far outside its mask.
+        if ((options & MagicProOptions.FINGERS) == 0) return enhanced;
         Bitmap cleaned = FolioRust.removeFingersCopy(enhanced);
         if (cleaned == null) return enhanced;
         enhanced.recycle();
@@ -55,7 +68,7 @@ final class ProPipeline {
         try {
             float[] pixels = ProCpu.samplePixels(enhanced, COARSE, COARSE, true, 3);
             for (int i=0; i<pixels.length; i++) pixels[i] /= 255.0f;
-            float[] field = ProCpu.forward(assets, "dewarp", pixels, 2 * COARSE * COARSE);
+            float[] field = RustImageNetworks.forward(assets, "dewarp", pixels, 2 * COARSE * COARSE, 1);
             Bitmap warped = ProCpu.applyDewarpField(enhanced, field);
             if (warped != enhanced) enhanced.recycle();
             return warped;
@@ -73,7 +86,7 @@ final class ProPipeline {
     static Bitmap magicColorShadowOnly(AssetManager assets, Bitmap original) {
         float[] pixels=ProCpu.rgbPixels(original,BACKGROUND,BACKGROUND,false);
         scale(pixels,1.0f/255.0f);
-        float[] bg=ProCpu.forward(assets, "background", pixels, samples(BACKGROUND));
+        float[] bg=backgroundField(assets, pixels, "magic_color_shadow_only");
         Bitmap out=original.copy(Bitmap.Config.ARGB_8888,true);
         if (out==null) throw new OutOfMemoryError("Unable to allocate page");
         try {
@@ -98,7 +111,7 @@ final class ProPipeline {
         int kind = classify ? classifyPage(assets, original) : -1;
         float[] backgroundInput = ProCpu.rgbPixels(original, BACKGROUND, BACKGROUND, false);
         scale(backgroundInput, 1.0f / 255.0f);
-        float[] background = ProCpu.forward(assets, "background", backgroundInput, samples(BACKGROUND));
+        float[] background = backgroundField(assets, backgroundInput, "enhance_color");
         float[] corrected = normalized(original, background);
         Bitmap output = original.copy(Bitmap.Config.ARGB_8888, true);
         if (output == null) throw new OutOfMemoryError("Unable to allocate page");
@@ -106,12 +119,12 @@ final class ProPipeline {
             boolean useCoarse = kind == 0 || kind == 5 || (pro && kind == 1);
             if (useCoarse) {
                 float[] coarseInput = ProCpu.resizePlanes(corrected, FINE, COARSE, 3);
-                float[] coarse = ProCpu.forward(assets, "coarse", coarseInput, samples(COARSE));
+                float[] coarse = RustImageNetworks.forward(assets, "coarse", coarseInput, samples(COARSE), 1);
                 addResized(corrected, coarse);
-                float[] fine = ProCpu.forward(assets, "fine", corrected, samples(FINE));
+                float[] fine = RustImageNetworks.forward(assets, "fine", corrected, samples(FINE), 1);
                 ProCpu.composeNew(output, background, coarse, fine);
             } else {
-                float[] residual = ProCpu.forward(assets, "legacy", corrected, samples(FINE));
+                float[] residual = RustImageNetworks.forward(assets, "legacy", corrected, samples(FINE), 1);
                 ProCpu.composeLegacy(output, background, residual);
             }
             ProColor.apply(output);
@@ -124,6 +137,11 @@ final class ProPipeline {
     }
 
     private static int samples(int side) { return 3 * side * side; }
+
+    private static float[] backgroundField(AssetManager assets, float[] input, String pipeline) {
+        float[] field = RustIllumination.fieldIfAvailable(assets, input, pipeline);
+        return field != null ? field : ProCpu.forward(assets, "background", input, samples(BACKGROUND));
+    }
 
     private static int classifyPage(AssetManager assets, Bitmap source) {
         Integer kind = RustRadar.classifyIfAvailable(assets, source);

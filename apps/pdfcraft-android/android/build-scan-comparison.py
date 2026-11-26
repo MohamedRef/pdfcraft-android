@@ -1,7 +1,7 @@
 """Prepare the private ARM64 scanner comparison pack and optionally build a debug APK.
 
-The converted page-border and radar weights belong under debug-assets/pro-graphs.
-An external pdfcraftLocalDebugScanRuntime pack uses assets/pro-graphs for both.
+The converted document and book networks belong under debug-assets/pro-graphs.
+An external pdfcraftLocalDebugScanRuntime pack uses assets/pro-graphs.
 Public builds from a clean checkout use the portable scanner without these weights.
 """
 import argparse
@@ -53,10 +53,8 @@ with ZipFile(args.reference_apk) as archive, TemporaryDirectory(dir=parent) as t
 
 # Keep the MNN graphs available for older packs and direct comparison on the same inputs.
 compiler = project.parents[2] / "tools/scan-models/compile_scan_graph.py"
-compiled_hashes = {
-    "page-border": "0a7a4157d0569a1dcb00dfee89636599ecfabd6d786d50c8044a2997a44b61a0",
-    "radar": "fc469c350bf4736c884a691279517cb258c9aca86eadf8de0dcb9c6ec6d78d5f",
-}
+pins = project / "app/src/main/assets/scan-models.sha256"
+compiled_hashes = {name: digest for digest, name in (line.split() for line in pins.read_text().splitlines())}
 for name, expected in compiled_hashes.items():
     compiled = target / "debug-assets/pro-graphs" / f"{name}.onnx"
     if compiled.is_file() and sha256(compiled.read_bytes()).hexdigest() == expected:

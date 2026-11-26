@@ -129,6 +129,55 @@ class ScanWorkspaceTest {
     }
 
     @Test
+    fun magicProOptionBitsRemainIndependentAndDefaultOn() {
+        var options = MagicProOptions.DEFAULT
+        assertEquals(true, MagicProOptions.has(options, MagicProOptions.FLATTEN))
+        assertEquals(true, MagicProOptions.has(options, MagicProOptions.FILL))
+        assertEquals(true, MagicProOptions.has(options, MagicProOptions.FINGERS))
+        options = MagicProOptions.set(options, MagicProOptions.FILL, false)
+        assertEquals(false, MagicProOptions.has(options, MagicProOptions.FILL))
+        assertEquals(true, MagicProOptions.has(options, MagicProOptions.FLATTEN))
+        assertEquals(true, MagicProOptions.has(options, MagicProOptions.FINGERS))
+        options = MagicProOptions.set(options, MagicProOptions.FILL, true)
+        assertEquals(MagicProOptions.DEFAULT, options)
+        assertEquals(true, MagicProOptions.flattenGeometry(3, false, options))
+        assertEquals(false, MagicProOptions.flattenGeometry(3, true, MagicProOptions.set(options, MagicProOptions.FLATTEN, false)))
+        assertEquals(true, MagicProOptions.flattenGeometry(1, true, 0))
+        assertEquals(true, MagicProOptions.fillMargins(1, 0))
+        assertEquals(false, MagicProOptions.fillMargins(3, MagicProOptions.set(options, MagicProOptions.FILL, false)))
+    }
+
+    @Test
+    fun magicProOptionsPersistAcrossReopenAndApplyToAllWithoutReplacingPageGeometryOrInk() {
+        val app = RuntimeEnvironment.getApplication()
+        var document = 0L
+        var firstId = 0L
+        var secondId = 0L
+        Store(app).use { store ->
+            document = store.append(0, "Options", listOf("first.jpg", "second.jpg"))
+            val pages = store.pages(document)
+            firstId = pages[0].id; secondId = pages[1].id
+            assertEquals(MagicProOptions.DEFAULT, pages[0].magicOptions)
+            pages[0].corners = "0.1,0.2,0.9,0.1,0.8,0.9,0.2,0.8"
+            pages[0].turns = 1
+            pages[0].ink = "[]"
+            store.edit(pages[0])
+            pages[0].filter = 3
+            pages[0].magicOptions = MagicProOptions.set(MagicProOptions.DEFAULT, MagicProOptions.FINGERS, false)
+            store.edit(pages[0], true)
+            val applied = store.pages(document)
+            assertEquals(listOf(pages[0].corners, Store.FULL), applied.map { it.corners })
+            assertEquals(listOf(1, 0), applied.map { it.turns })
+            assertEquals(listOf(pages[0].magicOptions, pages[0].magicOptions), applied.map { it.magicOptions })
+        }
+        Store(app).use { reopened ->
+            val pages = reopened.pages(document)
+            assertEquals(listOf(firstId, secondId), pages.map { it.id })
+            assertEquals(MagicProOptions.set(MagicProOptions.DEFAULT, MagicProOptions.FINGERS, false), pages[1].magicOptions)
+        }
+    }
+
+    @Test
     fun acceptingOrEditingTheWholePhotoClearsCropReview() {
         val full = Images.corners(Store.FULL)
         assertEquals(CaptureScenes.PRESERVE_SOURCE, CaptureScenes.editedCrop(OverlapCrop.REVIEW, full))

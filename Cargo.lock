@@ -3678,6 +3678,7 @@ dependencies = [
  "pdfcraft-xfa",
  "pdfcraft-xfdf",
  "rten",
+ "rten-tensor",
  "rustix",
  "thiserror",
  "unicode-segmentation",

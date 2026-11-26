@@ -477,6 +477,18 @@ control selects the portable detector. For private build measurements, record wh
 network ran, the input digest, the saved page corners, and the viewfinder result over
 time. One static outline cannot establish tracking quality.
 
+### Document and book inference in Rust
+
+On ARM64 the comparison build ran all eleven network calls against identical inputs from one camera page. The lighting field mean absolute difference was 2.86e-7 and the 360-pixel deformation field difference was 2.43e-4 (maximum 0.01331). The book mask differed in one byte out of 48,000 on the page-border network. In the desktop checks all fourteen book outlines and all 101 readiness/turn decisions matched their references. These checks cover the model outputs and decisions. Bitmap resampling, contour extraction and the camera still have platform implementations.
+
+Magic Pro stores separate flattening, margin-fill and finger-cleanup switches on each page. Crop and Markup edit the same persisted flags as Enhance. Batch Edit applies the chosen look across pages, preserving their crop, rotation and ink. The full-frame correction and curved-page rasterizer both observe the flattened-geometry and margin-fill choices. Other looks keep their previous full-frame behavior.
+
+PDF Craft 0.0.48-beta.11 (48112) runs all eleven optional local scanner graphs in the Rust engine with RTen. Android retains bitmap sampling, the OpenCV contour and warp operations, and PDF export. Each source graph and converted result has a pinned SHA-256. The debug helper prepares the models using the private reference pack. It keeps the weights outside the source tree and public releases. Older comparison packs can still use their original MNN graphs.
+
+A signed local ARM64 build exercised each graph on an Android emulator. On a real photographed document used as input, the outside book border differed at one of 48,000 working pixels, and both classifiers chose class 0. The 360-square page-displacement field had mean absolute error 0.000243 and peak error 0.01331 against MNN on identical input. Measure the final crop and deformation on exported documents before drawing conclusions about visual quality. A separate host comparison found matching book-turn observations on 101 camera photos and matching opened outline masks and contours on 14 photos.
+
+The scanner stores flattening, margin fill and finger removal per page. Enhance exposes all three controls, Crop exposes flattening, and Markup exposes fill and finger removal. Batch Edit applies the selected look to every page and preserves geometry and ink. The nine scanner workspace JVM tests passed for this build.
+
 ## 7. Learned the hard way
 
 - **One look at a whole page tells a classifier little.** The orientation network was right on

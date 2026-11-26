@@ -8,7 +8,7 @@ foreach(lib IN ITEMS MNN opencv)
     set_target_properties(${lib} PROPERTIES IMPORTED_LOCATION "${FOLIO_PRO_STAGE}/jni/arm64-v8a/lib${lib}.so")
 endforeach()
 add_library(folio_pro_cpu SHARED pro_inference.cpp pro_pixels.cpp border_pixels.cpp shadow_classifier.cpp shadow_regions.cpp shadow_render.cpp
-    book_dewarp.cpp curve_outline.cpp page_prewarp.cpp page_background.cpp page_jpeg.cpp)
+    book_dewarp.cpp curve_outline.cpp page_prewarp.cpp page_warp.cpp page_background.cpp page_jpeg.cpp)
 target_compile_features(folio_pro_cpu PRIVATE cxx_std_17)
 target_compile_options(folio_pro_cpu PRIVATE -ffp-contract=off)
 target_link_libraries(folio_pro_cpu PRIVATE MNN opencv android jnigraphics dl)

@@ -21,10 +21,15 @@ final class ClassicRectifier {
   }
 
   static Bitmap render(Bitmap source, float[] normalized, int outputLimit, AdjustmentPreview preview, CurveGrid curve) {
+    return render(source, normalized, outputLimit, preview, curve, true);
+  }
+
+  static Bitmap render(Bitmap source, float[] normalized, int outputLimit, AdjustmentPreview preview,
+                       CurveGrid curve, boolean fillMargins) {
     int width = source.getWidth(), height = source.getHeight();
     if (normalized == null && curve != null) {
       int[] full = {width, 0, 0, 0, 0, height, width, height};
-      return renderPixels(source, full, outputLimit, preview, curve, true);
+      return renderPixels(source, full, outputLimit, preview, curve, true, fillMargins);
     }
     if (normalized == null || normalized.length != 8)
       throw new IllegalArgumentException("Four corners are required");
@@ -36,14 +41,14 @@ final class ClassicRectifier {
       // of 1 is the outer edge. The sampler handles the last row/column and outside points.
       points[i] = Math.round(normalized[i] * dimension);
     }
-    return renderPixels(source, points, outputLimit, preview, curve, false);
+    return renderPixels(source, points, outputLimit, preview, curve, false, fillMargins);
   }
 
   static Bitmap renderPixels(Bitmap source, int[] sourceCorners, int outputLimit) {
-    return renderPixels(source, sourceCorners, outputLimit, null, null, false);
+    return renderPixels(source, sourceCorners, outputLimit, null, null, false, true);
   }
 
-  private static Bitmap renderPixels(Bitmap source, int[] sourceCorners, int outputLimit, AdjustmentPreview preview, CurveGrid curve, boolean whole) {
+  private static Bitmap renderPixels(Bitmap source, int[] sourceCorners, int outputLimit, AdjustmentPreview preview, CurveGrid curve, boolean whole, boolean fillMargins) {
     int width = source.getWidth(), height = source.getHeight();
     int[] q = canonical(sourceCorners);
     int[] dimensions = whole ? new int[] {width, height} : targetSize(q);
@@ -85,14 +90,27 @@ final class ClassicRectifier {
           u = Math.round(GRID * (meshRow[i] + frac * (meshRow[i + 2] - meshRow[i])));
           mappedV = Math.round(GRID * (meshRow[i + 1] + frac * (meshRow[i + 3] - meshRow[i + 1])));
           if (u < 0 || u > GRID || mappedV < 0 || mappedV > GRID) {
-            row[x] = 0xffffffff;
-            continue;
+            if (fillMargins) {
+              row[x] = 0xffffffff;
+              continue;
+            }
+            u = Math.max(0, Math.min(GRID, u));
+            mappedV = Math.max(0, Math.min(GRID, mappedV));
           }
         }
         long point = projection.at(u, mappedV);
         int sx = (int) (point >> 32), sy = (int) point;
         if (!inside(sx, sy, width, height)) {
-          row[x] = 0xffffffff;
+          if (fillMargins) {
+            row[x] = 0xffffffff;
+          } else {
+            int edgeX = Math.max(0, Math.min((width - 1) * SOURCE_FRACTION, sx));
+            int edgeY = Math.max(0, Math.min((height - 1) * SOURCE_FRACTION, sy));
+            int left = edgeX >> 4, right = Math.min(width - 1, left + 1);
+            int line = edgeY >> 4;
+            int[] top = pixels.row(line), bottom = pixels.row(Math.min(height - 1, line + 1));
+            row[x] = blend(top[left], top[right], bottom[left], bottom[right], edgeX & 15, edgeY & 15);
+          }
           continue;
         }
         int col = sx >> 4, line = sy >> 4;

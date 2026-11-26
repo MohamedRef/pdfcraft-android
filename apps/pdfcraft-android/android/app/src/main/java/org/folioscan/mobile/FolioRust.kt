@@ -164,6 +164,12 @@ internal object FolioRust {
         transform(bitmap) { rgb -> folioFilterRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), preset) }
     }
 
+    @JvmStatic fun applyMagicPro(bitmap: Bitmap, removeFingers: Boolean) {
+        transform(bitmap) { rgb ->
+            io.github.artcraftandroid.pdfcraft.core.folioMagicProRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), removeFingers)
+        }
+    }
+
     /** Return a private, cleaned copy only when the core's finger/raggedness policy filled one. */
     @JvmStatic fun removeFingersCopy(bitmap: Bitmap): Bitmap? {
         if (bitmap.config != Bitmap.Config.ARGB_8888 || bitmap.width < 1 || bitmap.height < 1) return null

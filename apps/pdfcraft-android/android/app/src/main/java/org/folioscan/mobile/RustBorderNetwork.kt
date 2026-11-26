@@ -29,6 +29,14 @@ internal object RustBorderNetwork {
         return loaded
     }
 
+    @JvmStatic fun bookOuterMask(model: ScanBorderNetwork, source: Bitmap, w: Int, h: Int): ByteArray {
+        require(source.config == Bitmap.Config.ARGB_8888)
+        val buffer = ByteBuffer.allocate(source.byteCount)
+        source.copyPixelsToBuffer(buffer)
+        return model.bookOuterMask(buffer.array(), source.width.toUInt(), source.height.toUInt(),
+            source.rowBytes.toUInt(), w.toUInt(), h.toUInt())
+    }
+
     @JvmStatic fun geometry(model: ScanBorderNetwork, source: Bitmap, w: Int, h: Int, mode: Int): FloatArray? {
         require(source.config == Bitmap.Config.ARGB_8888)
         val buffer = ByteBuffer.allocate(source.byteCount)
