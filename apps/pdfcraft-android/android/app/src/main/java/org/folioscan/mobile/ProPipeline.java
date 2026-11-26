@@ -85,7 +85,7 @@ final class ProPipeline {
         if (original == null || original.getConfig() != Bitmap.Config.ARGB_8888) {
             throw new IllegalArgumentException("Expected an ARGB_8888 page");
         }
-        int kind = classify ? documentClass(ProCpu.forward(assets, "radar", radarInput(original), 9)) : -1;
+        int kind = classify ? classifyPage(assets, original) : -1;
         float[] backgroundInput = ProCpu.rgbPixels(original, BACKGROUND, BACKGROUND, false);
         scale(backgroundInput, 1.0f / 255.0f);
         float[] background = ProCpu.forward(assets, "background", backgroundInput, samples(BACKGROUND));
@@ -114,6 +114,12 @@ final class ProPipeline {
     }
 
     private static int samples(int side) { return 3 * side * side; }
+
+    private static int classifyPage(AssetManager assets, Bitmap source) {
+        Integer kind = RustRadar.classifyIfAvailable(assets, source);
+        if (kind != null) return kind;
+        return documentClass(ProCpu.forward(assets, "radar", radarInput(source), 9));
+    }
 
     private static int documentClass(float[] scores) {
         if (scores.length != 9) throw new IllegalArgumentException("Expected nine class scores");

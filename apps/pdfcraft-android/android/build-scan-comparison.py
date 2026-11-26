@@ -3,6 +3,7 @@ import argparse
 from hashlib import sha256
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
@@ -44,6 +45,21 @@ with ZipFile(args.reference_apk) as archive, TemporaryDirectory(dir=parent) as t
         if not cached.is_file() or cached.read_bytes() != archive.read(name):
             cached.parent.mkdir(parents=True, exist_ok=True)
             (staged / relative).replace(cached)
+
+# Build Radar's RTen/ONNX graph into debug assets only. The runtime folder retains the
+# pinned MNN source graph for comparison; the public APK never sees the converted model.
+compiled = target / "debug-assets/pro-graphs/radar.onnx"
+expected_onnx = "fc469c350bf4736c884a691279517cb258c9aca86eadf8de0dcb9c6ec6d78d5f"
+if not compiled.is_file() or sha256(compiled.read_bytes()).hexdigest() != expected_onnx:
+    compiler = project.parents[2] / "tools/scan-models/compile_scan_graph.py"
+    source = target / "assets/pro-graphs/radar.mnn"
+    compiled.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=parent) as temp:
+        output = Path(temp) / compiled.name
+        subprocess.run([sys.executable, str(compiler), str(source), str(output), "--graph", "radar"], check=True)
+        if sha256(output.read_bytes()).hexdigest() != expected_onnx:
+            raise RuntimeError("Converted radar graph differs from the verified Rust model")
+        output.replace(compiled)
 
 if not args.prepare_only:
     subprocess.run([str(project / "gradlew"), "-Ppdfcraft.abis=arm64-v8a", ":app:assembleDebug"],
