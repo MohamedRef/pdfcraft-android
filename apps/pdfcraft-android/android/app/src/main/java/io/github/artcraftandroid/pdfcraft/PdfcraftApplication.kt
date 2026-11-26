@@ -27,6 +27,15 @@ class PdfcraftApplication : Application() {
     /** The engine, loaded once per process on a background thread and shared by the activities. */
     val engine: Deferred<Result<Engine>> by lazy { scope.async { runCatching { Engine.open(this@PdfcraftApplication) } } }
 
+    /** While the camera opens, stage the scanner assets away from both the UI and camera I/O.
+     * The colour finder can draw the first guide before model preparation finishes. */
+    internal val cameraModelPreparation by lazy {
+        scope.launch {
+            runCatching { engine.await().getOrNull()?.prepareModels(this@PdfcraftApplication) }
+                .onFailure { android.util.Log.w("PdfCraftScan", "Could not prepare camera models", it) }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         initText(this)

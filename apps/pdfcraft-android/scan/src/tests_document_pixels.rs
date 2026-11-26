@@ -78,6 +78,49 @@ fn portable_magic_balances_shaded_paper_and_preserves_coloured_and_fine_marks() 
     assert_eq!(crate::look::apply(&tiny, Look::MagicPro, 100), Some(crate::look::Pixels::Rgb(folio_apply(&tiny, Look::MagicPro, 100).unwrap())));
 }
 
+#[test]
+fn portable_magic_pro_fills_a_thumb_that_loses_its_colour_after_whitening() {
+    const W: u32 = 1200;
+    const H: u32 = 1600;
+    let mut data = vec![212u8; (W * H * 3) as usize];
+    for p in data.chunks_exact_mut(3) { p.copy_from_slice(&[212, 212, 212]); }
+    // A printed form border runs beneath the thumb and remains visible away from it.
+    for y in [H - 200, H - 190] {
+        for yy in y..y + 4 {
+            for x in 100..1100 {
+                let i = ((yy * W + x) * 3) as usize;
+                data[i..i + 3].copy_from_slice(&[30, 30, 35]);
+            }
+        }
+    }
+    let (cx, width, length) = (300u32, 110u32, 260u32);
+    let radius = width as f32 / 2.0;
+    for y in H - length..H {
+        for x in cx - width / 2..cx + width / 2 {
+            let dx = x as f32 - cx as f32;
+            let tip = (H - length) as f32 + radius;
+            if (y as f32) < tip && dx.hypot(y as f32 - tip) > radius { continue; }
+            let shade = 1.0 - 0.15 * (dx / radius).powi(2);
+            let i = ((y * W + x) * 3) as usize;
+            data[i..i + 3].copy_from_slice(&[(212.0 * shade) as u8, (160.0 * shade) as u8, (128.0 * shade) as u8]);
+        }
+    }
+    let page = Rgb { width: W, height: H, data };
+    let mut found = crate::defects::find(&page, None).unwrap();
+    assert_eq!(found.fingers.len(), 1);
+    assert!(found.fingers[0].fills_clean());
+    let tone = crate::magic_pro::apply(page.data.as_chunks::<3>().0, W as usize, H as usize);
+    let mut cleaned = Rgb { width: W, height: H, data: tone.clone() };
+    assert_eq!(crate::defects::remove_fingers_magic_pro(&mut cleaned).filled, 0);
+    found.fingers = crate::defects::magic_pro_candidates(&page, &found);
+    assert_eq!(crate::defects::fill_fingers(&mut cleaned, &found), 1);
+    let actual = folio_apply(&page, Look::MagicPro, 100).unwrap();
+    assert_eq!(actual, cleaned.data);
+    assert_ne!(actual, tone);
+    let printed_line = (((H - 200) * W + 750) * 3) as usize;
+    assert_eq!(&actual[printed_line..printed_line + 120], &tone[printed_line..printed_line + 120]);
+}
+
 /// Java portable RGB goldens span partial tiles, 32x32 histogram smoothing, and each
 /// size of the replicated-edge detail box. Pixel data are generated entirely here.
 #[test]

@@ -19,6 +19,12 @@ import java.util.concurrent.*;
 
 public final class ScanActivity extends Activity {
   public static final String EXTRA_INSERT = "pdfcraft.scan.INSERT";
+  public static final String EXTRA_REOPEN_SCANNER_ON_VIEWER_EXIT = "pdfcraft.reopenScannerOnViewerExit";
+  public static final String ACTION_LIBRARY = "pdfcraft.scan.LIBRARY";
+  public static final String ACTION_EDIT_DRAFT = "pdfcraft.scan.EDIT_DRAFT";
+  public static final String EXTRA_DOCUMENT_ID = "pdfcraft.scan.DOCUMENT_ID";
+  public static final String ACTION_SETTINGS = "pdfcraft.scan.SETTINGS";
+  public static final String ACTION_FILES = "pdfcraft.scan.FILES";
   public static final String ACTION_CAMERA = "pdfcraft.scan.CAMERA";
   public static final String ACTION_PHOTOS = "pdfcraft.scan.PHOTOS";
   static final int INK = 0xff202020;
@@ -26,18 +32,18 @@ public final class ScanActivity extends Activity {
   private static final int IMPORT_CERTIFICATE = 16, IMPORT_WHITEBOARD = 17;
   Store store;
   long doc = 0, active = 0;
-  String cameraFile = "", query = "", pendingPdf = "";
+  String cameraFile = "", pendingPdf = "";
   long receivingDoc, replacePage;
   int[] replacementLook;
   boolean extractAfterScan = false;
   boolean busy = false;
   EditorSurface editor;
-  int libraryTab = 0, docTab = 0;
+  Bitmap openingCapturePreview;
+  int docTab = 0;
   DocumentSurface docSurface;
   int nextEditor = EditorSurface.EDIT;
   Bundle restoredEditor;
   final ExecutorService worker = Executors.newSingleThreadExecutor();
-  final android.util.LruCache<String, Bitmap> documentThumbnails = new android.util.LruCache<>(48);
   final Handler handler = new Handler(Looper.getMainLooper());
 
   interface Job<T> {
@@ -62,11 +68,9 @@ public final class ScanActivity extends Activity {
       active = b.getLong("active");
       receivingDoc = b.getLong("receivingDoc");
       cameraFile = b.getString("capture", "");
-      query = b.getString("query", "");
       replacePage = b.getLong("replacePage");
       replacementLook = b.getIntArray("replacementLook");
       restoredEditor = b.getBundle("editor");
-      libraryTab = b.getInt("libraryTab");
       docTab = b.getInt("docTab");
       extractAfterScan = b.getBoolean("extractAfterScan");
     }
@@ -74,18 +78,38 @@ public final class ScanActivity extends Activity {
       if (file.getName().matches("(?:scan|capture)-[a-f0-9-]{36}(?:-page-[0-9]{4,})?[.](?:jpg|pdf)")
           && System.currentTimeMillis() - file.lastModified() > 7L * 24 * 3600 * 1000)
         file.delete();
+    String action = getIntent().getAction();
+    if (doc == 0 && (action == null || ACTION_LIBRARY.equals(action))) {
+      setResult(RESULT_OK, new Intent(ACTION_LIBRARY));
+      finish();
+      return;
+    }
+    if (b == null && ACTION_EDIT_DRAFT.equals(action)) {
+      doc = getIntent().getLongExtra(EXTRA_DOCUMENT_ID, 0);
+      if (doc == 0 || store.title(doc).isEmpty()) {
+        finish();
+        return;
+      }
+    }
+    if (doc == 0 && !embeddedScan() && !ACTION_SETTINGS.equals(action)) {
+      finish();
+      return;
+    }
     draw();
     if (b == null) {
-      String action = getIntent().getAction();
       if (ACTION_CAMERA.equals(action)) launchCamera(0);
       else if (ACTION_PHOTOS.equals(action)) pick(0, "image/*");
-      else external(getIntent());
+      else if (ACTION_FILES.equals(action)) pickImages(0);
+      else if (Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action))
+        external(getIntent());
     }
   }
 
   @Override
   protected void onDestroy() {
     super.onDestroy();
+    if (editor != null) editor.detach();
+    worker.execute(store::close);
     worker.shutdown();
   }
 
@@ -97,18 +121,18 @@ public final class ScanActivity extends Activity {
     b.putLong("active", active);
     b.putLong("receivingDoc", receivingDoc);
     b.putString("capture", cameraFile);
-    b.putString("query", query);
     b.putLong("replacePage", replacePage);
     b.putIntArray("replacementLook",replacementLook);
-    b.putInt("libraryTab", libraryTab);
     b.putInt("docTab", docTab);
     b.putBoolean("extractAfterScan", extractAfterScan);
     if (editor != null) b.putBundle("editor", editor.save());
   }
 
   void external(Intent intent) {
-    if (intent == null || intent.getType() == null || !intent.getType().startsWith("image/"))
+    if (intent == null || intent.getType() == null || !intent.getType().startsWith("image/")) {
+      finish();
       return;
+    }
     ArrayList<Uri> items = new ArrayList<>();
     if (Intent.ACTION_SEND.equals(intent.getAction())) {
       Object u = intent.getParcelableExtra(Intent.EXTRA_STREAM);
@@ -120,6 +144,7 @@ public final class ScanActivity extends Activity {
     items.removeIf(
         u -> !"content".equals(u.getScheme()) || TransferProvider.AUTH.equals(u.getAuthority()));
     if (!items.isEmpty()) importImages(items, 0, Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction()));
+    else finish();
   }
 
   @Override public void setContentView(View view) {
@@ -158,11 +183,6 @@ public final class ScanActivity extends Activity {
     return l;
   }
 
-  void space(LinearLayout parent, int n) {
-    View v = new View(this);
-    parent.addView(v, new LinearLayout.LayoutParams(1, dp(n)));
-  }
-
   TextView text(String s, int sp, int color, boolean strong) {
     TextView t = new TextView(this);
     t.setText(s);
@@ -172,10 +192,17 @@ public final class ScanActivity extends Activity {
     return t;
   }
 
+  boolean embeddedScan() {
+    String action = getIntent().getAction();
+    return ACTION_CAMERA.equals(action) || ACTION_PHOTOS.equals(action)
+        || ACTION_FILES.equals(action) || ACTION_EDIT_DRAFT.equals(action)
+        || Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action);
+  }
+
   void draw() {
     if (isDestroyed()) return;
     docSurface = null;
-    if (editor != null) editor.generation.incrementAndGet();
+    if (editor != null) editor.detach();
     editor = null;
     if (doc != 0 && active != 0) {
       List<Store.Page> items = store.pages(doc);
@@ -191,15 +218,12 @@ public final class ScanActivity extends Activity {
     docSurface = null;
     if (doc == 0) {
       docTab = 0;
-      new LibrarySurface(this).screen();
+      if (ACTION_SETTINGS.equals(getIntent().getAction())) new ScanSettingsSurface(this).show();
+      else setContentView(new FrameLayout(this));
       return;
     }
     docSurface = new DocumentSurface(this);
     docSurface.show();
-  }
-
-  String pageCount(int count) {
-    return count + " " + (count == 1 ? "page" : "pages");
   }
 
   void addMenu() {
@@ -246,19 +270,42 @@ public final class ScanActivity extends Activity {
       new AlertDialog.Builder(this)
           .setTitle(ScanActivity.this.getString(R.string.scan_caption_couldn_t_finish))
           .setMessage(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())
+          .setOnDismissListener(dialog -> {
+            if (doc == 0 && embeddedScan()) finish();
+          })
           .setPositiveButton(ScanActivity.this.getString(R.string.scan_caption_ok), null)
           .show();
   }
 
   <T> void job(String label, Job<T> task, Done<T> done) {
+    job(label, null, task, done);
+  }
+
+  private <T> void job(String label, Bitmap capturePreview, Job<T> task, Done<T> done) {
     if (busy) return;
     busy = true;
     int prior = getRequestedOrientation();
     setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED);
-    ProgressDialog progress = new ProgressDialog(this);
-    progress.setMessage(label);
-    progress.setCancelable(false);
-    progress.show();
+    ProgressDialog progress;
+    if (capturePreview == null) {
+      progress = new ProgressDialog(this);
+      progress.setMessage(label);
+      progress.setCancelable(false);
+      progress.show();
+    } else {
+      progress = null;
+      FrameLayout stage = new FrameLayout(this);
+      stage.setBackgroundColor(EditorSurface.DARK);
+      ImageView photo = new ImageView(this);
+      photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+      photo.setImageBitmap(capturePreview);
+      stage.addView(photo, new FrameLayout.LayoutParams(-1, -1));
+      ProgressBar indicator = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+      indicator.setIndeterminate(true);
+      indicator.setContentDescription(label);
+      stage.addView(indicator, new FrameLayout.LayoutParams(-1, dp(6), Gravity.BOTTOM));
+      setContentView(stage);
+    }
     worker.execute(
         () -> {
           T value = null;
@@ -273,10 +320,13 @@ public final class ScanActivity extends Activity {
           handler.post(
               () -> {
                 if (isFinishing() || isDestroyed()) return;
-                progress.dismiss();
+                if (progress != null) progress.dismiss();
                 busy = false;
                 try {
-                  if (problem != null) error(problem);
+                  if (problem != null) {
+                    if (capturePreview != null) draw();
+                    error(problem);
+                  }
                   else done.accept(out);
                 } finally {
                   setRequestedOrientation(prior);
@@ -364,7 +414,8 @@ public final class ScanActivity extends Activity {
         int mode = data == null ? CaptureScenes.SINGLE : data.getIntExtra(CaptureScenes.EXTRA_MODE, CaptureScenes.SINGLE);
         boolean reviewedBatch = mode == CaptureScenes.BOOK || mode == CaptureScenes.SLIDES || mode == CaptureScenes.CARD || mode == CaptureScenes.BOARD
             || mode == CaptureScenes.BATCH;
-        importImages(all, receivingDoc, reviewedBatch, data == null ? new Intent() : data);
+        importImages(all, receivingDoc, reviewedBatch, data == null ? new Intent() : data,
+            CameraActivity.takeReviewPreview(u));
       } else {
         TransferProvider.file(this, name).delete();
         if (result == RESULT_FIRST_USER) {
@@ -373,13 +424,17 @@ public final class ScanActivity extends Activity {
               : mode == CaptureScenes.BOARD ? IMPORT_WHITEBOARD : IMPORT;
           pick(receivingDoc, "image/*", request);
         } else if (result == CameraActivity.RESULT_IMPORT_FILE) pickImages(receivingDoc);
-        else replacePage = 0;
+        else {
+          replacePage = 0;
+          if (doc == 0 && embeddedScan()) finish();
+        }
       }
       return;
     }
     if (result != RESULT_OK || data == null) {
       if (code == EXPORT && !pendingPdf.isEmpty()) {TransferProvider.file(this,pendingPdf).delete();pendingPdf="";}
       replacePage = 0;
+      if (doc == 0 && embeddedScan() && (code == IMPORT || code == IMPORT_CERTIFICATE || code == IMPORT_WHITEBOARD)) finish();
       return;
     }
     if (code == OCR_MODEL && data.getData() != null) {
@@ -466,9 +521,27 @@ public final class ScanActivity extends Activity {
             return true;
           },
           ok -> {
-            setResult(RESULT_OK, new Intent().setData(output).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-            finish();
+            returnPdf(output);
           });
+    }
+  }
+
+  /** Decide orientation once for each new page after its stored crop. Keep its orientation when evidence is weak. */
+  private int classifyUpright(File file, String crop) {
+    Bitmap source = null, page = null;
+    try {
+      source = Images.readPage(file, 1120); // PageJpeg applies imported EXIF orientation here.
+      page = source;
+      if (crop != null && !crop.isEmpty() && !CaptureScenes.preserveSource(crop))
+        page = ClassicRectifier.render(source, Images.corners(crop), 1120);
+      int turn = FolioRust.uprightTurn(this, page);
+      return turn >= 0 && turn < 4 ? turn : 0;
+    } catch (Exception | LinkageError | OutOfMemoryError failure) {
+      android.util.Log.w("PdfCraftScan", "Page orientation left unchanged", failure);
+      return 0;
+    } finally {
+      if (page != null && page != source) page.recycle();
+      if (source != null) source.recycle();
     }
   }
 
@@ -481,6 +554,11 @@ public final class ScanActivity extends Activity {
   }
 
   private void importImages(List<Uri> uris, long dest, boolean openDocument, Intent capture) {
+    importImages(uris, dest, openDocument, capture, null);
+  }
+
+  private void importImages(List<Uri> uris, long dest, boolean openDocument, Intent capture,
+                           Bitmap capturePreview) {
     final int preferred = ScanPreferences.enhanceMode(this);
     final SceneOutput scene = new SceneOutput(capture);
     final int defaultMode = scene.pageFilter(this, preferred);
@@ -491,6 +569,7 @@ public final class ScanActivity extends Activity {
     replacePage = 0;
     job(
         ScanActivity.this.getString(R.string.scan_caption_adding_pages),
+        capturePreview,
         () -> {
           ArrayList<String> inputs = new ArrayList<>();
           List<String> files = scene.files;
@@ -505,6 +584,13 @@ public final class ScanActivity extends Activity {
             scene.prepare(store, inputs, preferred);
             if (files.isEmpty()) throw new IOException(ScanActivity.this.getString(R.string.scan_caption_there_are_no_pages_in_this_selection));
             for (Store.Page p : store.pages(dest)) if (p.id == replace) old = p;
+            int[] uprightTurns = new int[files.size()];
+            boolean autoUpright = (scene.mode == CaptureScenes.SINGLE || scene.mode == CaptureScenes.BATCH)
+                && FolioRust.autoUprightEnabled(this);
+            for (int i = 0; i < files.size(); i++) {
+              if (old != null && i == 0) uprightTurns[i] = old.turns;
+              else if (autoUpright) uprightTurns[i] = classifyUpright(new File(store.photos, files.get(i)), scene.crops.get(i));
+            }
             String title =
                 new SimpleDateFormat("'Scan' · MMM d, HH:mm", Locale.getDefault())
                     .format(new Date());
@@ -530,8 +616,8 @@ public final class ScanActivity extends Activity {
               }
               for (int i = 0; i < files.size(); i++)
                 db.execSQL(
-                    "UPDATE pages SET corners=?,filter=?,gallery_pending=?,batch_render=? WHERE file=?",
-                    new Object[] {scene.crops.get(i), defaultMode, saveGallery ? 1 : 0, files.size() > 1 || (old != null && old.batchRender) ? 1 : 0, files.get(i)});
+                    "UPDATE pages SET corners=?,filter=?,gallery_pending=?,batch_render=?,turns=? WHERE file=?",
+                    new Object[] {scene.crops.get(i), defaultMode, saveGallery ? 1 : 0, files.size() > 1 || (old != null && old.batchRender) ? 1 : 0, uprightTurns[i], files.get(i)});
               if (old != null && look != null) {
                 db.execSQL("UPDATE pages SET filter=?,brightness=?,contrast=?,sharpness=? WHERE id=?",
                     new Object[]{look[0],look[1],look[2],look[3],old.id});
@@ -575,7 +661,9 @@ public final class ScanActivity extends Activity {
           docTab = 0;
           boolean cameraSingle = capture != null && capture.getIntExtra(CaptureScenes.EXTRA_MODE, -1) == CaptureScenes.SINGLE;
           nextEditor = cameraSingle || modify ? EditorSurface.FILTER : openDocument ? EditorSurface.EDIT : EditorSurface.CROP;
-          draw();
+          openingCapturePreview = capturePreview;
+          try { draw(); }
+          finally { openingCapturePreview = null; }
           if (openDocument && saveGallery) publishScansToGallery(doc, 0);
         });
   }
@@ -607,6 +695,50 @@ public final class ScanActivity extends Activity {
   void setGalleryEnabled(boolean enabled) {
     ScanPreferences.option(this, "save_gallery", enabled);
     draw();
+  }
+
+  void openScannedPdf() {
+    if (busy || doc == 0) return;
+    final long document = doc;
+    if (store.firstPage(document) == null) {
+      finish();
+      return;
+    }
+    if (editor != null) editor.detach();
+    job(getString(R.string.scan_caption_preparing_pdf), () -> {
+      List<Store.Page> pages = store.pages(document);
+      if (pages.isEmpty()) throw new IOException(getString(R.string.scan_caption_there_are_no_pages_to_export));
+      File dir = new File(getFilesDir(), "scan-pdfs");
+      java.nio.file.Files.createDirectories(dir.toPath());
+      // A PDF already opened in a host tab may have its own annotations and edits.
+      File pdf = new File(dir, "Scan-" + document + "-" + UUID.randomUUID() + ".pdf");
+      File temp = File.createTempFile("preparing-", ".pdf", dir);
+      try {
+        try (OutputStream stream = new BufferedOutputStream(new FileOutputStream(temp))) {
+          Images.pdf(store, pages, stream);
+        }
+        java.nio.file.Files.move(temp.toPath(), pdf.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      } finally {
+        temp.delete();
+      }
+      if (ScanPreferences.gallery(this) && pages.stream().anyMatch(p -> p.galleryPending)) {
+        try { GalleryOutput.publish(this, store, document, 0); }
+        catch (IOException failure) { handler.post(() -> Toast.makeText(this, failure.getMessage(), Toast.LENGTH_LONG).show()); }
+      }
+      return androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".files",
+          pdf, store.title(document) + ".pdf");
+    }, this::returnPdf);
+  }
+
+  private void returnPdf(Uri uri) {
+    boolean insert = getIntent().getBooleanExtra(EXTRA_INSERT, false);
+    Intent result = new Intent().setDataAndType(uri, "application/pdf")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        .putExtra(EXTRA_INSERT, insert)
+        .putExtra(EXTRA_REOPEN_SCANNER_ON_VIEWER_EXIT, !insert);
+    setResult(RESULT_OK, result);
+    finish();
   }
 
   void savePdf(long id) {
@@ -759,12 +891,8 @@ public final class ScanActivity extends Activity {
       active = 0;
       draw();
     } else if (doc != 0) {
-      doc = 0;
-      draw();
-    } else if (libraryTab != 0) {
-      libraryTab = libraryTab == LibrarySurface.SCAN_SETTINGS ? LibrarySurface.ME : 0;
-      query = "";
-      draw();
+      if (ACTION_EDIT_DRAFT.equals(getIntent().getAction())) finish();
+      else openScannedPdf();
     } else super.onBackPressed();
   }
 }

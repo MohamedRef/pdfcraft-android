@@ -22,6 +22,27 @@ final class CameraPreviewFrame {
     nv21 = new byte[Math.addExact(luma, luma / 2)];
   }
 
+  /** Sample the luminance plane in place, before queuing a full-frame model inference. */
+  static boolean featureless(Image image) {
+    Rect crop = image.getCropRect();
+    if (crop.isEmpty()) return false;
+    Image.Plane yPlane = image.getPlanes()[0];
+    ByteBuffer luma = yPlane.getBuffer();
+    int low = 255, high = 0;
+    for (int row = 0; row < 24; row++) {
+      int y = crop.top + (2 * row + 1) * crop.height() / 48;
+      int base = luma.position() + y * yPlane.getRowStride();
+      for (int col = 0; col < 24; col++) {
+        int x = crop.left + (2 * col + 1) * crop.width() / 48;
+        int value = luma.get(base + x * yPlane.getPixelStride()) & 255;
+        low = Math.min(low, value);
+        high = Math.max(high, value);
+        if (high - low >= 5) return false;
+      }
+    }
+    return true;
+  }
+
   static CameraPreviewFrame copy(Image image) {
     Rect crop = image.getCropRect();
     int w = crop.width(), h = crop.height();

@@ -38,9 +38,32 @@ public final class CameraActivity extends Activity {
     private boolean bookInferencePending, bookModelFailed;
     private int bookGeneration;
     private PreviewCorners previewTracker = new PreviewCorners();
+    private PartialPage portablePage = new PartialPage();
     private boolean outlinePending;
+    private static final int SHUTTER_SAMPLE_MS = 550;
+    private static final int DOCUMENT_PREVIEW_MS = 160;
+    private static final int GUIDE_MAX_AGE_MS = 450;
+    private long retryPreviewModelAt, latestPortableFrame;
+    private long nextLumaCheck;
+    private boolean uniformSensorFrame;
+    private HandlerThread previewModelThread;
+    private Handler previewModelWorker;
+    private boolean previewModelPending;
+    private final Runnable expireGuide = this::expirePortableGuide;
+    private long nextShutterSample;
+    private int previewSamples, previewFound, previewHeld;
+    private long previewWindow;
+    private final TrackedPageOutline publicOutline = new TrackedPageOutline();
     private final Handler ui=new Handler(Looper.getMainLooper());
     private FrameLayout stage, recent;
+    // Both activities run in the same process. Keep one small preview out of the Binder result.
+    private static final android.util.LruCache<Uri, Bitmap> reviewHandoff = new android.util.LruCache<>(1);
+    private Bitmap singleReview;
+    private ImageView shutterFrame;
+
+    static Bitmap takeReviewPreview(Uri output) {
+        return reviewHandoff.remove(output);
+    }
     private TextView recentCount, completeBatch, backBatch, importPhoto, importFile;
     private ImageView recentImage;
     private String latestThumbnail;
@@ -55,7 +78,7 @@ public final class CameraActivity extends Activity {
     private int liveRevision;
     private long nextLiveAt;
     private int[] replacementLook;
-    private boolean showCaptureCard;
+    private boolean showCaptureCard, modelCameraBounds;
     private TextureView preview;
     private float[] captureGuide;
     private Guides guides;
@@ -109,6 +132,7 @@ public final class CameraActivity extends Activity {
         illumination=prefs.getInt("flash",0);
         liveFilter=prefs.getBoolean("liveFilter",false);
         showCaptureCard=CameraCaptureDiagnostics.cardEnabled(this);
+        modelCameraBounds=CameraCaptureDiagnostics.modelBounds(this);
         replacementLook=getIntent().getIntArrayExtra("replacementLook");
         if(state!=null){
             zoom=state.getFloat("zoom", 1f);
@@ -389,15 +413,24 @@ public final class CameraActivity extends Activity {
         if(code==12){if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)open();
             else if(status!=null)status.setText(CameraActivity.this.getString(R.string.scan_caption_camera_permission_is_required_gallery_is_available));}
     }
-    @Override protected void onResume(){super.onResume();resumed=true;if(preview!=null&&preview.isAvailable())open();}
+    @Override protected void onResume(){
+        super.onResume();
+        resumed=true;
+        if(portableDocumentPreview())FolioRust.previewModelReady(this);
+        if(preview!=null&&preview.isAvailable())open();
+    }
     @Override protected void onPause(){resumed=false;ui.removeCallbacks(outlineLoop);closeCamera();super.onPause();}
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putStringArrayList("pages",new ArrayList<>(pages));b.putBoolean("idCard",idCard);b.putBoolean("extractText",extractText);b.putBoolean("hd",highQuality);b.putBoolean("batch",batch);b.putBoolean("grid",grid);b.putInt("flash",illumination);b.putFloat("zoom",zoom);b.putInt("scene",scene);b.putString("cardLayout",layout);b.putStringArrayList("reviewedCorners",new ArrayList<>(reviewedCorners));b.putStringArrayList("bookShapes",new ArrayList<>(bookShapes));}
     @Override protected void onDestroy() {
         if (preview != null) preview.setSurfaceTextureListener(null);
+        ui.removeCallbacks(expireGuide);
+        publicOutline.close();
+        if (guides != null) guides.transition.close();
         autoShutter.close();
         bookTurn.close();
         if (ioThread != null) ioThread.quitSafely();
         if (liveThread != null) liveThread.quitSafely();
+        if (previewModelThread != null) previewModelThread.quitSafely();
         if (isFinishing() && !delivered && !saving) discard();
         super.onDestroy();
     }
@@ -576,7 +609,13 @@ public final class CameraActivity extends Activity {
             },ui);
         }catch(Exception e){opening=false;error(CameraActivity.this.getString(R.string.scan_caption_cannot_open_camera_gallery_is_available));}
     }
-    private void error(String s){if(status!=null)status.setText(s);refreshControls();}
+    private void error(String s){
+        if (shutterFrame != null) {
+            stage.removeView(shutterFrame);
+            shutterFrame = null;
+        }
+        if(status!=null)status.setText(s);refreshControls();
+    }
     private void configure(long g){
         try{
             SurfaceTexture st=preview.getSurfaceTexture();if(st==null||camera==null)return;
@@ -697,6 +736,11 @@ public final class CameraActivity extends Activity {
         float next = Math.max(1f, Math.min(maximumZoom(), value));
         if (Math.abs(zoom - next) < .002f) return;
         zoom = next;
+        publicOutlineReset();
+        previewTracker=new PreviewCorners();
+        portablePage=new PartialPage();
+        uniformSensorFrame=false;
+        nextLumaCheck=0;
         resetLivePreview();
         if (guides != null) guides.setOutline(null);
         autoShutter.reset(SystemClock.uptimeMillis());
@@ -792,7 +836,11 @@ public final class CameraActivity extends Activity {
         try{
             if (scene==CaptureScenes.BOOK) {
                 bookTurn.shutterReleased();
-                bookGeneration++;
+                nextShutterSample=0;
+        publicOutlineReset();
+        previewSamples=previewFound=previewHeld=0;
+        retryPreviewModelAt=0;
+        bookGeneration++;
             }
             shutterSlideBounds=scene==CaptureScenes.SLIDES?liveSlideBounds:null;
             slideRotation=jpegRotation();
@@ -809,7 +857,24 @@ public final class CameraActivity extends Activity {
                     if(g==generation){taking=false;error(CameraActivity.this.getString(R.string.scan_caption_capture_failed_try_again));}
                 }
             },ui);
+            if (scene == CaptureScenes.SINGLE) holdShutterFrame();
         }catch(Exception e){taking=false;error(CameraActivity.this.getString(R.string.scan_caption_capture_failed_try_again));}
+    }
+
+    private void holdShutterFrame() {
+        try {
+            Bitmap frame = trackingFrame(480);
+            if (frame == null) return;
+            if (shutterFrame == null) {
+                shutterFrame = new ImageView(this);
+                shutterFrame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                shutterFrame.setScaleType(ImageView.ScaleType.FIT_XY);
+                stage.addView(shutterFrame, stage.indexOfChild(preview) + 1, new FrameLayout.LayoutParams(-1, -1));
+            }
+            shutterFrame.setImageBitmap(frame);
+        } catch (RuntimeException | OutOfMemoryError unavailable) {
+            // Camera2 already accepted the capture. Continue saving if no texture is available.
+        }
     }
     private File captureDir()throws IOException{
         File dir=new File(getCacheDir(),"capture");if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException(CameraActivity.this.getString(R.string.scan_caption_cannot_create_capture_directory));return dir;
@@ -839,17 +904,25 @@ public final class CameraActivity extends Activity {
             float[] live=scene==CaptureScenes.SLIDES && borders && slide!=null
                     ? slide.onPage(PageJpeg.describe(f),slideRotation) : null;
             final String selected=live!=null ? Images.encode(live)
-                    : display!=null && scene!=CaptureScenes.BOOK && borders ? Images.guessCrop(this,f,display) : Store.FULL;
+                    : display!=null && scene!=CaptureScenes.BOOK && borders ? Images.guessCrop(this,f,display,scan && modelCameraBounds) : Store.FULL;
             final float[] hint=Images.corners(selected);
             final String unreviewed=live!=null ? Images.encode(live) : batch&&!borders ? Store.FULL : "";
             if(scan && !review && showCaptureCard) {
                 renderCaptureCard(g,f,display,selected);
                 return;
             }
+            final Bitmap quickReview;
+            if (scene == CaptureScenes.SINGLE && display != null) {
+                Bitmap rectified = null;
+                try { rectified = ClassicRectifier.render(display, hint, 480); }
+                catch (RuntimeException | OutOfMemoryError ignored) { /* The saved JPEG is authoritative. */ }
+                quickReview = rectified;
+            } else quickReview = null;
             ui.post(()->{
                 if(g!=generation||isFinishing()){
                     f.delete();if(display!=null)display.recycle();return;
                 }
+                if (quickReview != null) singleReview = quickReview;
                 Runnable discard=()->{f.delete();taking=false;refreshControls();};
                 if(scene==CaptureScenes.BOOK)CaptureScenes.bookDialog(this,display,f,command -> io.post(command),shape->acceptCapture(f,"",shape),discard);
                 else if(review)CaptureScenes.cropDialog(this,display,hint,q->{
@@ -875,7 +948,8 @@ public final class CameraActivity extends Activity {
                 int[] look=captureLook();
                 if(look[0]!=0 || look[1]!=0 || look[2]!=0 || look[3]!=100){
                     filtered=crop.copy(Bitmap.Config.ARGB_8888,true);
-                    Bitmap enhanced=ScanFilters.apply(filtered,look[0],look[1],look[2],look[3]);
+                    Bitmap enhanced = batch ? ScanFilters.apply(filtered, look[0], look[1], look[2], look[3])
+                            : ScanFilters.captureCard(filtered, look[0], look[1], look[2], look[3]);
                     if(enhanced!=filtered)filtered.recycle();
                     filtered=enhanced;
                 }
@@ -890,7 +964,11 @@ public final class CameraActivity extends Activity {
                 if(base!=null)base.recycle();if(look!=null)look.recycle();file.delete();return;
             }
             if(base==null){acceptCapture(file,selected,"");return;}
-            CapturedPageOverlay card=new CapturedPageOverlay(this,base,look,captureGuide,batch);
+            if (!batch) singleReview = look != null ? look : base;
+            boolean standardScanMode = standardScan();
+            View thumbnailTarget = scene == CaptureScenes.BATCH ? recentImage : null;
+            CapturedPageOverlay card=new CapturedPageOverlay(this,base,look,captureGuide,batch,
+                    standardScanMode,thumbnailTarget);
             stage.addView(card,new FrameLayout.LayoutParams(-1,-1));
             if(batch){
                 latestThumbnail=file.getAbsolutePath();
@@ -908,7 +986,7 @@ public final class CameraActivity extends Activity {
         });
     }
     private void acceptCapture(File file,String crop,String book) {
-        if(standardScan())CameraCaptureDiagnostics.captured(showCaptureCard,liveFilter,captureLook()[0],crop,batch);
+        if(standardScan())CameraCaptureDiagnostics.captured(showCaptureCard,liveFilter,captureLook()[0],crop,batch,modelCameraBounds);
         autoShutter.reset(SystemClock.uptimeMillis());
         taking=false;pages.add(file.getAbsolutePath());reviewedCorners.add(crop);bookShapes.add(book);refreshControls();
         if(idCard&&pages.size()==2){complete();return;}
@@ -928,6 +1006,8 @@ public final class CameraActivity extends Activity {
                 new File(files.remove(0)).delete();
                 Intent result=new Intent();result.putStringArrayListExtra(EXTRA_BATCH_PATHS,files);result.putExtra(EXTRA_EXTRACT_TEXT,extractText);result.putExtra(CaptureScenes.EXTRA_MODE,scene);result.putExtra("cardLayout",layout);result.putStringArrayListExtra(CaptureScenes.EXTRA_CORNERS,new ArrayList<>(reviewedCorners));result.putStringArrayListExtra(CaptureScenes.EXTRA_BOOK,new ArrayList<>(bookShapes));
                 result.putExtra("modifyBatch",modifyBatch);
+                if (scene == CaptureScenes.SINGLE && singleReview != null && TransferProvider.AUTH.equals(destination.getAuthority()))
+                    reviewHandoff.put(destination, singleReview);
                 delivered=true;saving=false;setResult(RESULT_OK,result);finish();
             });
         });
@@ -953,9 +1033,21 @@ public final class CameraActivity extends Activity {
                     }
                 } catch (RuntimeException ignored) {}
             }
-            ui.postDelayed(this,550);
+            long delay=SHUTTER_SAMPLE_MS;
+            if (portableDocumentPreview()) {
+                delay=DOCUMENT_PREVIEW_MS;
+                if (outlinePending) {
+                    long elapsed=SystemClock.uptimeMillis()-latestPortableFrame;
+                    delay=Math.max(DOCUMENT_PREVIEW_MS/4,DOCUMENT_PREVIEW_MS-elapsed);
+                }
+            }
+            ui.postDelayed(this,delay);
         }
     };
+
+    private boolean portableDocumentPreview() {
+        return modelCameraBounds && standardScan() && !LearnedCorners.available(this);
+    }
 
     private void showOutline(float[] quad) {
         if (quad==null) liveSlideBounds=null;
@@ -1036,17 +1128,37 @@ public final class CameraActivity extends Activity {
     }
 
     private Bitmap trackingFrame() {
+        return trackingFrame(960);
+    }
+
+    private Bitmap trackingFrame(int maxSide) {
         int w=preview.getWidth(), h=preview.getHeight();
         if (w<2 || h<2) return null;
-        float scale=Math.min(1f,960f/Math.max(w,h));
+        float scale=Math.min(1f,(float)maxSide/Math.max(w,h));
         return preview.getBitmap(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
     }
 
     private void receiveAnalysisFrame(ImageReader reader,long g) {
         if (reader!=analysisReader || g!=generation) return;
         try (Image image=reader.acquireLatestImage()) {
-            if (image==null || !requestAnalysisFrame || outlinePending || !resumed || taking || saving
-                    || scene==CaptureScenes.BOOK || session==null) return;
+            if (image==null || !resumed || taking || saving || scene==CaptureScenes.BOOK || session==null) return;
+            if (standardScan()) {
+                long now=SystemClock.uptimeMillis();
+                if (now>=nextLumaCheck) {
+                    nextLumaCheck=now+DOCUMENT_PREVIEW_MS;
+                    boolean empty=CameraPreviewFrame.featureless(image);
+                    if (empty && !uniformSensorFrame) {
+                        // In-flight results still refer to the paper that just left the sensor.
+                        previewTracker=new PreviewCorners();
+                        autoShutter.reset(now);
+                        showOutline(null);
+                    }
+                    if (!empty && uniformSensorFrame) requestAnalysisFrame=true;
+                    uniformSensorFrame=empty;
+                }
+                if (uniformSensorFrame) return;
+            }
+            if (!requestAnalysisFrame || outlinePending) return;
             requestAnalysisFrame=false;
             scheduleOutline(CameraPreviewFrame.copy(image));
         } catch (RuntimeException | OutOfMemoryError error) {
@@ -1084,13 +1196,25 @@ public final class CameraActivity extends Activity {
         return sensor==null?90:sensor;
     }
 
+    private boolean activeOutlineSession(PreviewCorners tracker,long cameraGeneration) {
+        return tracker==previewTracker && cameraGeneration==generation && resumed && !taking && !saving
+                && scene!=CaptureScenes.BOOK && session!=null;
+    }
+
     private void scheduleOutline(CameraPreviewFrame raw) {
         if (outlinePending || previewSize==null) return;
+        // The public scanner reads an upright TextureView. Private sensor/ROI tracking
+        // continues to use its own ordered native frames and logical coordinate grid.
+        if (raw==null && portableDocumentPreview()) {
+            schedulePortableOutline();
+            return;
+        }
         Bitmap texture=raw==null?trackingFrame():null;
         if (raw==null && texture==null) return;
         int sw=previewSize.getWidth(), sh=previewSize.getHeight();
         boolean transpose=texture!=null && ((sw>sh)!=(texture.getWidth()>texture.getHeight()));
         boolean learned=LearnedCorners.available(this);
+        boolean document=standardScan();
         int logicalW=raw!=null?raw.width:learned?(transpose?sh:sw):preview.getWidth();
         int logicalH=raw!=null?raw.height:learned?(transpose?sw:sh):preview.getHeight();
         PreviewCorners tracker=previewTracker;
@@ -1101,26 +1225,22 @@ public final class CameraActivity extends Activity {
             Bitmap frame=texture;
             try {
                 if (raw!=null) frame=raw.bitmap();
-                if (learned) {
-                    detected=tracker.detect(this,frame,logicalW,logicalH);
-                } else {
-                    float[] parent=PageCorners.detect(frame);
-                    if (parent!=null) {
-                        float[] front=ForegroundSheet.find(this,frame,parent);
-                        detected=front==null?parent:front;
-                    }
-                }
+                detected=learned ? tracker.detect(this,frame,logicalW,logicalH,document) : PageCorners.preview(this,frame,false);
             } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
                 android.util.Log.w("PdfCraftScan","Could not track the live border",error);
             } finally { if (frame!=null) frame.recycle(); }
             final float[] quad=detected;
             ui.post(() -> {
                 outlinePending=false;
-                if (tracker!=previewTracker || cameraGeneration!=generation || !resumed || taking || saving
-                        || scene==CaptureScenes.BOOK || session==null) return;
-                liveSlideBounds=scene==CaptureScenes.SLIDES && raw!=null && quad!=null
-                        ? new SlideBounds(quad,raw) : null;
-                handleOutline(quad,raw,logicalW,logicalH);
+                if (!activeOutlineSession(tracker,cameraGeneration)) return;
+                boolean evidence = !learned || tracker.hasCaptureEvidence();
+                liveSlideBounds=scene==CaptureScenes.SLIDES && raw!=null && quad!=null && evidence ? new SlideBounds(quad,raw) : null;
+                if (!evidence) {
+                    autoShutter.update(null,logicalW,logicalH,dp(7),dp(10),SystemClock.uptimeMillis());
+                    showOutline(raw==null ? quad : displayOutline(quad,raw));
+                } else {
+                    handleOutline(quad,raw,logicalW,logicalH);
+                }
             });
         })) {
             if (texture!=null) texture.recycle();
@@ -1128,14 +1248,143 @@ public final class CameraActivity extends Activity {
         }
     }
 
+    private void schedulePortableOutline() {
+        long frameTime=SystemClock.uptimeMillis();
+        // The largest public preview inference input is 350 pixels. Downsample once at readback.
+        Bitmap frame=trackingFrame(350);
+        long readAt=SystemClock.uptimeMillis();
+        if (frame==null) return;
+        int w=preview.getWidth(), h=preview.getHeight();
+        long cameraGeneration=generation;
+        PreviewCorners tracker=previewTracker;
+        PartialPage page=portablePage;
+        latestPortableFrame=frameTime;
+        outlinePending=true;
+        if (!io.post(()->{
+            long startedAt=SystemClock.uptimeMillis(), featureAt=startedAt;
+            boolean blank=false;
+            PageCorners.PreviewEstimate estimate=null;
+            float[] observed=null;
+            boolean verified=false;
+            try {
+                blank=PageCorners.featureless(frame);
+                featureAt=SystemClock.uptimeMillis();
+                if (!blank) estimate=PageCorners.estimate(this,frame,true);
+                observed=page.observe(frame,estimate==null ? null : estimate.corners);
+                verified=page.getCaptureEvidence();
+            } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
+                android.util.Log.w("PdfCraftScan","Could not estimate the current paper border",error);
+            }
+            final boolean empty=blank;
+            final float[] corners=observed;
+            final boolean captureEvidence=verified;
+            final PageCorners.PreviewEstimate result=estimate;
+            final long featureDone=featureAt, finishedAt=SystemClock.uptimeMillis();
+            ui.post(()->{
+                long deliveredAt=SystemClock.uptimeMillis();
+                if (android.util.Log.isLoggable("PdfCraftOutline",android.util.Log.DEBUG)) {
+                    android.util.Log.d("PdfCraftOutline","quick "+frameTime+" "+(readAt-frameTime)+" "+(startedAt-readAt)
+                            +" "+(featureDone-startedAt)+" "+(finishedAt-featureDone)+" "+(deliveredAt-finishedAt)
+                            +" "+(deliveredAt-frameTime)+" "+empty+" "+(result!=null && result.corners!=null));
+                }
+                outlinePending=false;
+                boolean handedOff=false;
+                try {
+                    if (!activeOutlineSession(tracker,cameraGeneration) || !portableDocumentPreview()
+                            || SystemClock.uptimeMillis()-frameTime>=GUIDE_MAX_AGE_MS) return;
+                    if (empty) publicOutlineReset();
+                    publishPortableOutline(corners,w,h,frameTime,captureEvidence);
+                    if (result!=null && result.needsModel && (corners==null || captureEvidence)
+                            && !previewModelPending && frameTime>=retryPreviewModelAt
+                            && FolioRust.previewModelReady(this)) {
+                        handedOff=refinePortableOutline(frame,w,h,frameTime,tracker,cameraGeneration);
+                    }
+                } finally {
+                    if (!handedOff) frame.recycle();
+                }
+            });
+        })) {
+            outlinePending=false;
+            frame.recycle();
+        }
+    }
+
+    private boolean refinePortableOutline(Bitmap frame,int w,int h,long frameTime,PreviewCorners tracker,long cameraGeneration) {
+        if (previewModelThread==null) {
+            previewModelThread=new HandlerThread("pdfcraft-preview-model",android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            previewModelThread.start();
+            previewModelWorker=new Handler(previewModelThread.getLooper());
+        }
+        previewModelPending=true;
+        boolean queued=previewModelWorker.post(()->{
+            long startedAt=SystemClock.uptimeMillis();
+            float[] detected=null;
+            try {
+                detected=FolioRust.modelCorners(this,frame,true);
+                if (detected!=null && PageCorners.rejectAperture(frame,detected)) detected=null;
+            } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
+                android.util.Log.w("PdfCraftScan","Could not refine the live border",error);
+            } finally { frame.recycle(); }
+            final float[] quad=detected;
+            final long finishedAt=SystemClock.uptimeMillis();
+            ui.post(()->{
+                if (android.util.Log.isLoggable("PdfCraftOutline",android.util.Log.DEBUG)) {
+                    android.util.Log.d("PdfCraftOutline","model "+frameTime+" "+(startedAt-frameTime)
+                            +" "+(finishedAt-startedAt)+" "+(SystemClock.uptimeMillis()-finishedAt)
+                            +" "+(latestPortableFrame!=frameTime)+" "+(quad!=null));
+                }
+                previewModelPending=false;
+                if (!activeOutlineSession(tracker,cameraGeneration) || !portableDocumentPreview()) return;
+                long now=SystemClock.uptimeMillis();
+                if (latestPortableFrame!=frameTime || now-frameTime>=GUIDE_MAX_AGE_MS) {
+                    // Repeatedly running an inference that always misses the next
+                    // observation competes with the current frame on slower hardware.
+                    retryPreviewModelAt=now+1500;
+                    return;
+                }
+                retryPreviewModelAt=now+SHUTTER_SAMPLE_MS;
+                if (quad!=null) publishPortableOutline(quad,w,h,frameTime,true);
+            });
+        });
+        if (!queued) previewModelPending=false;
+        return queued;
+    }
+
+    private void publishPortableOutline(float[] quad,int w,int h,long frameTime,boolean captureEvidence) {
+        handleOutline(quad,null,w,h,captureEvidence);
+        if (quad!=null && publicOutline.accepted(quad)) {
+            ui.removeCallbacks(expireGuide);
+            ui.postAtTime(expireGuide,frameTime+GUIDE_MAX_AGE_MS);
+        }
+    }
+
+    private void expirePortableGuide() {
+        publicOutlineReset();
+        if(resumed && !taking && !saving && session!=null && portableDocumentPreview()){
+            handleOutline(null,null,preview.getWidth(),preview.getHeight());
+        }
+    }
+
+    private void publicOutlineReset() {
+        ui.removeCallbacks(expireGuide);
+        publicOutline.reset();
+    }
+
     private void resetBookMonitor() {
         autoShutter.reset(SystemClock.uptimeMillis());
+        nextShutterSample=0;
+        publicOutlineReset();
+        previewSamples=previewFound=previewHeld=0;
+        retryPreviewModelAt=0;
         bookGeneration++;
         if (guides != null) guides.setOutline(null);
         liveSlideBounds=null;
         shutterSlideBounds=null;
         requestAnalysisFrame=false;
         previewTracker=new PreviewCorners();
+        portablePage=new PartialPage();
+        uniformSensorFrame=false;
+        nextLumaCheck=0;
         bookTurn.reset();
         bookModelFailed=false;
     }
@@ -1175,13 +1424,32 @@ public final class CameraActivity extends Activity {
         if (bookTurn.capturePortable(image,quad)) capture();
     }
     private void handleOutline(float[] q,CameraPreviewFrame raw,int frameWidth,int frameHeight){
+        handleOutline(q,raw,frameWidth,frameHeight,true);
+    }
+    private void handleOutline(float[] q,CameraPreviewFrame raw,int frameWidth,int frameHeight,boolean captureEvidence){
         io.github.artcraftandroid.pdfcraft.core.ScanShutterPhase state=null;
-        if(scene!=CaptureScenes.BOOK&&session!=null&&!taking&&!saving){
-            int w=Math.max(1,frameWidth),h=Math.max(1,frameHeight);
-            state=autoShutter.update(q,w,h,dp(7),dp(10),SystemClock.uptimeMillis());
-            if(q!=null)q=autoShutter.retainedCorners();
+        long now=SystemClock.uptimeMillis();
+        boolean fast=portableDocumentPreview();
+        float[] visual=fast ? publicOutline.observe(q,frameWidth,frameHeight,now) : q;
+        if(fast){
+            if(previewSamples==0)previewWindow=now;
+            previewSamples++;
+            if(q!=null)previewFound++;
+            if(visual!=q)previewHeld++;
+            if(previewSamples==30){
+                CameraCaptureDiagnostics.tracking(previewSamples,previewFound,previewHeld,now-previewWindow);
+                previewSamples=previewFound=previewHeld=0;
+            }
         }
-        showOutline(raw==null?q:displayOutline(q,raw));
+        if(!captureEvidence || (fast && visual!=q))q=null; // A held guide is never shutter evidence.
+        // The outline can follow every fresh frame. Preserve the shutter's evidence window in time.
+        if(scene!=CaptureScenes.BOOK&&session!=null&&!taking&&!saving&&(!fast||q==null||now>=nextShutterSample)){
+            int w=Math.max(1,frameWidth),h=Math.max(1,frameHeight);
+            state=autoShutter.update(q,w,h,dp(7),dp(10),now);
+            nextShutterSample=q==null ? 0 : now+SHUTTER_SAMPLE_MS;
+            if(q!=null&&!fast)q=autoShutter.retainedCorners();
+        }
+        showOutline(fast ? visual : raw==null?q:displayOutline(q,raw));
         // Keep the outline steady in manual mode without arming the automatic shutter.
         if(!autoCapture || state==null)return;
         switch (state) {
@@ -1203,7 +1471,8 @@ public final class CameraActivity extends Activity {
             long now = SystemClock.uptimeMillis();
             if (quad != null && java.util.Arrays.equals(quad, next)) return;
             if (quad != null) transition.draw(quad, painted, now);
-            transition.update(checkMixedCorners && quad != null ? painted : null, next, getWidth(), getHeight(), now);
+            boolean fast=portableDocumentPreview();
+            transition.update((fast || checkMixedCorners) && quad != null ? painted : null, next, getWidth(), getHeight(), now, fast);
             quad = next;
         }
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float[] quad;float focusX,focusY;long focusUntil;

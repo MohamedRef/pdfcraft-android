@@ -260,7 +260,11 @@ final class Images {
     return guessCrop(context, file, sample, false);
   }
 
-  static String guessCrop(Context context, File file, Bitmap sample, boolean gallery) {
+  static String guessCrop(Context context, File file, Bitmap sample, boolean useModel) {
+    return guessCrop(context, file, sample, useModel, true);
+  }
+
+  static String guessCrop(Context context, File file, Bitmap sample, boolean useModel, boolean camera) {
     PageJpeg header;
     try {
       header = PageJpeg.describe(file);
@@ -299,16 +303,21 @@ final class Images {
         return Store.FULL;
       }
     }
+    if (camera && useModel) {
+      float[] outer = FolioRust.outerSheet(sample);
+      if (outer != null) return encode(BorderGeometry.trim(outer, header.displayWidth, header.displayHeight, 5f));
+    }
     float[] proposal = PageCorners.detect(sample);
     if (proposal != null && !valid(proposal)) proposal = null;
     float[] front = proposal == null ? null : ForegroundSheet.still(context, sample, proposal);
     // The colour detector can see the sheet beneath an aligned front page. Once the seam
     // check finds that front page, keep it even if the network favours the larger one.
-    if (gallery && front == null) {
-      float[] learnedGallery = FolioRust.galleryCorners(context, sample);
+    if (camera && useModel && front == null) front = FolioRust.foregroundPage(sample, proposal, false);
+    if (useModel && front == null) {
+      float[] learned = FolioRust.modelCorners(context, sample, false);
       // The seam selector is calibrated on the colour detector's enclosing sheet. A second
       // pass on a different outline can interpret a printed panel as a separate page.
-      if (learnedGallery != null) proposal = learnedGallery;
+      if (learned != null) proposal = learned;
     }
     float[] chosen = front == null ? proposal : front;
     if (chosen == null) return Store.FULL;

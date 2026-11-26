@@ -70,7 +70,23 @@ pub fn apply(page: &Rgb, look: Look, strength: u8) -> Option<Vec<u8>> {
         Look::Eco => crate::eco::apply(pixels, w, h),
         Look::FastMagicColor => crate::magic_pro::fast_color::apply(pixels, w, h),
         Look::MagicColor => crate::magic_color::apply(pixels, w, h),
-        Look::MagicPro => crate::magic_pro::apply(pixels, w, h),
+        Look::MagicPro => {
+            let data = crate::magic_pro::apply(pixels, w, h);
+            let mut enhanced = Rgb { width: page.width, height: page.height, data };
+            if w.min(h) >= 224 && crate::defects::remove_fingers_magic_pro(&mut enhanced).filled == 0 {
+                // Whitening can remove the skin colour used for detection. The portable look
+                // preserves page coordinates, so a source mask can be filled on the toned page.
+                if let Some(mut found) = crate::defects::find(page, None) {
+                    if !found.fingers.is_empty() {
+                        found.fingers = crate::defects::magic_pro_candidates(page, &found);
+                        if !found.fingers.is_empty() {
+                            crate::defects::fill_fingers(&mut enhanced, &found);
+                        }
+                    }
+                }
+            }
+            enhanced.data
+        }
         Look::ShadowBalance => shadow_scene::render(pixels, w, h),
         _ => return None,
     };

@@ -259,6 +259,13 @@ android {
         sourceSets.getByName("debug").assets.srcDir(runtime.resolve("debug-assets"))
         sourceSets.getByName("main").jniLibs.srcDir(runtime.resolve("jni"))
     }
+    providers.gradleProperty("pdfcraftLocalDebugScanRuntime").orNull?.let { path ->
+        val runtime = file(path)
+        require(runtime.resolve("assets/pro-graphs/page-border.onnx").isFile) { "Missing converted page-border model" }
+        require("arm64-v8a" in rustAbis) { "The local comparison pack requires ARM64" }
+        sourceSets.getByName("debug").assets.srcDir(runtime.resolve("assets"))
+        sourceSets.getByName("debug").jniLibs.srcDir(runtime.resolve("jni"))
+    }
     // The OCR AAR and the optional ARM64 scanner pack supply the same JPEG library.
     packaging.jniLibs.pickFirsts.add("lib/arm64-v8a/libjpeg.so")
     buildFeatures.buildConfig = true

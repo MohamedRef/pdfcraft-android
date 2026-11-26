@@ -1,4 +1,9 @@
-"""Prepare this checkout's optional ARM64 scan runtime and build its normal PDF Craft APK."""
+"""Prepare the private ARM64 scanner comparison pack and optionally build a debug APK.
+
+The converted page-border and radar weights belong under debug-assets/pro-graphs.
+An external pdfcraftLocalDebugScanRuntime pack uses assets/pro-graphs for both.
+Public builds from a clean checkout use the portable scanner without these weights.
+"""
 import argparse
 from hashlib import sha256
 from pathlib import Path
@@ -46,19 +51,23 @@ with ZipFile(args.reference_apk) as archive, TemporaryDirectory(dir=parent) as t
             cached.parent.mkdir(parents=True, exist_ok=True)
             (staged / relative).replace(cached)
 
-# Build Radar's RTen/ONNX graph into debug assets only. The runtime folder retains the
-# pinned MNN source graph for comparison; the public APK never sees the converted model.
-compiled = target / "debug-assets/pro-graphs/radar.onnx"
-expected_onnx = "fc469c350bf4736c884a691279517cb258c9aca86eadf8de0dcb9c6ec6d78d5f"
-if not compiled.is_file() or sha256(compiled.read_bytes()).hexdigest() != expected_onnx:
-    compiler = project.parents[2] / "tools/scan-models/compile_scan_graph.py"
-    source = target / "assets/pro-graphs/radar.mnn"
+# Keep the MNN graphs available for older packs and direct comparison on the same inputs.
+compiler = project.parents[2] / "tools/scan-models/compile_scan_graph.py"
+compiled_hashes = {
+    "page-border": "0a7a4157d0569a1dcb00dfee89636599ecfabd6d786d50c8044a2997a44b61a0",
+    "radar": "fc469c350bf4736c884a691279517cb258c9aca86eadf8de0dcb9c6ec6d78d5f",
+}
+for name, expected in compiled_hashes.items():
+    compiled = target / "debug-assets/pro-graphs" / f"{name}.onnx"
+    if compiled.is_file() and sha256(compiled.read_bytes()).hexdigest() == expected:
+        continue
     compiled.parent.mkdir(parents=True, exist_ok=True)
+    source = target / "assets/pro-graphs" / f"{name}.mnn"
     with TemporaryDirectory(dir=parent) as temp:
         output = Path(temp) / compiled.name
-        subprocess.run([sys.executable, str(compiler), str(source), str(output), "--graph", "radar"], check=True)
-        if sha256(output.read_bytes()).hexdigest() != expected_onnx:
-            raise RuntimeError("Converted radar graph differs from the verified Rust model")
+        subprocess.run([sys.executable, str(compiler), str(source), str(output), "--graph", name], check=True)
+        if sha256(output.read_bytes()).hexdigest() != expected:
+            raise RuntimeError(f"Converted {name} graph differs from the verified Rust model")
         output.replace(compiled)
 
 if not args.prepare_only:

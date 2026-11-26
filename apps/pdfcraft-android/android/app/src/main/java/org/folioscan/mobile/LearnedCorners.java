@@ -2,8 +2,11 @@ package org.folioscan.mobile;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import io.github.artcraftandroid.pdfcraft.core.Pdfcraft_androidKt;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 
 /**
  * Ordinary full-frame import detector using the selected APK's verified offline graph parameters.
@@ -58,8 +61,7 @@ final class LearnedCorners {
     // ARM64 cardCut uses FCVTAS for the working dimensions.
     int mw = Math.round(w * scale), mh = Math.round(h * scale);
     if (mw < 2 || mh < 2) return null;
-    byte[] mask = mask(context, source, mw, mh, mode);
-    float[] corners = BorderMask.corners(mask, mw, mh);
+    float[] corners = geometry(context, source, mw, mh, mode);
     if (corners == null) return null;
     int[] points = new int[8];
     float reverseScale = 1f / scale;
@@ -79,7 +81,14 @@ final class LearnedCorners {
     double scale = Math.min(1.0, 600.0 / Math.max(w, h));
     int mw = (int)(scale * w), mh = (int)(scale * h);
     if (mw < 5 || mh < 5) return null;
-    return BorderMask.bookGutter(mask(context, source, mw, mh, BOOK), mw, mh);
+    return geometry(context, source, mw, mh, BOOK);
+  }
+
+  private static float[] geometry(Context context, Bitmap source, int w, int h, int mode) {
+    io.github.artcraftandroid.pdfcraft.core.ScanBorderNetwork rust = RustBorderNetwork.get(context);
+    if (rust != null) return RustBorderNetwork.geometry(rust, source, w, h, mode);
+    byte[] confidence = mask(context, source, w, h, mode);
+    return mode == BOOK ? BorderMask.bookGutter(confidence, w, h) : BorderMask.corners(confidence, w, h);
   }
 
   private static byte[] mask(Context context, Bitmap source, int w, int h, int mode) {
@@ -94,5 +103,21 @@ final class LearnedCorners {
     return BorderConfidence.resize(result, side, w, h, mode == BOOK ? 1 : 0);
   }
 
-  private static native float[] prepare(Bitmap source, int workWidth, int workHeight, int mode);
+  static float[] prepareBook(Bitmap source, int width, int height) {
+    return prepare(source, width, height, BOOK);
+  }
+
+  private static float[] prepare(Bitmap source, int workWidth, int workHeight, int mode) {
+    if (source.getConfig() != Bitmap.Config.ARGB_8888) {
+      throw new IllegalStateException("Expected RGBA_8888 bitmap pixels");
+    }
+    ByteBuffer pixels = ByteBuffer.allocate(source.getByteCount());
+    source.copyPixelsToBuffer(pixels);
+    byte[] packed = Pdfcraft_androidKt.scanBorderInput(pixels.array(), source.getWidth(),
+        source.getHeight(), source.getRowBytes(), workWidth, workHeight, mode);
+    if (packed.length == 0) return null;
+    float[] tensor = new float[packed.length / Float.BYTES];
+    ByteBuffer.wrap(packed).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(tensor);
+    return tensor;
+  }
 }

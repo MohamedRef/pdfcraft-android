@@ -204,6 +204,38 @@ fn recess(raw: View, far: &Profile, top: i32, bottom: i32, into: i32) -> Recess 
     best
 }
 
+// A physical paper seam has either a sustained surface step, in either direction,
+// or a shadow cast just outside the foreground sheet. A centered printed line on
+// the same paper loses the step when sampled farther from the line.
+fn separated_terminal_surface(tile: View<'_>, left: [i32; 2], right: [i32; 2]) -> bool {
+    const COUNT: usize = 49;
+    let dx = (right[0] - left[0]) as f32;
+    let dy = (right[1] - left[1]) as f32;
+    let length = dx.hypot(dy);
+    if length < 1. {
+        return false;
+    }
+    let (nx, ny) = (-dy / length, dx / length);
+    let (mut light, mut dark, mut narrow_shadow) = (0, 0, 0);
+    for sample in 0..COUNT {
+        let along = 0.10 + 0.80 * sample as f32 / (COUNT - 1) as f32;
+        let (x, y) = (left[0] as f32 + along * dx, left[1] as f32 + along * dy);
+        let at = |d: f32| {
+            let row = (y + d * ny).round() as i32;
+            let col = (x + d * nx).round() as i32;
+            tile.at(col.clamp(0, SIDE as i32 - 1), row.clamp(0, SIDE as i32 - 1))
+        };
+        let step = at(-9.) - at(9.);
+        light += usize::from(step >= 8);
+        dark += usize::from(step <= -8);
+        let front = at(-3.);
+        let lip = at(3.);
+        let backing = at(9.);
+        narrow_shadow += usize::from(front - lip >= 12 && backing - lip >= 8);
+    }
+    light.max(dark) * 5 >= COUNT * 3 || narrow_shadow * 5 >= COUNT * 4
+}
+
 /// Four normalized corners in the coordinate system of the initial 224-pixel proposal.
 /// A missing result preserves the caller's existing crop.
 pub fn select_tile(tile: &[u8]) -> Option<[f32; 8]> {
@@ -272,6 +304,9 @@ pub fn select_tile(tile: &[u8]) -> Option<[f32; 8]> {
                     let (upper, lower) = if direction > 0 { (1, 2) } else { (0, 3) };
                     corners[upper][0] = recessed.top;
                     corners[lower][0] = recessed.bottom;
+                    if !separated_terminal_surface(raw, corners[3], corners[2]) {
+                        continue;
+                    }
                     let mut result = [0.; 8];
                     for (i, [mut x, mut y]) in corners.into_iter().enumerate() {
                         for _ in 0..turn {
@@ -293,6 +328,23 @@ pub fn select_tile(tile: &[u8]) -> Option<[f32; 8]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terminal_surface_accepts_either_polarity_and_the_shadow_of_an_equal_tone_leaf() {
+        let mut tile = vec![170; SIDE * SIDE];
+        let supported =
+            |data: &[u8]| separated_terminal_surface(View { data, turn: 0 }, [38, 130], [250, 130]);
+        assert!(!supported(&tile));
+        tile[132 * SIDE..135 * SIDE].fill(150);
+        assert!(supported(&tile));
+        tile[127 * SIDE..132 * SIDE].fill(150);
+        assert!(!supported(&tile));
+        tile[..130 * SIDE].fill(152);
+        tile[130 * SIDE..].fill(170);
+        assert!(supported(&tile));
+        tile[..130 * SIDE].fill(190);
+        assert!(supported(&tile));
+    }
 
     #[test]
     fn front_sheet_requires_a_returning_ledge_and_recessed_edge() -> Result<(), &'static str> {

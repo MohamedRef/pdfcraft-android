@@ -93,7 +93,7 @@ import kotlinx.coroutines.launch
  * selection, the active tool's layer and sub-toolbar, and the sheets.
  */
 @Composable
-fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
+fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)? = null) {
     val c = pdfColors
     val ctl = doc.controller
     val scope = rememberCoroutineScope()
@@ -508,7 +508,11 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
                             // while drawing, the strokes not yet added have their own undo and redo
                             canUndo = doc.localUndo?.canUndo?.invoke() ?: (doc.info.undo != null),
                             canRedo = doc.localUndo?.canRedo?.invoke() ?: (doc.info.redo != null),
-                            onBack = { if (ctl.tool != ViewerTool.None) vm.leaveTool(doc) else vm.tabs.back() },
+                            onBack = {
+                                if (ctl.tool != ViewerTool.None) vm.leaveTool(doc)
+                                else if (onViewerBack != null) onViewerBack()
+                                else vm.tabs.back()
+                            },
                             onUndo = { vm.undo(doc) },
                             onRedo = { vm.redo(doc) },
                             readingAloud = vm.sharing.readAloud != null,

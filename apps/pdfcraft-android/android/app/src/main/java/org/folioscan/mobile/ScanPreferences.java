@@ -12,7 +12,8 @@ import android.content.SharedPreferences;
  */
 final class ScanPreferences {
   private static final int MAGIC_COLOR = 2;
-  private static final int[] OFFLINE_MODES = {0, 1, MAGIC_COLOR, 3, 7, 5, 8, 4, 6};
+  private static final int MAGIC_PRO = 3;
+  private static final int[] OFFLINE_MODES = {0, 1, MAGIC_COLOR, MAGIC_PRO, 7, 5, 8, 4, 6};
 
   private ScanPreferences() {}
 
@@ -58,9 +59,9 @@ final class ScanPreferences {
   }
 
   static int enhanceMode(Context context) {
-    int saved = preferences(context).getInt("enhance_mode", MAGIC_COLOR);
+    int saved = preferences(context).getInt("enhance_mode", MAGIC_PRO);
     for (int mode : OFFLINE_MODES) if (saved == mode) return mode;
-    return MAGIC_COLOR;
+    return MAGIC_PRO;
   }
 
   static void chooseEnhanceMode(Activity activity, Runnable onChanged) {

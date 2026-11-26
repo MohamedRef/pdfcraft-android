@@ -170,7 +170,7 @@ fun AppViewModel.startToolFromHome(tool: QuickTool) {
         QuickTool.Create -> tools.openCreate()
         QuickTool.Scan -> startScan()
         QuickTool.ScanPhotos -> startScan(io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart.Import, photos = true)
-        QuickTool.ScanRecent -> scanRecent.show()
+        QuickTool.ScanRecent -> openScanLibrary()
         QuickTool.Combine -> pickFiles(io.github.artcraftandroid.pdfcraft.ui.FilePickKind.Combine)
         QuickTool.Unlock -> openUnlock(null)
         QuickTool.Bates -> openBates()
@@ -300,7 +300,7 @@ fun AppViewModel.runQuickTool(doc: OpenDocument, tool: QuickTool) {
             docTools.splitOpen = true
         }
         QuickTool.OcrBatch -> openOcrBatch()
-        QuickTool.ScanRecent -> scanRecent.show()
+        QuickTool.ScanRecent -> openScanLibrary()
         QuickTool.Compare -> startCompare(doc)
     }
 }
