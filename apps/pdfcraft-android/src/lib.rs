@@ -613,24 +613,36 @@ impl ViewKey {
 /// 1,000 dense pages grew the process by about 380 MB).
 const TEXT_PAGES_PER_DOC: usize = 32;
 
-/// How many idle text extractors a document keeps.
-const TEXT_RENDERERS_PER_DOC: usize = 2;
+/// How many idle text extractors a document keeps: one for each page a search reads at once (#812).
+const TEXT_RENDERERS_PER_DOC: usize = MAX_SEARCH_THREADS;
+
+/// The most pages [`MobileSession::find_in_pages`] reads at once (#812). One core is left for the
+/// pages on screen, so a running search does not hold up drawing them.
+const MAX_SEARCH_THREADS: usize = 4;
+
+fn search_threads() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1)).clamp(1, MAX_SEARCH_THREADS)
+}
 
 /// The largest embedded file the phone writes out. A larger one, or a compression bomb, is refused
 /// before it fills memory (#117).
 const MAX_MOBILE_ATTACHMENT: usize = 256 * 1024 * 1024;
 
-/// A document's recent text layers: the bytes they were taken from, idle extractors for more, and
-/// the most recently used pages (oldest first).
+/// A document's recent text layers: the bytes they were taken from, idle extractors for more, the
+/// most recently used pages (oldest first), and the search key of every page read so far.
 struct TextCache {
     bytes: pdfcraft_cos::PdfBytes,
     idle: Vec<PageRenderer>,
     pages: VecDeque<(usize, Arc<PageText>)>,
+    /// #812: [`PageText::search_key`] of each page whose text was read, so a later search skips
+    /// reading a page again for a query it cannot match. About a byte per character of the page's
+    /// text (some 4 MB for 1,000 dense pages), against the hundreds of KB a page's layer takes.
+    keys: HashMap<usize, Box<str>>,
 }
 
 impl TextCache {
     fn new(bytes: &pdfcraft_cos::PdfBytes) -> Self {
-        TextCache { bytes: bytes.clone(), idle: Vec::new(), pages: VecDeque::new() }
+        TextCache { bytes: bytes.clone(), idle: Vec::new(), pages: VecDeque::new(), keys: HashMap::new() }
     }
 
     /// Page `index`'s layer, now the most recently used, if it is kept.
@@ -985,6 +997,7 @@ impl MobileSession {
             (Some(e), _) => Err(MobileError::Command(format!("the text of page {} could not be read: {e}", index.saturating_add(1)))),
             (None, None) => Ok(Arc::new(PageText::default())),
         };
+        let key = text.as_ref().ok().map(|t| t.search_key().into_boxed_str());
         // a document closed or changed meanwhile keeps nothing of this version
         if let Some(entry) = self.texts().get_mut(&doc).filter(|e| pdfcraft_cos::same_storage(&e.bytes, &bytes)) {
             if entry.idle.len() < TEXT_RENDERERS_PER_DOC {
@@ -993,8 +1006,21 @@ impl MobileSession {
             if let (true, Ok(t)) = (keep, &text) {
                 entry.keep(index, t.clone());
             }
+            if let Some(key) = key {
+                entry.keys.insert(index, key);
+            }
         }
         text
+    }
+
+    /// Whether page `page` may have a hit whose [`pdfcraft_render::text::search_query_key`] is
+    /// `key` (#812): false only when the page's search key is known for the version shown and
+    /// lacks it, in which case [`PageText::find_opts`] finds nothing there.
+    fn may_match(&self, doc: u64, page: u32, key: &str) -> bool {
+        let Ok(Some(view)) = self.view(doc) else { return true };
+        let texts = self.texts();
+        let known = texts.get(&doc).filter(|e| pdfcraft_cos::same_storage(&e.bytes, &view.bytes)).and_then(|e| e.keys.get(&(page as usize)));
+        known.is_none_or(|k| k.contains(key))
     }
 }
 
@@ -1661,6 +1687,10 @@ impl MobileSession {
         if query.trim().is_empty() {
             return Ok(Vec::new());
         }
+        // #812: a page already read whose text lacks the query is not read again
+        if !self.may_match(doc, page, &pdfcraft_render::text::search_query_key(&query)) {
+            return Ok(Vec::new());
+        }
         let text = self.page_text(doc, page, false)?;
         Ok(text
             .find_opts(&query, case_sensitive, whole_words)
@@ -1670,6 +1700,50 @@ impl MobileSession {
                 SearchHit { range: TextRange { page, start: r.start as u32, end: r.end as u32 }, rects: flatten_rects(&text.line_rects(r)), context }
             })
             .collect())
+    }
+
+    /// [`Self::find_in_page`] on each of `pages`, several at once (#812), with the hits in the order
+    /// of `pages`. A page whose text cannot be read gives no hits, as the app treats a failed
+    /// [`Self::find_in_page`]. The app passes a few pages at a time so it can show hits as they come
+    /// and stop between calls.
+    pub fn find_in_pages(&self, doc: u64, pages: Vec<u32>, query: String, case_sensitive: bool, whole_words: bool) -> Vec<SearchHit> {
+        if query.trim().is_empty() || pages.is_empty() {
+            return Vec::new();
+        }
+        let one = |page: u32| {
+            catch_panic("find", || self.find_in_page(doc, page, query.clone(), case_sensitive, whole_words)).unwrap_or_else(|e| {
+                log::warn!("search skipped page {}: {e}", page.saturating_add(1));
+                Vec::new()
+            })
+        };
+        let threads = search_threads().min(pages.len());
+        if threads <= 1 {
+            return pages.iter().flat_map(|&p| one(p)).collect();
+        }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let mut found: Vec<Vec<SearchHit>> = vec![Vec::new(); pages.len()];
+        std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..threads)
+                .map(|_| {
+                    scope.spawn(|| {
+                        let mut out = Vec::new();
+                        loop {
+                            let i = next.fetch_add(1, Ordering::Relaxed);
+                            let Some(&page) = pages.get(i) else { break };
+                            out.push((i, one(page)));
+                        }
+                        out
+                    })
+                })
+                .collect();
+            // put each page's hits in its place in `pages`
+            for (i, hits) in workers.into_iter().flat_map(|w| w.join().unwrap_or_default()) {
+                if let Some(slot) = found.get_mut(i) {
+                    *slot = hits;
+                }
+            }
+        });
+        found.concat()
     }
 }
 

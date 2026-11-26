@@ -4019,3 +4019,96 @@ fn an_unattached_alphabetic_mark_reads_with_the_glyphs_at_its_place() {
     let text = layout(v).plain_text();
     assert_eq!(text, "שלום\u{345}ab");
 }
+
+/// Android adaptation (#812): a page with a hit always has the query's search key in its own, in
+/// every reading (hyphen-divided words, Chinese and Japanese lines that run on, soft hyphens,
+/// zero width characters, ligatures, the folded i and sigma) and with every find option, so a
+/// search that skips a page whose key lacks the query's finds exactly what it found before.
+#[test]
+fn a_page_with_a_hit_has_the_querys_search_key() {
+    let pieces = [
+        "a", "b", "e", "f", "i", "o", "s", "t", "x", "A", "E", "I", "S", "İ", "ı", "Σ", "σ", "ς", "-", "\u{2010}", "\u{AD}", "\u{200B}", "\u{200D}",
+        "\u{FEFF}", "\u{FB01}", "\u{FB03}", "\u{FB06}", "检", "知", "の", "1", ".", " ", "\u{A0}", "\u{FE0F}", "ab", "fi",
+    ];
+    let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    let (mut checked, mut found) = (0usize, 0usize);
+    for _ in 0..400 {
+        let n = 4 + next(40);
+        let (mut glyphs, mut line_of, mut space_before) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut line, mut x) = (0u32, 0.0f32);
+        for i in 0..n {
+            if i > 0 && next(6) == 0 {
+                line += 1;
+                x = next(3) as f32 * 2.0;
+            }
+            let y = line as f32 * 14.0;
+            glyphs.push(em_box(pieces[next(pieces.len())], x, y, x + 6.0, y + 10.0));
+            line_of.push(line);
+            space_before.push(next(5) == 0);
+            x += 6.0;
+        }
+        let page = PageText { glyphs, line_of, space_before, truncated: false };
+        let key = page.search_key();
+        let source: Vec<char> = page.glyphs.iter().flat_map(|g| g.text.chars()).collect();
+        for _ in 0..30 {
+            // a run of the page's own characters, sometimes with its case changed or a space or
+            // hyphen put in or taken out, or a few characters picked at random
+            let query: String = if next(4) == 0 {
+                (0..1 + next(4)).map(|_| pieces[next(pieces.len())]).collect()
+            } else {
+                let start = next(source.len());
+                let end = (start + 1 + next(8)).min(source.len());
+                let mut q: String = source[start..end].iter().collect();
+                match next(5) {
+                    0 => q = q.to_uppercase(),
+                    1 => q = q.replace('-', ""),
+                    2 => {
+                        let pick = next(q.chars().count() + 1);
+                        let at = q.char_indices().nth(pick).map_or(q.len(), |(i, _)| i);
+                        q.insert(at, ' ');
+                    }
+                    3 => q = q.replace(' ', ""),
+                    _ => {}
+                }
+                q
+            };
+            let query_key = search_query_key(&query);
+            for (sensitive, whole) in [(false, false), (true, false), (false, true), (true, true)] {
+                checked += 1;
+                if !page.find_opts(&query, sensitive, whole).is_empty() {
+                    found += 1;
+                    assert!(key.contains(&query_key), "{query:?} found in {:?} but key {key:?} lacks {query_key:?}", page.plain_text());
+                }
+            }
+        }
+    }
+    assert!(found > checked / 5, "{found} hits in {checked} searches: the pages must exercise the key");
+}
+
+/// #812: the keys of the readings `find` joins across a line end.
+#[test]
+fn search_keys_leave_out_spaces_hyphens_and_invisible_characters() {
+    let page = PageText {
+        glyphs: vec![
+            em_box("E", 0.0, 0.0, 6.0, 10.0),
+            em_box("x", 6.0, 0.0, 12.0, 10.0),
+            em_box("-", 12.0, 0.0, 18.0, 10.0),
+            em_box("a\u{AD}", 0.0, 14.0, 6.0, 24.0),
+            em_box("\u{FB01}", 6.0, 14.0, 12.0, 24.0),
+            em_box("İ", 18.0, 14.0, 24.0, 24.0),
+        ],
+        line_of: vec![0, 0, 0, 1, 1, 1],
+        space_before: vec![false, false, false, false, false, true],
+        truncated: false,
+    };
+    assert_eq!(page.search_key(), "exafii");
+    assert_eq!(search_query_key("EX-A FI\u{200B}"), "exafi");
+    assert!(!page.find_opts("exafi", false, false).is_empty());
+    assert!(page.search_key().contains(&search_query_key("exafi")));
+}

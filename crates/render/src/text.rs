@@ -102,6 +102,12 @@ pub fn find_in_text(text: &str, needle: &str, case_sensitive: bool, whole_words:
     search::find_in_text(text, needle, case_sensitive, whole_words, limit)
 }
 
+/// Android adaptation (#812): the search key of `query` that [`PageText::search_key`] must contain
+/// for the page to have a hit.
+pub fn search_query_key(query: &str) -> String {
+    search::query_key(query)
+}
+
 /// The text of one page, in content order, with line structure.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PageText {
@@ -160,6 +166,13 @@ impl PageText {
     /// Search with Acrobat's find options, returning at most `limit` glyph ranges.
     pub fn find_opts_limited(&self, needle: &str, case_sensitive: bool, whole_words: bool, limit: usize) -> Vec<std::ops::Range<usize>> {
         search::find(self, needle, case_sensitive, whole_words, limit)
+    }
+
+    /// Android adaptation (#812): this page's search key. A page can have a hit for a query only
+    /// where `search_key().contains(&search_query_key(query))`, whatever the find options, so a
+    /// caller that keeps the key can skip reading the page again for a query it lacks.
+    pub fn search_key(&self) -> String {
+        search::page_key(self)
     }
 
     /// Glyph ranges of the matches a character matcher finds in the page text (words and lines

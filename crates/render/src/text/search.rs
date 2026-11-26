@@ -83,6 +83,29 @@ pub(super) fn find(page: &PageText, query: &str, sensitive: bool, whole_words: b
     kept
 }
 
+/// Android adaptation (#812): a page's search key, its text case-folded as [`find`] folds it, with
+/// every space, visible hyphen ([`is_hyphen`]) and invisible character ([`is_invisible`]) left out.
+/// Every reading [`find`] searches is the folded glyph texts in order, less some of those
+/// characters, plus spaces; so the characters of any hit, less spaces and hyphens, are a run of
+/// this key. A page whose key does not contain [`query_key`] of the query has no hit, with either
+/// case option (folding commutes with leaving those characters out) and either word option.
+pub(super) fn page_key(page: &PageText) -> String {
+    let mut key = String::new();
+    for g in &page.glyphs {
+        key.extend(fold_case(&ligature_letters(g.text.clone())).chars().filter(|&c| !skipped_in_key(c)));
+    }
+    key
+}
+
+/// Android adaptation (#812): the query's search key, made as [`page_key`] makes a page's.
+pub(super) fn query_key(query: &str) -> String {
+    fold_case(&ligature_letters(query.to_owned())).chars().filter(|&c| !skipped_in_key(c)).collect()
+}
+
+fn skipped_in_key(c: char) -> bool {
+    c.is_whitespace() || is_hyphen(c) || is_invisible(c)
+}
+
 /// [`super::find_in_text`]: the same search over a string (find and replace matches a paragraph's
 /// text with it), as the byte ranges of the characters each hit covers. Hyphenated line ends do
 /// not arise in a string, so there is the one reading.
