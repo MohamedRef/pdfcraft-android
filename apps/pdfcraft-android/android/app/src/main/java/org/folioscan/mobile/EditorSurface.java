@@ -1024,32 +1024,12 @@ final class EditorSurface {
         });
   }
 
-  private interface MagicOptionChanged { void changed(int options); }
-
   private void pageOptions(LinearLayout parent) {
-    HorizontalScrollView optionScroll = new HorizontalScrollView(a);
-    optionScroll.setHorizontalScrollBarEnabled(false);
-    LinearLayout row = line(BAR);
-    row.setPadding(dp(8), 0, dp(8), 0);
-    optionScroll.addView(row, new HorizontalScrollView.LayoutParams(-2, -1));
-    parent.addView(optionScroll, new LinearLayout.LayoutParams(-1, dp(48)));
-    addMagicToggle(row, a.getString(R.string.scan_caption_flatten_page), MagicProOptions.FLATTEN,
-        value -> { page.magicOptions = value; show(); });
-    addMagicToggle(row, a.getString(R.string.scan_caption_fill_margins), MagicProOptions.FILL,
-        value -> { page.magicOptions = value; show(); });
-    addMagicToggle(row, a.getString(R.string.scan_caption_remove_fingers), MagicProOptions.fingerBit(page.filter),
-        value -> { page.magicOptions = value; show(); });
-  }
-
-  private void addMagicToggle(LinearLayout row, String title, int bit, MagicOptionChanged callback) {
-    CheckBox toggle = new CheckBox(a);
-    toggle.setText(title);
-    toggle.setTextColor(WHITE);
-    toggle.setButtonTintList(android.content.res.ColorStateList.valueOf(TEAL));
-    toggle.setChecked(MagicProOptions.has(page.magicOptions, bit));
-    toggle.setOnCheckedChangeListener((button, checked) -> callback.changed(MagicProOptions.set(page.magicOptions, bit, checked)));
-    toggle.setMinWidth(dp(126));
-    row.addView(toggle, new LinearLayout.LayoutParams(-2, -1));
+    PageOptionStrip strip = new PageOptionStrip(a, page.filter, page.magicOptions, options -> {
+      page.magicOptions = options;
+      show();
+    });
+    parent.addView(strip, new LinearLayout.LayoutParams(-1, -2));
   }
 
   void selectMark(FrameLayout tile, boolean selected) {
