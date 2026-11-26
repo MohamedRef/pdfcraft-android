@@ -15,6 +15,22 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 class ScanWorkspaceTest {
     @Test
+    fun shutterCardUsesDisplayPixelsInBothOrientationsAndBoundsSmallCrops() {
+        val portrait = CapturePreviewSize.fit(675, 900, 600, 800, 1080, 1920)
+        val landscape = CapturePreviewSize.fit(900, 675, 800, 600, 1920, 1080)
+        assertEquals(1440, portrait.cropLongEdge)
+        assertEquals(1620, portrait.sourceLongEdge)
+        assertEquals(portrait.cropLongEdge, landscape.cropLongEdge)
+        assertEquals(portrait.sourceLongEdge, landscape.sourceLongEdge)
+
+        val smallView = CapturePreviewSize.fit(675, 900, 600, 800, 240, 320)
+        assertEquals(320, smallView.cropLongEdge)
+        val tinyCrop = CapturePreviewSize.fit(675, 900, 30, 40, 1440, 3120)
+        assertEquals(true, tinyCrop.sourceLongEdge.toLong() * tinyCrop.sourceLongEdge * 3 / 4 <= 4_000_000)
+        assertEquals(true, tinyCrop.cropLongEdge <= 40 * tinyCrop.sourceLongEdge / 900 + 1)
+    }
+
+    @Test
     fun liveGuidePreservesDetectorArrayIdentityAcrossRustDecisions() {
         val page = floatArrayOf(.1f,.2f,.8f,.2f,.8f,.7f,.1f,.7f)
         val duplicate = page.copyOf()
