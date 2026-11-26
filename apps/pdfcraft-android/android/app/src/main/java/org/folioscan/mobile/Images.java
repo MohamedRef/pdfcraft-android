@@ -192,13 +192,12 @@ final class Images {
       float[] quad = p.corners == null || CaptureScenes.preserveSource(p.corners) ? null : corners(p.corners);
       boolean learned = LearnedCorners.available(store.context);
       boolean flattenPage = MagicProOptions.flattenGeometry(p.filter, p.curvedCrop, p.magicOptions);
-      boolean fullFrameWarp = p.filter != 3 || flattenPage;
       if (!learned && flattenPage) {
         ClassicRectifier.CurveGrid grid = CurvedPage.fit(store.context, file, p.corners, source, quad, limit == 0 && preview == null);
         if (grid != null) return ClassicRectifier.render(source, quad, limit, preview, grid, MagicProOptions.fillMargins(p.filter, p.magicOptions));
       }
       boolean fillMargins = MagicProOptions.fillMargins(p.filter, p.magicOptions);
-      Bitmap rectified = learned && fullFrameWarp && quad != null
+      Bitmap rectified = learned && flattenPage && quad != null
           ? ScannerBounds.correctFullFrame(store.context, source, quad, fillMargins) : null;
       if (rectified == null && flattenPage && learned && quad != null)
         rectified = CurvedOutline.correctScanner(store.context, source, quad, fillMargins);
@@ -233,7 +232,9 @@ final class Images {
       dest.recycle();
       dest = mutable;
     }
-    Bitmap processed = ScanFilters.apply(dest, preset, p.brightness, p.contrast, p.sharpness, preview, p.magicOptions);
+    // A cached Magic Pro image already received its cleanup; the neutral pass only adjusts its tone.
+    int options = preset == p.filter ? p.magicOptions : MagicProOptions.DEFAULT;
+    Bitmap processed = ScanFilters.apply(dest, preset, p.brightness, p.contrast, p.sharpness, preview, options);
     if (processed != dest) {
       dest.recycle();
       dest = processed;

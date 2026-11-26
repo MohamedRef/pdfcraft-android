@@ -974,10 +974,10 @@ public final class CameraActivity extends Activity {
             if(sample!=null){
                 crop=renderDisplayCrop(file, sample, Images.corners(selected));
                 int[] look=captureLook();
-                if(look[0]!=0 || look[1]!=0 || look[2]!=0 || look[3]!=100){
+                if(look[0]!=0 || look[1]!=0 || look[2]!=0 || look[3]!=100 || MagicProOptions.removeFingers(look[0], look[4])){
                     filtered=crop.copy(Bitmap.Config.ARGB_8888,true);
-                    Bitmap enhanced = batch ? ScanFilters.apply(filtered, look[0], look[1], look[2], look[3])
-                            : ScanFilters.captureCard(filtered, look[0], look[1], look[2], look[3]);
+                    Bitmap enhanced = batch ? ScanFilters.apply(filtered, look[0], look[1], look[2], look[3], null, look[4])
+                            : ScanFilters.captureCard(filtered, look[0], look[1], look[2], look[3], look[4]);
                     if(enhanced!=filtered)filtered.recycle();
                     filtered=enhanced;
                 }
@@ -1088,8 +1088,10 @@ public final class CameraActivity extends Activity {
     }
 
     private int[] captureLook(){
-        return replacementLook!=null && replacementLook.length==4 ? replacementLook :
-                new int[]{ScanPreferences.enhanceMode(this),0,0,100};
+        if (replacementLook != null && replacementLook.length >= 5) return replacementLook;
+        if (replacementLook != null && replacementLook.length == 4)
+            return new int[]{replacementLook[0], replacementLook[1], replacementLook[2], replacementLook[3], MagicProOptions.DEFAULT};
+        return new int[]{ScanPreferences.enhanceMode(this), 0, 0, 100, MagicProOptions.DEFAULT};
     }
     private void filterMenu(View anchor){
         if(taking||saving)return;
@@ -1134,7 +1136,7 @@ public final class CameraActivity extends Activity {
         livePending=true;nextLiveAt=now+800;
         liveWorker.post(()->{
             Bitmap tile=null;
-            try{tile=ClassicRectifier.render(frame,at,256);Bitmap enhanced=ScanFilters.apply(tile,look[0],look[1],look[2],look[3]);
+            try{tile=ClassicRectifier.render(frame,at,256);Bitmap enhanced=ScanFilters.apply(tile,look[0],look[1],look[2],look[3],null,look[4]);
                 if(enhanced!=tile)tile.recycle();tile=enhanced;
             }catch(RuntimeException|LinkageError|OutOfMemoryError e){
                 if(tile!=null)tile.recycle();tile=null;

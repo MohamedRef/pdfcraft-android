@@ -17,7 +17,7 @@ import java.util.Comparator;
 
 /** Full-resolution, encoded output of an ordinary local page and its saved edit recipe. */
 final class RegularPageMaster {
-    private static final String VERSION = "7.29-regular-save-v5";
+    private static final String VERSION = "7.29-regular-save-v6-page-options";
     private static final long LIMIT = 500L * 1024 * 1024;
 
     private RegularPageMaster() {}
@@ -50,8 +50,9 @@ final class RegularPageMaster {
         boolean book = CaptureScenes.BOOK_LEAF.equals(saved.corners);
         boolean batch = saved.batchRender && !book;
         String recipe = VERSION + "|" + saved.file + "|" + source.length() + "|" + source.lastModified()
-                + "|" + saved.corners + "|" + saved.curvedCrop + "|" + saved.turns;
-        if (saved.curvedCrop && !LearnedCorners.available(store.context))
+                + "|" + saved.corners + "|" + saved.curvedCrop + "|" + saved.turns
+                + "|" + MagicProOptions.forFilter(saved.filter, saved.magicOptions);
+        if (MagicProOptions.has(saved.magicOptions, MagicProOptions.FLATTEN) && !LearnedCorners.available(store.context))
             recipe += CurvedPage.recipe(store.context);
         recipe += trimOnly ? "|trim" : "|result|" + batch + "|" + saved.filter + "|" + saved.brightness
                 + "|" + saved.contrast + "|" + saved.sharpness + "|" + saved.ink;
@@ -93,6 +94,7 @@ final class RegularPageMaster {
         p.batchRender = source.batchRender;
         p.turns = source.turns;
         p.filter = source.filter;
+        p.magicOptions = source.magicOptions;
         p.brightness = source.brightness;
         p.contrast = source.contrast;
         p.sharpness = source.sharpness;

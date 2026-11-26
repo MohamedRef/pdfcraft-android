@@ -37,6 +37,8 @@ final class EditorSurface {
   final AtomicInteger generation = new AtomicInteger();
   final AtomicInteger surfaceGeneration = new AtomicInteger();
   int[] snapshot;
+  String snapshotCorners, snapshotInk, snapshotOcr, snapshotOcrLayout;
+  boolean snapshotCurvedCrop;
   boolean held;
   CropView cropper;
   boolean draftCurve;
@@ -67,6 +69,16 @@ final class EditorSurface {
       channel = state.getInt("channel");
       applyAll = state.getBoolean("applyAll", batchEdit);
       snapshot = state.getIntArray("snapshot");
+      snapshotCorners = state.getString("snapshotCorners", page.corners);
+      snapshotInk = state.getString("snapshotInk", page.ink);
+      snapshotOcr = state.getString("snapshotOcr", page.ocr);
+      snapshotOcrLayout = state.getString("snapshotOcrLayout", page.ocrLayout);
+      snapshotCurvedCrop = state.getBoolean("snapshotCurvedCrop", page.curvedCrop);
+      page.corners = state.getString("corners", page.corners);
+      page.ink = state.getString("ink", page.ink);
+      page.ocr = state.getString("ocr", page.ocr);
+      page.ocrLayout = state.getString("ocrLayout", page.ocrLayout);
+      page.curvedCrop = state.getBoolean("curvedCrop", page.curvedCrop);
       adjustmentBackup = state.getIntArray("adjustmentBackup");
       cropFullTapped = state.getBoolean("cropFullTapped");
       draftCurve = state.getBoolean("draftCurve", page.curvedCrop);
@@ -108,6 +120,11 @@ final class EditorSurface {
     b.putBoolean("applyAll",applyAll);
     b.putBoolean("batchEdit", batchEdit);
     b.putIntArray("snapshot", snapshot);
+    b.putString("snapshotCorners", snapshotCorners);
+    b.putString("snapshotInk", snapshotInk);
+    b.putString("snapshotOcr", snapshotOcr);
+    b.putString("snapshotOcrLayout", snapshotOcrLayout);
+    b.putBoolean("snapshotCurvedCrop", snapshotCurvedCrop);
     b.putIntArray("adjustmentBackup", adjustmentBackup);
     b.putBoolean("cropFullTapped", cropFullTapped);
     b.putInt("turns", page.turns);
@@ -117,6 +134,11 @@ final class EditorSurface {
     b.putInt("sharpness", page.sharpness);
     b.putInt("magicOptions", page.magicOptions);
     b.putInt("draftMagicOptions", draftMagicOptions);
+    b.putString("corners", page.corners);
+    b.putString("ink", page.ink);
+    b.putString("ocr", page.ocr);
+    b.putString("ocrLayout", page.ocrLayout);
+    b.putBoolean("curvedCrop", page.curvedCrop);
     b.putBoolean("nativeDetailScale",true);
     b.putInt("cropTurns", cropTurns);
     b.putBoolean("draftCurve", draftCurve);
@@ -126,6 +148,11 @@ final class EditorSurface {
 
   void remember() {
     snapshot = new int[] {page.filter, page.brightness, page.contrast, page.sharpness, page.turns, page.magicOptions};
+    snapshotCorners = page.corners;
+    snapshotCurvedCrop = page.curvedCrop;
+    snapshotInk = page.ink;
+    snapshotOcr = page.ocr;
+    snapshotOcrLayout = page.ocrLayout;
   }
 
   void revert() {
@@ -136,6 +163,11 @@ final class EditorSurface {
       page.sharpness = snapshot[3];
       if (snapshot.length > 4) page.turns = snapshot[4];
       if (snapshot.length > 5) page.magicOptions = snapshot[5];
+      page.corners = snapshotCorners;
+      page.curvedCrop = snapshotCurvedCrop;
+      page.ink = snapshotInk;
+      page.ocr = snapshotOcr;
+      page.ocrLayout = snapshotOcrLayout;
     }
     snapshot = null;
   }
@@ -277,11 +309,11 @@ final class EditorSurface {
     }
     if (screen == EDIT) topButton(top, "⋮", a.getString(R.string.scan_caption_page_options), this::options, false);
     if (screen == CROP) {
-      int curveLabel = LearnedCorners.available(a) ? R.string.scan_caption_curved_crop_for_classic_filters : R.string.scan_caption_straighten_curved_text;
       topButton(top, "⋮", a.getString(R.string.scan_caption_crop_options), () ->
           new AlertDialog.Builder(a).setTitle(a.getString(R.string.scan_caption_crop_options))
-              .setMultiChoiceItems(page.filter == 3 ? new String[]{a.getString(curveLabel), a.getString(R.string.scan_caption_magic_flatten)} : new String[]{a.getString(curveLabel)}, page.filter == 3 ? new boolean[]{draftCurve, MagicProOptions.has(draftMagicOptions, MagicProOptions.FLATTEN)} : new boolean[]{draftCurve},
-                  (dialog, index, checked) -> { if (index == 0) draftCurve = checked; else if (page.filter == 3) draftMagicOptions = MagicProOptions.set(draftMagicOptions, MagicProOptions.FLATTEN, checked); })
+              .setMultiChoiceItems(new String[]{a.getString(R.string.scan_caption_flatten_page)},
+                  new boolean[]{MagicProOptions.has(draftMagicOptions, MagicProOptions.FLATTEN)},
+                  (dialog, index, checked) -> draftMagicOptions = MagicProOptions.set(draftMagicOptions, MagicProOptions.FLATTEN, checked))
               .setPositiveButton(a.getString(R.string.scan_caption_done), null).show(), false);
       crop();
       return;
@@ -417,22 +449,40 @@ final class EditorSurface {
   void storeEdit(boolean applyToAll, boolean clearCurrentOcr) {
     if (clearCurrentOcr) page.ocr = "";
     page.batchRender = pages.size() > 1;
-    a.store.edit(page, applyToAll);
+    a.store.edit(page, applyToAll, applyToAll ? rotationDelta() : 0);
+  }
+
+  private int pageOptionMask() {
+    return MagicProOptions.FLATTEN | MagicProOptions.FILL | MagicProOptions.fingerBit(page.filter);
+  }
+
+  private int rotationDelta() {
+    if (snapshot == null || snapshot.length <= 4) return 0;
+    int delta = page.turns - snapshot[4];
+    if (delta > 2) delta -= 4;
+    else if (delta < -2) delta += 4;
+    return delta;
   }
 
   boolean filterChanged() {
     return snapshot == null || page.filter != snapshot[0]
         || page.brightness != snapshot[1] || page.contrast != snapshot[2]
         || page.sharpness != snapshot[3] || (snapshot.length > 4 && page.turns != snapshot[4])
-        || (snapshot.length > 5 && page.magicOptions != snapshot[5]);
+        || (snapshot.length > 5 && page.magicOptions != snapshot[5])
+        || !Objects.equals(page.corners, snapshotCorners) || page.curvedCrop != snapshotCurvedCrop
+        || !Objects.equals(page.ink, snapshotInk) || !Objects.equals(page.ocr, snapshotOcr)
+        || !Objects.equals(page.ocrLayout, snapshotOcrLayout);
   }
 
   boolean applyAllChanges() {
     if (pages.size() < 2) return false;
+    if (rotationDelta() != 0) return true;
+    int optionMask = pageOptionMask();
     for (Store.Page other : pages) {
       if (other.id != page.id && (other.filter != page.filter
           || other.brightness != page.brightness || other.contrast != page.contrast
-          || other.sharpness != page.sharpness || other.magicOptions != page.magicOptions)) return true;
+          || other.sharpness != page.sharpness
+          || ((other.magicOptions ^ page.magicOptions) & optionMask) != 0)) return true;
     }
     return false;
   }
@@ -465,6 +515,7 @@ final class EditorSurface {
         page.contrast = adjustmentBackup[0];
         page.brightness = adjustmentBackup[1];
         page.sharpness = adjustmentBackup[2];
+        if (adjustmentBackup.length > 3) page.magicOptions = adjustmentBackup[3];
       }
       adjustmentBackup = null;
       screen = FILTER;
@@ -564,6 +615,7 @@ final class EditorSurface {
     current.brightness = page.brightness;
     current.contrast = page.contrast;
     current.sharpness = page.sharpness;
+    current.magicOptions = page.magicOptions;
     current.ink = page.ink;
     boolean adjusting = screen == ADJUST;
     boolean pickingFilter = screen == FILTER;
@@ -673,7 +725,7 @@ final class EditorSurface {
     neutral.curvedCrop = page.curvedCrop;
     neutral.turns = page.turns;
     neutral.corners = page.corners;
-    neutral.magicOptions = page.magicOptions;
+    neutral.magicOptions = page.magicOptions & ~MagicProOptions.fingerBit(0);
     ImageView destination = photo;
     int request = generation.incrementAndGet();
     a.worker.execute(() -> {
@@ -761,8 +813,10 @@ final class EditorSurface {
                                                 quarterTurn ? working.displayWidth : working.displayHeight);
             page.corners = CaptureScenes.editedCrop(page.corners, remap(selected, 4 - cropTurns));
             page.turns = cropTurns % 4;
-            storeEdit();
-            remember();
+            if (!batchEdit) {
+              storeEdit();
+              remember();
+            }
             screen = FILTER;
             show();
           });
@@ -807,6 +861,12 @@ final class EditorSurface {
     neutral.corners = page.corners;
     neutral.turns = page.turns;
     neutral.magicOptions = page.magicOptions;
+    Store.Page base = new Store.Page();
+    base.file = neutral.file;
+    base.curvedCrop = neutral.curvedCrop;
+    base.corners = neutral.corners;
+    base.turns = neutral.turns;
+    base.magicOptions = neutral.magicOptions & ~MagicProOptions.fingerBit(0);
     Map<Integer, ImageView> missing = new LinkedHashMap<>();
     String key = neutral.file + "|" + neutral.corners + "|" + neutral.turns + "|" + neutral.curvedCrop + "|" + neutral.magicOptions + "|";
     for (int preset : ScanFilters.DISPLAY_ORDER) {
@@ -844,7 +904,7 @@ final class EditorSurface {
       tile.setOnClickListener(
           v -> {
             if (page.filter == preset) {
-              adjustmentBackup = new int[] {page.contrast, page.brightness, page.sharpness};
+              adjustmentBackup = new int[] {page.contrast, page.brightness, page.sharpness, page.magicOptions};
               screen = ADJUST;
               show();
               return;
@@ -870,7 +930,7 @@ final class EditorSurface {
         Bitmap input = null;
         try {
           if (surfaceGeneration.get() != surface) return;
-          input = Images.renderBase(a.store, neutral, 130);
+          input = Images.renderBase(a.store, base, 130);
           for (Map.Entry<Integer, ImageView> entry : missing.entrySet()) {
             if (surfaceGeneration.get() != surface) return;
             int preset = entry.getKey();
@@ -881,7 +941,7 @@ final class EditorSurface {
             } else {
               Bitmap copy = input.copy(Bitmap.Config.ARGB_8888, true);
               try {
-                result = ScanFilters.apply(copy, preset, 0, 0, Store.NEUTRAL_DETAIL, null, preset == 3 ? page.magicOptions : MagicProOptions.DEFAULT);
+                result = ScanFilters.apply(copy, preset, 0, 0, Store.NEUTRAL_DETAIL, null, neutral.magicOptions);
               } catch (RuntimeException | LinkageError failure) {
                 copy.recycle();
                 throw failure;
@@ -902,17 +962,7 @@ final class EditorSurface {
         }
       };
     }
-    if (page.filter == 3) {
-      HorizontalScrollView optionScroll = new HorizontalScrollView(a);
-      optionScroll.setHorizontalScrollBarEnabled(false);
-      LinearLayout magic = line(BAR);
-      magic.setPadding(dp(8), 0, dp(8), 0);
-      optionScroll.addView(magic, new HorizontalScrollView.LayoutParams(-2, -1));
-      layout.addView(optionScroll, new LinearLayout.LayoutParams(-1, dp(48)));
-      addMagicToggle(magic, a.getString(R.string.scan_caption_magic_flatten), MagicProOptions.FLATTEN, page.magicOptions, value -> { page.magicOptions = value; preview(); });
-      addMagicToggle(magic, a.getString(R.string.scan_caption_magic_fill), MagicProOptions.FILL, page.magicOptions, value -> { page.magicOptions = value; preview(); });
-      addMagicToggle(magic, a.getString(R.string.scan_caption_magic_remove_fingers), MagicProOptions.FINGERS, page.magicOptions, value -> { page.magicOptions = value; preview(); });
-    }
+    pageOptions(layout);
     LinearLayout tools = line(BAR);
     tools.setPadding(dp(16), 0, dp(16), 0);
     layout.addView(tools, new LinearLayout.LayoutParams(-1, dp(56)));
@@ -941,7 +991,7 @@ final class EditorSurface {
         "Extract Text",
         false,
         () -> {
-          storeEdit();
+          if (!batchEdit) storeEdit();
           a.readText(page);
         });
     action(
@@ -950,7 +1000,7 @@ final class EditorSurface {
         "Sign",
         false,
         () -> {
-          storeEdit();
+          if (!batchEdit) storeEdit();
           PageInk.show(a, page, true, this::show);
         });
     action(tools, "✎", a.getString(R.string.scan_caption_markup), false, () -> PageInk.show(a, page, false, this::show));
@@ -976,12 +1026,27 @@ final class EditorSurface {
 
   private interface MagicOptionChanged { void changed(int options); }
 
-  private void addMagicToggle(LinearLayout row, String title, int bit, int options, MagicOptionChanged callback) {
+  private void pageOptions(LinearLayout parent) {
+    HorizontalScrollView optionScroll = new HorizontalScrollView(a);
+    optionScroll.setHorizontalScrollBarEnabled(false);
+    LinearLayout row = line(BAR);
+    row.setPadding(dp(8), 0, dp(8), 0);
+    optionScroll.addView(row, new HorizontalScrollView.LayoutParams(-2, -1));
+    parent.addView(optionScroll, new LinearLayout.LayoutParams(-1, dp(48)));
+    addMagicToggle(row, a.getString(R.string.scan_caption_flatten_page), MagicProOptions.FLATTEN,
+        value -> { page.magicOptions = value; show(); });
+    addMagicToggle(row, a.getString(R.string.scan_caption_fill_margins), MagicProOptions.FILL,
+        value -> { page.magicOptions = value; show(); });
+    addMagicToggle(row, a.getString(R.string.scan_caption_remove_fingers), MagicProOptions.fingerBit(page.filter),
+        value -> { page.magicOptions = value; show(); });
+  }
+
+  private void addMagicToggle(LinearLayout row, String title, int bit, MagicOptionChanged callback) {
     CheckBox toggle = new CheckBox(a);
     toggle.setText(title);
     toggle.setTextColor(WHITE);
     toggle.setButtonTintList(android.content.res.ColorStateList.valueOf(TEAL));
-    toggle.setChecked(MagicProOptions.has(options, bit));
+    toggle.setChecked(MagicProOptions.has(page.magicOptions, bit));
     toggle.setOnCheckedChangeListener((button, checked) -> callback.changed(MagicProOptions.set(page.magicOptions, bit, checked)));
     toggle.setMinWidth(dp(126));
     row.addView(toggle, new LinearLayout.LayoutParams(-2, -1));
@@ -1017,6 +1082,7 @@ final class EditorSurface {
   }
 
   void adjustments() {
+    pageOptions(layout);
     LinearLayout row = line(0xff000000);
     layout.addView(row, new LinearLayout.LayoutParams(-1, dp(65)));
     SeekBar slider = new SeekBar(a);
