@@ -24,7 +24,7 @@ import android.widget.LinearLayout;
 import io.github.artcraftandroid.pdfcraft.R;
 import java.util.function.IntConsumer;
 
-/** A floating set of switches. Their visible capsule is smaller than their touch targets. */
+/** A floating set of switches. Each visible glass button is smaller than their touch targets. */
 final class PageOptionStrip extends LinearLayout implements ViewTreeObserver.OnPreDrawListener {
     private static final ColorStateList COLORS = new ColorStateList(
             new int[][]{new int[]{android.R.attr.state_checked}, new int[0]},
@@ -34,7 +34,7 @@ final class PageOptionStrip extends LinearLayout implements ViewTreeObserver.OnP
     private final GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             new int[]{0xb53a434a, 0xc221272c});
     private final Path clip = new Path();
-    private final RectF bounds = new RectF();
+    private final RectF buttonBounds = new RectF();
     private final RectF imageBounds = new RectF();
     private final RectF mapped = new RectF();
     private final Frost frost;
@@ -79,16 +79,18 @@ final class PageOptionStrip extends LinearLayout implements ViewTreeObserver.OnP
             options = MagicProOptions.set(options, bit, checked);
             changed.accept(options);
         });
-        addView(toggle, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        LayoutParams lp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        lp.setMargins(activity.dp(2), 0, activity.dp(2), 0);
+        addView(toggle, lp);
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         // Share the available width only when larger accessibility fonts need the labels to wrap.
-        int width = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+        int width = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight() - activity.dp(2) * 2 * getChildCount();
         int preferredWidth = 0;
         for (int i = 0; i < getChildCount(); i++) {
             Toggle t = (Toggle) getChildAt(i);
-            preferredWidth += Math.max(t.getMinimumWidth(),
+            preferredWidth += Math.max(activity.dp(48),
                     (int)Math.ceil(t.getPaint().measureText(t.getText().toString())) + t.getCompoundPaddingLeft() + t.getCompoundPaddingRight());
         }
         boolean wrap = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && preferredWidth > width;
@@ -130,12 +132,19 @@ final class PageOptionStrip extends LinearLayout implements ViewTreeObserver.OnP
         return true;
     }
 
-    @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
-        int inset = activity.dp(9);
-        bounds.set(0, inset, w, h - inset);
-        glass.setBounds(0, inset, w, h - inset);
+    @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
         clip.reset();
-        clip.addRoundRect(bounds, bounds.height()/2, bounds.height()/2, Path.Direction.CW);
+        for (int i = 0; i < getChildCount(); i++) {
+            setButtonBounds(getChildAt(i));
+            float radius = buttonBounds.height() / 2;
+            clip.addRoundRect(buttonBounds, radius, radius, Path.Direction.CW);
+        }
+    }
+
+    private void setButtonBounds(View button) {
+        int inset = activity.dp(9);
+        buttonBounds.set(button.getLeft(), button.getTop() + inset, button.getRight(), button.getBottom() - inset);
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -146,7 +155,11 @@ final class PageOptionStrip extends LinearLayout implements ViewTreeObserver.OnP
             frost.draw(canvas, getWidth(), getHeight(), (BitmapDrawable) backdrop, imageBounds);
             canvas.restore();
         }
-        glass.draw(canvas);
+        for (int i = 0; i < getChildCount(); i++) {
+            setButtonBounds(getChildAt(i));
+            glass.setBounds((int)buttonBounds.left, (int)buttonBounds.top, (int)buttonBounds.right, (int)buttonBounds.bottom);
+            glass.draw(canvas);
+        }
     }
 
     @TargetApi(31)
@@ -184,13 +197,13 @@ final class PageOptionStrip extends LinearLayout implements ViewTreeObserver.OnP
             setAllCaps(false);
             setMinWidth(activity.dp(48));
             setMinHeight(activity.dp(48));
-            setPadding(activity.dp(6), activity.dp(12), activity.dp(6), activity.dp(12));
             setCompoundDrawablePadding(activity.dp(3));
             GradientDrawable mask = new GradientDrawable();
             mask.setColor(0xffffffff);
             mask.setCornerRadius(activity.dp(24));
             setBackground(new android.graphics.drawable.InsetDrawable(new RippleDrawable(
                     ColorStateList.valueOf(0x60c9fff1), null, mask), 0, activity.dp(9), 0, activity.dp(9)));
+            setPadding(activity.dp(6), activity.dp(12), activity.dp(6), activity.dp(12));
             indicator.setColor(0xffa1ffe4);
             halfWidth = activity.dp(3);
             thickness = Math.max(1, activity.dp(1.5f));

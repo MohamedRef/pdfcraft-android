@@ -2,7 +2,7 @@
 
 ## Compact page tools in the scanner editor
 
-Enhance and Adjust float a narrow translucent capsule at the lower edge of the page preview. Android 12 and later can diffuse the page behind the controls in hardware. Markup places the same switches below its drawable area so the entire page accepts ink. Each labeled switch has a touch target at least 48 dp tall, reports its checked state to Android accessibility and shows a short underline when enabled. Flattening and margin fill follow the page. Each look remembers its own finger cleanup setting, initially enabled in Magic Pro. Crop also offers flattening and quarter-turn rotation.
+Enhance and Adjust float three separate translucent buttons at the lower edge of the page preview. Android 12 and later can diffuse the page behind each button in hardware. Markup places the same switches below its drawable area so the entire page accepts ink. Each labeled switch has a touch target at least 48 dp tall, reports its checked state to Android accessibility and shows a short underline when enabled. Flattening and margin fill follow the page. Each look remembers its own finger cleanup setting, initially enabled in Magic Pro. Crop also offers flattening and quarter-turn rotation.
 
 ## Shutter preview and scanner page review in 0.0.48-beta.9 (48092)
 
