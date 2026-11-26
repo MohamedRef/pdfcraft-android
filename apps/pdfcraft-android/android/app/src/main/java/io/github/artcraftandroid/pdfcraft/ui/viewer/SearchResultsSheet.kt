@@ -1,5 +1,6 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -7,13 +8,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -32,8 +34,10 @@ import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 
 /**
  * Find ▸ Show all results: every hit so far with the line it is on, grouped by page; a tap shows
- * that hit (#184). The list grows while a long document is still being searched.
+ * that hit (#184). The list grows while a long document is still being searched. It opens from the
+ * match counter too, at the hit on screen, with the term marked in the page's hit colour (#810).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SearchResultsSheet(doc: OpenDocument, onShow: (SearchHit) -> Unit) {
     val c = pdfColors
@@ -45,15 +49,17 @@ fun SearchResultsSheet(doc: OpenDocument, onShow: (SearchHit) -> Unit) {
         val title = if (search.running) stringResource(R.string.viewer_search_results_running, hits.size)
         else pluralStringResource(R.plurals.viewer_search_results, hits.size, hits.size)
         SheetBackHeader(title, onBack = { ctl.sheet = ViewerSheet.None })
-        LazyColumn(Modifier.weight(1f)) {
-            items(rows) { row ->
+        // opens at "11 of 35"'s hit, its page header held at the top above it
+        val list = rememberLazyListState(initialFirstVisibleItemIndex = remember { (searchRowOf(rows, search.current) - 1).coerceAtLeast(0) })
+        LazyColumn(Modifier.weight(1f), state = list) {
+            for (row in rows) {
                 when (row) {
-                    is SearchRow.Page -> Text(
+                    is SearchRow.Page -> stickyHeader(key = "p${row.page}") { Text(
                         stringResource(R.string.sheet_page, row.page + 1),
                         color = c.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.fillMaxWidth().background(c.surface).padding(start = 20.dp, top = 14.dp, bottom = 4.dp).semantics { heading() },
-                    )
-                    is SearchRow.Hit -> Column(
+                    ) }
+                    is SearchRow.Hit -> item(key = row.index) { Column(
                         Modifier.fillMaxWidth()
                             .background(if (row.index == search.current) c.pressed else c.surface)
                             .clickable {
@@ -63,26 +69,15 @@ fun SearchResultsSheet(doc: OpenDocument, onShow: (SearchHit) -> Unit) {
                             .heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 10.dp),
                     ) {
                         Text(emphasize(row.context, search.query, c.text), color = c.text, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
+                    } }
                 }
             }
         }
     }
 }
 
-/** [line] with each case-insensitive occurrence of [query] in bold. */
-private fun emphasize(line: String, query: String, color: androidx.compose.ui.graphics.Color): AnnotatedString = buildAnnotatedString {
-    val q = query.trim()
-    if (q.isEmpty()) { append(line); return@buildAnnotatedString }
-    var at = 0
-    while (at < line.length) {
-        val i = line.indexOf(q, at, ignoreCase = true)
-        if (i < 0) break
-        append(line.substring(at, i))
-        pushStyle(SpanStyle(fontWeight = FontWeight.Bold, color = color))
-        append(line.substring(i, i + q.length))
-        pop()
-        at = i + q.length
-    }
-    append(line.substring(at))
+/** [line] with each case-insensitive occurrence of [query] in bold on the page's hit colour (#810). */
+private fun emphasize(line: String, query: String, color: Color): AnnotatedString = buildAnnotatedString {
+    append(line)
+    for (r in matchRanges(line, query)) addStyle(SpanStyle(fontWeight = FontWeight.Bold, color = color, background = SearchHitFill), r.first, r.last + 1)
 }

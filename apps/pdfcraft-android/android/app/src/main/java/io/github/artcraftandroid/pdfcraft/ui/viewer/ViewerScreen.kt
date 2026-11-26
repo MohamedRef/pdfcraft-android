@@ -800,7 +800,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSearchHits(doc:
             val a = doc.viewer.pageToScreen(page, r[k], r[k + 1])
             val b = doc.viewer.pageToScreen(page, r[k + 2], r[k + 3])
             drawRect(
-                if (isCurrent) Color(0x99E8461E) else Color(0x66FFE24D),
+                if (isCurrent) SearchCurrentFill else SearchHitFill,
                 topLeft = Offset(a.x - 1f, a.y - 1f),
                 size = Size(b.x - a.x + 2f, b.y - a.y + 2f),
             )

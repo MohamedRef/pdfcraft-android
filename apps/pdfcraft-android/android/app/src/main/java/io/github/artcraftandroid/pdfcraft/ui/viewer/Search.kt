@@ -167,3 +167,26 @@ internal fun insertionPoint(hits: List<SearchHit>, page: Int): Int {
     }
     return lo
 }
+
+/** The row of [rows] that shows hit [current], for opening the results list there (#810); 0 when none does. */
+internal fun searchRowOf(rows: List<SearchRow>, current: Int): Int =
+    rows.indexOfFirst { it is SearchRow.Hit && it.index == current }.coerceAtLeast(0)
+
+/** Where [query] occurs in [line], ignoring case, as start..end-exclusive pairs (#810). */
+internal fun matchRanges(line: String, query: String): List<IntRange> {
+    val q = query.trim()
+    if (q.isEmpty()) return emptyList()
+    val out = ArrayList<IntRange>()
+    var at = 0
+    while (at < line.length) {
+        val i = line.indexOf(q, at, ignoreCase = true)
+        if (i < 0) break
+        out += i until i + q.length
+        at = i + q.length
+    }
+    return out
+}
+
+/** A hit's colour on the page, and in the results list (#810); the hit on screen is [SearchCurrentFill]. */
+internal val SearchHitFill = androidx.compose.ui.graphics.Color(0x66FFE24D)
+internal val SearchCurrentFill = androidx.compose.ui.graphics.Color(0x99E8461E)

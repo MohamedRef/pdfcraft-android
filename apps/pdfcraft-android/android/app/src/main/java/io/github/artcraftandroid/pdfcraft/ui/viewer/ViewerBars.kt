@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -314,7 +316,15 @@ fun SearchBar(
                 },
             )
         }
-        if (count != null) Text(count, color = c.textSecondary, fontSize = 15.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 4.dp))
+        // "11 of 35" opens the list of every result, as the list icon does (#810)
+        if (count != null) {
+            val showAll = stringResource(R.string.viewer_search_show_all)
+            Text(
+                count, color = c.textSecondary, fontSize = 15.sp, maxLines = 1,
+                modifier = (if (onShowAll != null) Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = showAll, role = Role.Button, onClick = onShowAll) else Modifier)
+                    .wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 6.dp),
+            )
+        }
         BarIcon(LucideIcons.X, stringResource(R.string.common_clear), onClear, size = 40.dp, enabled = query.isNotEmpty())
         if (onShowAll != null) BarIcon(LucideIcons.List, stringResource(R.string.viewer_search_show_all), onShowAll, size = 40.dp)
         BarIcon(LucideIcons.ChevronLeft, stringResource(R.string.viewer_find_previous), onPrev, enabled = canStep, size = 40.dp)
