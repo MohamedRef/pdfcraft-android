@@ -336,15 +336,10 @@ Java_org_folioscan_mobile_CurvedOutline_rectifyPage(JNIEnv* env,jclass,jobject s
 // The legacy Book coordinate provider consumes the first plane of the same two-plane
 // graph. Its aspect-preserving 600- then 400-pixel image preparation is shared.
 extern "C" jfloatArray Java_org_folioscan_mobile_LearnedCorners_prepare(JNIEnv*,jclass,jobject,jint,jint,jint);
-extern "C" jbyteArray Java_org_folioscan_mobile_LearnedCorners_resizeMap(JNIEnv*,jclass,jfloatArray,jint,jint,jint,jint);
 
 extern "C" JNIEXPORT jfloatArray JNICALL
 Java_org_folioscan_mobile_BookSpread_prepare(JNIEnv* env,jclass type,jobject image,jint w,jint h) {
     return Java_org_folioscan_mobile_LearnedCorners_prepare(env,type,image,w,h,1);
-}
-extern "C" JNIEXPORT jbyteArray JNICALL
-Java_org_folioscan_mobile_BookSpread_outlinePlane(JNIEnv* env,jclass type,jfloatArray data,jint side,jint w,jint h) {
-    return Java_org_folioscan_mobile_LearnedCorners_resizeMap(env,type,data,side,w,h,0);
 }
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_org_folioscan_mobile_BookSpread_grayPixels(JNIEnv* env,jclass,jobject source,jint w,jint h) {

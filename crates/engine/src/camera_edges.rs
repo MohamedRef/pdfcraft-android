@@ -8,6 +8,7 @@
 //! edge's own gradient direction, give or take a few degrees); pair two near-horizontal with two near-vertical lines; keep
 //! the quadrilaterals whose four sides lie on edges, and choose the largest.
 
+pub mod border_mask;
 pub mod preview_pixels;
 
 use pdfcraft_geom::perspective::{Point, order_quad};

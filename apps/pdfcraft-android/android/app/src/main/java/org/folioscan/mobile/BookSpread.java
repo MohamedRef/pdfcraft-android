@@ -21,7 +21,7 @@ final class BookSpread {
     float[] prediction = ProCpu.forwardCpu(context.getAssets(), "page-border", input, 0, 4);
     int side = (int)Math.sqrt(prediction.length / 2);
     if (side < 1 || 2 * side * side != prediction.length) return null;
-    byte[] edge = outlinePlane(prediction, side, w, h);
+    byte[] edge = BorderConfidence.resize(prediction, side, w, h, 0);
     byte[] gray = grayPixels(source, w, h);
     // The first source map supplies the two outside lines. A vertical opening on the
     // grayscale difference suppresses isolated text strokes when looking for the binding.
@@ -226,6 +226,5 @@ final class BookSpread {
 
   static native void fillEdgeFingers(Bitmap leaf);
   private static native float[] prepare(Bitmap source,int width,int height);
-  private static native byte[] outlinePlane(float[] map,int side,int width,int height);
   private static native byte[] grayPixels(Bitmap source,int width,int height);
 }

@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Learned border confidence maps
+
+The learned page and book paths now select the corresponding probability plane, quantize to bytes, and resize the confidence map in Rust. The inference and corner-selection stages can be evaluated independently. On an ARM64 reference run the Rust code matched all 10,010,088 output bytes across 348 cases, including three actual page predictions, both planes, and generated inputs covering kernel boundaries. These checks measure the confidence maps before choosing a document outline.
+
 ## Camera preview pixel conversion
 
 The existing Camera2 preview now converts its sensor-oriented NV21 buffer to an RGBA bitmap in the shared Rust engine. The Android caller retains the camera crop, row stride and existing display transform. On an ARM64 emulator the shared converter matched the previous decoder for all 16,777,216 possible 8-bit Y/U/V triples (67,108,864 channel comparisons). The Android bitmap entry also matched on a cropped image with padded planes. Buffer copying across the Android bridge adds overhead. Physical sensor timing, document selection and outline stability require separate camera tests.
