@@ -64,29 +64,6 @@ Java_org_folioscan_mobile_LearnedCorners_prepare(JNIEnv* env, jclass, jobject bi
     } catch (const std::exception& e) { report(env, e.what()); return nullptr; }
 }
 
-extern "C" JNIEXPORT jbyteArray JNICALL
-Java_org_folioscan_mobile_LearnedCorners_resizeMap(JNIEnv* env, jclass, jfloatArray data,
-                                                   jint inputSide, jint width, jint height, jint channel) {
-    try {
-        const size_t plane = area(inputSide,inputSide);
-        require(data && (channel == 0 || channel == 1) && env->GetArrayLength(data) == jsize(plane*2),
-                "Expected two NCHW border planes");
-        std::vector<float> probability(plane);
-        env->GetFloatArrayRegion(data, jsize(channel*plane), jsize(plane), probability.data());
-        if (env->ExceptionCheck()) return nullptr;
-        std::vector<uint8_t> bytes(plane), resized(area(width, height));
-        for (size_t p = 0; p < plane; p++) {
-            float v = probability[p] * 255.0f;
-            bytes[p] = v >= 255.0f ? 255 : v > 0.0f ? uint8_t(v) : 0;
-        }
-        resizeBytes(bytes, inputSide, inputSide, resized, width, height, 1, 1);
-        jbyteArray result = env->NewByteArray(jsize(resized.size()));
-        if (result) env->SetByteArrayRegion(result, 0, jsize(resized.size()),
-                                             reinterpret_cast<jbyte*>(resized.data()));
-        return result;
-    } catch (const std::exception& e) { report(env, e.what()); return nullptr; }
-}
-
 extern "C" void cvSmooth(const void*, void*, int, int, int, double, double);
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_org_folioscan_mobile_BorderMask_blurForEdges(JNIEnv* env, jclass, jbyteArray input, jint w, jint h) {

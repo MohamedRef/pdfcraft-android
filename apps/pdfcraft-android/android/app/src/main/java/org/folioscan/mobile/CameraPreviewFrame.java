@@ -3,6 +3,7 @@ package org.folioscan.mobile;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.media.Image;
+import io.github.artcraftandroid.pdfcraft.core.Pdfcraft_androidKt;
 import java.nio.ByteBuffer;
 
 /** Owns one sensor-oriented camera frame after its ImageReader slot has been released. */
@@ -63,5 +64,9 @@ final class CameraPreviewFrame {
     }
   }
 
-  private static native void decodeNv21(byte[] data, Bitmap target);
+  private static void decodeNv21(byte[] data, Bitmap target) {
+    byte[] rgba = Pdfcraft_androidKt.scanDecodeNv21(data, target.getWidth(), target.getHeight(), target.getRowBytes());
+    if (rgba.length != target.getByteCount()) throw new IllegalArgumentException("Invalid NV21 camera frame");
+    target.copyPixelsFromBuffer(ByteBuffer.wrap(rgba));
+  }
 }

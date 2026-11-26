@@ -256,6 +256,7 @@ android {
     if ("arm64-v8a" in rustAbis) {
         val runtime = rootDir.resolve("local-scan-runtime/bbca24041956")
         sourceSets.getByName("main").assets.srcDir(runtime.resolve("assets"))
+        sourceSets.getByName("debug").assets.srcDir(runtime.resolve("debug-assets"))
         sourceSets.getByName("main").jniLibs.srcDir(runtime.resolve("jni"))
     }
     // The OCR AAR and the optional ARM64 scanner pack supply the same JPEG library.

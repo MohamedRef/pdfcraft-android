@@ -91,9 +91,8 @@ final class LearnedCorners {
     int side = (int)Math.sqrt(result.length / 2);
     if (side <= 0 || 2L * side * side != result.length)
       throw new IllegalStateException("Unexpected shape for the two border probability planes");
-    return resizeMap(result, side, w, h, mode == BOOK ? 1 : 0);
+    return BorderConfidence.resize(result, side, w, h, mode == BOOK ? 1 : 0);
   }
 
   private static native float[] prepare(Bitmap source, int workWidth, int workHeight, int mode);
-  private static native byte[] resizeMap(float[] probabilities, int side, int w, int h, int channel);
 }

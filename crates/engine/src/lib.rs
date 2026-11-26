@@ -52,6 +52,7 @@ mod protection;
 mod rename;
 mod rich_copy;
 pub mod scan_clean;
+pub mod scan_radar;
 mod scan_colours;
 mod scan_fields;
 mod session;

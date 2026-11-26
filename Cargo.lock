@@ -3677,6 +3677,7 @@ dependencies = [
  "pdfcraft-testkit",
  "pdfcraft-xfa",
  "pdfcraft-xfdf",
+ "rten",
  "rustix",
  "thiserror",
  "unicode-segmentation",
