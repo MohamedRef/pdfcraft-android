@@ -14,6 +14,10 @@ final class DocumentSurface {
   static final int INK = 0xff202020, TEAL = 0xff00b59c, WHITE = 0xffffffff;
   LinearLayout container;
   AbsListView list;
+  /** The grid tile of every page, so the whole document is made in order and progress shown. */
+  String[] tokens;
+  TextView progress;
+  long gridStarted;
 
   DocumentSurface(ScanActivity a) {
     this.a = a;
@@ -111,7 +115,17 @@ final class DocumentSurface {
     }
     list.setBackgroundColor(0xfff5f5f5);
     list.setPadding(dp(12), dp(10), dp(12), dp(8));
+    if (multi) {
+      progress = label("", 13, INK);
+      progress.setVisibility(View.GONE);
+      progress.setBackgroundColor(0xfff5f5f5);
+      container.addView(progress, new LinearLayout.LayoutParams(-1, dp(26)));
+    }
     container.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+    if (multi && a.makeAllTiles) {
+      a.makeAllTiles = false;
+      list.post(this::makeEveryPage);
+    }
     list.setAdapter(
         new BaseAdapter() {
           public int getCount() {
@@ -145,15 +159,20 @@ final class DocumentSurface {
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             iv.setBackgroundColor(WHITE);
             tile.addView(iv, new FrameLayout.LayoutParams(-1, -1));
-            android.util.DisplayMetrics dm = a.getResources().getDisplayMetrics();
-            int height = multi ? Math.max(dp(120), (parent.getWidth()-dp(32))*2/3) : Math.max(dp(260), (int) (dm.heightPixels * .61));
+            int height = tileHeight(parent, multi);
             tile.setMinimumHeight(height);
             tile.setLayoutParams(new AbsListView.LayoutParams(-1, height));
-            int viewWidth = parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight();
-            int previewPixels = Math.max(height, multi ? viewWidth/2 : viewWidth);
-            String token = p.file + ":" + i + ":" + p.filter + ":" + MagicProOptions.forFilter(p.filter, p.magicOptions) + ":" + p.brightness + ":" + p.contrast + ":" + p.sharpness + ":" + previewPixels + ScanModelAssets.renderRecipe(a);
+            int previewPixels = previewPixels(parent, multi);
+            String token = token(p, i, previewPixels);
             iv.setTag(token);
             showTile(iv, tile, p, token, previewPixels);
+            if (a.tiles.get(token) == null) {
+              ProgressBar busy = new ProgressBar(a, null, android.R.attr.progressBarStyleSmall);
+              busy.setTag(BUSY);
+              FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.BOTTOM | Gravity.END);
+              corner.setMargins(0, 0, dp(6), dp(6));
+              tile.addView(busy, corner);
+            }
             TextView position = label(multi ? String.format(Locale.getDefault(), "%02d", i+1) : (i + 1) + "/" + pages.size(), 13, WHITE);
             position.setBackground(a.bg(0xaa242424, 2));
             position.setPadding(dp(5), 0, dp(5), 0);
@@ -230,6 +249,12 @@ final class DocumentSurface {
         } else draft.recycle();
       });
     });
+    makeTile(p, token, previewPixels, started);
+  }
+
+  /** Makes one page's tile on the tile worker, once per token, and puts it in the cache. */
+  private void makeTile(Store.Page p, String token, int previewPixels, long started) {
+    if (a.tiles.get(token) != null) return;
     synchronized (a.tilesInFlight) {
       if (!a.tilesInFlight.add(token)) return;
     }
@@ -244,9 +269,17 @@ final class DocumentSurface {
           a.tilesInFlight.remove(token);
         }
       }
-      if (im == null) return;
+      if (im == null) {
+        a.handler.post(() -> {
+          if (a.docSurface != null && a.docSurface.list != null) a.docSurface.refreshTile(token, null);
+        });
+        return;
+      }
       final Bitmap made = im;
       ScanTileFacts.made(android.os.SystemClock.uptimeMillis() - started, p.filter);
+      synchronized (a.tilesMade) {
+        a.tilesMade.add(token);
+      }
       a.handler.post(() -> {
         a.tiles.put(token, made);
         if (a.docSurface != null && a.docSurface.list != null) a.docSurface.refreshTile(token, made);
@@ -254,7 +287,10 @@ final class DocumentSurface {
     });
   }
 
-  /** Puts a page that finished making into its tile when that tile is still on screen. */
+  /**
+   * Puts a page that finished making into its tile when that tile is still on screen, and takes
+   * the tile's busy spinner away. A null page (a failed make) only takes the spinner away.
+   */
   void refreshTile(String token, Bitmap made) {
     for (int i = 0; i < list.getChildCount(); i++) {
       View child = list.getChildAt(i);
@@ -262,8 +298,64 @@ final class DocumentSurface {
       FrameLayout tile = (FrameLayout) child;
       if (tile.getChildCount() == 0 || !(tile.getChildAt(0) instanceof ImageView)) continue;
       ImageView iv = (ImageView) tile.getChildAt(0);
-      if (token.equals(iv.getTag())) iv.setImageBitmap(made);
+      if (!token.equals(iv.getTag())) continue;
+      if (made != null) iv.setImageBitmap(made);
+      View busy = tile.findViewWithTag(BUSY);
+      if (busy != null) tile.removeView(busy);
     }
+    showProgress();
+  }
+
+  static final String BUSY = "busy";
+
+  int tileHeight(View parent, boolean multi) {
+    android.util.DisplayMetrics dm = a.getResources().getDisplayMetrics();
+    return multi ? Math.max(dp(120), (parent.getWidth()-dp(32))*2/3) : Math.max(dp(260), (int) (dm.heightPixels * .61));
+  }
+
+  int previewPixels(View parent, boolean multi) {
+    int viewWidth = parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight();
+    return Math.max(tileHeight(parent, multi), multi ? viewWidth/2 : viewWidth);
+  }
+
+  String token(Store.Page p, int i, int previewPixels) {
+    return p.file + ":" + i + ":" + p.filter + ":" + MagicProOptions.forFilter(p.filter, p.magicOptions) + ":" + p.brightness + ":" + p.contrast + ":" + p.sharpness + ":" + previewPixels + ScanModelAssets.renderRecipe(a);
+  }
+
+  /**
+   * After an import the grid makes every page in order, first page first, not only the tiles on
+   * screen, so the user watches the pages get their crop and filter one after another and every
+   * page is ready when they open an editor. Tiles already on screen asked first, so they come first.
+   */
+  void makeEveryPage() {
+    if (a.docSurface != this) return;
+    if (list.getWidth() == 0) {
+      list.postDelayed(this::makeEveryPage, 50);
+      return;
+    }
+    int previewPixels = previewPixels(list, true);
+    tokens = new String[pages.size()];
+    for (int i = 0; i < pages.size(); i++) tokens[i] = token(pages.get(i), i, previewPixels);
+    gridStarted = android.os.SystemClock.uptimeMillis();
+    for (int i = 0; i < pages.size(); i++) makeTile(pages.get(i), tokens[i], previewPixels, gridStarted);
+    showProgress();
+  }
+
+  /** "Processing pages 3/13" above the grid while pages are still being made; hidden when all are. */
+  void showProgress() {
+    if (progress == null || tokens == null) return;
+    int made = 0;
+    synchronized (a.tilesMade) {
+      for (String t : tokens) if (a.tilesMade.contains(t)) made++;
+    }
+    if (made >= tokens.length) {
+      if (progress.getVisibility() == View.VISIBLE)
+        ScanTileFacts.gridReady(tokens.length, android.os.SystemClock.uptimeMillis() - gridStarted);
+      progress.setVisibility(View.GONE);
+      return;
+    }
+    progress.setText(a.getString(R.string.scan_caption_processing_pages, made, tokens.length));
+    progress.setVisibility(View.VISIBLE);
   }
 
   int current() {

@@ -2,6 +2,7 @@
 <resources>
     <string name="scan_caption_add">Add</string>
     <string name="scan_caption_add_a_page_to_this_document">Add a page to this document</string>
+    <string name="scan_caption_processing_pages">Processing pages %1$d/%2$d</string>
     <string name="scan_caption_adding_pages">Adding pages…</string>
     <string name="scan_caption_adjust_after_each_scan">Adjust After Each Scan</string>
     <string name="scan_caption_adjust_page_borders">Adjust page borders</string>

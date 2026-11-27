@@ -43,6 +43,8 @@ public final class ScanActivity extends Activity {
   int docTab = 0;
   DocumentSurface docSurface;
   int nextEditor = EditorSurface.EDIT;
+  /** Set by a multi-page import so the grid makes every page in order and shows its progress. */
+  boolean makeAllTiles;
   /** The Batch Edit pass in progress (#824), or null. */
   BatchEditSession batch;
   Bundle restoredEditor;
@@ -57,6 +59,8 @@ public final class ScanActivity extends Activity {
   };
   /** Grid tiles whose page is being made now (#828): getView runs often and must not queue it twice. */
   final java.util.Set<String> tilesInFlight = new java.util.HashSet<>();
+  /** Tiles made at least once; the grid's progress line counts these, since the bitmap cache can drop some. */
+  final java.util.Set<String> tilesMade = new java.util.HashSet<>();
   final Handler handler = new Handler(Looper.getMainLooper());
 
   interface Job<T> {
@@ -684,7 +688,7 @@ public final class ScanActivity extends Activity {
             }
             committed = true;
             if (old != null) new File(store.photos, old.file).delete();
-            return new long[] {used, first};
+            return new long[] {used, first, files.size()};
           } finally {
             if (!committed) {
               LinkedHashSet<String> created = new LinkedHashSet<>(inputs);
@@ -712,8 +716,12 @@ public final class ScanActivity extends Activity {
           if (modify) {
             List<Store.Page> saved = store.pages(doc);
             active = saved.get(saved.size()-1).id;
-          } else active = openDocument ? 0 : ids[1];
+          } else active = openDocument || galleryBatch(capture, ids[2]) ? 0 : ids[1];
           docTab = 0;
+          if (active == 0 && galleryBatch(capture, ids[2])) {
+            makeAllTiles = true;
+            ScanTileFacts.importedToGrid((int) ids[2]);
+          }
           boolean cameraSingle = capture != null && capture.getIntExtra(CaptureScenes.EXTRA_MODE, -1) == CaptureScenes.SINGLE;
           nextEditor = cameraSingle || modify ? EditorSurface.FILTER : openDocument ? EditorSurface.EDIT : EditorSurface.CROP;
           openingCapturePreview = capturePreview;
@@ -721,6 +729,15 @@ public final class ScanActivity extends Activity {
           finally { openingCapturePreview = null; }
           if (openDocument && saveGallery) publishScansToGallery(doc, 0);
         });
+  }
+
+  /**
+   * Several photos or files picked to import open the document's page grid, where every page is
+   * made one after another in front of the user, instead of the first page's Crop. The user then
+   * picks Crop, a filter or Batch Edit. A camera capture (which carries a scene) keeps its flow.
+   */
+  static boolean galleryBatch(Intent capture, long pages) {
+    return capture == null && pages > 1;
   }
 
   void splitStoredSpread(Store.Page page) {

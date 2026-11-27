@@ -1,7 +1,10 @@
 package org.folioscan.mobile
 
 import android.app.Application
+import android.content.Intent
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -19,5 +22,12 @@ class ScanTileTest {
             val doc = store.append(0, "Tiles", listOf("missing.jpg"))
             assertNull(Images.draftPreview(store, store.pages(doc).single(), 256))
         }
+    }
+
+    @Test
+    fun severalPickedPhotosOpenTheGridButACameraBatchOrOnePhotoDoNot() {
+        assertTrue(ScanActivity.galleryBatch(null, 3))
+        assertFalse(ScanActivity.galleryBatch(null, 1))
+        assertFalse(ScanActivity.galleryBatch(Intent(), 3))
     }
 }
