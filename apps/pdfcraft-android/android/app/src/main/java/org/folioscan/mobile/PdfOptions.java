@@ -49,8 +49,20 @@ final class PdfOptions {
 
   static void choose(
       ScanActivity activity, long doc, boolean separate, Consumer<PdfOptions> onChoose) {
+    choose(activity, doc, null, separate, onChoose);
+  }
+
+  /** The document's pages, or with [only] just the pages selected in the grid (#853). */
+  static List<Store.Page> pages(ScanActivity activity, long doc, java.util.Set<Long> only) {
+    List<Store.Page> pages = activity.store.pages(doc);
+    if (only != null) pages.removeIf(p -> !only.contains(p.id));
+    return pages;
+  }
+
+  static void choose(
+      ScanActivity activity, long doc, java.util.Set<Long> only, boolean separate, Consumer<PdfOptions> onChoose) {
     activity.job(activity.getString(R.string.scan_caption_preparing_pdf), () -> {
-      List<Store.Page> pages = activity.store.pages(doc);
+      List<Store.Page> pages = pages(activity, doc, only);
       if (pages.isEmpty()) throw new IOException(activity.getString(R.string.scan_caption_there_are_no_pages_to_export));
       return render(activity, pages, separate, activity.getString(R.string.scan_caption_original_size), PdfScanDocument.Size.ORIGINAL);
     }, original -> {
@@ -70,7 +82,7 @@ final class PdfOptions {
           .setItems(titles, (d, index) -> {
             if (index == 0) { onChoose.accept(original); return; }
             original.remove();
-            activity.job(activity.getString(R.string.scan_caption_preparing_pdf), () -> render(activity, activity.store.pages(doc),
+            activity.job(activity.getString(R.string.scan_caption_preparing_pdf), () -> render(activity, pages(activity, doc, only),
                 separate, labels[index], sizes[index]), onChoose::accept);
           })
           .setNegativeButton(activity.getString(R.string.scan_caption_cancel), (d, w) -> original.remove())

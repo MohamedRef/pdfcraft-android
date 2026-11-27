@@ -49,6 +49,9 @@ public final class ScanActivity extends Activity {
   boolean makeAllTiles;
   /** The Batch Edit pass in progress (#824), or null. */
   BatchEditSession batch;
+  /** Pages selected in the grid (#853), kept while the grid is drawn again. */
+  boolean picking;
+  final LinkedHashSet<Long> picked = new LinkedHashSet<>();
   Bundle restoredEditor;
   final ExecutorService worker = Executors.newSingleThreadExecutor();
   /** Quick first pictures for the document grid (#828), kept off the worker that makes pages. */
@@ -232,6 +235,12 @@ public final class ScanActivity extends Activity {
     editor = null;
     if (doc != 0 && active != 0) {
       List<Store.Page> items = store.pages(doc);
+      if (batch != null && batch.doc == doc) {
+        // Batch Edit on pages selected in the grid edits and moves between just those (#853)
+        Set<Long> scope = new HashSet<>();
+        for (long id : batch.ids()) scope.add(id);
+        items.removeIf(p -> !scope.contains(p.id));
+      }
       for (int i = 0; i < items.size(); i++)
         if (items.get(i).id == active) {
           editor = new EditorSurface(this, items, i, nextEditor, restoredEditor);
@@ -865,7 +874,11 @@ public final class ScanActivity extends Activity {
   }
 
   void sharePdf(long id, boolean separatePages) {
-    PdfOptions.choose(this,id,separatePages,picked -> {
+    sharePdf(id, null, separatePages);
+  }
+
+  void sharePdf(long id, Set<Long> only, boolean separatePages) {
+    PdfOptions.choose(this,id,only,separatePages,picked -> {
       ArrayList<Uri> uris=new ArrayList<>();
       for(File f:picked.files)uris.add(TransferProvider.uri(f.getName()));
       Intent share = new Intent(separatePages ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND)
@@ -879,9 +892,13 @@ public final class ScanActivity extends Activity {
   }
 
   void shareImages(long id, boolean tall) {
+    shareImages(id, null, tall);
+  }
+
+  void shareImages(long id, Set<Long> only, boolean tall) {
     job(
         ScanActivity.this.getString(R.string.scan_caption_preparing_images),
-        () -> ImageExport.make(this, store, store.pages(id), tall),
+        () -> ImageExport.make(this, store, PdfOptions.pages(this, id, only), tall),
         items -> {
           Intent send =
               new Intent(items.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE)
@@ -967,6 +984,8 @@ public final class ScanActivity extends Activity {
     } else if (active != 0) {
       active = 0;
       draw();
+    } else if (picking && docSurface != null) {
+      docSurface.endPicking();
     } else if (doc != 0) {
       if (embeddedScan() && !getIntent().getBooleanExtra(EXTRA_INSERT, false)) finish();
       else if (ACTION_EDIT_DRAFT.equals(getIntent().getAction())) finish();

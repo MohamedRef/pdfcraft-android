@@ -467,7 +467,8 @@ final class EditorSurface {
     if (clearCurrentOcr) page.ocr = "";
     page.batchRender = pages.size() > 1;
     // A quarter turn reaches the other pages only in Batch Edit: Apply to All is about the look (#825).
-    a.store.edit(page, applyToAll, applyToAll && batchEdit ? rotationDelta() : 0);
+    a.store.edit(page, applyToAll, applyToAll && batchEdit ? rotationDelta() : 0,
+        batchEdit && a.batch != null ? a.batch.ids() : null);
   }
 
   private int pageOptionMask() {

@@ -220,6 +220,17 @@ final class Store extends SQLiteOpenHelper {
   }
 
   void edit(Page p, boolean applyToAll, int relativeTurns) {
+    edit(p, applyToAll, relativeTurns, null);
+  }
+
+  /** As above; with [only], Apply to All reaches just those pages (Batch Edit on a selection). */
+  void edit(Page p, boolean applyToAll, int relativeTurns, long[] only) {
+    String scope = "";
+    if (only != null) {
+      StringBuilder ids = new StringBuilder(" AND id IN (");
+      for (int i = 0; i < only.length; i++) ids.append(i == 0 ? "" : ",").append(only[i]);
+      scope = only.length == 0 ? " AND 0" : ids.append(")").toString();
+    }
     SQLiteDatabase db = getWritableDatabase();
     db.beginTransaction();
     try {
@@ -235,11 +246,11 @@ final class Store extends SQLiteOpenHelper {
         int retainMask = ~optionMask;
         int selectedOptions = p.magicOptions & optionMask;
         db.execSQL("UPDATE pages SET filter=?,brightness=?,contrast=?,sharpness=?,magic_options=((magic_options & ?) | ?),ocr='',ocr_layout='' WHERE doc=? AND id<>?"
-                + " AND (filter<>? OR brightness<>? OR contrast<>? OR sharpness<>? OR (magic_options & ?)<>?)",
+                + " AND (filter<>? OR brightness<>? OR contrast<>? OR sharpness<>? OR (magic_options & ?)<>?)" + scope,
             new Object[]{p.filter,p.brightness,p.contrast,p.sharpness,retainMask,selectedOptions,p.doc,p.id,p.filter,p.brightness,p.contrast,p.sharpness,optionMask,selectedOptions});
         int rotation = ((relativeTurns % 4) + 4) % 4;
         if (rotation != 0) {
-          db.execSQL("UPDATE pages SET turns=((turns+?+4)%4),ocr='',ocr_layout='' WHERE doc=? AND id<>?",
+          db.execSQL("UPDATE pages SET turns=((turns+?+4)%4),ocr='',ocr_layout='' WHERE doc=? AND id<>?" + scope,
               new Object[]{rotation,p.doc,p.id});
         }
       }
