@@ -15,7 +15,7 @@ import java.util.Comparator;
 /** Store the rectified source and enhanced master once; all view sizes derive from those masters. */
 final class MagicProPageCache {
     private static final long DISK_LIMIT = 500L * 1024 * 1024;
-    private static final String VERSION = "7.29-trim3000-prewarp-q3-trellis-pointer-size-fingers-source-v14-magicopts";
+    private static final String VERSION = "7.29-trim3000-prewarp-q3-trellis-pointer-size-fingers-even-v15-magicopts";
     private MagicProPageCache() {}
 
     static boolean useMaster(Store store, Store.Page page) {
