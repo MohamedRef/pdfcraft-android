@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Markup tools as icons (#855)
+
+Markup and Sign listed their tools as words (Pen, Blue, Highlight, Whiteout, Erase rectangle, Erase settings, Smudge, Save signature, Insert saved). They are now 48 dp Lucide icons drawn by `LineIcon` (pen-line, highlighter, eraser, square-dashed, blend, sliders-horizontal, save, signature, path data from `assets/icons`). `PageInk.ToolRow` keeps one tool on: it sits on a round backdrop with its icon in the accent colour; settings and the signature actions only run. The two pens show their ink as a dot under the icon. Every icon names itself for TalkBack and on a long press; Whiteout and Erase rectangle got string resources (they were English-only). The Pen starts on, as before. JVM tests: `MarkupToolRowTest`, `LineIconTest`. Not yet seen on a phone. Follow-ups for Markup: #856 to #864.
+
 ## Finished pages stay made (#849)
 
 The owner (0.0.52-beta, while an import was still being made) saw every page made again after opening one page and going back, and a finished page made again when opened. In the log, about 14 masters were made, then 12 again for the same page sizes, right after a `magic_pro_options` save. The second pass ran finger removal on every page; the first pass mostly did not. So the pages' options changed, and with them every `MagicProPageCache` key. Apply to All Pages is remembered ticked (#831), and Done or back copied the opened page's look onto every page that differed, even with nothing changed. `EditorSurface.leavePropagates` now copies an unchanged look only when the box was ticked on this visit (`allTickedHere`); a changed look still goes to all pages as before, and Batch Edit is unchanged.
@@ -288,6 +292,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #844 | Scanner document screen, settings and dialogs follow Preferences ▸ Theme and the phone's dark mode | Done in code | #845 | The owner's look on a phone in dark mode |
 | #849 | Leaving an unchanged page no longer copies its options to all pages; finished masters read without the lock; grid pictures kept on disk | Done in code | this PR | The owner opens a finished page during a batch and goes back |
 | #851 | Grid tiles being made show an eight-spoke spinner drawn in code, light and dark | Done in code | #850 | The owner's look on a phone |
+| #855 | Markup and Sign tools are Lucide icons with names on long press; the tool that is on is marked | Done in code | this PR | The owner's look on a phone |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.
