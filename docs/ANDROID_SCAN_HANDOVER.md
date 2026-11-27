@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## The scanner follows dark mode (#844)
+
+The owner (0.0.51-beta) saw the scanner stay light while the app follows the phone's dark mode. `ScanTheme` reads Preferences ▸ Theme (the `theme` key in the `app` preferences: System, Light or Dark; System follows the phone's night mode). `ScanActivity.onCreate` switches to `PdfCraftScanThemeDark` when dark, so the window and the scanner's AlertDialogs are dark too. The document (grid) screen and the scanner settings take their text, screen, grid and bar colours from `a.theme` instead of fixed white and near-black. Page tiles keep a white background, since they are paper. The editor, crop, markup and camera screens were already dark and are unchanged. Not yet run on a phone.
+
 ## Fingers found on photos that were not evened out (#842)
 
 The owner's 0.0.51 photos still showed thumbs on pages 04 and 05 with Remove fingers on, and every page logged `finger_removal found=0`. #833 searched the straightened photo before Magic Pro with `defects::remove_fingers`, whose rules are measured on a page the Auto look has evened out and drawn white (where the earlier scanner searched, `page.rs`). On the photo the paper is a dim grey (about 130), darker on one side, and a thumb near the lens is brighter than it. The thumb's skin then fails the 0.97 luminance ceiling, and the raggedness step reads unlit paper as hand. `defects::remove_fingers_on_photo` now searches a working copy whose light is divided out by a quadratic fit to the paper. The paper is left at grey 150 and skin is allowed up to 1.7 times its luminance. The Auto look is not used here because it clips a bright thumb to white. What is found is filled on the photo. Both the Rust Magic Pro look (`folio_filters`) and `folio_remove_fingers_rgb` (Java `ProPipeline` and `ScanFilters`) use it, and the `MagicProPageCache` version moved to `fingers-even-v15` so old masters are made again.
@@ -9,7 +13,7 @@ Checked on:
 - page 04 with dim, uneven lighting simulated: the 0.0.51 search found the thumb but filled 0, the new one fills it, and Magic Pro then leaves clean white paper;
 - a test photo `a_bright_thumb_on_a_dim_unevenly_lit_photo_is_found_and_filled`: the 0.0.51 search fills 0, the new one fills 1, and a page without a finger stays byte for byte.
 
-Page 05's processed tile cannot show it, because whitening faded the thumb before the edge. Still needed: the original photos of pages 04 and 05 from the owner. Not yet run on a phone.
+On the owner's original photos of pages 04 and 05 (2026-11-27, kept outside the repository, straightened by hand), the 0.0.51 search found each thumb but filled neither; the new one fills both, and Magic Pro then leaves white paper where they were. Not yet run on a phone, where the crop is the app's own.
 
 ## Several imported photos open the page grid (#840)
 
@@ -269,6 +273,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #828 | Each Magic Pro master logs its stage times (`pro_master_stages`: trim, decode, look, save) and finger removal its ms; measurement only, speed fix waits for a phone log | Logging in code | #839 | A phone log from the new beta |
 | #840 | Importing several photos opens the page grid, makes every page in order with a spinner per tile and a progress line, then the user picks Crop, Filters or Batch Edit | Done in code | #841 | A phone check by the owner |
 | #842 | Fingers searched on an evened-out copy of the photo (paper left grey, skin allowed brighter than paper) and filled on the photo; 0.0.51 found none | Done in code | #843 | The owner's original photos of pages 04 and 05, then a phone check |
+| #844 | Scanner document screen, settings and dialogs follow Preferences ▸ Theme and the phone's dark mode | Done in code | PR_844 | The owner's look on a phone in dark mode |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.

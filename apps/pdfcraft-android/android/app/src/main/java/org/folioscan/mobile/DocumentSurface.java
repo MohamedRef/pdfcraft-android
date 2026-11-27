@@ -11,7 +11,9 @@ import java.util.*;
 final class DocumentSurface {
   final ScanActivity a;
   final List<Store.Page> pages;
-  static final int INK = 0xff202020, TEAL = 0xff00b59c, WHITE = 0xffffffff;
+  static final int TEAL = 0xff00b59c, WHITE = 0xffffffff;
+  /** Text and icons, screen and grid colours, light or dark (#844). */
+  final int INK, SURFACE, SHEET;
   LinearLayout container;
   AbsListView list;
   /** The grid tile of every page, so the whole document is made in order and progress shown. */
@@ -22,6 +24,9 @@ final class DocumentSurface {
   DocumentSurface(ScanActivity a) {
     this.a = a;
     pages = a.store.pages(a.doc);
+    INK = a.theme.ink;
+    SURFACE = a.theme.surface;
+    SHEET = a.theme.sheet;
   }
 
   int dp(int n) {
@@ -44,14 +49,9 @@ final class DocumentSurface {
   }
 
   void show() {
-    a.getWindow().setStatusBarColor(WHITE);
-    a.getWindow().setNavigationBarColor(WHITE);
-    a.getWindow()
-        .getDecorView()
-        .setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+    a.theme.bars(a.getWindow());
     container = a.col();
-    container.setBackgroundColor(WHITE);
+    container.setBackgroundColor(SURFACE);
     a.setContentView(container);
     LinearLayout head = new LinearLayout(a);
     head.setGravity(Gravity.CENTER_VERTICAL);
@@ -92,7 +92,7 @@ final class DocumentSurface {
       TextView item = label(i == 0 ? a.getString(R.string.scan_caption_image) : a.getString(R.string.scan_caption_word), 16, i == a.docTab ? TEAL : INK);
       holder.addView(item, new LinearLayout.LayoutParams(-1, 0, 1));
       View line = new View(a);
-      line.setBackgroundColor(i == a.docTab ? TEAL : WHITE);
+      line.setBackgroundColor(i == a.docTab ? TEAL : SURFACE);
       holder.addView(line, new LinearLayout.LayoutParams(dp(46), dp(3)));
       holder.setContentDescription(i == 0 ? a.getString(R.string.scan_caption_image) : a.getString(R.string.scan_caption_recognized_text));
       holder.setFocusable(true);
@@ -113,12 +113,12 @@ final class DocumentSurface {
       single.setDivider(null);
       list=single;
     }
-    list.setBackgroundColor(0xfff5f5f5);
+    list.setBackgroundColor(SHEET);
     list.setPadding(dp(12), dp(10), dp(12), dp(8));
     if (multi) {
       progress = label("", 13, INK);
       progress.setVisibility(View.GONE);
-      progress.setBackgroundColor(0xfff5f5f5);
+      progress.setBackgroundColor(SHEET);
       container.addView(progress, new LinearLayout.LayoutParams(-1, dp(26)));
     }
     container.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -148,7 +148,7 @@ final class DocumentSurface {
               TextView tv =
                   label(p.ocr.isEmpty() ? a.getString(R.string.scan_caption_extract_number, i + 1) : p.ocr, 15, INK);
               tv.setPadding(dp(16), dp(18), dp(16), dp(18));
-              tv.setBackgroundColor(WHITE);
+              tv.setBackgroundColor(SURFACE);
               tv.setGravity(Gravity.START);
               return tv;
             }
@@ -440,7 +440,7 @@ final class DocumentSurface {
     Dialog dialog = new Dialog(a);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
     LinearLayout box = a.col();
-    box.setBackgroundColor(WHITE);
+    box.setBackgroundColor(SURFACE);
     box.setPadding(dp(15), dp(8), dp(15), dp(8));
     String[] kinds = {
       a.getString(R.string.scan_caption_share_as_pdf),
