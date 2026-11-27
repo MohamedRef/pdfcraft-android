@@ -110,16 +110,36 @@ fn portable_magic_pro_fills_a_thumb_that_loses_its_colour_after_whitening() {
     assert_eq!(found.fingers.len(), 1);
     assert!(found.fingers[0].fills_clean());
     let tone = crate::magic_pro::apply(page.data.as_chunks::<3>().0, W as usize, H as usize);
-    let mut cleaned = Rgb { width: W, height: H, data: tone.clone() };
-    assert_eq!(crate::defects::remove_fingers_magic_pro(&mut cleaned).filled, 0);
-    found.fingers = crate::defects::magic_pro_candidates(&page, &found);
-    assert_eq!(crate::defects::fill_fingers(&mut cleaned, &found), 1);
+    // Whitening removes the skin colour, so the thumb is no longer found on the toned page.
+    let mut toned = Rgb { width: W, height: H, data: tone.clone() };
+    assert_eq!(crate::defects::remove_fingers_magic_pro(&mut toned).filled, 0);
+    // #826: the look fills the thumb on the photo first, as the earlier scanner did.
+    let mut source = page.clone();
+    assert_eq!(crate::defects::remove_fingers(&mut source).filled, 1);
+    let expected = crate::magic_pro::apply(source.data.as_chunks::<3>().0, W as usize, H as usize);
     let actual = folio_apply(&page, Look::MagicPro, 100).unwrap();
-    assert_eq!(actual, cleaned.data);
+    assert_eq!(actual, expected);
     assert_ne!(actual, tone);
     assert_eq!(crate::folio_apply_with_finger_removal(&page, Look::MagicPro, 100, false).unwrap(), tone);
+    // The thumb's area comes out as bright as the paper beside it; the printed border stays dark.
+    let mean = |img: &[u8], x0: u32, x1: u32, y0: u32, y1: u32| {
+        let mut sum = 0u64;
+        let mut n = 0u64;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let i = ((y * W + x) * 3) as usize;
+                sum += u64::from(img[i]) + u64::from(img[i + 1]) + u64::from(img[i + 2]);
+                n += 3;
+            }
+        }
+        sum / n
+    };
+    let thumb = mean(&actual, 280, 320, H - 120, H - 20);
+    let paper = mean(&actual, 600, 640, H - 120, H - 20);
+    assert!(thumb + 12 >= paper, "thumb {thumb} paper {paper}");
+    assert!(mean(&tone, 280, 320, H - 120, H - 20) + 12 < paper);
     let printed_line = (((H - 200) * W + 750) * 3) as usize;
-    assert_eq!(&actual[printed_line..printed_line + 120], &tone[printed_line..printed_line + 120]);
+    assert!(actual[printed_line..printed_line + 120].iter().all(|&v| v < 128));
 }
 
 /// Java portable RGB goldens span partial tiles, 32x32 histogram smoothing, and each

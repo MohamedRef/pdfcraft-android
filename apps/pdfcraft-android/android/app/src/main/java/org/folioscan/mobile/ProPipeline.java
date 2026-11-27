@@ -28,6 +28,19 @@ final class ProPipeline {
 
     private static Bitmap magicPro(Context context, Bitmap original, int engineSuperfilterDewarp,
                                    int androidClearAndCorrect, int options) {
+        // Look for fingers on the cropped photo, before the lighting network whitens the skin
+        // colour the search needs (#826). The earlier scanner filled them at this point too.
+        Bitmap cleaned = (options & MagicProOptions.FINGERS) != 0 ? FolioRust.removeFingersCopy(original) : null;
+        try {
+            return enhance(context, cleaned != null ? cleaned : original, engineSuperfilterDewarp,
+                androidClearAndCorrect, options);
+        } finally {
+            if (cleaned != null) cleaned.recycle();
+        }
+    }
+
+    private static Bitmap enhance(Context context, Bitmap original, int engineSuperfilterDewarp,
+                                  int androidClearAndCorrect, int options) {
         Bitmap enhanced;
         if ((options & MagicProOptions.FLATTEN) == 0) {
             enhanced = enhanceBeforeDewarp(context, original);
@@ -42,13 +55,7 @@ final class ProPipeline {
                 if (surface.image != original) surface.image.recycle();
             }
         }
-        // Evaluate the fingertip on the flattened, whitened page. Editing before the
-        // lighting network changes the background and text even far outside its mask.
-        if ((options & MagicProOptions.FINGERS) == 0) return enhanced;
-        Bitmap cleaned = FolioRust.removeFingersCopy(enhanced);
-        if (cleaned == null) return enhanced;
-        enhanced.recycle();
-        return cleaned;
+        return enhanced;
     }
 
     // The pointer JNI writes the enhanced pixels back into its existing image structure.
