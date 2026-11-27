@@ -1,80 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Scan: the scanner's screens one job at a time (#455): camera modes and bars (#457). Kept apart so parallel scanner work merges cleanly. -->
 <resources>
-    <string name="scan_mode_single">صفحة واحدة</string>
-    <string name="scan_mode_batch">عدة صفحات</string>
-    <string name="scan_mode_book">كتاب</string>
-    <string name="scan_camera_light">الإضاءة</string>
-    <string name="scan_camera_grid">الشبكة</string>
-    <string name="scan_camera_more">خيارات أخرى</string>
-    <string name="scan_camera_use_phone_app">استخدام تطبيق الكاميرا في الجهاز</string>
-    <string name="scan_camera_import_short">استيراد</string>
-    <string name="scan_camera_open_pages">فتح المسح. الصفحات: %1$d</string>
-    <string name="scan_camera_done_short">تم</string>
-    <string name="scan_camera_zoom">التكبير %1$s</string>
-    <string name="scan_lab_camera_bar">أوضاع الكاميرا (صفحة واحدة، عدة صفحات، كتاب) وشريط الأيقونات والتكبير</string>
     <!-- Adjust borders, the step after a photo (#458) -->
-    <string name="scan_borders_title">ضبط الحواف</string>
-    <string name="scan_borders_rotate_left">تدوير لليسار</string>
-    <string name="scan_borders_rotate_right">تدوير لليمين</string>
-    <string name="scan_borders_whole">الصورة كاملة</string>
-    <string name="scan_borders_auto">تلقائي</string>
-    <string name="scan_borders_next">التالي</string>
-    <string name="scan_borders_searching">جارٍ البحث عن الصفحة…</string>
-    <string name="scan_borders_not_found">لم يُعثر على صفحة. اسحب الزوايا إلى الصفحة.</string>
-    <string name="scan_borders_discard_title">تجاهل هذه الصورة؟</string>
-    <string name="scan_borders_discard_body">سيتم حذف الصورة التي التُقطت للتو.</string>
-    <string name="scan_borders_discard_body_picked">ستُستبعد الصورة المختارة من هذا المسح، وتبقى في المعرض.</string>
-    <string name="scan_borders_discard">تجاهل</string>
-    <string name="scan_borders_keep">احتفاظ</string>
-    <string name="scan_lab_steps">شاشات المسح خطوة بخطوة (ضبط الحواف بعد الصورة)</string>
     <!-- Enhance (#459) -->
-    <string name="scan_enhance_borders">الحواف</string>
-    <string name="scan_enhance_more">المزيد</string>
-    <string name="scan_enhance_apply_all">استخدام هذا المظهر لكل الصفحات</string>
-    <string name="scan_enhance_compare">مقارنة بالصورة</string>
-    <string name="scan_enhance_rename">إعادة التسمية</string>
-    <string name="scan_enhance_adjust">ضبط</string>
-    <string name="scan_enhance_page_before">الصفحة السابقة</string>
-    <string name="scan_enhance_page_after">الصفحة التالية</string>
-    <string name="scan_enhance_dismiss">إخفاء</string>
     <!-- The document screen (#460) -->
-    <string name="scan_doc_select">تحديد الصفحات</string>
-    <string name="scan_doc_select_all">تحديد الكل</string>
-    <string name="scan_doc_clear">إلغاء التحديد</string>
-    <string name="scan_doc_move_earlier">تقديم الصفحة</string>
-    <string name="scan_doc_move_later">تأخير الصفحة</string>
-    <string name="scan_doc_open">فتح</string>
-    <string name="scan_doc_choose">تحديد</string>
-    <string name="scan_doc_hint">اضغط على صفحة لتعديلها. اضغط مطولًا لنقلها أو تحديدها.</string>
-    <string name="scan_doc_delete_body">ستُحذف صورها أيضًا.</string>
-    <plurals name="scan_doc_selected">
-        <item quantity="zero">لم تُحدَّد صفحات</item>
-        <item quantity="one">صفحة واحدة محددة</item>
-        <item quantity="two">صفحتان محددتان</item>
-        <item quantity="few">%d صفحات محددة</item>
-        <item quantity="many">%d صفحة محددة</item>
-        <item quantity="other">%d صفحة محددة</item>
-    </plurals>
-    <plurals name="scan_doc_delete_title">
-        <item quantity="zero">حذف %d صفحة؟</item>
-        <item quantity="one">حذف صفحة واحدة؟</item>
-        <item quantity="two">حذف صفحتين؟</item>
-        <item quantity="few">حذف %d صفحات؟</item>
-        <item quantity="many">حذف %d صفحة؟</item>
-        <item quantity="other">حذف %d صفحة؟</item>
-    </plurals>
     <!-- Save to gallery (#470) -->
-    <string name="scan_gallery_save">حفظ في المعرض</string>
-    <string name="scan_gallery_save_all">حفظ الكل في المعرض</string>
     <string name="scan_gallery_busy">جارٍ الحفظ في المعرض…</string>
-    <string name="scan_gallery_failed">تعذّر حفظ الصفحة %1$s في المعرض.</string>
-    <plurals name="scan_gallery_saved">
-        <item quantity="zero">لم تُحفظ صفحات في Pictures/PdfCraft.</item>
-        <item quantity="one">حُفظت صفحة واحدة في Pictures/PdfCraft.</item>
-        <item quantity="two">حُفظت صفحتان في Pictures/PdfCraft.</item>
-        <item quantity="few">حُفظت %d صفحات في Pictures/PdfCraft.</item>
-        <item quantity="many">حُفظت %d صفحة في Pictures/PdfCraft.</item>
-        <item quantity="other">حُفظت %d صفحة في Pictures/PdfCraft.</item>
-    </plurals>
 </resources>

@@ -47,11 +47,6 @@ internal fun scanModelName(id: String): Int? = when (id) {
     else -> null
 }
 
-/** The models' states for a kept scan's page file: `{"edges": "ready", …}`; null when they could not be read. */
-internal fun scanModelsJson(states: List<ScanModelInfo>?): org.json.JSONObject? = states?.let { list ->
-    org.json.JSONObject().also { out -> for (m in list) out.put(m.id, m.state.name.lowercase()) }
-}
-
 /** What a model's state is called on the Models list; an optional model that is missing is "Not downloaded". */
 internal fun scanModelStateText(state: ScanModelState, bundled: Boolean = true): Int = when (state) {
     ScanModelState.READY -> R.string.scan_model_ready

@@ -1,13 +1,10 @@
 package io.github.artcraftandroid.pdfcraft.ui.scan
 
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Starting a scan from photos already taken (#617): which shares start a scan, in what order, and what is recorded. */
+/** Starting a scan from photos already taken (#617): which shares start a scan, in what order. */
 class ScanStartTest {
     private val send = "android.intent.action.SEND"
     private val sendMany = "android.intent.action.SEND_MULTIPLE"
@@ -33,27 +30,5 @@ class ScanStartTest {
     @Test
     fun aShareWithNothingInItIsEmptyNotIgnored() {
         assertEquals(emptyList<String>(), scanSharedImages(sendMany, "IMAGE/PNG", listOf<String?>(null), emptyList()))
-    }
-
-    @Test
-    fun onlyAPictureWithASizeIsReadable() {
-        assertTrue(scanSharedReadable(800, 600))
-        assertFalse(scanSharedReadable(-1, -1))
-        assertFalse(scanSharedReadable(0, 600))
-    }
-
-    @Test
-    fun theCaptureSaysHowTheScanStarted() {
-        ScanCaptures.startedFrom = ScanStart.Shared
-        try {
-            ScanCaptures.put("/t/shared.jpg", ScanCapture("shared"))
-            val c = ScanCaptures.of("/t/shared.jpg")!!
-            assertEquals("shared", c.started)
-            assertEquals("shared", JSONObject(c.json().toString()).getString("started"))
-            assertTrue(c.diag().any { it.first == "started" && it.second == "shared" })
-        } finally {
-            ScanCaptures.startedFrom = ScanStart.Camera
-        }
-        assertEquals(listOf("camera", "import", "shared", "shortcut"), ScanStart.entries.map { it.id })
     }
 }

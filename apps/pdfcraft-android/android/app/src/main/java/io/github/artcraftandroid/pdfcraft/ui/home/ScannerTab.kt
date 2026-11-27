@@ -67,7 +67,6 @@ internal fun ScannerTab(vm: AppViewModel) {
     var loaded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val recent = vm.scanRecent
     val thumbnailGate = remember { Semaphore(1) }
     fun refresh() {
         scope.launch {
@@ -77,14 +76,12 @@ internal fun ScannerTab(vm: AppViewModel) {
     }
     LaunchedEffect(Unit) {
         refresh()
-        recent.refresh()
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 refresh()
-                recent.refresh()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -131,8 +128,7 @@ internal fun ScannerTab(vm: AppViewModel) {
         }
         val needle = query.trim()
         val filteredEntries = entries.filter { needle.isEmpty() || it.title.contains(needle, ignoreCase = true) }
-        val filteredRecent = recent.list.filter { needle.isEmpty() || it.name.contains(needle, ignoreCase = true) }
-        if (loaded && filteredEntries.isEmpty() && filteredRecent.isEmpty()) {
+        if (loaded && filteredEntries.isEmpty()) {
             item {
                 Text(stringResource(R.string.scanner_archive_empty), color = c.textSecondary, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp))
             }
@@ -163,32 +159,6 @@ internal fun ScannerTab(vm: AppViewModel) {
                     Text(pluralStringResource(R.plurals.scanner_page_count, entry.pageCount, entry.pageCount) + " · " + updated, color = c.textSecondary, fontSize = 12.sp, maxLines = 1)
                 }
                 Icon(LucideIcons.ChevronRight, null, tint = c.icon, modifier = Modifier.size(18.dp))
-            }
-        }
-        if (filteredRecent.isNotEmpty() || (recent.on() && needle.isEmpty())) {
-            item {
-                Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.scan_recent_title), color = c.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text(stringResource(R.string.scanner_manage), color = c.toolAccent, fontSize = 13.sp, modifier = Modifier.clickable { recent.show() }.padding(8.dp))
-                }
-            }
-            if (filteredRecent.isEmpty()) {
-                item { Text(stringResource(R.string.scan_recent_empty), color = c.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp)) }
-            }
-            items(filteredRecent, key = { "kept-${it.id}" }) { entry ->
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
-                        .clickable { recent.open(entry.id) }.padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(LucideIcons.FileText, null, tint = c.icon, modifier = Modifier.size(23.dp))
-                    Column(Modifier.weight(1f).padding(start = 13.dp)) {
-                        Text(io.github.artcraftandroid.pdfcraft.ui.scan.scanRecentName(entry), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val updated = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.savedAt))
-                        Text(pluralStringResource(R.plurals.scan_recent_pages, entry.pages, entry.pages) + " · " + updated, color = c.textSecondary, fontSize = 12.sp, maxLines = 1)
-                    }
-                    Icon(LucideIcons.ChevronRight, null, tint = c.icon, modifier = Modifier.size(18.dp))
-                }
             }
         }
     }
