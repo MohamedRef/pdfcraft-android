@@ -242,6 +242,25 @@ final class Images {
     return orientPage(dest, turns);
   }
 
+  /**
+   * A quick first picture of a page: the archived photo decoded small and straightened by its
+   * corners, with no filter and no network. Shown while the real page is made (#828), as the
+   * earlier scanner's first picture did. Null when it cannot be made.
+   */
+  static Bitmap draftPreview(Store store, Store.Page page, int limit) {
+    Bitmap source = null, draft = null;
+    try {
+      source = decode(ImageDecoder.createSource(new File(store.photos, page.file)), limit);
+      draft = CaptureScenes.preserveSource(page.corners) || page.corners == null
+          ? source : ClassicRectifier.render(source, corners(page.corners), limit);
+      return orientPage(draft, page.turns);
+    } catch (Exception | LinkageError | OutOfMemoryError unavailable) {
+      return null;
+    } finally {
+      if (source != null && source != draft) source.recycle();
+    }
+  }
+
   static Bitmap orientPage(Bitmap dest, int turns) {
     if (turns % 4 != 0) {
       Matrix rotate = new Matrix();

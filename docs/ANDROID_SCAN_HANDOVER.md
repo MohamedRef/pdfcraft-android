@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Document grid shows a first picture at once (#834)
+
+The owner's log of 2026-11-27 showed every grid tile white for about 35 s on a 13-page scan. Each tile waited for `Images.render`, which for Magic Pro builds a full-size master through the learned pipeline, one page after another at 2 to 3 s each on the single worker. `getView` queued more renders on every call, and failures were swallowed. Now `DocumentSurface.showTile` shows a quick picture first: the photo decoded at up to 512 px and straightened by its corners (`Images.draftPreview`, shared with the editor's first picture), made on its own executor (`ScanActivity.drafts`). Full tiles are made on `ScanActivity.tileWorker`, so a long queue of grid pages no longer holds up the editor's previews on `worker`. The made page replaces it when ready. Each token is rendered once (`tilesInFlight`), finished tiles stay in a 24 MB `tiles` cache, and failures are logged as `tile_failed`. Log: `tile_draft` and `tile_made` with ms. The 09:22 masters belong to a new scan of the same photos (new page files), not a cache loss. Still open in #828: making the masters faster. Not yet run on a phone.
+
 ## Line icons and Undo/Redo at the top (#829)
 
 The editor, crop and document screens drew their actions as text characters (＋ ◉ ◐ ⌗ T ✐ ✎ ⋮ ← × →), which looked uneven and changed with the font. `LineIcon` draws the same Lucide outlines the rest of the app uses (24-unit grid, 2-unit round stroke, ISC, path data copied from `assets/icons`) and mirrors direction icons in right-to-left layouts. `EditorSurface.action`, `topButton`, the page arrows, the finish button and `DocumentSurface.tool` use it, and any glyph without an icon keeps its old drawing. In Markup and Sign, Undo and Redo are now 48 dp icon buttons in the top bar beside Done, dimmed when there is nothing to undo or redo. JVM test: `LineIconTest`. Not yet seen on a phone.
@@ -242,6 +246,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #825 | One filter tap in Batch Edit applies to every page at once, with ‹ › and swipe on Enhance; Apply to All Pages starts ticked and is remembered | Done in code | #831 | A phone check by the owner |
 | #826 | Fingers are filled on the cropped photo before the look with the earlier scanner's rule; Magic Pro no longer searches only the whitened page | Done in code | #833 | A phone check by the owner on pages held by a finger |
 | #829 | Lucide line icons replace the text glyphs on the scanner's editor and document screens; Undo/Redo moved to the top bar in Markup and Sign | Done in code | #836 | The owner's look on a phone |
+| #834 | Grid tiles show a straightened first picture at once and the made page when ready; one render per tile, failures logged | Done in code | PR_834 | A phone check by the owner |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.

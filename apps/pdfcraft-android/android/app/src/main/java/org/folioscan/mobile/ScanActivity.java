@@ -47,6 +47,16 @@ public final class ScanActivity extends Activity {
   BatchEditSession batch;
   Bundle restoredEditor;
   final ExecutorService worker = Executors.newSingleThreadExecutor();
+  /** Quick first pictures for the document grid (#828), kept off the worker that makes pages. */
+  final ExecutorService drafts = Executors.newSingleThreadExecutor();
+  /** Grid tiles' full pages (#828): their queue no longer holds up the editor's own previews on [worker]. */
+  final ExecutorService tileWorker = Executors.newSingleThreadExecutor();
+  /** Finished grid tiles by render token (#828), so scrolling back does not make a page again. */
+  final android.util.LruCache<String, Bitmap> tiles = new android.util.LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    @Override protected int sizeOf(String key, Bitmap value) { return value.getAllocationByteCount(); }
+  };
+  /** Grid tiles whose page is being made now (#828): getView runs often and must not queue it twice. */
+  final java.util.Set<String> tilesInFlight = new java.util.HashSet<>();
   final Handler handler = new Handler(Looper.getMainLooper());
 
   interface Job<T> {
@@ -115,6 +125,8 @@ public final class ScanActivity extends Activity {
     if (editor != null) editor.detach();
     worker.execute(store::close);
     worker.shutdown();
+    drafts.shutdownNow();
+    tileWorker.shutdownNow();
   }
 
   @Override

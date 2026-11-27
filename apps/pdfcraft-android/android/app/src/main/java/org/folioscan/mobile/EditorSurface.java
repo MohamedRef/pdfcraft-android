@@ -710,18 +710,7 @@ final class EditorSurface {
   }
 
   private Bitmap draftPreview(Store.Page current) {
-    Bitmap source = null, draft = null;
-    try {
-      // Decode the archived photo directly. Preparing a full gallery working JPEG can wait.
-      source = Images.decode(ImageDecoder.createSource(new File(a.store.photos, current.file)), 512);
-      draft = CaptureScenes.preserveSource(current.corners) || current.corners == null
-          ? source : ClassicRectifier.render(source, Images.corners(current.corners), 512);
-      return Images.orientPage(draft, current.turns);
-    } catch (Exception | LinkageError | OutOfMemoryError unavailable) {
-      return null;
-    } finally {
-      if (source != null && source != draft) source.recycle();
-    }
+    return Images.draftPreview(a.store, current, 512);
   }
 
   void compare(LinearLayout l) {
