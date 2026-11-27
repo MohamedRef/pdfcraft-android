@@ -255,6 +255,8 @@ internal class PenStrokeStats(
     /** How many samples the pen gave this stroke, and how many became points of the line (#609). */
     var given = 0
     var kept = 0
+    /** How many of those points the lifted line still needed (#894); the same as [kept] when none were dropped. */
+    var saved = -1
     /** The drafts already on the screen when this stroke began, and their points (#609): what is drawn again each frame. */
     var draftsBefore = 0
     var draftPointsBefore = 0
@@ -811,6 +813,187 @@ internal class InkPointThinner(spacingPt: Float, cornerPt: Float = 0f, scaleStep
         val t = if (l2 <= 0f) 0f else (((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / l2).coerceIn(0f, 1f)
         return (p - (a + ab * t)).getDistance()
     }
+}
+
+/** How far (dp on the glass) a lifted line may move when points it does not need are dropped (#894). */
+internal const val INK_SIMPLIFY_DP = 0.03f
+
+/** How much (dp on the glass) a lifted line's width may change when points it does not need are dropped (#894). */
+internal const val INK_SIMPLIFY_WIDTH_DP = 0.03f
+
+/** How much a pencil's ink density may change when points it does not need are dropped (#894). */
+internal const val INK_SIMPLIFY_DENSITY = 0.02f
+
+/**
+ * Which points of a lifted line it needs (#894). Spacing (#609) leaves a point every 0.75 dp even
+ * where the line runs straight at one width; this keeps only the points that change something.
+ *
+ * First a Ramer-Douglas-Peucker pass on shape, width and density together: a point is dropped when
+ * the straight piece between the points kept around it passes within [posTol] of it, and the width
+ * scale and ink density there (read along the line by distance) are within [scaleTol] and
+ * [densityTol] of its own. The engine draws a smooth curve through the points it is given
+ * (Catmull-Rom, `smooth_segments`), not straight pieces, and that curve swings wide round a corner
+ * whose close neighbours were dropped. So, second, every dropped point is measured against that
+ * curve through the kept ones, and the worst of each piece is kept again until all are within
+ * [posTol] of it. The first and last points are always kept, as is any point that is not a number.
+ *
+ * papercraft (Alyx-Labs, MIT OR Apache-2.0) thins its committed strokes the same way with a
+ * pressure tolerance (`simplify_committed_spine`).
+ */
+internal fun inkPointsNeeded(points: List<Offset>, scales: List<Float>, densities: List<Float>, posTol: Float, scaleTol: Float, densityTol: Float): BooleanArray {
+    val n = points.size
+    if (n <= 2 || scales.size != n || !(posTol > 0f) || !(scaleTol > 0f) || !(densityTol > 0f)) return BooleanArray(n) { true }
+    val dens = densities.size == n
+    // distance along the line, for reading a width between two kept points
+    val along = FloatArray(n)
+    for (i in 1 until n) along[i] = along[i - 1] + (points[i] - points[i - 1]).getDistance().let { if (it.isFinite()) it else 0f }
+    val keep = BooleanArray(n)
+    keep[0] = true
+    keep[n - 1] = true
+    for (i in 0 until n) if (!points[i].x.isFinite() || !points[i].y.isFinite() || !scales[i].isFinite()) keep[i] = true
+    fun between(s: Int, e: Int, i: Int): Float {
+        val span = along[e] - along[s]
+        return if (span > 0f) ((along[i] - along[s]) / span).coerceIn(0f, 1f) else 0f
+    }
+    fun offValues(s: Int, e: Int, i: Int): Float {
+        val u = between(s, e, i)
+        val ws = kotlin.math.abs(scales[i] - (scales[s] + (scales[e] - scales[s]) * u)) / scaleTol
+        val ds = if (dens) kotlin.math.abs(densities[i] - (densities[s] + (densities[e] - densities[s]) * u)) / densityTol else 0f
+        return maxOf(ws, ds)
+    }
+    // 1: straight pieces
+    val stack = ArrayDeque<Long>()
+    var start = 0
+    for (i in 1 until n) if (keep[i]) { stack.addLast(start.toLong() shl 32 or i.toLong()); start = i }
+    while (stack.isNotEmpty()) {
+        val span = stack.removeLast()
+        val s = (span ushr 32).toInt()
+        val e = (span and 0xffffffffL).toInt()
+        if (e <= s + 1) continue
+        val a = points[s]
+        val ab = points[e] - a
+        val l2 = ab.x * ab.x + ab.y * ab.y
+        var worst = 1f
+        var at = -1
+        for (i in s + 1 until e) {
+            val p = points[i]
+            val t = if (l2 <= 0f) 0f else (((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / l2).coerceIn(0f, 1f)
+            val score = maxOf((p - (a + ab * t)).getDistance() / posTol, offValues(s, e, i))
+            if (score > worst) { worst = score; at = i }
+        }
+        if (at > 0) {
+            keep[at] = true
+            stack.addLast(s.toLong() shl 32 or at.toLong())
+            stack.addLast(at.toLong() shl 32 or e.toLong())
+        }
+    }
+    // 2: the curve the engine draws through the kept points
+    val samples = 24
+    val curve = FloatArray((samples + 1) * 2)
+    repeat(64) {
+        val kept = (0 until n).filter { keep[it] }
+        var added = false
+        for (k in 0 until kept.size - 1) {
+            val s = kept[k]
+            val e = kept[k + 1]
+            val p0 = points[kept[maxOf(k - 1, 0)]]
+            val p1 = points[s]
+            val p2 = points[e]
+            val p3 = points[kept[minOf(k + 2, kept.size - 1)]]
+            val c1 = if (kept.size < 3) p1 + (p2 - p1) / 3f else Offset(p1.x + (p2.x - p0.x) / 6f, p1.y + (p2.y - p0.y) / 6f)
+            val c2 = if (kept.size < 3) p2 - (p2 - p1) / 3f else Offset(p2.x - (p3.x - p1.x) / 6f, p2.y - (p3.y - p1.y) / 6f)
+            for (j in 0..samples) {
+                val t = j / samples.toFloat()
+                val u = 1f - t
+                curve[j * 2] = u * u * u * p1.x + 3f * u * u * t * c1.x + 3f * u * t * t * c2.x + t * t * t * p2.x
+                curve[j * 2 + 1] = u * u * u * p1.y + 3f * u * u * t * c1.y + 3f * u * t * t * c2.y + t * t * t * p2.y
+            }
+            var worst = 1f
+            var at = -1
+            for (i in s + 1 until e) {
+                val off = distanceToPolyline(points[i], curve, samples) / posTol
+                if (off > worst) { worst = off; at = i }
+            }
+            if (at > 0) { keep[at] = true; added = true; continue }
+            // A piece with nothing dropped inside can still swing wide or fold back: the curve
+            // leaves its ends along tangents set by the kept points beside it, and a long piece
+            // next to a short one overshoots. Measured against the curve the engine draws through
+            // every point, not the straight pieces between them.
+            val before = engineCurve(points, s, e, 8)
+            var bulge = 0f
+            for (j in 0..samples) bulge = maxOf(bulge, distanceToPolyline(Offset(curve[j * 2], curve[j * 2 + 1]), before, 0, before.lastIndex))
+            if (bulge > posTol) {
+                // the long piece beside it gets a point about twice this piece's length away, so
+                // the pieces grow by about double from here and a few points settle it
+                val len = maxOf(along[e] - along[s], 1e-6f)
+                val before0 = kept[maxOf(k - 1, 0)]
+                if (s - before0 > 1) {
+                    var i = s - 1
+                    while (i - 1 > before0 && along[s] - along[i] < 2f * len) i--
+                    keep[i] = true; added = true
+                }
+                val after0 = kept[minOf(k + 2, kept.size - 1)]
+                if (after0 - e > 1) {
+                    var i = e + 1
+                    while (i + 1 < after0 && along[i] - along[e] < 2f * len) i++
+                    keep[i] = true; added = true
+                }
+            }
+        }
+        if (!added) return keep
+    }
+    return keep
+}
+
+/** The engine's curve through all of [points] (`smooth_segments`), from index [from] to [to], [per] samples a piece. */
+private fun engineCurve(points: List<Offset>, from: Int, to: Int, per: Int): List<Offset> {
+    val out = ArrayList<Offset>((to - from) * per + 1)
+    val n = points.size
+    for (i in from until to) {
+        val p1 = points[i]
+        val p2 = points[i + 1]
+        if (n < 3) { for (j in 0 until per) out += p1 + (p2 - p1) * (j / per.toFloat()); continue }
+        val p0 = points[maxOf(i - 1, 0)]
+        val p3 = points[minOf(i + 2, n - 1)]
+        val c1 = Offset(p1.x + (p2.x - p0.x) / 6f, p1.y + (p2.y - p0.y) / 6f)
+        val c2 = Offset(p2.x - (p3.x - p1.x) / 6f, p2.y - (p3.y - p1.y) / 6f)
+        for (j in 0 until per) {
+            val t = j / per.toFloat()
+            val u = 1f - t
+            out += Offset(
+                u * u * u * p1.x + 3f * u * u * t * c1.x + 3f * u * t * t * c2.x + t * t * t * p2.x,
+                u * u * u * p1.y + 3f * u * u * t * c1.y + 3f * u * t * t * c2.y + t * t * t * p2.y,
+            )
+        }
+    }
+    out += points[to]
+    return out
+}
+
+/** How far [p] lies from the line through [points] from index [from] to [to]. */
+private fun distanceToPolyline(p: Offset, points: List<Offset>, from: Int, to: Int): Float {
+    var best = (p - points[from]).getDistance()
+    for (j in from until to) {
+        val a = points[j]
+        val d = points[j + 1] - a
+        val l2 = d.x * d.x + d.y * d.y
+        val t = if (l2 <= 0f) 0f else (((p.x - a.x) * d.x + (p.y - a.y) * d.y) / l2).coerceIn(0f, 1f)
+        best = minOf(best, (p - (a + d * t)).getDistance())
+    }
+    return best
+}
+
+/** How far [p] lies from the polyline through the first [segments] + 1 points of [xy] (`x0, y0, x1, y1, …`). */
+private fun distanceToPolyline(p: Offset, xy: FloatArray, segments: Int): Float {
+    var best = Float.POSITIVE_INFINITY
+    for (j in 0 until segments) {
+        val ax = xy[j * 2]; val ay = xy[j * 2 + 1]
+        val dx = xy[j * 2 + 2] - ax; val dy = xy[j * 2 + 3] - ay
+        val l2 = dx * dx + dy * dy
+        val t = if (l2 <= 0f) 0f else (((p.x - ax) * dx + (p.y - ay) * dy) / l2).coerceIn(0f, 1f)
+        best = minOf(best, hypot(p.x - (ax + dx * t), p.y - (ay + dy * t)))
+    }
+    return best
 }
 
 /**
