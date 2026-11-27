@@ -116,7 +116,8 @@ final class PageInk {
     }
     /** Whether the engine's eraser draws [s] (#858). */
     static boolean engineFill(Stroke s){
-        return MarkupFill.tool(s.fill)!=null&&(s.effect.equals("whiteout")||(s.effect.equals("eraseRect")&&s.points.size()==4));
+        if(s.effect.equals("smudge"))return MarkupFill.BLUR.equals(s.fill);
+        return MarkupFill.tool(s.fill)!=null&&!MarkupFill.BLUR.equals(s.fill)&&(s.effect.equals("whiteout")||(s.effect.equals("eraseRect")&&s.points.size()==4));
     }
     /**
      * Draw [strokes] in order on [target]: runs of engine erasers through MarkupFill, the rest on a
@@ -176,7 +177,7 @@ final class PageInk {
             if(s.points.isEmpty())continue;
             if(penStroke(s)){drawPen(canvas,area,sourceToPage,s,live);continue;}
             pen.setShader(null);pen.setColor(s.color);pen.setFilterBitmap(true);
-            if(live&&engineFill(s)&&!MarkupFill.COLOUR.equals(s.fill))pen.setColor(0xc8ffffff);
+            if(live&&engineFill(s)&&!MarkupFill.COLOUR.equals(s.fill)&&!MarkupFill.BLUR.equals(s.fill))pen.setColor(0xc8ffffff);
             if(s.effect.equals("smudge") && matte!=null) {
                 BitmapShader shader=new BitmapShader(matte,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
                 Matrix map=new Matrix();map.setRectToRect(new RectF(0,0,matte.getWidth(),matte.getHeight()),area,Matrix.ScaleToFit.FILL);
@@ -630,6 +631,7 @@ final class PageInk {
                 anchorX=x; anchorY=y;
                 active=new Stroke(color,width);active.effect=effect;
                 if(effect.equals("whiteout")||effect.equals("eraseRect"))active.fill=eraseFill;
+                else if(effect.equals("smudge"))active.fill=MarkupFill.BLUR;
                 strokes.add(active);redo.clear();getParent().requestDisallowInterceptTouchEvent(true);
             } else if(active==null)return false;
             if(type==MotionEvent.ACTION_CANCEL){strokes.remove(active);active=null;invalidate();return true;}

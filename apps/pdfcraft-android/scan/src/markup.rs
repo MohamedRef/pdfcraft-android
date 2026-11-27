@@ -39,6 +39,9 @@ pub enum Tool {
     Pen,
     /// See-through ink that multiplies, so print under it stays readable.
     Highlighter,
+    /// Blurs the page under it with the eraser's soft edge (#859), to soften a stain or a mark
+    /// without painting over it. Left out on a black-and-white page.
+    Smudge,
 }
 
 /// One stroke.
@@ -100,6 +103,8 @@ pub struct Applied {
     pub erase_edge: u32,
     /// Text boxes drawn.
     pub text: u32,
+    /// Smudge strokes applied (#859).
+    pub smudge: u32,
     /// Marks left out: a highlighter on a black-and-white page, or a text box whose mask does not
     /// match its size.
     pub skipped: u32,
@@ -119,6 +124,8 @@ pub const MAX_MASK_SIDE: u32 = 4096;
 pub const HIGHLIGHT_STRENGTH: f32 = 0.85;
 /// A pen at no pressure is this share of its full width.
 pub const PEN_MIN_WIDTH: f32 = 0.35;
+/// The smudge's blur radius as a share of its brush's radius (#859); three box passes of it.
+pub const SMUDGE_BLUR: f32 = 0.5;
 
 /// Draw `markup` on a page of `width` × `height` whose quarter turns in all are `page_turns`.
 pub fn apply(pixels: &mut Pixels, width: u32, height: u32, page_turns: u8, markup: &Markup) -> Applied {
@@ -141,6 +148,20 @@ pub fn apply(pixels: &mut Pixels, width: u32, height: u32, page_turns: u8, marku
         // consecutive eraser strokes of one fill are one fill: the paper (or the edge) is measured
         // once, around all of them; a colour fill is one per colour
         let tool = strokes[at].tool;
+        if tool == Tool::Smudge {
+            // consecutive smudges blur the page as it was before them, once
+            let end = strokes[at..].iter().position(|s| s.tool != Tool::Smudge).map_or(strokes.len(), |n| at + n);
+            let paths: Vec<Path> = strokes[at..end].iter().filter_map(|s| Path::of(s, turn, w, h, long)).collect();
+            let n = u32::try_from(paths.len()).unwrap_or(u32::MAX);
+            if canvas.is_bilevel() {
+                out.skipped += n;
+            } else {
+                smudge(&mut canvas, &paths);
+                out.smudge += n;
+            }
+            at = end;
+            continue;
+        }
         if matches!(tool, Tool::Erase | Tool::EraseColour | Tool::EraseEdge) {
             let colour = strokes[at].colour;
             let same = |s: &Stroke| s.tool == tool && (tool != Tool::EraseColour || s.colour == colour);
@@ -167,7 +188,7 @@ pub fn apply(pixels: &mut Pixels, width: u32, height: u32, page_turns: u8, marku
         at += 1;
         let Some(path) = Path::of(stroke, turn, w, h, long) else { continue };
         match stroke.tool {
-            Tool::Erase | Tool::EraseColour | Tool::EraseEdge => {}
+            Tool::Erase | Tool::EraseColour | Tool::EraseEdge | Tool::Smudge => {}
             Tool::Highlighter if canvas.is_bilevel() => out.skipped += 1,
             Tool::Highlighter => {
                 draw(&mut canvas, &path, stroke.colour, true);
@@ -502,6 +523,76 @@ fn erase_colour(canvas: &mut Canvas, paths: &[Path], colour: [u8; 3]) -> f64 {
         }
     }
     total
+}
+
+/// Blur the page under `paths` (#859): each pixel moves toward the page blurred around it by the
+/// brush's weight, so the smudge has the eraser's soft edge. The blur reads the page beyond the
+/// brush, so its edge does not pull in a dark rim.
+fn smudge(canvas: &mut Canvas, paths: &[Path]) {
+    let (w, h) = (canvas.w, canvas.h);
+    let Some(((x0, y0, x1, y1), cover)) = eraser_cover(paths, w, h) else { return };
+    let radius = paths.iter().flat_map(|p| p.points.iter().map(|&(_, _, r)| r)).fold(0f32, f32::max);
+    let blur = ((radius * SMUDGE_BLUR).round() as usize).clamp(1, 64);
+    let reach = 3 * blur;
+    let (gx0, gy0) = (x0.saturating_sub(reach), y0.saturating_sub(reach));
+    let (gx1, gy1) = ((x1 + reach).min(w), (y1 + reach).min(h));
+    let (gw, gh) = (gx1 - gx0, gy1 - gy0);
+    let bw = x1 - x0;
+    let mut planes = Vec::with_capacity(canvas.channels);
+    for c in 0..canvas.channels {
+        let mut plane = vec![0f32; gw * gh];
+        for y in gy0..gy1 {
+            for x in gx0..gx1 {
+                plane[(y - gy0) * gw + (x - gx0)] = f32::from(canvas.data[(y * w + x) * canvas.channels + c]);
+            }
+        }
+        for _ in 0..3 {
+            box_blur(&mut plane, gw, gh, blur);
+        }
+        planes.push(plane);
+    }
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let k = f32::from(cover[(y - y0) * bw + (x - x0)]) / 255.0;
+            if k <= 0.0 {
+                continue;
+            }
+            let at = (y - gy0) * gw + (x - gx0);
+            let target = if planes.len() == 1 { [planes[0][at]; 3] } else { [planes[0][at], planes[1][at], planes[2][at]] };
+            canvas.blend(y * w + x, target, k);
+        }
+    }
+}
+
+/// One box blur of radius `r` across and then down `plane` (`w` × `h`), the edge pixels repeated.
+fn box_blur(plane: &mut [f32], w: usize, h: usize, r: usize) {
+    fn run(src: &[f32], out: &mut Vec<f32>, r: usize) {
+        let n = src.len() as isize;
+        let at = |i: isize| src[i.clamp(0, n - 1) as usize];
+        let ri = r as isize;
+        let span = (2 * r + 1) as f32;
+        let mut sum: f32 = (-ri..=ri).map(at).sum();
+        out.clear();
+        for i in 0..n {
+            out.push(sum / span);
+            sum += at(i + ri + 1) - at(i - ri);
+        }
+    }
+    let mut line = Vec::with_capacity(w.max(h));
+    for y in 0..h {
+        run(&plane[y * w..(y + 1) * w], &mut line, r);
+        plane[y * w..(y + 1) * w].copy_from_slice(&line);
+    }
+    let mut column = vec![0f32; h];
+    for x in 0..w {
+        for (y, v) in column.iter_mut().enumerate() {
+            *v = plane[y * w + x];
+        }
+        run(&column, &mut line, r);
+        for (y, v) in line.iter().enumerate() {
+            plane[y * w + x] = *v;
+        }
+    }
 }
 
 /// Carry the colours at the edge of `paths` inward over them (#503): returns the painted area in

@@ -16,12 +16,15 @@ internal object MarkupFill {
     const val PAPER = "paper"
     const val EDGE = "edge"
     const val COLOUR = "colour"
+    /** Smudge (#859): the engine blurs the page under the brush. */
+    const val BLUR = "blur"
 
     /** The engine's tool for a fill; null for one it does not know. */
     @JvmStatic fun tool(fill: String?): String? = when (fill) {
         PAPER -> "erase"
         EDGE -> "erase_edge"
         COLOUR -> "erase_colour"
+        BLUR -> "smudge"
         else -> null
     }
 
