@@ -134,6 +134,30 @@ internal class InkStroke(
 ) {
     val points = mutableStateListOf<Offset>()
     val scales = mutableStateListOf<Float>()
+    /** dp on the glass per page point while this stroke was drawn, for [dropUnneededPoints]. */
+    private val dpPerPt = dpPerPt.takeIf { it.isFinite() && it > 0f } ?: 1f
+
+    /**
+     * After lift, drops the points the line does not need to keep its shape, width and density
+     * ([inkPointsNeeded], #894): fewer points to draw and to save, the same line to within a few
+     * hundredths of a dp on the glass.
+     */
+    fun dropUnneededPoints() {
+        if (points.size <= 2 || shapeMode != InkShapeMode.Freehand || preview != null) return
+        val widthPt = appearance.width * inkStyleWidthFactor(appearance.style)
+        if (!(widthPt > 0f)) return
+        val keep = inkPointsNeeded(points, scales, densities, INK_SIMPLIFY_DP / dpPerPt, INK_SIMPLIFY_WIDTH_DP / dpPerPt / widthPt, INK_SIMPLIFY_DENSITY)
+        if (keep.all { it }) return
+        val p = points.filterIndexed { i, _ -> keep[i] }
+        val sc = scales.filterIndexed { i, _ -> keep[i] }
+        val dn = if (densities.size == keep.size) densities.filterIndexed { i, _ -> keep[i] } else null
+        points.clear(); points.addAll(p)
+        scales.clear(); scales.addAll(sc)
+        if (dn != null) { densities.clear(); densities.addAll(dn) }
+        dynamics?.stats?.let { it.saved = p.size }
+        widthVersion++
+    }
+
     /** Dashed or dotted (#682): cut into its pieces when the pen lifts, shown through a mask until then. */
     var pattern = InkPattern.Solid
     /** The pieces of one dashed or dotted line share this token, so they are saved as one annotation. */
@@ -290,6 +314,8 @@ internal fun finishInkStroke(s: InkStroke, tuning: PenTuning, trial: Boolean = f
         d.finish(s.points, s.scales)
         s.widthVersion++
     }
+    // after the end taper, which sets the last points' widths
+    s.dropUnneededPoints()
     if (measures) d.stats?.let { tuning.learn(it.raw.toList()) }
 }
 
