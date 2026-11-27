@@ -16,24 +16,37 @@ LOCAL_CPPFLAGS := -std=c++17 -fexceptions -ffp-contract=off
 LOCAL_LDLIBS := -ljnigraphics "$(PDFCRAFT_WARP_OPENCV)"
 include $(BUILD_SHARED_LIBRARY)
 else
-# Public builds use the released OpenCV SDK. The optional scanner pack supplies data only.
+# Public builds link the small static OpenCV that scripts/build_android_opencv.sh builds from
+# the pinned 4.14.0 source (#832): only the code these libraries reach ships. The optional
+# scanner pack supplies data only.
+ifeq ($(PDFCRAFT_OPENCV_DIR),)
+$(error PDFCRAFT_OPENCV_DIR is not set: the Gradle build passes it after building OpenCV)
+endif
+PDFCRAFT_OPENCV_LIBS := $(PDFCRAFT_OPENCV_DIR)/lib/arm64-v8a
+PDFCRAFT_OPENCV_LINK := -Wl,--start-group \
+    $(addprefix $(PDFCRAFT_OPENCV_LIBS)/,libopencv_photo.a libopencv_calib3d.a libopencv_features2d.a \
+        libopencv_flann.a libopencv_imgcodecs.a libopencv_imgproc.a libopencv_core.a) \
+    $(filter-out $(PDFCRAFT_OPENCV_LIBS)/libopencv_%,$(wildcard $(PDFCRAFT_OPENCV_LIBS)/*.a)) \
+    -Wl,--end-group -lz -ldl -lm -llog
+PDFCRAFT_OPENCV_FLAGS := -std=c++17 -fexceptions -frtti -ffp-contract=off -DPDFCRAFT_PUBLIC_OPENCV \
+    -ffunction-sections -fdata-sections -I$(PDFCRAFT_OPENCV_DIR)/include
+
 include $(CLEAR_VARS)
 LOCAL_MODULE := folio_pro_cpu
 LOCAL_SRC_FILES := pro/pro_pixels.cpp pro/border_pixels.cpp pro/book_dewarp.cpp \
     pro/curve_outline.cpp pro/page_prewarp.cpp pro/page_warp.cpp pro/page_background.cpp \
     pro/shadow_regions.cpp pro/shadow_render.cpp
-LOCAL_CPPFLAGS := -std=c++17 -fexceptions -frtti -ffp-contract=off -DPDFCRAFT_PUBLIC_OPENCV
-LOCAL_LDLIBS := -ljnigraphics
-LOCAL_SHARED_LIBRARIES := opencv_java4
+LOCAL_CPPFLAGS := $(PDFCRAFT_OPENCV_FLAGS)
+LOCAL_LDFLAGS := -Wl,--gc-sections
+LOCAL_LDLIBS := -ljnigraphics $(PDFCRAFT_OPENCV_LINK)
 include $(BUILD_SHARED_LIBRARY)
 
 include $(CLEAR_VARS)
 LOCAL_MODULE := pdfcraft_page_warp
 LOCAL_SRC_FILES := pro/unfilled_page_warp.cpp pro/page_warp.cpp pro/page_background.cpp
-LOCAL_CPPFLAGS := -std=c++17 -fexceptions -frtti -ffp-contract=off -DPDFCRAFT_PUBLIC_OPENCV
-LOCAL_LDLIBS := -ljnigraphics
-LOCAL_SHARED_LIBRARIES := opencv_java4
+LOCAL_CPPFLAGS := $(PDFCRAFT_OPENCV_FLAGS)
+LOCAL_LDFLAGS := -Wl,--gc-sections
+LOCAL_LDLIBS := -ljnigraphics $(PDFCRAFT_OPENCV_LINK)
 include $(BUILD_SHARED_LIBRARY)
-$(call import-module,prefab/OpenCV)
 endif
 endif

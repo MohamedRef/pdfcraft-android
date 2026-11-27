@@ -250,6 +250,24 @@ abstract class ScanAndOcrModels : DefaultTask() {
     }
 }
 
+/** Runs scripts/build_android_opencv.sh, which skips the build when its stamp matches (#832). */
+abstract class BuildOpenCv : DefaultTask() {
+    @get:Inject abstract val execOperations: ExecOperations
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val script: RegularFileProperty
+    @get:Input abstract val ndkDir: Property<String>
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun build() {
+        execOperations.exec {
+            environment("ANDROID_NDK_HOME", ndkDir.get())
+            commandLine("bash", script.get().asFile.absolutePath, outputDir.get().asFile.absolutePath)
+        }
+    }
+}
+
+val openCvDir = rootDir.resolve("build/opencv-4.14.0")
+
 android {
     // The checked-out project's locally prepared ARM64 codecs and models serve every scan entry point.
     // A checkout without a prepared pack continues to build with the portable scanner.
@@ -269,7 +287,9 @@ android {
     // The OCR AAR and the optional ARM64 scanner pack supply the same JPEG library.
     packaging.jniLibs.pickFirsts.add("lib/arm64-v8a/libjpeg.so")
     buildFeatures.buildConfig = true
-    buildFeatures.prefab = true
+    // Native libraries are stored compressed in the APK (#832): the download is about half the
+    // size, and Android unpacks them once at install time.
+    packaging.jniLibs.useLegacyPackaging = true
     namespace = "io.github.artcraftandroid.pdfcraft"
     compileSdk = 37
     // Robolectric draws the screens with the app's own resources (#462)
@@ -295,7 +315,8 @@ android {
         versionCode = appVersionCode
         versionName = appVersion
         ndk { abiFilters.addAll(rustAbis) }
-        externalNativeBuild.ndkBuild.arguments += "APP_STL=c++_shared"
+        externalNativeBuild.ndkBuild.arguments += "APP_STL=c++_static"
+        externalNativeBuild.ndkBuild.arguments += "PDFCRAFT_OPENCV_DIR=${openCvDir.absolutePath}"
         val preparedCv = rootDir.resolve("local-scan-runtime/bbca24041956/jni/arm64-v8a/libopencv.so")
         if (preparedCv.isFile) externalNativeBuild.ndkBuild.arguments += "PDFCRAFT_WARP_OPENCV=${preparedCv.absolutePath}"
     }
@@ -415,8 +436,17 @@ tasks.configureEach {
     if (name.contains("ArtProfile")) enabled = false
 }
 
+// The scanner's C++ pixel code links a small static OpenCV built from the pinned source (#832).
+val buildOpenCv = tasks.register<BuildOpenCv>("buildOpenCv") {
+    script.set(cargoWorkspaceDir.resolve("scripts/build_android_opencv.sh"))
+    ndkDir.set(androidComponents.sdkComponents.ndkDirectory.map { it.asFile.absolutePath })
+    outputDir.set(openCvDir)
+}
+tasks.configureEach {
+    if (name.startsWith("configureNdkBuild") || name.startsWith("buildNdkBuild")) dependsOn(buildOpenCv)
+}
+
 dependencies {
-    implementation("org.opencv:opencv:4.14.0")
     implementation(files("libs/tesseract4android-4.9.0.aar"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
