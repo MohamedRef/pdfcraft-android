@@ -77,5 +77,5 @@ internal fun inkStyleEngineType(style: InkStyle): String =
 internal fun inkStylePointWidths(scales: List<Float>, width: Float, style: InkStyle): List<Float> {
     val safeWidth = width.takeIf { it.isFinite() && it > 0f }?.coerceIn(0.1f, 30f) ?: 1f
     val base = safeWidth * inkStyleWidthFactor(style)
-    return scales.map { raw -> base * (raw.takeIf { it.isFinite() && it > 0f }?.coerceIn(0.01f, 3f) ?: 1f) }
+    return scales.map { raw -> base * (raw.takeIf { it.isFinite() && it > 0f }?.coerceIn(0.01f, PEN_MAX_SCALE) ?: 1f) }
 }

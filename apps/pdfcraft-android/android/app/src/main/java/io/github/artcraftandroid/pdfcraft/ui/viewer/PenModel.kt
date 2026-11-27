@@ -28,6 +28,10 @@ import kotlin.math.pow
  *   them, 1 = the most), see [InkSmoother].
  * - [widthSlope] is how fast the width may change along the line, per point of travel and pen
  *   width ([PEN_MAX_WIDTH_SLOPE] for most pens; a flat nib turns from thick to thin at once, #678).
+ * - [oval] is the tip's shape (#896): 1 is a round tip, less an oval that wide across its long
+ *   axis, held at [ovalAngleDeg] (on the page, clockwise as seen). A line along the long axis is
+ *   thin and one across it thick, as a fountain pen's or a brush's nib writes, drawn and saved the
+ *   same ([InkNib]). The widths above are then the oval's long axis.
  *
  * The chosen width is the width of ordinary writing: every pen's range sits around 1, so a pen set
  * to 2 pt writes about 2 pt wide and gets thinner and thicker from there. Whatever the dials say,
@@ -50,14 +54,16 @@ internal data class PenDials(
     val densityMax: Float = 1f,
     val tilt: Float = 0f,
     val widthSlope: Float = PEN_MAX_WIDTH_SLOPE,
+    val oval: Float = 1f,
+    val ovalAngleDeg: Float = 0f,
 ) {
     /** The same dials kept inside their slider ranges, so a stored value can never break a stroke. */
     fun sanitized(): PenDials {
         fun Float.ok(lo: Float, hi: Float, def: Float) = if (isFinite()) coerceIn(lo, hi) else def
-        val lo = minScale.ok(0.05f, 3f, 1f)
+        val lo = minScale.ok(0.05f, PEN_MAX_SCALE, 1f)
         return PenDials(
             minScale = lo,
-            maxScale = maxScale.ok(0.05f, 3f, 1f).coerceAtLeast(lo),
+            maxScale = maxScale.ok(0.05f, PEN_MAX_SCALE, 1f).coerceAtLeast(lo),
             curve = curve.ok(0.3f, 3f, 1f),
             speedThin = speedThin.ok(0f, 0.9f, 0f),
             speedRef = speedRef.ok(100f, 3000f, 600f),
@@ -71,11 +77,23 @@ internal data class PenDials(
             densityMax = densityMax.ok(0.05f, 1f, 1f).let { dh -> maxOf(dh, densityMin.ok(0.05f, 1f, 1f)) },
             tilt = tilt.ok(0f, 1f, 0f),
             widthSlope = widthSlope.ok(0.1f, 4f, PEN_MAX_WIDTH_SLOPE),
+            oval = oval.ok(PEN_MIN_OVAL, 1f, 1f),
+            ovalAngleDeg = ovalAngleDeg.ok(-90f, 90f, 0f),
         )
     }
 
+    /**
+     * How much wider an oval tip's long axis is than the line it draws, on average (1 / sqrt of
+     * [oval]): the limits on how fast the width changes are scaled by it, so an oval pen fills a
+     * dot and narrows to a point as fast as a round one (#896).
+     */
+    val ovalGrow: Float get() = 1f / kotlin.math.sqrt(oval.takeIf { it.isFinite() }?.coerceIn(PEN_MIN_OVAL, 1f) ?: 1f)
+
+    /** The oval tip these dials draw with, or `null` for a round one. */
+    val inkNib: InkNib? get() = if (oval.isFinite() && oval < 1f - 1e-3f) InkNib(ovalAngleDeg, oval.coerceAtLeast(PEN_MIN_OVAL)) else null
+
     /** Whether the width can change along a stroke; a constant pen saves as one plain line. */
-    val varies: Boolean get() = maxScale - minScale > 1e-3f || speedThin > 0f || nib > 0f || taperStart > 0f || taperEnd > 0f || grain || tilt > 0f
+    val varies: Boolean get() = maxScale - minScale > 1e-3f || speedThin > 0f || nib > 0f || taperStart > 0f || taperEnd > 0f || grain || tilt > 0f || inkNib != null
 
     /** Whether the ink shows the paper through a grain somewhere (a pencil). */
     val grain: Boolean get() = densityMin < 1f - 1e-3f || densityMax < 1f - 1e-3f
@@ -93,7 +111,10 @@ internal data class PenDials(
             InkStyle.Ballpoint -> PenDials(minScale = 0.85f, maxScale = 1f, smoothing = 0.4f)
             // three times from lightest to hardest, a little thinner when fast, downstrokes thicker
             // than sidestrokes, short pointed ends
-            InkStyle.Fountain -> PenDials(0.5f, 1.5f, speedThin = 0.15f, nib = 0.25f, taperStart = 1.5f, taperEnd = 2f, dampingMs = 25f, smoothing = 0.5f)
+            // (#896) an oval nib a third as wide as long, held as a right hand holds a pen: up to
+            // the right, so a downstroke is thick and an upstroke to the right a hairline. The range
+            // is the old 0.5…1.5 over the square root of the oval, so the line keeps its weight.
+            InkStyle.Fountain -> PenDials(0.85f, 2.5f, speedThin = 0.15f, taperStart = 1.5f, taperEnd = 2f, dampingMs = 25f, smoothing = 0.5f, oval = 0.35f, ovalAngleDeg = -35f)
             // a flat nib held at 45° rising to the right (page y points down, so -45°): a stroke
             // along the nib is a fifth as wide as one across it, and the width turns with the
             // stroke at once (#678): little damping and a fast width change, since the width follows
@@ -104,7 +125,9 @@ internal data class PenDials(
             // writing already varies about twice (the fountain pen's about one and a half times);
             // thinner when fast, longer pointed ends (#608: 0.25…1.8 with a flatter curve wrote
             // nearly the fountain pen's line for a light hand)
-            InkStyle.Brush -> PenDials(0.3f, 2.4f, curve = 1.8f, speedThin = 0.3f, taperStart = 2f, taperEnd = 3f, dampingMs = 25f, smoothing = 0.5f)
+            // (#896) a rounder oval than the fountain pen's, a little less slanted; the old range
+            // 0.3…2.4 over the square root of the oval again
+            InkStyle.Brush -> PenDials(0.45f, 3.6f, curve = 1.8f, speedThin = 0.3f, taperStart = 2f, taperEnd = 3f, dampingMs = 25f, smoothing = 0.5f, oval = 0.45f, ovalAngleDeg = -30f)
             // graphite: lighter and grainier at a light touch, broader and lighter when leaned
             InkStyle.Pencil -> PenDials(0.8f, 1.1f, smoothing = 0.3f, densityMin = 0.35f, densityMax = 0.9f, tilt = 1f)
             // the marker keeps one width (its own factor), whatever the pen does
@@ -152,6 +175,12 @@ internal const val PEN_TAPER_FLOOR = 0.2f
  * bounds it the same way, by letting pressure follow only as far as the pen has moved.
  */
 internal const val PEN_MAX_WIDTH_SLOPE = 0.4f
+
+/** The widest a point may be, in pen widths: an oval nib's long axis is wider than the line it draws (#896). */
+internal const val PEN_MAX_SCALE = 5f
+
+/** The thinnest oval nib, as wide as this part of its length (the engine's `/PCNib` floor). */
+internal const val PEN_MIN_OVAL = 0.1f
 
 /** The same bound inside a tapered end, which is drawn to a point: each edge at up to about 27°. */
 internal const val PEN_MAX_TAPER_SLOPE = 1f
@@ -430,7 +459,7 @@ internal class PenDynamics(
             val slope = if (d.taperStart > 0f && travelled < d.taperStart * penWidth) maxOf(PEN_MAX_TAPER_SLOPE, d.widthSlope) else d.widthSlope
             // a resting pen's dot fills in [PEN_DOT_FILL_MS], which the creep alone would not let it
             val fill = if (d.taperStart > 0f && travelled < d.taperStart * penWidth) restedStepMs / PEN_DOT_FILL_MS else 0f
-            val room = slope * (stepPt + creepPt) / penWidthPt + fill
+            val room = (slope * (stepPt + creepPt) / penWidthPt + fill) * d.ovalGrow
             out = out.coerceIn(lastOut - room, lastOut + room)
         }
         lastOut = out
@@ -497,7 +526,7 @@ internal class PenDynamics(
             }
             return
         }
-        if (d.taperEnd > 0f) inkEndTaper(points, scales, minOf(d.taperEnd * penWidthPt, travelled / 3f), PEN_MAX_TAPER_SLOPE / penWidthPt)
+        if (d.taperEnd > 0f) inkEndTaper(points, scales, minOf(d.taperEnd * penWidthPt, travelled / 3f), PEN_MAX_TAPER_SLOPE * d.ovalGrow / penWidthPt)
     }
 
     /**
@@ -549,7 +578,7 @@ internal class PenDynamics(
         }
         val stretch = points.subList(from, points.size) + extra
         val tapered = (scales.subList(from, scales.size) + extraScales).toMutableList()
-        inkEndTaper(stretch, tapered, length, PEN_MAX_TAPER_SLOPE / penWidthPt)
+        inkEndTaper(stretch, tapered, length, PEN_MAX_TAPER_SLOPE * d.ovalGrow / penWidthPt)
         return InkEndPreview(from, extra, tapered)
     }
 

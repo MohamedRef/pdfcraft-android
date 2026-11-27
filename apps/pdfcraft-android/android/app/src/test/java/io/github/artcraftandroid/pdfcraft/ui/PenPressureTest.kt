@@ -29,7 +29,8 @@ class PenPressureTest {
     private fun spread(w: List<Float>) = quantile(w, 0.9f)!! / quantile(w, 0.1f)!!
 
     @Test fun theChosenWidthIsAboutWhatALightHandGets() {
-        val median = quantile(word(InkStyle.Fountain), 0.5f)!!
+        // the weight of the oval tip's line (#896)
+        val median = quantile(word(InkStyle.Fountain), 0.5f)!! / PenDials.default(InkStyle.Fountain).ovalGrow
         assertTrue("a $pen pt fountain pen writes $median pt", median in pen * 0.85f..pen * 1.15f)
     }
 
@@ -51,9 +52,9 @@ class PenPressureTest {
             val w = word(style, 0f)
             assertTrue("$style still varies ${w.max() / w.min()} times", w.max() / w.min() < 1.02f)
         }
-        // a fountain pen keeps its flat nib: down thicker than across, and nothing else
+        // a fountain pen keeps its oval nib (#896), which is drawn, not a width: one width too
         val fountain = word(InkStyle.Fountain, 0f)
-        assertTrue(fountain.max() / fountain.min() < 1f / (1f - PenDials.default(InkStyle.Fountain).nib) + 0.02f)
+        assertTrue(fountain.max() / fountain.min() < 1.02f)
         // a pencil stays a pencil: one density, below solid ink
         val densities = ArrayList<Float>()
         word(InkStyle.Pencil, 0f, densities)
@@ -64,9 +65,10 @@ class PenPressureTest {
         for (style in listOf(InkStyle.Fountain, InkStyle.Brush)) {
             val spreads = listOf(0f, 0.25f, 0.5f, 0.75f, 1f).map { spread(word(style, it)) }
             assertTrue("$style: $spreads", spreads.zipWithNext().all { (a, b) -> b > a })
-            val medians = listOf(0f, 0.25f, 0.5f, 0.75f, 1f).map { quantile(word(style, it), 0.5f)!! }
-            // the brush's curve bends upwards, so more change is also a little more width
-            assertTrue("$style writes $medians pt with a $pen pt pen", medians.all { it in pen * 0.75f..pen * 1.25f })
+            val medians = listOf(0f, 0.25f, 0.5f, 0.75f, 1f).map { quantile(word(style, it), 0.5f)!! / PenDials.default(style).ovalGrow }
+            // the brush's curve bends upwards, so more change is also a little more width (and its
+            // oval tip, #896, fills a wide stroke a little sooner)
+            assertTrue("$style writes $medians pt with a $pen pt pen", medians.all { it in pen * 0.75f..pen * 1.3f })
         }
     }
 

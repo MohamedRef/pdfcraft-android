@@ -698,6 +698,10 @@ pub fn transform_annotation(doc: &mut Document, page: usize, index: usize, ancho
             doc.update_dict(r, |d| {
                 d.set(b"InkList".to_vec(), Object::Array(moved.iter().map(|s| num_array(&s.concat())).collect()));
                 scaled_width(d, width);
+                // Android adaptation (#896): an oval nib turns with the drawing
+                if let Some((nib, round)) = crate::appearance::pc_nib(d).filter(|_| turned) {
+                    d.set(b"PCNib".to_vec(), num_array(&[((nib + angle_deg).rem_euclid(180.0) * 100.0).round() / 100.0, round]));
+                }
                 d.set(b"Rect".to_vec(), num_array(&rect));
                 touch(d, meta);
             })?;

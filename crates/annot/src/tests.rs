@@ -2095,7 +2095,7 @@ fn a_drawing_turns_and_scales_about_an_anchor_with_its_width() {
     assert_eq!(ink_list(&reopened, i)[0].len(), 4);
 
     // a pressure drawing keeps its widths per point, its pen width scaled
-    let shape = Shape::PressureInk { strokes: vec![vec![[100.0, 100.0], [140.0, 100.0], [180.0, 100.0]]], widths: vec![vec![1.0, 2.0, 1.0]], densities: Vec::new() };
+    let shape = Shape::PressureInk { strokes: vec![vec![[100.0, 100.0], [140.0, 100.0], [180.0, 100.0]]], widths: vec![vec![1.0, 2.0, 1.0]], densities: Vec::new(), nib: None };
     let j = add_annotation(&mut doc, &new(0, shape), &meta("p")).unwrap();
     let before = pcwidths(&doc, j);
     transform_annotation(&mut doc, 0, j, [140.0, 100.0], 0.5, 0.0, &meta("t")).unwrap();
@@ -2175,7 +2175,7 @@ fn the_eraser_cuts_a_curved_pressure_stroke_on_its_reach() {
     // the width grows from half to twice the pen's 2 pt along the arc
     let widths: Vec<f64> = (0..=n).map(|k| 0.5 + 1.5 * k as f64 / n as f64).collect();
     let densities: Vec<f64> = (0..=n).map(|k| 0.4 + 0.5 * k as f64 / n as f64).collect();
-    let shape = Shape::PressureInk { strokes: vec![points], widths: vec![widths], densities: vec![densities] };
+    let shape = Shape::PressureInk { strokes: vec![points], widths: vec![widths], densities: vec![densities], nib: None };
     let i = add_annotation(&mut doc, &new(0, shape), &meta("i")).unwrap();
     // a pressure stroke stores its widest width as /BS /W and each point's share of it in /PCWidths
     let width = list(&doc, 0)[i].get(b"BS").and_then(|b| b.as_dict()).and_then(|b| b.get(b"W")).and_then(|w| w.as_f64()).unwrap();
@@ -6304,7 +6304,7 @@ fn a_saved_pressure_stroke_is_under_its_budget_a_point() {
     // handwriting with a 1.5 pt pen: a point every 0.6 pt (0.75 dp at fit-width, #619), turns of 2 pt radius and wider
     let pts: Vec<(f64, f64)> = (0..300).map(|i| (100.0 + i as f64 * 0.6, 400.0 + 3.0 * (i as f64 * 0.11).sin() + (i as f64 * 0.37).cos())).collect();
     let radii: Vec<f64> = (0..300).map(|i| 0.75 + 0.25 * (i as f64 * 0.05).sin()).collect();
-    let shape = Shape::PressureInk { strokes: vec![pts.iter().map(|p| [p.0, p.1]).collect()], widths: vec![radii.iter().map(|r| r * 2.0).collect()], densities: Vec::new() };
+    let shape = Shape::PressureInk { strokes: vec![pts.iter().map(|p| [p.0, p.1]).collect()], widths: vec![radii.iter().map(|r| r * 2.0).collect()], densities: Vec::new(), nib: None };
     let i = add_annotation(&mut doc, &new(0, shape), &meta("ink")).unwrap();
     let content = ap_content(&doc, &list(&doc, 0)[i]);
     let per_point = content.len() as f64 / pts.len() as f64;
@@ -6332,7 +6332,7 @@ fn a_pressure_stroke_saved_before_keeps_its_appearance() {
         stream.as_bytes(),
     ]);
     assert_eq!(ap_content(&doc, &list(&doc, 0)[0]).trim_end(), old.trim_end());
-    let shape = Shape::PressureInk { strokes: vec![vec![[100.0, 100.0], [110.0, 104.0]]], widths: vec![vec![1.0, 2.0]], densities: Vec::new() };
+    let shape = Shape::PressureInk { strokes: vec![vec![[100.0, 100.0], [110.0, 104.0]]], widths: vec![vec![1.0, 2.0]], densities: Vec::new(), nib: None };
     add_annotation(&mut doc, &new(0, shape), &meta("new")).unwrap();
     let again = reopen(&doc);
     assert_eq!(ap_content(&again, &list(&again, 0)[0]).trim_end(), old.trim_end());
