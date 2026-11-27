@@ -411,8 +411,22 @@ final class PageInk {
         row.select(pen);
         use[0].run();
         HorizontalScrollView scroll=new HorizontalScrollView(a);scroll.setFillViewport(true);tools.setGravity(Gravity.CENTER);scroll.addView(tools,new HorizontalScrollView.LayoutParams(-2,-2));panel.addView(scroll);
+        if(!signing)Toast.makeText(a,a.getString(R.string.scan_markup_hint),Toast.LENGTH_SHORT).show();
         dialog.setContentView(panel);dialog.setOnDismissListener(ignored->sheet.release(()->{preview.recycle();sheet.matte.recycle();}));dialog.show();
         Window win=dialog.getWindow();if(win!=null){win.setBackgroundDrawableResource(android.R.color.black);win.setLayout(-1,-1);}
+    }
+    /**
+     * Where the page shows (#863): [fit] zoomed by [zoom] around its centre moved by [pan] (which is
+     * corrected), on a view [vw] × [vh]. A page smaller than the view is centred; a larger one keeps
+     * its edges at or past the view's, so no empty band opens beside it.
+     */
+    static void placed(RectF fit,float zoom,float[] pan,float vw,float vh,RectF out){
+        float w=fit.width()*zoom,h=fit.height()*zoom;
+        float cx=fit.centerX()+pan[0],cy=fit.centerY()+pan[1];
+        if(w<=vw)cx=vw/2;else cx=Math.max(vw-w/2,Math.min(w/2,cx));
+        if(h<=vh)cy=vh/2;else cy=Math.max(vh-h/2,Math.min(h/2,cy));
+        pan[0]=cx-fit.centerX();pan[1]=cy-fit.centerY();
+        out.set(cx-w/2,cy-h/2,cx+w/2,cy+h/2);
     }
     interface PenChosen{void chosen(String style,float widthPt);}
     /** A shape's kind and its line width in points (#862). */
@@ -577,8 +591,27 @@ final class PageInk {
         final java.util.concurrent.ExecutorService baker=java.util.concurrent.Executors.newSingleThreadExecutor();
         float anchorX,anchorY;
         int initialCount;List<Stroke> placement;float placeWidth=.28f;
+        /** Zoom and pan (#863): the page fitted to the view, how far it is zoomed and moved, and the gesture under way. */
+        final RectF fit=new RectF();float zoom=1,panX,panY,lastFx,lastFy;boolean gesture;
+        final boolean stylusOnly;
+        final ScaleGestureDetector scaler;
+        static final float MAX_ZOOM=6f;
         InkView(ScanActivity a,Bitmap bitmap,Store.Page page){
-            super(a);this.bitmap=bitmap;this.matte=reduced(bitmap);strokes=decode(page.ink);initialCount=strokes.size();matrix=forward(page);matrix.invert(inverse);setBackgroundColor(0xff101112);
+            super(a);
+            stylusOnly=a.getSharedPreferences("tools",android.content.Context.MODE_PRIVATE).getBoolean("ink.stylusOnly",false);
+            scaler=new ScaleGestureDetector(a,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+                @Override public boolean onScale(ScaleGestureDetector d){
+                    float next=Math.max(1f,Math.min(MAX_ZOOM,zoom*d.getScaleFactor()));
+                    // the page point under the fingers stays under them
+                    float cx=fit.centerX()+panX,cy=fit.centerY()+panY;
+                    float px=(d.getFocusX()-cx)/zoom,py=(d.getFocusY()-cy)/zoom;
+                    zoom=next;
+                    panX=d.getFocusX()-px*zoom-fit.centerX();panY=d.getFocusY()-py*zoom-fit.centerY();
+                    place();invalidate();
+                    return true;
+                }
+            });
+            this.bitmap=bitmap;this.matte=reduced(bitmap);strokes=decode(page.ink);initialCount=strokes.size();matrix=forward(page);matrix.invert(inverse);setBackgroundColor(0xff101112);
             setContentDescription(getContext().getString(R.string.scan_caption_draw_on_the_scanned_page_with_a_finger_or_stylus));
             android.content.SharedPreferences prefs=a.getSharedPreferences(PREFS,android.content.Context.MODE_PRIVATE);
             eraseFill=prefs.getString("erase_fill",MarkupFill.PAPER);if(MarkupFill.tool(eraseFill)==null)eraseFill=MarkupFill.PAPER;
@@ -621,7 +654,37 @@ final class PageInk {
         protected void onSizeChanged(int w,int h,int oldw,int oldh){
             float s=Math.min((float)w/bitmap.getWidth(),(float)h/bitmap.getHeight());
             float ww=bitmap.getWidth()*s,hh=bitmap.getHeight()*s;
-            bounds.set((w-ww)/2,(h-hh)/2,(w+ww)/2,(h+hh)/2);
+            fit.set((w-ww)/2,(h-hh)/2,(w+ww)/2,(h+hh)/2);
+            place();
+        }
+        /** The page as shown (#863): fitted, then [zoom]ed around its centre moved by the pan, its edges kept on the screen. */
+        private void place(){
+            float[] pan={panX,panY};
+            placed(fit,zoom,pan,getWidth(),getHeight(),bounds);
+            panX=pan[0];panY=pan[1];
+        }
+        /** Two fingers zoom and move the page (#863); so does one finger when only the stylus draws. */
+        private boolean gestureTouch(MotionEvent e){
+            int type=e.getActionMasked();
+            int lifting=type==MotionEvent.ACTION_POINTER_UP?e.getActionIndex():-1;
+            float fx=0,fy=0;int n=0;
+            for(int i=0;i<e.getPointerCount();i++){if(i==lifting)continue;fx+=e.getX(i);fy+=e.getY(i);n++;}
+            if(n>0){fx/=n;fy/=n;}
+            if(type==MotionEvent.ACTION_POINTER_DOWN||type==MotionEvent.ACTION_POINTER_UP||type==MotionEvent.ACTION_DOWN){lastFx=fx;lastFy=fy;}
+            scaler.onTouchEvent(e);
+            if(type==MotionEvent.ACTION_MOVE&&n>0){panX+=fx-lastFx;panY+=fy-lastFy;lastFx=fx;lastFy=fy;place();invalidate();}
+            if(type==MotionEvent.ACTION_UP||type==MotionEvent.ACTION_CANCEL)gesture=false;
+            return true;
+        }
+        /** A second finger came down: whatever the first was drawing is dropped, and the page moves instead. */
+        private void startGesture(MotionEvent e){
+            if(active!=null){strokes.remove(active);active=null;}
+            live=null;loupe=false;
+            if(moving!=null)undo();
+            grabbed=null;moving=null;moved=false;
+            gesture=true;
+            getParent().requestDisallowInterceptTouchEvent(true);
+            invalidate();
         }
         protected void onDraw(Canvas c){
             super.onDraw(c);
@@ -733,6 +796,12 @@ final class PageInk {
         }
         public boolean onTouchEvent(MotionEvent e){
             int type=e.getActionMasked();float x=e.getX(),y=e.getY();
+            if(type==MotionEvent.ACTION_POINTER_DOWN&&!gesture)startGesture(e);
+            if(gesture)return gestureTouch(e);
+            // with Draw with stylus only (the app's setting), a finger moves the page and the stylus draws
+            if(type==MotionEvent.ACTION_DOWN&&stylusOnly&&e.getToolType(0)!=MotionEvent.TOOL_TYPE_STYLUS&&placement==null){
+                gesture=true;getParent().requestDisallowInterceptTouchEvent(true);return gestureTouch(e);
+            }
             if(dropper!=null){
                 if(type==MotionEvent.ACTION_DOWN)getParent().requestDisallowInterceptTouchEvent(true);
                 float cx=Math.max(bounds.left,Math.min(bounds.right-1,x)),cy=Math.max(bounds.top,Math.min(bounds.bottom-1,y));
@@ -753,7 +822,9 @@ final class PageInk {
                 if(!bounds.contains(x,y))return false;
                 if(placement!=null){placeSignature(x,y);return true;}
                 anchorX=x; anchorY=y;
-                active=new Stroke(color,width);active.effect=effect;
+                float strokeWidth=width;
+                if(effect.equals("whiteout"))strokeWidth=brushDp*getResources().getDisplayMetrics().density/Math.max(1f,Math.min(bounds.width(),bounds.height()));
+                active=new Stroke(color,strokeWidth);active.effect=effect;
                 if(effect.equals("whiteout")||effect.equals("eraseRect"))active.fill=eraseFill;
                 else if(effect.equals("smudge"))active.fill=MarkupFill.BLUR;
                 strokes.add(active);redo.clear();getParent().requestDisallowInterceptTouchEvent(true);
