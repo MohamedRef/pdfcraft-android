@@ -143,6 +143,25 @@ class SaveButtonTest {
         }
     }
 
+    @Test
+    fun moreOffersSaveToDownloadsOnlyForAChatAppsFile() {
+        var downloads = 0
+        var onlyInApp by mutableStateOf(true)
+        rule.setContent {
+            PdfcraftTheme(ThemeChoice.Light) {
+                Column { SaveRows(null, onSave = {}, onSaveCopy = {}, onSaveDownloads = if (onlyInApp) ({ downloads++ }) else null) }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("Save to Downloads").performClick()
+        assertEquals(1, downloads)
+        rule.onAllNodesWithText("Save a copy").assertCountEquals(1)
+        // a file already in the phone's files (#881): no Save to Downloads
+        onlyInApp = false
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Save to Downloads").assertCountEquals(0)
+    }
+
     private fun contrast(a: Color, b: Color): Float {
         val (hi, lo) = listOf(a.luminance(), b.luminance()).sortedDescending()
         return (hi + 0.05f) / (lo + 0.05f)

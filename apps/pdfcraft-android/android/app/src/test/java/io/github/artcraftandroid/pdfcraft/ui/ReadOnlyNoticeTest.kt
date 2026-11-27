@@ -1,5 +1,6 @@
 package io.github.artcraftandroid.pdfcraft.ui
 
+import io.github.artcraftandroid.pdfcraft.ui.viewer.showOnlyInAppNotice
 import io.github.artcraftandroid.pdfcraft.ui.viewer.showReadOnlyNotice
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -16,5 +17,13 @@ class ReadOnlyNoticeTest {
         assertFalse(showReadOnlyNotice(writable = false, hasSource = false, edited = true, closed = false))
         // closed by the reader for this visit
         assertFalse(showReadOnlyNotice(writable = false, hasSource = true, edited = true, closed = true))
+    }
+
+    /** A chat or mail app's file says it is not in the phone's files, until closed for the visit (#881). */
+    @Test
+    fun onlyInAppNoticeShownForAChatAppsFileUntilClosed() {
+        assertTrue(showOnlyInAppNotice(onlyInApp = true, closed = false))
+        assertFalse(showOnlyInAppNotice(onlyInApp = true, closed = true))
+        assertFalse(showOnlyInAppNotice(onlyInApp = false, closed = false))
     }
 }

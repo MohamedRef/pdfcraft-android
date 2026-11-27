@@ -177,7 +177,10 @@ fun MoreSheet(vm: AppViewModel, doc: OpenDocument) {
             if (!topBarHoldsShare(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)) {
                 SheetRow(LucideIcons.Share2, stringResource(R.string.common_share), { ctl.sheet = ViewerSheet.Share })
             }
-            SaveRows(saveState(doc), onSave = { close(); vm.saveNow(doc, trigger = "save_menu") }, onSaveCopy = { close(); vm.sharing.saveCopyAs(doc) })
+            SaveRows(
+                saveState(doc), onSave = { close(); vm.saveNow(doc, trigger = "save_menu") }, onSaveCopy = { close(); vm.sharing.saveCopyAs(doc) },
+                onSaveDownloads = if (doc.onlyInApp) ({ close(); vm.sharing.saveToDownloads(doc) }) else null,
+            )
             // a copy as it is now, without leaving this document (#738)
             SheetRow(LucideIcons.FileDown, stringResource(R.string.common_export_copy), { close(); vm.sharing.exportCopy(doc) })
             if (vm.backups.backupTree != null) SheetRow(LucideIcons.RotateCcw, stringResource(R.string.backup_history), { ctl.sheet = ViewerSheet.Backups }, chevron = true)
@@ -200,7 +203,9 @@ fun MoreSheet(vm: AppViewModel, doc: OpenDocument) {
  * write (Kept in PdfCraft) gets no Save: Save a copy is how its changes leave the app.
  */
 @Composable
-internal fun SaveRows(state: SaveState?, onSave: () -> Unit, onSaveCopy: () -> Unit) {
+internal fun SaveRows(state: SaveState?, onSave: () -> Unit, onSaveCopy: () -> Unit, onSaveDownloads: (() -> Unit)? = null) {
+    // a chat or mail app's file (#881): Save to Downloads first, the way it reaches the phone's files
+    onSaveDownloads?.let { SheetRow(LucideIcons.FileDown, stringResource(R.string.common_save_downloads), it) }
     if (state == SaveState.Unsaved) SheetRow(LucideIcons.Save, stringResource(R.string.common_save), onSave)
     SheetRow(LucideIcons.Copy, stringResource(R.string.common_save_copy), onSaveCopy)
 }
