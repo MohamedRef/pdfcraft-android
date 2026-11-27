@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Line icons and Undo/Redo at the top (#829)
+
+The editor, crop and document screens drew their actions as text characters (＋ ◉ ◐ ⌗ T ✐ ✎ ⋮ ← × →), which looked uneven and changed with the font. `LineIcon` draws the same Lucide outlines the rest of the app uses (24-unit grid, 2-unit round stroke, ISC, path data copied from `assets/icons`) and mirrors direction icons in right-to-left layouts. `EditorSurface.action`, `topButton`, the page arrows, the finish button and `DocumentSurface.tool` use it, and any glyph without an icon keeps its old drawing. In Markup and Sign, Undo and Redo are now 48 dp icon buttons in the top bar beside Done, dimmed when there is nothing to undo or redo. JVM test: `LineIconTest`. Not yet seen on a phone.
+
 ## Finger removal searches the photo again (#826)
 
 Magic Pro's learned pipeline searched for fingers only after the lighting network had whitened the page, which removes the skin colour the search needs. The portable look and every other filter used `remove_fingers_magic_pro`, a stricter gate that refuses a finger touching a page corner. A finger held at the edge of a page was usually kept. Both paths now fill fingers on the cropped photo before the look, with `defects::remove_fingers`, the rule the earlier Compose scanner used (`page.rs`). `ProPipeline.magicPro` cleans the source and then enhances it once, so there is no extra network pass. The Magic Pro page cache key moved to `fingers-source-v14` so older masters are made again. The log records `finger_removal` with `found` and `filled` for each search. Rust test `portable_magic_pro_fills_a_thumb_that_loses_its_colour_after_whitening` now checks the source-first order and that the thumb comes out as bright as the paper. Not yet run on a phone.
@@ -237,6 +241,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #824 | Batch Edit opens on Crop with ‹ › and swipe between all pages; each page's crop is stored when you move; Cancel restores every page | Done in code | #830 | A phone check by the owner |
 | #825 | One filter tap in Batch Edit applies to every page at once, with ‹ › and swipe on Enhance; Apply to All Pages starts ticked and is remembered | Done in code | #831 | A phone check by the owner |
 | #826 | Fingers are filled on the cropped photo before the look with the earlier scanner's rule; Magic Pro no longer searches only the whitened page | Done in code | #833 | A phone check by the owner on pages held by a finger |
+| #829 | Lucide line icons replace the text glyphs on the scanner's editor and document screens; Undo/Redo moved to the top bar in Markup and Sign | Done in code | #836 | The owner's look on a phone |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.

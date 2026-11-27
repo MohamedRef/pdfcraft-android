@@ -1,0 +1,40 @@
+package org.folioscan.mobile
+
+import android.app.Application
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The scanner's text glyphs map to Lucide line icons whose outlines parse (#829). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class LineIconTest {
+    private val glyphs = listOf("＋", "▣", "◉", "↶", "↷", "◐", "⌗", "⛶", "×", "→", "T", "✐", "✎", "▤", "♧", "⋮", "←", "‹", "›")
+
+    @Test
+    fun everyScannerGlyphHasALineIconThatDraws() {
+        for (glyph in glyphs) {
+            val name = LineIcon.forGlyph(glyph)
+            assertNotNull("no icon for $glyph", name)
+            assertTrue(LineIcon.paths(name).isNotEmpty())
+            val icon = LineIcon(name, 0xffffffff.toInt())
+            icon.setBounds(0, 0, 48, 48)
+            icon.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888)))
+        }
+        for (name in listOf("undo-2", "redo-2", "check")) LineIcon(name, 0)
+        assertNull(LineIcon.forGlyph("?"))
+    }
+
+    @Test
+    fun onlyDirectionalIconsMirrorInRightToLeft() {
+        assertEquals(true, LineIcon.directional("undo-2"))
+        assertEquals(true, LineIcon.directional("chevron-left"))
+        assertEquals(false, LineIcon.directional("crop"))
+        assertEquals(false, LineIcon.directional("plus"))
+    }
+}
