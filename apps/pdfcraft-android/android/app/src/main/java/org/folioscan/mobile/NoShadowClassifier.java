@@ -1,15 +1,15 @@
 package org.folioscan.mobile;
 
-import android.content.res.AssetManager;
+import android.content.Context;
 import android.graphics.Bitmap;
 
 /** The binary classifier used before the separate selector −10 shadow-processing branches. */
 final class NoShadowClassifier {
     private NoShadowClassifier() {}
     /** Expects the 1600-long-edge working page used by the outer filter. */
-    static int documentClass(AssetManager assets, Bitmap workingPage) {
+    static int documentClass(Context context, Bitmap workingPage) {
         if (workingPage.getWidth()<5 || workingPage.getHeight()<5) return 4;
-        if (selectsClassTwo(assets, workingPage)) return 2;
+        if (selectsClassTwo(context, workingPage)) return 2;
         int max = Math.max(workingPage.getWidth(), workingPage.getHeight());
         double scale = Math.min(1.0, 800.0 / max);
         int w = Math.max(1, (int)Math.rint(workingPage.getWidth()*scale));
@@ -18,9 +18,9 @@ final class NoShadowClassifier {
         try { return sceneFromHsv(ProCpu.rgbPixels(scene,w,h,true),w,h); }
         finally { if (scene!=workingPage) scene.recycle(); }
     }
-    private static boolean selectsClassTwo(AssetManager assets, Bitmap workingPage) {
+    private static boolean selectsClassTwo(Context context, Bitmap workingPage) {
         float[] samples = ProCpu.rgbPixels(workingPage, 224, 224, true);
-        float[] scores = FolioRust.shadowScores(assets, samples);
+        float[] scores = FolioRust.shadowScores(context, samples);
         return scores[0] > 0.5f && scores[0] > scores[1];
     }
     private static native int sceneFromHsv(float[] bgr, int width, int height);

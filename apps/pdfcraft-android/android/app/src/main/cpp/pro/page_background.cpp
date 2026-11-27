@@ -103,10 +103,8 @@ void fillOutside(Bytes& warped,const Bytes& original,const Bytes& mask,int width
         std::copy(original.begin(),original.end(),paper.begin());
     } else {
         auto src=header(width,height,16,const_cast<uint8_t*>(original.data()));
-        auto a=folio_cv::external(&src,false,true,0,nullptr),b=folio_cv::external(&small,false,true,0,nullptr);
-        folio_cv::ArrayView in{0x1010000,0,&a,0,0},out{0x2010000,0,&b,0,0};
         if (std::nearbyint(scale*width)<1 || std::nearbyint(scale*height)<1) cvResize(&src,&small,0);
-        else folio_cv::resizeImpl(in,out,{0,0},scale,scale,0);
+        else folio_cv::resizeScaled(src,small,scale,0);
     }
     denoisePaper(paper,w,h);
     Bytes full(n*3);

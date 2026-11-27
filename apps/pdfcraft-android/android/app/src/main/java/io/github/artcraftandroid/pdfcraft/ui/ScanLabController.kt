@@ -72,6 +72,8 @@ internal class ScanLabController(private val vm: AppViewModel) {
         val models = io.github.artcraftandroid.pdfcraft.ui.scan.scanModelsJson(runCatching { io.github.artcraftandroid.pdfcraft.core.scanModelStates() }.getOrNull())
         val capture = io.github.artcraftandroid.pdfcraft.ui.scan.ScanCaptures.of(page.file.path)?.json()
         val inspection = if (lab.inspect) inspect(index, page) else null
+        val route = org.folioscan.mobile.ScanModelAssets.route(app)
+        val pack = org.json.JSONObject().put("source", route.packSource).put("revision", route.packRevision ?: org.json.JSONObject.NULL)
         store.addPage(scan, index, page.file, output) { keptOutput ->
             scanTestPageJson(version, saved, page.corners, page.found, page.finding, look, strength, flatten, lab, keptOutput, result, preview, page.crop, capture, models, turn, kind, page.book, flattenChosen = page.flatten, pageLook = page.look.json(lab.lookPerPage), inspection = inspection, applied = applied, kindSource = io.github.artcraftandroid.pdfcraft.ui.scan.scanKindSource(page, lab), madeBeforeShown = vm.pageQueue.madeBeforeShown(page), shownKept = shownKept, discard = discard, position = index + 1, gallerySaved = gallerySaved, madeFullBeforeSave = madeFullBeforeSave, autoDecisions = autoDecisions, fromRecent = fromRecent,
                 // #495: how many marks of each kind, never what they are
@@ -91,7 +93,7 @@ internal class ScanLabController(private val vm: AppViewModel) {
                 // #786: the document screen's view and what the continuous one showed of this page
                 documentView = vm.scanSteps.docView.json(page.key, lab.continuousPages),
                 // #783: what was known of the page's borders when it was kept
-                review = io.github.artcraftandroid.pdfcraft.ui.scan.scanPageReview(page, page.file.absolutePath in vm.scanSteps.searched).id)
+                review = io.github.artcraftandroid.pdfcraft.ui.scan.scanPageReview(page, page.file.absolutePath in vm.scanSteps.searched).id, scannerPackSelection = pack)
         }
     }
 

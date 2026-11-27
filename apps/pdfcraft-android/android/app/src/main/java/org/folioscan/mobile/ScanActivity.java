@@ -30,6 +30,7 @@ public final class ScanActivity extends Activity {
   static final int INK = 0xff202020;
   static final int CAMERA = 11, IMPORT = 12, EXPORT = 13, EXPORT_SOURCES = 14, OCR_MODEL = 15;
   private static final int IMPORT_CERTIFICATE = 16, IMPORT_WHITEBOARD = 17;
+  private static final int SCAN_PACK = 18;
   Store store;
   long doc = 0, active = 0;
   String cameraFile = "", pendingPdf = "";
@@ -388,9 +389,47 @@ public final class ScanActivity extends Activity {
     }
   }
 
+  void chooseLocalScanPack() {
+    Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+        .setType("*/*")
+        .addCategory(Intent.CATEGORY_OPENABLE)
+        .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+        .putExtra(Intent.EXTRA_TITLE, getString(R.string.scan_caption_choose_local_scan_pack));
+    try {
+      startActivityForResult(pick, SCAN_PACK);
+    } catch (ActivityNotFoundException e) {
+      error(e);
+    }
+  }
+
   @Override
   protected void onActivityResult(int code, int result, Intent data) {
     super.onActivityResult(code, result, data);
+    if (code == SCAN_PACK) {
+      if (result != RESULT_OK || data == null || data.getData() == null) {
+        // Keep the user in scanner settings when the SAF picker is dismissed.
+        draw();
+        return;
+      }
+      Uri selected = data.getData();
+      job(getString(R.string.scan_caption_importing_local_scan_pack), () -> {
+        try (InputStream input = getContentResolver().openInputStream(selected)) {
+          if (input == null) throw new IOException(getString(R.string.scan_caption_could_not_open_scan_pack));
+          LocalScanPack.install(this, input);
+        }
+        if (!LocalScanPack.installed(this))
+          throw new IOException(getString(R.string.scan_caption_scan_pack_install_incomplete));
+        return true;
+      }, installed -> {
+        draw();
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.scan_caption_local_scan_pack)
+            .setMessage(R.string.scan_caption_scan_pack_installed)
+            .setPositiveButton(R.string.scan_caption_ok, null)
+            .show();
+      });
+      return;
+    }
     if (code == CAMERA && !cameraFile.isEmpty()) {
       String name = cameraFile;
       cameraFile = "";

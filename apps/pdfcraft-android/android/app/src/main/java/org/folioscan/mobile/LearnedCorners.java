@@ -1,8 +1,10 @@
 package org.folioscan.mobile;
 
 import android.content.Context;
+import android.content.res.AssetManager;
 import android.graphics.Bitmap;
 import io.github.artcraftandroid.pdfcraft.core.Pdfcraft_androidKt;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -14,20 +16,51 @@ import java.nio.ByteOrder;
 final class LearnedCorners {
   private static final String GRAPH = "page-border";
   private static final int IMPORT = 0, BOOK = 1, PREVIEW = 2;
-  private static Boolean available;
+  private static final String RUST_GRAPH = "pro-graphs/" + GRAPH + ".onnx";
+  private static AssetManager checkedPackagedAssets;
+  private static boolean packagedGraphPresent;
+
+  private static final class PixelRuntime {
+    static final boolean LOADED = load();
+    private static boolean load() {
+      try {
+        ProCpu.ensureLoaded();
+        return true;
+      } catch (LinkageError unavailable) {
+        android.util.Log.w("PdfCraftScan", "Learned scanner pixel runtime unavailable", unavailable);
+        return false;
+      }
+    }
+  }
 
   private LearnedCorners() {}
 
-  static synchronized boolean available(Context context) {
-    if (available == null) {
-      try (InputStream graph = context.getAssets().open("pro-graphs/" + GRAPH + ".mnn")) {
-        ProCpu.ensureLoaded();
-        available = graph.read() >= 0;
-      } catch (IOException | LinkageError e) {
-        available = false;
+  static String importedPackVersion(Context context) {
+    if (!ScanModelAssets.enableImported(context)) return null;
+    File border = LocalScanPack.file(context, RUST_GRAPH);
+    return border != null && PixelRuntime.LOADED ? border.getParentFile().getParentFile().getName() : null;
+  }
+
+  static boolean available(Context context) {
+    return importedPackVersion(context) != null || embeddedAvailable(context);
+  }
+
+  static boolean embeddedAvailable(Context context) {
+    return packagedGraphPresent(context) && PixelRuntime.LOADED;
+  }
+
+  private static synchronized boolean packagedGraphPresent(Context context) {
+    Context app = context.getApplicationContext();
+    AssetManager assets = (app == null ? context : app).getAssets();
+    if (checkedPackagedAssets != assets) {
+      try (InputStream graph = assets.open("pro-graphs/" + GRAPH + ".mnn")) {
+        packagedGraphPresent = graph.read() >= 0;
+      } catch (IOException e) {
+        packagedGraphPresent = false;
       }
+      checkedPackagedAssets = assets;
     }
-    return available;
+    return packagedGraphPresent;
   }
 
   static float[] detect(Context context, Bitmap source, int fullWidth, int fullHeight) {

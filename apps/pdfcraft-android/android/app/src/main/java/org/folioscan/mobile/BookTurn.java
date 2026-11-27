@@ -1,6 +1,6 @@
 package org.folioscan.mobile;
 
-import android.content.res.AssetManager;
+import android.content.Context;
 import android.graphics.Bitmap;
 import io.github.artcraftandroid.pdfcraft.core.BookShutterTracker;
 import java.util.ArrayList;
@@ -52,11 +52,11 @@ final class BookTurn {
     }
   }
 
-  static Observation observe(AssetManager assets, Bitmap image) {
+  static Observation observe(Context context, Bitmap image) {
     double[] blur = new double[1];
     float[] input = prepare(image, blur);
     RustBookNetwork.TurnResult result =
-        RustBookNetwork.observeTurnIfAvailable(assets, input, image.getWidth(), image.getHeight());
+        RustBookNetwork.observeTurnIfAvailable(context, input, image.getWidth(), image.getHeight());
     if (result != null) {
       var observation = result.getObservation();
       if (observation == null) return null;
@@ -64,7 +64,7 @@ final class BookTurn {
       int[] rect = {bounds.get(0), bounds.get(1), bounds.get(2), bounds.get(3)};
       return new Observation(rect, blur[0], observation.getReady(), observation.getTurning());
     }
-    float[] data = ProCpu.forward(assets,"book-turn",input,ROWS*8);
+    float[] data = ProCpu.forward(context.getAssets(),"book-turn",input,ROWS*8);
     ArrayList<Proposal> boxes = new ArrayList<>();
     for (int i=0;i<data.length;i+=8) {
       if (data[i+4] <= .25f) continue;

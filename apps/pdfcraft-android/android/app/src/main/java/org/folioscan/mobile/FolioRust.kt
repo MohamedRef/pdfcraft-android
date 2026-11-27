@@ -145,17 +145,23 @@ internal object FolioRust {
         }
     }
 
+    private var shadowSource: Pair<ScanModelAssets.Source, ScanModelAssets.Source>? = null
     private var shadowModel: Pair<ByteArray, ByteArray>? = null
 
-    @Synchronized private fun shadowParameters(assets: android.content.res.AssetManager): Pair<ByteArray, ByteArray> {
-        shadowModel?.let { return it }
-        val graph = assets.open("pro-graphs/no-shadow.param.bin").use { it.readBytes() }
-        val weights = assets.open("pro-graphs/no-shadow.weights.bin").use { it.readBytes() }
-        return (graph to weights).also { shadowModel = it }
+    @Synchronized private fun shadowParameters(context: Context): Pair<ByteArray, ByteArray> {
+        val graph = ScanModelAssets.source(context, "pro-graphs/no-shadow.param.bin")
+        val weights = ScanModelAssets.source(context, "pro-graphs/no-shadow.weights.bin")
+        val source = graph to weights
+        if (shadowSource == source) shadowModel?.let { return it }
+        val model = requireNotNull(graph.read()) { "Missing No Shadow graph" } to
+            requireNotNull(weights.read()) { "Missing No Shadow weights" }
+        shadowSource = source
+        shadowModel = model
+        return model
     }
 
-    @JvmStatic fun shadowScores(assets: android.content.res.AssetManager, planarBgr: FloatArray): FloatArray {
-        val (graph, weights) = shadowParameters(assets)
+    @JvmStatic fun shadowScores(context: Context, planarBgr: FloatArray): FloatArray {
+        val (graph, weights) = shadowParameters(context)
         val bytes = ByteArray(planarBgr.size) { planarBgr[it].toInt().toByte() }
         return io.github.artcraftandroid.pdfcraft.core.folioShadowScores(graph, weights, bytes).toFloatArray()
     }

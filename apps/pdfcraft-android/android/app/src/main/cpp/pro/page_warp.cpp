@@ -2,17 +2,21 @@
 #include "page_background.hpp"
 #include "page_field.hpp"
 
+#ifndef PDFCRAFT_PUBLIC_OPENCV
 namespace folio_cv {
 const ArrayView& noArray() asm("_ZN2cv7noArrayEv");
 void remapImpl(const ArrayView&,const ArrayView&,const ArrayView&,const ArrayView&,int,int,const folio_page::Scalar&)
     asm("_ZN2cv5remapERKNS_11_InputArrayERKNS_12_OutputArrayES2_S2_iiRKNS_7Scalar_IdEE");
 }
+#endif
 
 namespace {
 using namespace folio;
 using namespace folio_page;
 using Bytes = std::vector<uint8_t>;
+#ifndef PDFCRAFT_PUBLIC_OPENCV
 using folio_cv::ArrayView;
+#endif
 
 float outputAspect(const std::vector<float>& xy) {
     // The ARM64 loads lane 1 of the single-channel column sum, which is always zero.
@@ -51,10 +55,16 @@ Bytes warpPage(Bytes& input,std::vector<float>& field,int w,int h,bool fillMargi
         auto coarse=header(grid,grid,13,field.data()),full=header(w,h,13,map.data());
         cvResize(&coarse,&full,1);
         auto src=header(w,h,16,input.data()),dst=header(w,h,16,output.data());
+#ifdef PDFCRAFT_PUBLIC_OPENCV
+        auto target=folio_cv::view(dst);
+        cv::remap(folio_cv::view(src), target, folio_cv::view(full), cv::noArray(),
+                  cv::INTER_LINEAR, cv::BORDER_REPLICATE);
+#else
         auto a=folio_cv::external(&src,false,true,0,nullptr),b=folio_cv::external(&dst,false,true,0,nullptr);
         auto f=folio_cv::external(&full,false,true,0,nullptr);
         ArrayView in{0x1010000,0,&a,0,0},out{0x2010000,0,&b,0,0},coords{0x1010000,0,&f,0,0};
         folio_cv::remapImpl(in,out,coords,folio_cv::noArray(),1,1,Scalar{});
+#endif
     }
     if (fillMargins) {
         Bytes outside(pixels);

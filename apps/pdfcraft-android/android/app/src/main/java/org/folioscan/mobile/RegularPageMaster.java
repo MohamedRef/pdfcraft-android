@@ -49,9 +49,11 @@ final class RegularPageMaster {
         // Store uses unique immutable source filenames; retaking a page creates a new source.
         boolean book = CaptureScenes.BOOK_LEAF.equals(saved.corners);
         boolean batch = saved.batchRender && !book;
+        String packRecipe = ScanModelAssets.renderRecipe(store.context);
         String recipe = VERSION + "|" + saved.file + "|" + source.length() + "|" + source.lastModified()
                 + "|" + saved.corners + "|" + saved.curvedCrop + "|" + saved.turns
-                + "|" + MagicProOptions.forFilter(saved.filter, saved.magicOptions);
+                + "|" + MagicProOptions.forFilter(saved.filter, saved.magicOptions)
+                + packRecipe;
         if (MagicProOptions.has(saved.magicOptions, MagicProOptions.FLATTEN) && !LearnedCorners.available(store.context))
             recipe += CurvedPage.recipe(store.context);
         recipe += trimOnly ? "|trim" : "|result|" + batch + "|" + saved.filter + "|" + saved.brightness
@@ -76,6 +78,8 @@ final class RegularPageMaster {
                         Files.write(temp.toPath(), encoded);
                     }
                 } finally { image.recycle(); }
+                if (!packRecipe.equals(ScanModelAssets.renderRecipe(store.context)))
+                    throw new IOException("Imported scanner pack changed during rendering");
                 if (!valid(temp)) throw new IOException("Failed to write the complete scan");
                 Files.move(temp.toPath(), jpeg.toPath(), StandardCopyOption.ATOMIC_MOVE,
                         StandardCopyOption.REPLACE_EXISTING);

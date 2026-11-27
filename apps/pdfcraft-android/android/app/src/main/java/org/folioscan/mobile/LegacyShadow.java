@@ -1,6 +1,6 @@
 package org.folioscan.mobile;
 
-import android.content.res.AssetManager;
+import android.content.Context;
 import android.graphics.Bitmap;
 
 /** Source reconstruction of the recovered scene routes in the selector −10 legacy processor. */
@@ -8,14 +8,14 @@ final class LegacyShadow {
     private LegacyShadow() {}
 
     /** Reconstructs the ordinary automatic selector on a decoded image. The caller owns the new page. */
-    static Bitmap renderRecoveredClass(AssetManager assets, Bitmap source) {
+    static Bitmap renderRecoveredClass(Context context, Bitmap source) {
         ProCpu.ensureLoaded();
         int width=source.getWidth(),height=source.getHeight();
         double scale=Math.min(1.0,1600.0/Math.max(width,height));
         Bitmap work=source;
         if (scale<1) work=resize(source, Math.max(1,(int)Math.rint(width*scale)), Math.max(1,(int)Math.rint(height*scale)),scale);
         try {
-            int scene=NoShadowClassifier.documentClass(assets,work);
+            int scene=NoShadowClassifier.documentClass(context,work);
             Bitmap result=work.copy(Bitmap.Config.ARGB_8888,true);
             if (result==null) throw new OutOfMemoryError("Cannot allocate processed page");
             try {

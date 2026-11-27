@@ -269,6 +269,7 @@ android {
     // The OCR AAR and the optional ARM64 scanner pack supply the same JPEG library.
     packaging.jniLibs.pickFirsts.add("lib/arm64-v8a/libjpeg.so")
     buildFeatures.buildConfig = true
+    buildFeatures.prefab = true
     namespace = "io.github.artcraftandroid.pdfcraft"
     compileSdk = 37
     // Robolectric draws the screens with the app's own resources (#462)
@@ -294,7 +295,7 @@ android {
         versionCode = appVersionCode
         versionName = appVersion
         ndk { abiFilters.addAll(rustAbis) }
-        externalNativeBuild.ndkBuild.arguments += "APP_STL=c++_static"
+        externalNativeBuild.ndkBuild.arguments += "APP_STL=c++_shared"
         val preparedCv = rootDir.resolve("local-scan-runtime/bbca24041956/jni/arm64-v8a/libopencv.so")
         if (preparedCv.isFile) externalNativeBuild.ndkBuild.arguments += "PDFCRAFT_WARP_OPENCV=${preparedCv.absolutePath}"
     }
@@ -415,6 +416,7 @@ tasks.configureEach {
 }
 
 dependencies {
+    implementation("org.opencv:opencv:4.14.0")
     implementation(files("libs/tesseract4android-4.9.0.aar"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

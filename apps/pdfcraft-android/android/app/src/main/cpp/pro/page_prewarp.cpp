@@ -1,5 +1,8 @@
 #include "page_field.hpp"
 #include "page_warp.hpp"
+#ifdef PDFCRAFT_PUBLIC_OPENCV
+#include <opencv2/imgcodecs.hpp>
+#endif
 
 extern "C" JNIEXPORT jobject JNICALL
 Java_org_folioscan_mobile_PagePrewarp_applyField(JNIEnv* env,jclass type,jobject original,jfloatArray prediction,jintArray code) {
@@ -9,7 +12,9 @@ Java_org_folioscan_mobile_PagePrewarp_applyField(JNIEnv* env,jclass type,jobject
 namespace {
 using namespace folio;
 using namespace folio_page;
+#ifndef PDFCRAFT_PUBLIC_OPENCV
 using folio_cv::ArrayView;
+#endif
 struct LocalPath {
     JNIEnv* env;
     jstring path;
@@ -21,6 +26,7 @@ struct LocalPath {
 };
 }
 
+#ifndef PDFCRAFT_PUBLIC_OPENCV
 namespace folio_cv {
 struct StringStorage { void* data=nullptr; size_t length=0; };
 char* allocateString(StringStorage*,size_t) asm("_ZN2cv6String8allocateEm");
@@ -56,18 +62,27 @@ template<class T> T matField(const folio_cv::MatView& view,size_t off) {
     return v;
 }
 }
+#endif
 
-extern "C" int cvFindHomography(const CvMat*,const CvMat*,CvMat*,int,double,CvMat*,int,double);
 extern "C" void cvWarpPerspective(const void*,void*,const CvMat*,int,folio_page::Scalar);
 
 extern "C" JNIEXPORT void JNICALL
 Java_org_folioscan_mobile_MagicProPageCache_trimFile(JNIEnv* env,jclass type,jstring source,jstring dest,jfloatArray normalized) {
     try {
         LocalPath srcPath(env,source),dstPath(env,dest);
+#ifdef PDFCRAFT_PUBLIC_OPENCV
+        auto src=cv::imread(srcPath.text,cv::IMREAD_COLOR);
+        int h=src.rows,w=src.cols;
+        auto data=src.data;
+        size_t stride=src.step[0];
+#else
         InputName name(srcPath.text);
         SourceMat src{folio_cv::readFile(name.value,1)};
         int h=matField<int>(src.view,8),w=matField<int>(src.view,12);
         auto data=matField<uint8_t*>(src.view,16);
+        const auto* step=matField<const size_t*>(src.view,72);
+        size_t stride=step ? *step : 0;
+#endif
         require(data && h>0 && w>0,"Cannot decode source JPEG");
         require(normalized && env->GetArrayLength(normalized)==8,"Missing page crop");
         jmethodID geometry=env->GetStaticMethodID(type,"trimGeometry","([FII)[I");
@@ -84,17 +99,20 @@ Java_org_folioscan_mobile_MagicProPageCache_trimFile(JNIEnv* env,jclass type,jst
         auto f=header(1,4,13,from),t=header(1,4,13,to);
         double coefficients[9]={};
         auto matrix=header(3,3,6,coefficients);
-        require(cvFindHomography(&f,&t,&matrix,0,3.0,nullptr,2000,.995)!=0,"Invalid crop homography");
-        const size_t* step=matField<const size_t*>(src.view,72);
-        require(step && *step<=INT32_MAX,"Unsupported source stride");
-        auto sourceBgr=header(w,h,16,data,int(*step)),targetBgr=header(dw,dh,16,cropped.data());
+        require(folio_cv::homography(f,t,matrix),"Invalid crop homography");
+        require(stride>=size_t(w)*3 && stride<=INT32_MAX,"Unsupported source stride");
+        auto sourceBgr=header(w,h,16,data,int(stride)),targetBgr=header(dw,dh,16,cropped.data());
         cvWarpPerspective(&sourceBgr,&targetBgr,&matrix,9,{{255,255,255,0}});
+#ifdef PDFCRAFT_PUBLIC_OPENCV
+        require(cv::imwrite(dstPath.text,folio_cv::view(targetBgr)),"Cannot save trimmed page");
+#else
         InputName output(dstPath.text);
         auto target=folio_cv::external(&targetBgr,false,true,0,nullptr);
         const ArrayView image{0x1010000,0,&target,0,0};
         // The original file entry creates a cv::String and empty vector of JPEG
         // options, then calls cv::imwrite directly with a Mat input (RVA 0x1bf78).
         require(folio_cv::writeFile(output.value,image,std::vector<int>{}),"Cannot save trimmed page");
+#endif
     } catch (const std::exception& error) { report(env,error.what()); }
 }
 
@@ -102,11 +120,18 @@ extern "C" JNIEXPORT jobject JNICALL
 Java_org_folioscan_mobile_MagicProPageCache_readFull(JNIEnv* env,jclass type,jstring path) {
     try {
         LocalPath file(env,path);
+#ifdef PDFCRAFT_PUBLIC_OPENCV
+        auto decoded=cv::imread(file.text,cv::IMREAD_COLOR);
+        int h=decoded.rows,w=decoded.cols;
+        const auto* data=decoded.data;
+        const auto* step=decoded.step.p;
+#else
         InputName name(file.text);
         SourceMat decoded{folio_cv::readFile(name.value,1)};
         int h=matField<int>(decoded.view,8),w=matField<int>(decoded.view,12);
         const auto* data=matField<const uint8_t*>(decoded.view,16);
         const auto* step=matField<const size_t*>(decoded.view,72);
+#endif
         area(w,h);
         require(data && step && *step>=size_t(w)*3,"Cannot decode cached page");
         jmethodID factory=env->GetStaticMethodID(type,"allocate","(II)Landroid/graphics/Bitmap;");

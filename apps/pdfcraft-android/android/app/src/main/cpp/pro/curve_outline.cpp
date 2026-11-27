@@ -6,6 +6,9 @@
 namespace folio_curve {
 constexpr int side = 240;
 constexpr int samplesPerEdge = 20;
+#ifdef PDFCRAFT_PUBLIC_OPENCV
+using Point = cv::Point;
+#else
 struct Point {
     int x, y;
     Point() = default;
@@ -15,18 +18,23 @@ struct Point {
     Point& operator=(const Point&) = default;
 };
 static_assert(sizeof(Point) == 8);
+#endif
 struct Scalar { double val[4]; };
+#ifndef PDFCRAFT_PUBLIC_OPENCV
 using Array = folio_cv::ArrayView;
+#endif
 using Line = std::vector<Point>;
 using Contours = std::vector<Line>;
 using Outline = std::array<Point, 4*samplesPerEdge>;
 
+#ifndef PDFCRAFT_PUBLIC_OPENCV
 void findContours(Array const&, Array const&, int, int, Point)
     asm("_ZN2cv12findContoursERKNS_17_InputOutputArrayERKNS_12_OutputArrayEiiNS_6Point_IiEE");
 void approxPoly(Array const&, Array const&, double, bool)
     asm("_ZN2cv12approxPolyDPERKNS_11_InputArrayERKNS_12_OutputArrayEdb");
 double arcLength(Array const&, bool) asm("_ZN2cv9arcLengthERKNS_11_InputArrayEb");
 double contourArea(Array const&, bool) asm("_ZN2cv11contourAreaERKNS_11_InputArrayEb");
+#endif
 extern "C" void cvFillPoly(void*,Point**,const int*,int,Scalar,int,int);
 extern "C" int cvSolve(const void*,const void*,void*,int);
 
@@ -89,19 +97,31 @@ bool largestPaper(const std::vector<float>& probabilities,int w,int h,Line& pape
     resize(square,side,side,mask,w,h,1,0);
     if(std::count(mask.begin(),mask.end(),uint8_t(255))*5<int(mask.size())) return false;
     auto header=bytes(mask,w,h);
-    auto mat=folio_cv::external(&header,false,true,0,nullptr);
     Contours contours;
+#ifdef PDFCRAFT_PUBLIC_OPENCV
+    cv::findContours(folio_cv::view(header),contours,cv::RETR_EXTERNAL,cv::CHAIN_APPROX_NONE);
+#else
+    auto mat=folio_cv::external(&header,false,true,0,nullptr);
     Array input{0x3010000,0,&mat,0,0},output{int(0x8204000cU),0,&contours,0,0};
     findContours(input,output,0,1,{0,0}); // RETR_EXTERNAL, CHAIN_APPROX_NONE
+#endif
     double largest=0; Line* best=nullptr;
     for(auto& line:contours) {
+#ifdef PDFCRAFT_PUBLIC_OPENCV
+        double area=cv::contourArea(line);
+#else
         double area=contourArea({int(0x8103000cU),0,&line,0,0},false);
+#endif
         if(area>largest) { largest=area; best=&line; }
     }
     if(!best || best->size()<samplesPerEdge) return false;
     Line four;
+#ifdef PDFCRAFT_PUBLIC_OPENCV
+    cv::approxPolyDP(*best,four,0.055*cv::arcLength(*best,true),true);
+#else
     Array outline{int(0x8103000cU),0,best,0,0}, approx{int(0x8203000cU),0,&four,0,0};
     approxPoly(outline,approx,0.055*arcLength(outline,true),true);
+#endif
     if(four.size()!=4) return false;
     paper.swap(*best);
     return true;
@@ -262,7 +282,7 @@ Java_org_folioscan_mobile_CurvedOutline_raster(JNIEnv* env,jclass,jintArray poin
 }
 
 namespace {
-extern "C" int cvFindHomography(const CvMat*,const CvMat*,CvMat*,int,double,CvMat*,int,double);
+
 extern "C" void cvWarpPerspective(const void*,void*,const CvMat*,int,Scalar);
 
 // The CV_WARP_FILL_OUTLIERS bit in OpenCV's C wrapper selects BORDER_CONSTANT.
@@ -287,7 +307,7 @@ bool perspective(JNIEnv* env, jobject source, jintArray corners, jobject target,
     cvInitMatHeader(&src,4,1,13,from.data(),2*sizeof(float));
     cvInitMatHeader(&dst,4,1,13,to.data(),2*sizeof(float));
     cvInitMatHeader(&matrix,3,3,6,coefficients,3*sizeof(double));
-    if (!cvFindHomography(&src,&dst,&matrix,0,3.,nullptr,2000,.995)) return false;
+    if (!folio_cv::homography(src,dst,matrix)) return false;
 
     if (outline) {
         folio::require(env->GetArrayLength(outline) == 160, "Invalid page outline");
@@ -393,10 +413,14 @@ Java_org_folioscan_mobile_BookSpread_fillEdgeFingers(JNIEnv* env,jclass,jobject 
             }
         }
         auto header=bytes(dilated,w,h);
-        auto mat=folio_cv::external(&header,false,true,0,nullptr);
         Contours contours;
+#ifdef PDFCRAFT_PUBLIC_OPENCV
+        cv::findContours(folio_cv::view(header),contours,cv::RETR_EXTERNAL,cv::CHAIN_APPROX_SIMPLE);
+#else
+        auto mat=folio_cv::external(&header,false,true,0,nullptr);
         Array in{0x3010000,0,&mat,0,0},out{int(0x8204000cU),0,&contours,0,0};
         findContours(in,out,0,2,{0,0});
+#endif
         std::fill(mask.begin(),mask.end(),0);
         auto selected=bytes(mask,w,h);
         bool any=false;

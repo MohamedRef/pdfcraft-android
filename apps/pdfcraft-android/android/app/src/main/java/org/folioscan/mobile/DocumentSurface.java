@@ -151,7 +151,7 @@ final class DocumentSurface {
             tile.setLayoutParams(new AbsListView.LayoutParams(-1, height));
             int viewWidth = parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight();
             int previewPixels = Math.max(height, multi ? viewWidth/2 : viewWidth);
-            String token = p.file + ":" + i + ":" + p.filter + ":" + MagicProOptions.forFilter(p.filter, p.magicOptions) + ":" + p.brightness + ":" + p.contrast + ":" + p.sharpness + ":" + previewPixels;
+            String token = p.file + ":" + i + ":" + p.filter + ":" + MagicProOptions.forFilter(p.filter, p.magicOptions) + ":" + p.brightness + ":" + p.contrast + ":" + p.sharpness + ":" + previewPixels + ScanModelAssets.renderRecipe(a);
             iv.setTag(token);
             a.worker.execute(
                 () -> {

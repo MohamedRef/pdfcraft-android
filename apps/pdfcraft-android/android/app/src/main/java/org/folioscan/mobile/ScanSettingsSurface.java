@@ -60,6 +60,32 @@ final class ScanSettingsSurface {
     language.setGravity(Gravity.CENTER_VERTICAL);
     language.setOnClickListener(v -> a.chooseOcrLanguage());
     content.addView(language, new LinearLayout.LayoutParams(-1, a.dp(60)));
+
+    if (!android.os.Process.is64Bit() || !java.util.Arrays.asList(android.os.Build.SUPPORTED_ABIS).contains("arm64-v8a")) return;
+    TextView packTitle = a.text(a.getString(R.string.scan_caption_local_scan_pack), 16,
+        ScanActivity.INK, true);
+    packTitle.setGravity(Gravity.CENTER_VERTICAL);
+    content.addView(packTitle, new LinearLayout.LayoutParams(-1, a.dp(48)));
+    TextView packStatus = a.text(a.getString(R.string.scan_caption_checking_scan_pack),
+        14, Color.DKGRAY, false);
+    packStatus.setGravity(Gravity.CENTER_VERTICAL);
+    content.addView(packStatus, new LinearLayout.LayoutParams(-1, a.dp(36)));
+    TextView importPack = a.text(a.getString(R.string.scan_caption_import_local_scan_pack),
+        16, ScanActivity.INK, false);
+    importPack.setGravity(Gravity.CENTER_VERTICAL);
+    importPack.setPadding(a.dp(12), 0, a.dp(12), 0);
+    importPack.setBackground(a.getDrawable(android.R.drawable.btn_default));
+    importPack.setOnClickListener(v -> a.chooseLocalScanPack());
+    content.addView(importPack, new LinearLayout.LayoutParams(-1, a.dp(52)));
+    a.worker.execute(() -> {
+      boolean installed = LocalScanPack.installed(a);
+      a.handler.post(() -> {
+        if (!a.isFinishing() && !a.isDestroyed() && packStatus.isAttachedToWindow())
+          packStatus.setText(installed
+              ? R.string.scan_caption_scan_pack_installed_status
+              : R.string.scan_caption_scan_pack_not_installed);
+      });
+    });
   }
 
   private void option(int title, boolean current, Consumer<Boolean> changed) {
