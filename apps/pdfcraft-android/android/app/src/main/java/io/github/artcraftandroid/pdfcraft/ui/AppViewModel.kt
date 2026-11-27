@@ -1,6 +1,6 @@
 package io.github.artcraftandroid.pdfcraft.ui
 
-import io.github.artcraftandroid.pdfcraft.ui.scan.scanApplyAutoLook
+import io.github.artcraftandroid.pdfcraft.ui.scan.SCAN_SHARED_MAX
 import io.github.artcraftandroid.pdfcraft.ui.viewer.ViewLayout
 import io.github.artcraftandroid.pdfcraft.ui.viewer.recognizeText
 import io.github.artcraftandroid.pdfcraft.ui.viewer.startCompare
@@ -90,11 +90,8 @@ data class PasswordRequest(
 /** Script alerts waiting at once, at most. */
 internal const val MAX_SCRIPT_ALERTS = 20
 
-/** The saved-state key of the scan in progress. */
-private const val SCAN_STATE = "scan"
-
-/** Where a scan session too long for the saved state is kept (#495). */
-private const val SCAN_STATE_FILE = "scan-state.txt"
+/** The saved-state key of the Add image photo being taken. */
+private const val IMAGE_SHOT_STATE = "image_shot"
 
 /**
  * The app's state: the engine, the open document, Home's lists, and the messages. [saved] keeps
@@ -1704,27 +1701,14 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     val tools = ToolsController(this)
 
     // ---- Scan and scanned-page cleanup: stay here with the scanner work ----------------------
-    /**
-     * Open the scan: the camera, or with [photos] the photo picker straight away (#617). [from]
-     * says how it began, for the log and the kept scan's page files. A scan already in progress
-     * gets the new pages added, as Import does.
-     */
-    internal fun startScan(from: io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart = io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart.Camera, photos: Boolean = false) {
-        if (scanPages.isEmpty()) io.github.artcraftandroid.pdfcraft.ui.scan.ScanCaptures.startedFrom = from
-        Diag.event(DiagArea.Scan, "scan_start", "workspace" to scanLab.options.scanWorkspace, "from" to from.id, "picker" to photos, "pages" to scanPages.size)
-        if (scanLab.options.scanWorkspace && scanPages.isEmpty() && scanRestoring == null) {
-            home.showScanner()
-            val intent = Intent(getApplication<Application>(), org.folioscan.mobile.ScanActivity::class.java)
-            intent.putExtra(org.folioscan.mobile.ScanActivity.EXTRA_INSERT, insertScanAt != null)
-            intent.action = if (photos) org.folioscan.mobile.ScanActivity.ACTION_PHOTOS else org.folioscan.mobile.ScanActivity.ACTION_CAMERA
-            intents.trySend(intent)
-            return
-        }
-        if (photos) {
-            scanSkipCamera = true
-            scanImports.trySend(Unit)
-        }
-        tools.toolScreen = ToolScreen.Scan
+    /** Open the scanner: the camera, or with [photos] the photo picker straight away (#617). */
+    internal fun startScan(photos: Boolean = false) {
+        Diag.event(DiagArea.Scan, "scan_start", "picker" to photos)
+        home.showScanner()
+        val intent = Intent(getApplication<Application>(), org.folioscan.mobile.ScanActivity::class.java)
+        intent.putExtra(org.folioscan.mobile.ScanActivity.EXTRA_INSERT, insertScanAt != null)
+        intent.action = if (photos) org.folioscan.mobile.ScanActivity.ACTION_PHOTOS else org.folioscan.mobile.ScanActivity.ACTION_CAMERA
+        intents.trySend(intent)
     }
 
     internal fun openScanLibrary() {
@@ -1751,33 +1735,21 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     /** Pictures shared from another app (#617): a scan with them as its pages, in the order shared. */
     fun startScanShared(uris: List<Uri>) {
-        if (scanPages.isEmpty()) io.github.artcraftandroid.pdfcraft.ui.scan.ScanCaptures.startedFrom = io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart.Shared
-        Diag.event(DiagArea.Scan, "scan_start", "workspace" to scanLab.options.scanWorkspace, "from" to "shared", "picker" to false, "pages" to scanPages.size, "shared" to uris.size)
-        if (uris.size > io.github.artcraftandroid.pdfcraft.ui.scan.SCAN_SHARED_MAX) tell(text(R.string.scan_shared_first, io.github.artcraftandroid.pdfcraft.ui.scan.SCAN_SHARED_MAX))
-        if (scanLab.options.scanWorkspace && scanPages.isEmpty() && scanRestoring == null && uris.isNotEmpty()) {
-            val items = ArrayList(uris.take(io.github.artcraftandroid.pdfcraft.ui.scan.SCAN_SHARED_MAX))
-            val intent = Intent(getApplication<Application>(), org.folioscan.mobile.ScanActivity::class.java)
-            intent.type = "image/*"
-            if (items.size == 1) {
-                intent.action = Intent.ACTION_SEND
-                intent.putExtra(Intent.EXTRA_STREAM, items.first())
-            } else {
-                intent.action = Intent.ACTION_SEND_MULTIPLE
-                intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, items)
-            }
-            intents.trySend(intent)
-            return
+        Diag.event(DiagArea.Scan, "scan_start", "from" to "shared", "shared" to uris.size)
+        if (uris.size > SCAN_SHARED_MAX) tell(text(R.string.scan_shared_first, SCAN_SHARED_MAX))
+        if (uris.isEmpty()) return
+        val items = ArrayList(uris.take(SCAN_SHARED_MAX))
+        val intent = Intent(getApplication<Application>(), org.folioscan.mobile.ScanActivity::class.java)
+        intent.type = "image/*"
+        if (items.size == 1) {
+            intent.action = Intent.ACTION_SEND
+            intent.putExtra(Intent.EXTRA_STREAM, items.first())
+        } else {
+            intent.action = Intent.ACTION_SEND_MULTIPLE
+            intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, items)
         }
-        scanSkipCamera = true
-        scanShared.trySend(uris.take(io.github.artcraftandroid.pdfcraft.ui.scan.SCAN_SHARED_MAX))
-        tools.toolScreen = ToolScreen.Scan
+        intents.trySend(intent)
     }
-
-    /** The scan opened on the picker or on shared pictures (#617): the camera does not open by itself. */
-    internal var scanSkipCamera by mutableStateOf(false)
-
-    /** Pictures shared to the app, waiting for the scan's importer (#617). */
-    val scanShared = Channel<List<Uri>>(Channel.CONFLATED)
 
     /**
      * Native 0.19.0 scanned-page cleanup. Bounded UI page scope, explicit confirm,
@@ -1834,11 +1806,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** File pickers for the activity: what the files are for, the types, and whether several may be picked. */
     val filePicks = Channel<FilePickKind>(Channel.BUFFERED)
 
-    /** Photos for Scan: the activity has the camera app write each into this file. */
+    /** The Add image photo: the activity has the camera app write it into this file. */
     val cameraShots = Channel<File>(Channel.BUFFERED)
-
-    /** Import on the scan's document screen (#460): the activity opens the photo picker. */
-    val scanImports = Channel<Unit>(Channel.CONFLATED)
 
     /** The files gathered for Combine, in order. */
     val combineFiles = androidx.compose.runtime.mutableStateListOf<PickedFile>()
@@ -1858,88 +1827,53 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     internal var batesPendingPick: Long? = null
     internal var batesTask: kotlinx.coroutines.Job? = null
 
-    /** The pages scanned so far. */
-    val scanPages = androidx.compose.runtime.mutableStateListOf<ScanPage>()
-
-    /** The scan's file name (without .pdf), set when its first page is taken and changeable before saving. */
-    var scanName by mutableStateOf("")
-
-    /** Whether this build can flatten curled pages (#302): its flattening model is installed. */
-    var scanCanFlatten by mutableStateOf(false)
-        internal set
-
-    internal var shotFile: File? = null
-
-    /** The scanner's screens in steps (#455): Adjust borders after a photo (#458). */
-    internal val scanSteps = io.github.artcraftandroid.pdfcraft.ui.scan.ScanStepsController()
-    internal var retakeIndex: Int? = null
-
-    /** Whether the photo being taken replaces a page (Retake): the in-app camera then takes just the one (#294). */
-    internal val scanRetaking: Boolean get() = retakeIndex != null
-
-    // A scan Android closed the app in the middle of, while the camera app was in front, carries on
-    // when the photo comes back (#38): what it needs is kept in the saved state, read when it's saved.
-    private var scanRestoring: String? = null
-    internal val scanRestore: kotlinx.coroutines.Job? = saved.get<android.os.Bundle>(SCAN_STATE)?.getString(SCAN_STATE)
-        ?.let { kept -> io.github.artcraftandroid.pdfcraft.ui.scan.scanStateRead(kept, File(app.cacheDir, SCAN_STATE_FILE)) }
-        ?.let { text -> ScanSession.decode(text)?.let { restoreScan(text, it) } }
+    /** The Add image photo being taken by the camera app; kept in the saved state while the camera is in front (#38). */
+    internal var shotFile: File? = saved.get<android.os.Bundle>(IMAGE_SHOT_STATE)?.getString(IMAGE_SHOT_STATE)?.let(::File)
 
     init {
-        saved.setSavedStateProvider(SCAN_STATE) {
-            // a scan whose marks (#495) make it too long for the saved state goes into a file, and the state names it
-            val text = (scanRestoring ?: scanSession()?.encode())?.let { io.github.artcraftandroid.pdfcraft.ui.scan.scanStateWrite(it, File(getApplication<Application>().cacheDir, SCAN_STATE_FILE)) }
-            android.os.Bundle().apply { putString(SCAN_STATE, text) }
+        saved.setSavedStateProvider(IMAGE_SHOT_STATE) {
+            android.os.Bundle().apply { putString(IMAGE_SHOT_STATE, shotFile?.path) }
         }
     }
 
-    /** The scan in progress (or the Add image photo being taken); null when there is none. */
-    private fun scanSession(): ScanSession? {
-        if (shotFile == null && scanPages.isEmpty()) return null
-        return ScanSession(shotFile?.path, retakeIndex, editor.imageShot, scanName, scanPages.map { ScanSession.Page(it.file.path, it.corners, it.found, it.turns, it.preset, it.book?.encode(), it.look, it.flatten, it.auto, it.marks, review = io.github.artcraftandroid.pdfcraft.ui.scan.scanPageReview(it, it.file.absolutePath in scanSteps.searched).id) })
-    }
-
-    internal fun restoreScan(text: String, session: ScanSession): kotlinx.coroutines.Job {
-        scanRestoring = text
-        shotFile = session.shot?.let(::File)
-        retakeIndex = session.retake
-        editor.imageShot = session.forImage
-        scanName = session.name
-        return viewModelScope.launch {
-            val pages = withContext(Dispatchers.IO) {
-                // the two halves of a book spread share a photo, so each photo's thumbnail is made once
-                val thumbs = HashMap<String, androidx.compose.ui.graphics.ImageBitmap?>()
-                session.pages.mapNotNull { p -> File(p.path).let { f -> thumbs.getOrPut(p.path) { scanThumb(f) }?.let { ScanPage(f, it, p.corners, p.found, turns = p.turns, preset = p.preset, book = io.github.artcraftandroid.pdfcraft.ui.scan.ScanBookHalf.decode(p.book), flatten = p.flatten ?: true.takeIf { session.flatten }, look = p.look ?: io.github.artcraftandroid.pdfcraft.ui.scan.ScanPageLook(), auto = p.auto, marks = p.marks, uncropped = io.github.artcraftandroid.pdfcraft.ui.scan.scanRestoredUncropped(p.corners, p.found, io.github.artcraftandroid.pdfcraft.ui.scan.ScanBookHalf.decode(p.book), io.github.artcraftandroid.pdfcraft.ui.scan.ScanCaptures.of(p.path)?.straightened == true),
-                    // what the draft knew of the page's borders (#783); a draft from before it knew nothing
-                    reviewKept = io.github.artcraftandroid.pdfcraft.ui.scan.ScanReviewState.of(p.review) ?: io.github.artcraftandroid.pdfcraft.ui.scan.ScanReviewState.Unknown) } } }
+    /** The camera app came back from the Add image photo: [ok] when it took it. */
+    internal fun onImagePhoto(ok: Boolean) {
+        val f = shotFile ?: return
+        shotFile = null
+        editor.imageShot = false
+        // after Android closed the app, the document the picture was for isn't open any more
+        if (!ok || !f.isFile || f.length() == 0L || editor.imageFor == null) {
+            f.delete()
+            editor.imageFor = null
+            editor.imageAt = null
+            return
+        }
+        // turned upright as the camera meant it (the page keeps no orientation tag), then placed
+        viewModelScope.launch {
+            val upright = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bmp = android.graphics.BitmapFactory.decodeFile(f.absolutePath)?.let { rotateForExif(f, it) } ?: return@runCatching f
+                    val out = File(f.parentFile, "upright-${f.name}")
+                    out.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+                    out
+                }.getOrDefault(f)
             }
-            // the scanner's models before any reopened page is made (#764): after the app starts
-            // again only a searched photo prepared them, so a scan opened from Recent scans or the
-            // viewer was made with no automatic turn and no flattening network
-            prepareScanModels()
-            scanPages.addAll(pages)
-            scanRestoring = null
-            // back on the Scan screen with its pages (with none, it would open the camera itself)
-            if (pages.isNotEmpty() && tools.toolScreen == null) tools.toolScreen = ToolScreen.Scan
+            editor.addImage(Uri.fromFile(upright))
         }
     }
 
-    /**
-     * The scanner's models unpacked and handed to the engine (the log's `model_files` and
-     * `model_states`), and whether flattening is among them (#764). Cheap once done: the files are
-     * only copied when they changed. Nothing without an engine.
-     */
-    internal suspend fun prepareScanModels() {
-        val eng = engine ?: application.engine.await().getOrNull() ?: return
-        withContext(Dispatchers.IO) { runCatching { eng.prepareOcrModels(getApplication()) } }
-        if (!scanCanFlatten) {
-            scanCanFlatten = withContext(Dispatchers.Default) { runCatching { io.github.artcraftandroid.pdfcraft.core.scanCanFlatten() }.getOrDefault(false) }
-        }
-    }
-
-    /** A scanned photo, small and upright, for the Scan screen; null when it can't be read. */
-    internal fun scanThumb(f: File): androidx.compose.ui.graphics.ImageBitmap? {
-        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
-        return android.graphics.BitmapFactory.decodeFile(f.absolutePath, opts)?.let { rotateForExif(f, it) }?.asImageBitmap()
+    private fun rotateForExif(f: File, bmp: android.graphics.Bitmap): android.graphics.Bitmap {
+        val deg = runCatching {
+            when (androidx.exifinterface.media.ExifInterface(f.absolutePath).getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        }.getOrDefault(0f)
+        if (deg == 0f) return bmp
+        val m = android.graphics.Matrix().apply { postRotate(deg) }
+        return android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
     }
 
     /** Scan's pages go into this document at this (1-based) position instead of a new PDF. */
@@ -2209,197 +2143,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     val docTools = DocumentToolsController(this)
 
-    // ---- Scan ---------------------------------------------------------------------------------
-
-    /** Book mode (#303): whether photos are cut into a spread's two pages, and their order. */
-    internal val scanBook by lazy {
-        io.github.artcraftandroid.pdfcraft.ui.scan.ScanBookController(settings.appPrefs) {
-            getApplication<Application>().resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
-        }
-    }
-
-    /** Where Save writes each scanned page's straightened image (removed when the scan ends). */
-    internal fun scanPageDir() = File(getApplication<Application>().cacheDir, "scan")
-
-    // ---- Scan: the page as it will be saved (#301) ---------------------------------------------
-
-    /** The latest page preview made for the scan screen, and the request it answers. */
-    internal class ScanPreviewShown(
-        val key: ScanPreviewKey,
-        val image: androidx.compose.ui.graphics.ImageBitmap,
-        val quarterTurns: Int,
-        /** The page came out flattened, by the network or from its lines of text (#466). */
-        val flattened: Boolean,
-        /** The kind of document Clean scan took the page for (#299); null for the other filters or with the option off. */
-        val kind: io.github.artcraftandroid.pdfcraft.core.ScanPageKind? = null,
-        /** What removing fingers did to the page (#466); null when it did not run. */
-        val fingers: io.github.artcraftandroid.pdfcraft.core.ScanFingers? = null,
-    )
-
-    internal var scanPreview by mutableStateOf<ScanPreviewShown?>(null)
-        internal set
-
-    /** The request whose preview could not be made (the screen then shows the photo, without waiting). */
-    internal var scanPreviewFailed by mutableStateOf<ScanPreviewKey?>(null)
-        internal set
-
-    /** Previews run one at a time, off the main thread and away from saving; the latest asked for wins. */
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    internal val scanPreviewDispatcher = Dispatchers.Default.limitedParallelism(1)
-    /** The background queue's two lanes when it makes two pages at once (#549); with one it uses [scanPreviewDispatcher]. */
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    internal val scanQueueDispatcher = Dispatchers.Default.limitedParallelism(2)
-    internal var scanPreviewJob: kotlinx.coroutines.Job? = null
-    /** Tells the native preview running now to stop when a newer one is asked for (#301). */
-    internal var scanPreviewStop: io.github.artcraftandroid.pdfcraft.core.ScanCancel? = null
-    /** The request asked for last: a preview of anything else is out of date when it arrives. */
-    internal var scanPreviewWanted: ScanPreviewKey? = null
-
-    /** The native request for [page]'s preview: the queue (#465) and the screen ask the same. */
-    internal fun scanPreviewRequest(page: ScanPage, flatten: Boolean, lab: ScanLab, autoUpright: Boolean, autoFlatten: Boolean = false, paperHint: io.github.artcraftandroid.pdfcraft.core.ScanPaper? = scanPaperHint(page, lab), cardPaper: Boolean = scanCardPaper(page, lab)): io.github.artcraftandroid.pdfcraft.core.ScanPageRequest =
-        scanPageRequest(page.file.absolutePath, page.corners, page.look.filter, flatten, lab, "", page.turns, autoUpright, io.github.artcraftandroid.pdfcraft.ui.scan.scanPresetFor(page, lab), page.finding?.curvedSides ?: 0, page.finding?.curvedOpposite ?: false, page.book != null, page.look.strength, page.look.paper, autoFlatten, io.github.artcraftandroid.pdfcraft.ui.scan.scanRemovesFingers(lab, page.auto), markup = io.github.artcraftandroid.pdfcraft.ui.scan.scanNativeMarkup(io.github.artcraftandroid.pdfcraft.ui.scan.scanMarksFor(page, lab)), paperHint = paperHint, cardPaper = cardPaper, tone = page.look.tone)
-
-    /** The scan's own paper for [page] (#759): the paper most of the other sure pages were made at; null for none. */
-    internal fun scanPaperHint(page: ScanPage, lab: ScanLab = scanLab.options): io.github.artcraftandroid.pdfcraft.core.ScanPaper? =
-        io.github.artcraftandroid.pdfcraft.ui.scan.scanPaperHintFor(page, scanPages, { pageQueue.paperOf(it) }, lab)
-
-    /** Whether [page] may be matched to ID card (#759): only from a sure outline, with the testing option on. */
-    internal fun scanCardPaper(page: ScanPage, lab: ScanLab = scanLab.options): Boolean = io.github.artcraftandroid.pdfcraft.ui.scan.scanCardPaperFor(page, lab)
-
-    /** Whether the automatic look decides [page]'s flattening (#466). */
-    internal fun scanAutoFlattens(page: ScanPage, lab: ScanLab = scanLab.options): Boolean =
-        io.github.artcraftandroid.pdfcraft.ui.scan.scanAutoFlattens(page.flatten, lab)
-
-    /** Admit photos in capture or picker order, before their independent border searches. */
-    internal val scanPhotoAdmission = kotlinx.coroutines.sync.Mutex()
-
-    /** Every page of the scan made in the background (#465). */
-    internal val pageQueue = ScanPageQueue(this)
-
-    /** Every page of the scan made at full size before Save (#504). */
-    internal val fullPages = ScanFullPages(this)
-
-    /** The Markup screen (#495): the page open in it, and the question before a change that clears marks. */
-    internal val scanMarkup = io.github.artcraftandroid.pdfcraft.ui.scan.ScanMarkupState()
-
     /** Unlock PDF (#517). */
     internal val unlock = UnlockState()
-
-    /** Borders and looks for several pages in one pass (#515). */
-    internal val scanBatch = io.github.artcraftandroid.pdfcraft.ui.scan.ScanBatchState()
-
-    /** What the last preview of each photo was, for a kept scan's page file. */
-    internal val scanPreviewStats = java.util.concurrent.ConcurrentHashMap<String, ScanTestPreview>()
-
-    // ---- Scan: the looks strip and the comparison with the original (#301) --------------------
-
-    /** Each look of the page shown, small, for the looks strip; the look the page has shows its own preview instead. */
-    internal val scanTiles = androidx.compose.runtime.mutableStateMapOf<ScanFilter, androidx.compose.ui.graphics.ImageBitmap>()
-
-    /** The page (in the Original look) the tiles and [scanCompare] are of; anything else is out of date. */
-    internal var scanTilesFor by mutableStateOf<ScanPreviewKey?>(null)
-        internal set
-
-    /** The page in the Original look at full preview size, shown while a finger is held on the preview. */
-    internal var scanCompare by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
-        internal set
-
-    internal var scanTilesJob: kotlinx.coroutines.Job? = null
-    internal var scanTilesStop: io.github.artcraftandroid.pdfcraft.core.ScanCancel? = null
-
-    // ---- Scan: a sharper page while zoomed in (#301) -------------------------------------------
-
-    /** The page shown at [SCAN_DETAIL_SIDE], for looking closer; the key says which page and look it is. */
-    internal var scanDetail by mutableStateOf<Pair<ScanPreviewKey, androidx.compose.ui.graphics.ImageBitmap>?>(null)
-        internal set
-    internal var scanDetailJob: kotlinx.coroutines.Job? = null
-    internal var scanDetailWanted: ScanPreviewKey? = null
-
-    /**
-     * Save the scanned pages as a PDF, each with its own look (#301), or insert them where Organize asked.
-     * Each photo is decoded once, straightened to the page's true proportions (#293), given the
-     * look and encoded once natively (#287); a page that can't be processed goes in as the camera
-     * took it. A page whose Flatten page switch is on is drawn flat by the flattening network
-     * first (#302); that is the person's choice for each page, never made for them. Cancel stops between
-     * pages and leaves the scan as it was (#200, #301).
-     */
-    /** The request that makes [page] as it goes into the PDF, written to [out]: one for Save, Share and Save to gallery. */
-    internal fun scanRequestFor(page: ScanPage, out: File, turns: Int?, lab: ScanLab, autoUpright: Boolean) = scanPageRequest(
-        page.file.absolutePath, page.corners, page.look.filter, io.github.artcraftandroid.pdfcraft.ui.scan.scanPageFlattens(page.flatten, scanCanFlatten), lab,
-        out.absolutePath, turns, autoUpright, io.github.artcraftandroid.pdfcraft.ui.scan.scanPresetFor(page, lab), page.finding?.curvedSides ?: 0,
-        page.finding?.curvedOpposite ?: false, page.book != null, page.look.strength, page.look.paper,
-        markup = io.github.artcraftandroid.pdfcraft.ui.scan.scanNativeMarkup(io.github.artcraftandroid.pdfcraft.ui.scan.scanMarksFor(page, lab)),
-        paperHint = scanPaperHint(page, lab), cardPaper = scanCardPaper(page, lab),
-        tone = page.look.tone,
-    )
-
-    /**
-     * The turn and document type [page] showed, which Save keeps (#465); null when it showed none
-     * of its own or pages are not made in the background.
-     */
-    internal fun scanShownOf(page: ScanPage, lab: ScanLab): io.github.artcraftandroid.pdfcraft.ui.scan.ScanShownDecisions? =
-        pageQueue.readyOf(page)?.takeIf { lab.backgroundPages && lab.preview }?.let { m ->
-            io.github.artcraftandroid.pdfcraft.ui.scan.scanShownDecisions(page.turns, m.turns, io.github.artcraftandroid.pdfcraft.ui.scan.scanKindSource(page, lab), m.kind?.preset)
-        }
-
-    /**
-     * The native request Save makes for [page], written to [out], turned [turns] (#339) and keeping
-     * what it showed ([shown], #465). Pages made at full size ahead of Save (#504) are made from it
-     * too, so Save can take them when it would ask the same.
-     */
-    internal fun scanSaveRequest(page: ScanPage, out: String, turns: Int?, shown: io.github.artcraftandroid.pdfcraft.ui.scan.ScanShownDecisions?, lab: ScanLab, autoUpright: Boolean, size: String = scanSizeNow(lab)): io.github.artcraftandroid.pdfcraft.core.ScanPageRequest {
-        val flatten = io.github.artcraftandroid.pdfcraft.ui.scan.scanPageFlattens(page.flatten, scanCanFlatten)
-        val preset = shown?.preset ?: io.github.artcraftandroid.pdfcraft.ui.scan.scanPresetFor(page, lab)
-        return scanPageRequest(page.file.absolutePath, page.corners, page.look.filter, flatten, lab, out, turns, autoUpright, preset, page.finding?.curvedSides ?: 0, page.finding?.curvedOpposite ?: false, page.book != null, page.look.strength, page.look.paper, scanAutoFlattens(page, lab), io.github.artcraftandroid.pdfcraft.ui.scan.scanRemovesFingers(lab, page.auto), markup = io.github.artcraftandroid.pdfcraft.ui.scan.scanNativeMarkup(io.github.artcraftandroid.pdfcraft.ui.scan.scanMarksFor(page, lab)), size = size, paperHint = scanPaperHint(page, lab), cardPaper = scanCardPaper(page, lab), tone = page.look.tone)
-    }
-
-    /** The size Save stores pages at (#505): [chosen] on the sheet, else the one remembered; a testing option may set one for every save. */
-    internal fun scanSizeNow(lab: ScanLab, chosen: String? = null): String =
-        io.github.artcraftandroid.pdfcraft.ui.scan.scanSizeFor(lab, chosen ?: io.github.artcraftandroid.pdfcraft.ui.scan.ScanSizeSetting.get(settings.appPrefs))
-
-    /** Held while the sheet's estimate makes a page (#505): Save waits for it, so two full-size pages are never made at once. */
-    internal val scanSizeBusy = kotlinx.coroutines.sync.Mutex()
-
-    /**
-     * The first page made once and stored at each size choice (#505), for the Save sheet's
-     * estimates and "See this page as it will be saved"; null when it could not be made.
-     */
-    internal suspend fun scanSizeOptions(): Map<String, io.github.artcraftandroid.pdfcraft.core.ScanSizeOption>? {
-        val page = scanPages.firstOrNull() ?: return null
-        val lab = scanLab.options
-        val autoUpright = io.github.artcraftandroid.pdfcraft.ui.scan.ScanUprightSetting.get(settings.appPrefs)
-        val dir = scanPageDir().apply { mkdirs() }
-        val shown = scanShownOf(page, lab)
-        val request = scanSaveRequest(page, File(dir, "size-page").absolutePath, page.turns ?: shown?.turns, shown, lab, autoUpright)
-        // the first page made ahead and stored at every size (#528): the sheet opens with them at once
-        fullPages.storedOf(page, request)?.takeIf { it.keys.containsAll(ScanLab.SIZES) && it.values.all { r -> r.encoding != null } }?.let { stored ->
-            Diag.event(DiagArea.Scan, "size_options", "ms" to 0L, "reused" to true, *stored.map { (k, r) -> k + "_bytes" to r.encoding!!.bytes.toLong() }.toTypedArray())
-            return stored.mapValues { (k, r) -> io.github.artcraftandroid.pdfcraft.core.ScanSizeOption(k, r.encoding!!, r.path) }
-        }
-        return withContext(Dispatchers.Default) {
-            dir.listFiles()?.filter { it.name.startsWith("size-") }?.forEach { it.delete() }
-            val started = android.os.SystemClock.elapsedRealtime()
-            scanSizeBusy.withLock { runCatching { io.github.artcraftandroid.pdfcraft.core.scanSizeOptions(request) } }
-                .onFailure { Diag.failure(DiagArea.Scan, "scan_size_options", it) }
-                .getOrNull()
-                ?.also { options -> Diag.event(DiagArea.Scan, "size_options", "ms" to android.os.SystemClock.elapsedRealtime() - started, "reused" to false, *options.map { it.size + "_bytes" to it.encoding.bytes.toLong() }.toTypedArray()) }
-                ?.associateBy { it.size }
-        }
-    }
-
-    /** The scan's own size at each choice from the pages made ahead (#528); null unless every page is ready at every size. */
-    internal fun scanSizeTotals(): Map<String, Long>? {
-        val lab = scanLab.options
-        val autoUpright = io.github.artcraftandroid.pdfcraft.ui.scan.ScanUprightSetting.get(settings.appPrefs)
-        return io.github.artcraftandroid.pdfcraft.ui.scan.scanSizeTotals(scanPages.map { p ->
-            val shown = scanShownOf(p, lab)
-            fullPages.storedOf(p, scanSaveRequest(p, "", p.turns ?: shown?.turns, shown, lab, autoUpright))
-                ?.mapValues { (_, r) -> r.encoding?.bytes?.toLong() ?: File(r.path).length() }
-        })
-    }
-
-    /** The scan's pages saved to the gallery (#470), by key, for the kept scans' page files. */
-    internal val scanGallerySaved = mutableSetOf<String>()
 
     // ---- Home, Files: see HomeController ----
 
@@ -2417,17 +2162,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     internal val scanLab = ScanLabController(this)
 
-    // ---- Recent scans, kept to be edited again (#461): see ScanRecentController ----
+    // ---- A PDF's pages edited again in the scanner from the viewer (#877): see ViewerScanEdit ----
 
-    internal val scanRecent = ScanRecentController(this)
-
-    // ---- A saved scan edited from its PDF in the viewer (#513): see ScanViewerEditController ----
-
-    internal val scanEdit = ScanViewerEditController(this)
     internal val viewerScanEdit = ViewerScanEdit(this)
-
-    /** The page (0-based) Enhance opens on next; the scan screen takes it and sets it back to null. */
-    internal var scanShowAt by mutableStateOf<Int?>(null)
 }
 
 /** The most files Create PDF converts at once. */

@@ -30,5 +30,4 @@
     <string name="scan_lab_group_flattening">Flattening</string>
     <string name="scan_lab_group_looks">Looks</string>
     <string name="scan_lab_group_camera">Camera</string>
-    <string name="scan_lab_group_reports">Reports</string>
 </resources>

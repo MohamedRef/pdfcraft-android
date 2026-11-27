@@ -69,8 +69,6 @@ import io.github.artcraftandroid.pdfcraft.ui.PdfSwitch
 import io.github.artcraftandroid.pdfcraft.ui.SheetDivider
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import io.github.artcraftandroid.pdfcraft.ui.safeTopPadding
-import io.github.artcraftandroid.pdfcraft.ui.scan.ScanCameraSetting
-import io.github.artcraftandroid.pdfcraft.ui.scan.ScanMergeSettingRow
 import io.github.artcraftandroid.pdfcraft.ui.scan.ScanModelsSection
 import io.github.artcraftandroid.pdfcraft.ui.scan.ScanUprightSetting
 
@@ -384,29 +382,8 @@ private fun KeyboardPage(vm: AppViewModel) = Group {
 
 @Composable
 private fun ScanPage(vm: AppViewModel) = Group {
-    // which camera Scan uses (#294): the phone's camera app stays one tap away
-    ScanCameraSetting()
-    ScanMergeSettingRow()
-    // auto-capture was only in the camera and the testing options (#463)
-    io.github.artcraftandroid.pdfcraft.ui.scan.ScanAutoSetting()
     var autoUpright by remember { mutableStateOf(ScanUprightSetting.get(vm.settings.appPrefs)) }
     SettingsSwitch(stringResource(R.string.settings_scan_upright), autoUpright, { autoUpright = it; ScanUprightSetting.set(vm.settings.appPrefs, it) }, stringResource(R.string.settings_scan_upright_body))
-    // text recognition on Save PDF only when asked (#504): off to begin with
-    var saveOcr by remember { mutableStateOf(io.github.artcraftandroid.pdfcraft.ui.scan.ScanOcrSetting.get(vm.settings.appPrefs)) }
-    SettingsSwitch(stringResource(R.string.settings_scan_ocr), saveOcr, { saveOcr = it; io.github.artcraftandroid.pdfcraft.ui.scan.ScanOcrSetting.set(vm.settings.appPrefs, it) }, stringResource(R.string.settings_scan_ocr_body))
-    // saved scans kept to be edited again (#461): the switch, and what they take with Delete all
-    var keepRecent by remember { mutableStateOf(io.github.artcraftandroid.pdfcraft.ui.scan.ScanRecentSetting.get(vm.settings.appPrefs)) }
-    SettingsSwitch(stringResource(R.string.settings_scan_recent), keepRecent, { keepRecent = it; io.github.artcraftandroid.pdfcraft.ui.scan.ScanRecentSetting.set(vm.settings.appPrefs, it) }, stringResource(R.string.settings_scan_recent_body))
-    LaunchedEffect(Unit) { vm.scanRecent.refresh() }
-    val recent = vm.scanRecent.list
-    val deleteTitle = stringResource(R.string.settings_scan_recent_delete)
-    val deleteAll = rememberConfirm(deleteTitle, stringResource(R.string.common_delete), stringResource(R.string.scan_recent_delete_body)) { vm.scanRecent.deleteAll() }
-    SettingsRow(
-        deleteTitle, deleteAll,
-        summary = if (recent.isEmpty()) stringResource(R.string.settings_scan_recent_none)
-        else pluralStringResource(R.plurals.settings_scan_recent_size, recent.size, recent.size, io.github.artcraftandroid.pdfcraft.ui.viewer.formatSize(recent.sumOf { it.bytes })),
-        enabled = recent.isNotEmpty(), destructive = true,
-    )
     SheetDivider(vertical = 8.dp)
     // the scanner's models: what is installed and whether it is accepted (#289)
     ScanModelsSection(vm.engine, vm.settings.recordDiagnostics)

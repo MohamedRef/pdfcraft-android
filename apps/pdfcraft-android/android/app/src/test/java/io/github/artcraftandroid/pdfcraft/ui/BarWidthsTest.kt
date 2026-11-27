@@ -26,19 +26,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import io.github.artcraftandroid.pdfcraft.R
-import io.github.artcraftandroid.pdfcraft.ui.scan.ScanBordersBar
-import io.github.artcraftandroid.pdfcraft.ui.scan.ScanBordersFinding
-import io.github.artcraftandroid.pdfcraft.ui.scan.ScanBordersOpener
-import io.github.artcraftandroid.pdfcraft.ui.scan.ScanBordersStep
-import io.github.artcraftandroid.pdfcraft.ui.scan.ScanBordersToggle
-import io.github.artcraftandroid.pdfcraft.ui.scan.ScanDocumentBar
-import io.github.artcraftandroid.pdfcraft.ui.scan.ScanEnhanceBar
-import io.github.artcraftandroid.pdfcraft.ui.scan.ScanEnhanceBarItem
-import io.github.artcraftandroid.pdfcraft.ui.scan.ScanEraseFill
-import io.github.artcraftandroid.pdfcraft.ui.scan.ScanMarkupBars
-import io.github.artcraftandroid.pdfcraft.ui.scan.ScanMarkupTool
-import io.github.artcraftandroid.pdfcraft.ui.scan.scanEnhanceBarItems
-import io.github.artcraftandroid.pdfcraft.ui.scan.scanMarkupToolLabel
 import io.github.artcraftandroid.pdfcraft.ui.viewer.DrawToolbarBar
 import io.github.artcraftandroid.pdfcraft.ui.viewer.EditToolsRow
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkStyle
@@ -60,7 +47,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Every bottom bar of the viewer and the scanner (#538), laid out at 320, 360, 384 and 600 dp in
+ * Every bottom bar of the viewer (#538), laid out at 320, 360, 384 and 600 dp in
  * each of the app's two languages, with its optional buttons shown (Edit PDF's Paste, Draw's
  * favourites): every button is at least 48 dp wide and lies on the screen, or is brought onto it
  * by scrolling its bar. A button added to a bar then fails here instead of pushing another off the
@@ -68,9 +55,7 @@ import org.robolectric.annotation.Config
  *
  * The bars covered ([bars]): the quick toolbar; Edit PDF's bar, with and without Paste; the Pages
  * screen's three bars (organizing, exporting pages as pictures, and the plain one); Draw's bar with
- * 0 and 12 favourites; the scanner's Adjust borders bar (with and without Retake), its Enhance bar
- * (both orders), its document bar (plain, without Share, selecting, selecting several to adjust)
- * and its Markup tools. Tool sub-toolbars ([io.github.artcraftandroid.pdfcraft.ui.viewer.SubToolbar])
+ * 0 and 12 favourites. (The scanner's bars went with the Compose scanner, #877.) Tool sub-toolbars ([io.github.artcraftandroid.pdfcraft.ui.viewer.SubToolbar])
  * scroll by design and are not listed; text formatting and object selection bars scroll too.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -87,25 +72,8 @@ class BarWidthsTest {
 
     private fun bars(prefs: ToolPrefs, ctl: ViewerController): List<Bar> {
         val quickTools = QuickTool.DEFAULT_BAR
-        val borders = { retake: Boolean ->
-            ScanBordersStep(1, 1, ScanBordersOpener.Capture, ScanBordersFinding.Found, 0, if (retake) ({}) else null, {}, {})
-        }
         val pens = InkStyle.entries.map { text(inkStyleLabel(it)) } + text(R.string.toolbar_eraser) + text(R.string.toolbar_ink_lasso) +
             listOf(text(R.string.toolbar_color_drawing), text(R.string.ink_pen_settings_title), text(R.string.ink_shapes), text(R.string.ink_guides_title))
-        val enhance = { items: List<ScanEnhanceBarItem> ->
-            items.map {
-                text(
-                    when (it) {
-                        ScanEnhanceBarItem.Retake -> R.string.tools_retake
-                        ScanEnhanceBarItem.Borders -> R.string.scan_enhance_borders
-                        ScanEnhanceBarItem.Markup -> R.string.scan_markup
-                        ScanEnhanceBarItem.Rotate -> R.string.scan_rotate
-                        ScanEnhanceBarItem.Delete -> R.string.common_delete
-                        ScanEnhanceBarItem.More -> R.string.scan_enhance_more
-                    },
-                )
-            }
-        }
         return buildList {
             add(Bar("quick toolbar", { w -> quickTools.take(toolbarSlots(w)).map { text(it.label) } + text(R.string.common_tool_more_tools) }) {
                 QuickToolbar(quickTools, {}, {}, moreToolsOpen = false)
@@ -123,46 +91,6 @@ class BarWidthsTest {
                     DrawToolbarBar(ctl, prefs)
                 })
             }
-            for (retake in listOf(true, false)) {
-                val labels = listOfNotNull(
-                    if (retake) text(R.string.tools_retake) else null,
-                    text(R.string.scan_borders_rotate_left), text(R.string.scan_borders_rotate_right), text(R.string.scan_borders_whole),
-                )
-                add(Bar("scan Adjust borders bar" + if (retake) "" else " in a pass", { labels }) {
-                    Column { ScanBordersBar(borders(retake), ScanBordersToggle.WholePhoto, false, true, {}, {}, {}) }
-                })
-            }
-            for (inReach in listOf(false, true)) {
-                val items = scanEnhanceBarItems(inReach, markup = true)
-                add(Bar("scan Enhance bar" + if (inReach) " (every tool in reach)" else "", { enhance(items) }) {
-                    ScanEnhanceBar(true, { true }, {}, {}, {}, {}, {}, items = items, markupEnabled = true)
-                })
-            }
-            add(Bar("scan document bar", { listOf(text(R.string.tools_add_page), text(R.string.scan_camera_import_short), text(R.string.common_share)) }) {
-                ScanDocumentBar(false, 0, true, true, {}, {}, {}, {}, {}, {}, {})
-            })
-            add(Bar("scan document bar without Share", { listOf(text(R.string.tools_add_page), text(R.string.scan_camera_import_short)) }) {
-                ScanDocumentBar(false, 0, false, true, {}, {}, {}, {}, {}, {}, {})
-            })
-            // #786: Edit for the page in sight joins the bar in the continuous view
-            add(Bar("scan document bar with Edit", { listOf(text(R.string.tools_add_page), text(R.string.scan_camera_import_short), text(R.string.scan_edit_page_edit), text(R.string.common_share)) }) {
-                ScanDocumentBar(false, 0, true, true, {}, {}, {}, {}, {}, {}, {}, onEdit = {})
-            })
-            for (batch in listOf(false, true)) {
-                val labels = (if (batch) listOf(text(R.string.scan_enhance_borders), text(R.string.scan_batch_look)) else emptyList()) +
-                    listOf(text(R.string.scan_rotate), text(R.string.scan_gallery_save), text(R.string.common_delete))
-                add(Bar("scan document bar, selecting" + if (batch) " several" else "", { labels }) {
-                    ScanDocumentBar(true, 2, true, true, {}, {}, {}, {}, {}, {}, {}, batch = batch)
-                })
-            }
-            val tools = ScanMarkupTool.entries.toList()
-            add(Bar("scan Markup tools", { tools.map { text(scanMarkupToolLabel(it)) } }) {
-                ScanMarkupBars(
-                    ScanMarkupTool.Pen, tools, ScanEraseFill.Paper, ScanEraseFill.entries.toList(), false, 1, 0xFF000000.toInt(),
-                    listOf(0xFF000000.toInt(), 0xFFFF0000.toInt()), more = true, dropper = true, selectedText = null,
-                    onTool = {}, onFill = {}, onSize = {}, onColour = {}, onMore = {}, onDropper = {}, onEditText = {}, onDeleteText = {},
-                )
-            })
         }
     }
 

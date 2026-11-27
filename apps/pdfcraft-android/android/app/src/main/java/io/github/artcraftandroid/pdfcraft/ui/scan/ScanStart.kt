@@ -1,17 +1,5 @@
 package io.github.artcraftandroid.pdfcraft.ui.scan
 
-/**
- * How a scan began (#617), for the diagnostics log's `scan_start` line and each kept page's
- * `capture.started`: the camera (New scan), the photo picker (Scan from photos), pictures shared
- * from another app, or a launcher shortcut.
- */
-internal enum class ScanStart(val id: String) {
-    Camera("camera"),
-    Import("import"),
-    Shared("shared"),
-    Shortcut("shortcut"),
-}
-
 /** The launcher shortcuts' actions (#617), handled by MainActivity. */
 internal object ScanShortcuts {
     const val ACTION_NEW_SCAN = "io.github.artcraftandroid.pdfcraft.action.NEW_SCAN"
@@ -34,5 +22,3 @@ internal fun <T : Any> scanSharedImages(action: String?, type: String?, streams:
     return (streams.filterNotNull() + clip.filterNotNull()).distinct()
 }
 
-/** Whether a copied shared file is a picture that can be read: its header gives a size. */
-internal fun scanSharedReadable(width: Int, height: Int): Boolean = width > 0 && height > 0
