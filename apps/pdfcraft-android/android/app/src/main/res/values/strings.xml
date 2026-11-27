@@ -1485,8 +1485,6 @@
     </plurals>
 
     <!-- Messages: Scan. %1$d is the page being cleaned up, %2$d how many pages there are. -->
-    <string name="msg_busy_saving_scan">Saving scan…</string>
-    <string name="msg_busy_cleaning_page">Cleaning up page %1$d of %2$d…</string>
 
     <!-- Messages: Home and files. %1$s is a file name. -->
     <string name="msg_rename_exists">A file named %1$s is already there.</string>

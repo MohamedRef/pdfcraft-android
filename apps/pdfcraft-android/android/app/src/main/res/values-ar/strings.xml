@@ -945,8 +945,6 @@
         <item quantity="other">استُخدم أول %1$d ملف فقط.</item>
     </plurals>
     <string name="msg_busy_extracting">جارٍ الاستخراج…</string>
-    <string name="msg_busy_saving_scan">جارٍ حفظ المسح الضوئي…</string>
-    <string name="msg_busy_cleaning_page">جارٍ تحسين الصفحة %1$d من %2$d…</string>
     <string name="msg_rename_exists">يوجد ملف بالاسم %1$s بالفعل.</string>
     <string name="msg_rename_failed">تعذّرت إعادة تسمية الملف.</string>
     <string name="msg_rename_not_here">لا يمكن إعادة تسمية هذا الملف هنا.</string>

@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Save PDF that only writes the file, and text recognition only when asked (#504). -->
-<resources>
-    <string name="msg_busy_finishing_page">Finishing page %1$d of %2$d…</string>
-</resources>

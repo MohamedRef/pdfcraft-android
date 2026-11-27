@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Every scanner tool in reach (#516) -->
-<resources>
-    <string name="scan_busy_preparing">جارٍ تجهيز المسح…</string>
-</resources>

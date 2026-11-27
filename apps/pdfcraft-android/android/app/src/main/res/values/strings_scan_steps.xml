@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Scan: the scanner's screens one job at a time (#455): camera modes and bars (#457). Kept apart so parallel scanner work merges cleanly. -->
-<resources>
-    <!-- Adjust borders, the step after a photo (#458) -->
-    <!-- Enhance (#459) -->
-    <!-- The document screen (#460) -->
-    <!-- Save to gallery (#470) -->
-    <string name="scan_gallery_busy">Saving to the gallery…</string>
-</resources>
