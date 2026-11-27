@@ -17,8 +17,11 @@ internal object CameraCaptureDiagnostics {
             "held" to held, "span_ms" to spanMs)
     }
 
-    @JvmStatic fun captured(card: Boolean, live: Boolean, filter: Int, crop: String, batch: Boolean, modelBounds: Boolean) {
+    @JvmStatic fun captured(context: Context, card: Boolean, live: Boolean, filter: Int, crop: String, batch: Boolean, modelBounds: Boolean) {
+        if (!Diag.enabled()) return
+        val pack = ScanModelAssets.route(context)
         Diag.event(DiagArea.Scan, "camera_capture_preview", "capture_card" to card,
-            "live_filter" to live, "filter" to filter, "corners" to crop, "batch" to batch, "model_camera_bounds" to modelBounds)
+            "live_filter" to live, "filter" to filter, "corners" to crop, "batch" to batch, "model_camera_bounds" to modelBounds,
+            "pack_source" to pack.packSource, "pack_revision" to pack.packRevision)
     }
 }

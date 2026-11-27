@@ -843,6 +843,7 @@ internal fun scanTestPageJson(
     documentView: JSONObject? = null,
     /** What was known of the page's borders when it was kept (#783), as [io.github.artcraftandroid.pdfcraft.ui.scan.ScanReviewState.id]; null when not known. */
     review: String? = null,
+    scannerPackSelection: JSONObject? = null,
 ): String {
     val page = JSONObject()
         .put("corners", shares(corners)).put("kind", "other").put("paper", "unknown").put("curved", false).put("notes", "")
@@ -968,6 +969,7 @@ internal fun scanTestPageJson(
                 )
         } ?: JSONObject.NULL,
     )
+    scannerPackSelection?.let { page.put("scanner_pack_selection", it) }
     return page.toString(1)
 }
 

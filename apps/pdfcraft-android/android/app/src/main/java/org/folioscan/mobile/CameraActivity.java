@@ -1014,7 +1014,7 @@ public final class CameraActivity extends Activity {
         });
     }
     private void acceptCapture(File file,String crop,String book) {
-        if(standardScan())CameraCaptureDiagnostics.captured(showCaptureCard,liveFilter,captureLook()[0],crop,batch,modelCameraBounds);
+        if(standardScan())CameraCaptureDiagnostics.captured(this,showCaptureCard,liveFilter,captureLook()[0],crop,batch,modelCameraBounds);
         autoShutter.reset(SystemClock.uptimeMillis());
         taking=false;pages.add(file.getAbsolutePath());reviewedCorners.add(crop);bookShapes.add(book);refreshControls();
         if(idCard&&pages.size()==2){complete();return;}
