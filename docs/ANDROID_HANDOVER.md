@@ -25,7 +25,7 @@
 ## RELEASE 0.0.51-beta (51012) — 2026-11-27 (the owner asked: "فين البيتا")
 
 - Release PR publishes `0.0.51-beta` / ARM64 build `51012` (`pdfcraft.versionCode=5101`), same package ID and signer. Trigger matches only `chore(release): publish 0.0.51-beta (51012)`.
-- Included since 0.0.50-beta: #823, #830 (#824), #831 (#825), #833 (#826), #835 (#832), #836 (#829).
+- Included since 0.0.50-beta: #823, #830 (#824), #831 (#825), #833 (#826), #835 (#832), #836 (#829), #837 (#834).
 - Nothing in it was tried on a phone or tablet. The APK size in the notes comes from a local build.
 
 ## RELEASE 0.0.49-beta (49012) — 2026-11-26 (the owner's go-ahead: "طلع بيتا جديد")
