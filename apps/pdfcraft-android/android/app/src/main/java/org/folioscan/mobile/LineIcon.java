@@ -86,7 +86,9 @@ final class LineIcon extends Drawable {
       case "image": return new String[] {"M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M7 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"};
       case "highlighter": return new String[] {"m9 11-6 6v3h9l3-3", "m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"};
       case "move-right": return new String[] {"M18 8L22 12L18 16", "M2 12H22"};
+      case "palette": return new String[] {"M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z", "M13 6.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0", "M17 10.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0", "M6 12.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0", "M8 7.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0"};
       case "pen-line": return new String[] {"M13 21h8", "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"};
+      case "pipette": return new String[] {"m12 9-8.414 8.414A2 2 0 0 0 3 18.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 3.828 21h1.344a2 2 0 0 0 1.414-.586L15 12", "m18 9 .4.4a1 1 0 1 1-3 3l-3.8-3.8a1 1 0 1 1 3-3l.4.4 3.4-3.4a1 1 0 1 1 3 3z", "m2 22 .414-.414"};
       case "plus": return new String[] {"M5 12h14", "M12 5v14"};
       case "redo-2": return new String[] {"m15 14 5-5-5-5", "M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"};
       case "rotate-ccw": return new String[] {"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5"};
