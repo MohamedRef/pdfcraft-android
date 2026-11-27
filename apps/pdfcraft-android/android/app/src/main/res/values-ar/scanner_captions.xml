@@ -271,7 +271,7 @@
     <string name="scan_caption_view_saved_text">عرض النص المحفوظ</string>
     <string name="scan_caption_whiteboard">سبورة</string>
     <string name="scan_caption_whiteboard_saves_the_cropped_page_in_its_original_colors_offline">يحفظ وضع السبورة الصفحة المقصوصة بألوانها الأصلية على الجهاز.</string>
-    <string name="scan_caption_whiteout">تغطية بالأبيض</string>
+    <string name="scan_caption_whiteout">مسح</string>
     <string name="scan_caption_word">نص</string>
     <string name="scan_caption_zoom">التقريب</string>
     <string name="scan_caption_zoom_in">تكبير</string>

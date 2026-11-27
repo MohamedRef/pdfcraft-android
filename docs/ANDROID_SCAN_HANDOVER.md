@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Markup's eraser uses the engine's fills (#858)
+
+Whiteout (now named Erase) and Erase rectangle painted one flat colour, white by default, with a hard edge, so grey or yellowed paper showed a patch. New strokes now carry a `fill` (`paper`, `edge` or `colour`) in the page's `ink` JSON. `PageInk.paintOn` sends each run of them to the engine's eraser through `MarkupFill.apply`. That is `scan_markup_draw`, the same Paper around it / Follow the edges / Color fills the earlier scanner used (#495, #503), with their soft edge. Pen, highlighter and smudge strokes are still drawn on a canvas in order between those runs. An Erase rectangle becomes one engine stroke: rows a small brush apart, pulled in by the brush's radius so the rows stay inside the rectangle (`MarkupFill.quadRows`, `rowRadius`; only the corners come out round, by about 0.4 % of the page's longer side). Older strokes without `fill` draw exactly as before. If the engine fails, a run is painted in its flat colour as before. In the Markup screen the preview with the engine's fills is made off the main thread after each eraser stroke, undo and redo (`InkView.rebake`). Until that preview is ready, an eraser stroke shows as a pale wash. Erase settings now picks the fill (the colour swatches show only for Color), and the fill, colour and brush size are remembered (`scan_markup` preferences). JVM test: `MarkupFillTest`. Not yet seen on a phone, and the time a fill takes on a full-size page has not been measured.
+
 ## Markup tools as icons (#855)
 
 Markup and Sign listed their tools as words (Pen, Blue, Highlight, Whiteout, Erase rectangle, Erase settings, Smudge, Save signature, Insert saved). They are now 48 dp Lucide icons drawn by `LineIcon` (pen-line, highlighter, eraser, square-dashed, blend, sliders-horizontal, save, signature, path data from `assets/icons`). `PageInk.ToolRow` keeps one tool on: it sits on a round backdrop with its icon in the accent colour; settings and the signature actions only run. The two pens show their ink as a dot under the icon. Every icon names itself for TalkBack and on a long press; Whiteout and Erase rectangle got string resources (they were English-only). The Pen starts on, as before. JVM tests: `MarkupToolRowTest`, `LineIconTest`. Not yet seen on a phone. Follow-ups for Markup: #856 to #864.
@@ -307,9 +311,10 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #844 | Scanner document screen, settings and dialogs follow Preferences ▸ Theme and the phone's dark mode | Done in code | #845 | The owner's look on a phone in dark mode |
 | #849 | Leaving an unchanged page no longer copies its options to all pages; finished masters read without the lock; grid pictures kept on disk | Done in code | this PR | The owner opens a finished page during a batch and goes back |
 | #851 | Grid tiles being made show an eight-spoke spinner drawn in code, light and dark | Done in code | #850 | The owner's look on a phone |
-| #855 | Markup and Sign tools are Lucide icons with names on long press; the tool that is on is marked | Done in code | this PR | The owner's look on a phone |
+| #855 | Markup and Sign tools are Lucide icons with names on long press; the tool that is on is marked | Done in code | #865 | The owner's look on a phone |
 | #853 | Long press selects a page, sliding selects a run; share, rotate, Batch Edit or delete the selected pages | Done in code | this PR | The owner's selection on a phone |
 | #866 | Selection can also move pages to a new scan and save them to the gallery | Done in code | this PR | The owner's check on a phone |
+| #858 | Markup's Erase and Erase rectangle paint with the engine's fills (paper around it, follow the edges, colour) with a soft edge; choice remembered | Done in code | this PR | The owner erases on grey or yellowed paper on a phone |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.

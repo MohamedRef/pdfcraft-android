@@ -17,11 +17,15 @@ import java.util.List;
 final class PageInk {
     private static final int TEAL=0xff00b796, DARK=0xff202123, WHITE=0xffffffff;
     private PageInk() {}
+    /** Markup's remembered choices: the eraser's fill, colour and brush size. */
+    static final String PREFS="scan_markup";
 
     private static final class Stroke {
         final int color;
         final float width;
         String effect="ink";
+        /** Whiteout and Erase rectangle drawn by the engine's eraser (#858): MarkupFill.PAPER, EDGE or COLOUR; null for the flat colour of older pages. */
+        String fill;
         final List<float[]> points = new ArrayList<>();
         Stroke(int color,float width){this.color=color;this.width=width;}
     }
@@ -35,6 +39,7 @@ final class PageInk {
                 JSONObject item=items.getJSONObject(i);
                 Stroke stroke=new Stroke(item.getInt("color"),(float)item.getDouble("width"));
                 stroke.effect=item.optString("effect","ink");
+                if(item.has("fill"))stroke.fill=item.getString("fill");
                 JSONArray xy=item.getJSONArray("points");
                 for(int j=0;j+1<xy.length();j+=2)stroke.points.add(new float[]{(float)xy.getDouble(j),(float)xy.getDouble(j+1)});
                 if(!stroke.points.isEmpty())strokes.add(stroke);
@@ -47,7 +52,9 @@ final class PageInk {
         for(Stroke stroke:strokes){
             JSONArray xy=new JSONArray();
             for(float[] p:stroke.points){xy.put((double)p[0]);xy.put((double)p[1]);}
-            items.put(new JSONObject().put("color",stroke.color).put("width",(double)stroke.width).put("effect",stroke.effect).put("points",xy));
+            JSONObject item=new JSONObject().put("color",stroke.color).put("width",(double)stroke.width).put("effect",stroke.effect).put("points",xy);
+            if(stroke.fill!=null)item.put("fill",stroke.fill);
+            items.put(item);
         }
         return items.toString();
     }
@@ -67,8 +74,52 @@ final class PageInk {
         if(page.ink==null||page.ink.isEmpty()||page.ink.equals("[]"))return;
         List<Stroke> strokes=decode(page.ink);
         Bitmap matte=blurSource(rendered,strokes);
-        try {draw(new Canvas(rendered),new RectF(0,0,rendered.getWidth(),rendered.getHeight()),forward(page),strokes,matte);}
+        try {paintOn(rendered,forward(page),strokes,matte);}
         finally{if(matte!=null)matte.recycle();}
+    }
+    /** Whether the engine's eraser draws [s] (#858). */
+    static boolean engineFill(Stroke s){
+        return MarkupFill.tool(s.fill)!=null&&(s.effect.equals("whiteout")||(s.effect.equals("eraseRect")&&s.points.size()==4));
+    }
+    /**
+     * Draw [strokes] in order on [target]: runs of engine erasers through MarkupFill, the rest on a
+     * canvas. If the engine cannot draw a run, it is painted in its flat colour as before.
+     */
+    private static void paintOn(Bitmap target,Matrix sourceToPage,List<Stroke> strokes,Bitmap matte){
+        Canvas canvas=new Canvas(target);RectF area=new RectF(0,0,target.getWidth(),target.getHeight());
+        int i=0;
+        while(i<strokes.size()){
+            boolean engine=engineFill(strokes.get(i));
+            int j=i;
+            while(j<strokes.size()&&engineFill(strokes.get(j))==engine)j++;
+            List<Stroke> run=strokes.subList(i,j);
+            if(!engine||!erase(target,sourceToPage,run))draw(canvas,area,sourceToPage,run,matte,false);
+            i=j;
+        }
+    }
+    /** The share of the page's longer side an Erase rectangle's rows are apart, at most half its short side. */
+    static final float RECT_ROW=.004f;
+    private static boolean erase(Bitmap target,Matrix sourceToPage,List<Stroke> run){
+        int w=target.getWidth(),h=target.getHeight();float longSide=Math.max(w,h),shortSide=Math.min(w,h);
+        String[] tools=new String[run.size()];int[] colours=new int[run.size()];float[] widths=new float[run.size()];float[][] points=new float[run.size()][];
+        float[] p=new float[2];
+        for(int k=0;k<run.size();k++){
+            Stroke s=run.get(k);
+            tools[k]=MarkupFill.tool(s.fill);colours[k]=s.color;
+            if(s.effect.equals("eraseRect")){
+                float[] quad=new float[8];
+                for(int c=0;c<4;c++){sourceToPage.mapPoints(p,s.points.get(c));quad[2*c]=p[0]*w;quad[2*c+1]=p[1]*h;}
+                float r=MarkupFill.rowRadius(quad,Math.max(1.5f,RECT_ROW*longSide));
+                float[] rows=MarkupFill.quadRows(quad,r);
+                for(int c=0;c<rows.length;c+=2){rows[c]/=w;rows[c+1]/=h;}
+                points[k]=rows;widths[k]=2*r/longSide;
+            } else {
+                float[] xy=new float[s.points.size()*2];
+                for(int c=0;c<s.points.size();c++){sourceToPage.mapPoints(p,s.points.get(c));xy[2*c]=p[0];xy[2*c+1]=p[1];}
+                points[k]=xy;widths[k]=Math.max(1,s.width*shortSide)/longSide;
+            }
+        }
+        return MarkupFill.apply(target,tools,colours,widths,points);
     }
     private static Bitmap blurSource(Bitmap base,List<Stroke> strokes) {
         for(Stroke stroke:strokes)if(stroke.effect.equals("smudge"))return reduced(base);
@@ -79,13 +130,15 @@ final class PageInk {
         Bitmap result=Bitmap.createScaledBitmap(src,w,h,true);
         return result==src?src.copy(Bitmap.Config.ARGB_8888,false):result;
     }
-    private static void draw(Canvas canvas,RectF area,Matrix sourceToPage,List<Stroke> strokes,Bitmap matte){
+    /** [live]: an engine eraser not drawn by the engine yet shows as a pale wash where it will paint. */
+    private static void draw(Canvas canvas,RectF area,Matrix sourceToPage,List<Stroke> strokes,Bitmap matte,boolean live){
         Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
         pen.setStrokeJoin(Paint.Join.ROUND);pen.setStrokeCap(Paint.Cap.ROUND);
         canvas.save();canvas.clipRect(area);
         for(Stroke s:strokes){
             if(s.points.isEmpty())continue;
             pen.setShader(null);pen.setColor(s.color);pen.setFilterBitmap(true);
+            if(live&&engineFill(s)&&!MarkupFill.COLOUR.equals(s.fill))pen.setColor(0xc8ffffff);
             if(s.effect.equals("smudge") && matte!=null) {
                 BitmapShader shader=new BitmapShader(matte,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
                 Matrix map=new Matrix();map.setRectToRect(new RectF(0,0,matte.getWidth(),matte.getHeight()),area,Matrix.ScaleToFit.FILL);
@@ -135,8 +188,8 @@ final class PageInk {
         ImageButton undo=iconButton(a,"undo-2",a.getString(R.string.scan_caption_undo));
         ImageButton redo=iconButton(a,"redo-2",a.getString(R.string.scan_caption_redo));
         Runnable history=()->{enable(undo,!sheet.strokes.isEmpty());enable(redo,!sheet.redo.isEmpty());};
-        undo.setOnClickListener(v->{if(!sheet.strokes.isEmpty()){sheet.redo.add(sheet.strokes.remove(sheet.strokes.size()-1));sheet.invalidate();}history.run();});
-        redo.setOnClickListener(v->{if(!sheet.redo.isEmpty()){sheet.strokes.add(sheet.redo.remove(sheet.redo.size()-1));sheet.invalidate();}history.run();});
+        undo.setOnClickListener(v->{if(!sheet.strokes.isEmpty()){sheet.redo.add(sheet.strokes.remove(sheet.strokes.size()-1));sheet.rebake();sheet.invalidate();}history.run();});
+        redo.setOnClickListener(v->{if(!sheet.redo.isEmpty()){sheet.strokes.add(sheet.redo.remove(sheet.redo.size()-1));sheet.rebake();sheet.invalidate();}history.run();});
         sheet.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL)v.post(history);return false;});
         history.run();
         header.addView(undo);header.addView(redo);header.addView(done);
@@ -170,7 +223,7 @@ final class PageInk {
         }
         row.select(pen);
         HorizontalScrollView scroll=new HorizontalScrollView(a);scroll.setFillViewport(true);tools.setGravity(Gravity.CENTER);scroll.addView(tools,new HorizontalScrollView.LayoutParams(-2,-2));panel.addView(scroll);
-        dialog.setContentView(panel);dialog.setOnDismissListener(ignored->{preview.recycle();sheet.matte.recycle();});dialog.show();
+        dialog.setContentView(panel);dialog.setOnDismissListener(ignored->sheet.release(()->{preview.recycle();sheet.matte.recycle();}));dialog.show();
         Window win=dialog.getWindow();if(win!=null){win.setBackgroundDrawableResource(android.R.color.black);win.setLayout(-1,-1);}
     }
     private static ImageButton iconButton(ScanActivity a,String icon,String description){
@@ -249,21 +302,67 @@ final class PageInk {
         final Paint imagePaint=new Paint(Paint.FILTER_BITMAP_FLAG);
         String effect="ink";
         int eraseColor=Color.WHITE, brushDp=5;
+        String eraseFill=MarkupFill.PAPER;
+        /** The preview with every stroke of [bakedOf] drawn as it will be saved (#858), made off the main thread. */
+        Bitmap baked;List<Stroke> bakedOf=new ArrayList<>();int generation;
+        final java.util.concurrent.ExecutorService baker=java.util.concurrent.Executors.newSingleThreadExecutor();
         float anchorX,anchorY;
         int initialCount;List<Stroke> placement;float placeWidth=.28f;
         InkView(ScanActivity a,Bitmap bitmap,Store.Page page){
             super(a);this.bitmap=bitmap;this.matte=reduced(bitmap);strokes=decode(page.ink);initialCount=strokes.size();matrix=forward(page);matrix.invert(inverse);setBackgroundColor(0xff101112);
             setContentDescription(getContext().getString(R.string.scan_caption_draw_on_the_scanned_page_with_a_finger_or_stylus));
+            android.content.SharedPreferences prefs=a.getSharedPreferences(PREFS,android.content.Context.MODE_PRIVATE);
+            eraseFill=prefs.getString("erase_fill",MarkupFill.PAPER);if(MarkupFill.tool(eraseFill)==null)eraseFill=MarkupFill.PAPER;
+            eraseColor=prefs.getInt("erase_colour",Color.WHITE);brushDp=Math.max(1,Math.min(32,prefs.getInt("erase_brush_dp",5)));
+            rebake();
+        }
+        /** Draw the strokes again as they will be saved, when any of them needs the engine. */
+        void rebake(){
+            final List<Stroke> snapshot=new ArrayList<>(strokes);
+            final int gen=++generation;
+            boolean needed=false;for(Stroke s:snapshot)if(engineFill(s)){needed=true;break;}
+            if(!needed){if(baked!=null){baked.recycle();baked=null;}bakedOf=new ArrayList<>();invalidate();return;}
+            try{
+                baker.execute(()->{
+                    if(gen!=generation)return;
+                    Bitmap made;
+                    try{made=bitmap.copy(Bitmap.Config.ARGB_8888,true);paintOn(made,matrix,snapshot,matte);}
+                    catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("PdfCraftScan","Markup preview failed",e);return;}
+                    post(()->{
+                        if(gen!=generation||bitmap.isRecycled()){made.recycle();return;}
+                        if(baked!=null)baked.recycle();
+                        baked=made;bakedOf=snapshot;invalidate();
+                    });
+                });
+            }catch(java.util.concurrent.RejectedExecutionException ignored){}
+        }
+        /** How many of the first strokes [baked] already shows. */
+        private int bakedCount(){
+            if(baked==null||bakedOf.size()>strokes.size())return 0;
+            for(int i=0;i<bakedOf.size();i++)if(bakedOf.get(i)!=strokes.get(i))return 0;
+            return bakedOf.size();
+        }
+        /** Stop making previews; [cleanup] runs after any that is being made, so it can free the pictures it reads. */
+        void release(Runnable cleanup){
+            generation++;
+            if(baked!=null){baked.recycle();baked=null;}
+            try{baker.execute(cleanup);}catch(java.util.concurrent.RejectedExecutionException e){cleanup.run();}
+            baker.shutdown();
         }
         protected void onSizeChanged(int w,int h,int oldw,int oldh){
             float s=Math.min((float)w/bitmap.getWidth(),(float)h/bitmap.getHeight());
             float ww=bitmap.getWidth()*s,hh=bitmap.getHeight()*s;
             bounds.set((w-ww)/2,(h-hh)/2,(w+ww)/2,(h+hh)/2);
         }
-        protected void onDraw(Canvas c){super.onDraw(c);c.drawBitmap(bitmap,null,bounds,imagePaint);PageInk.draw(c,bounds,matrix,strokes,matte);}
+        protected void onDraw(Canvas c){
+            super.onDraw(c);
+            int done=bakedCount();
+            c.drawBitmap(done>0?baked:bitmap,null,bounds,imagePaint);
+            PageInk.draw(c,bounds,matrix,done>0?strokes.subList(done,strokes.size()):strokes,matte,true);
+        }
         void eraseTool(boolean rectangle) {
             effect = rectangle ? "eraseRect" : "whiteout";
-            color = eraseColor;
+            color = MarkupFill.COLOUR.equals(eraseFill) ? eraseColor : Color.WHITE;
             width = brushDp * getResources().getDisplayMetrics().density /
                     Math.max(1f, Math.min(bounds.width(), bounds.height()));
         }
@@ -271,9 +370,31 @@ final class PageInk {
             final int[] colors = {0xffffffff, 0xfff7f7f7, 0xfff1f1f1, 0xffdcdcdc,
                     0xffcccccc, 0xff9c9c9c, 0xff5a5a5a, 0xff000000};
             final int[] selection = {eraseColor};
+            final String[] fills = {MarkupFill.PAPER, MarkupFill.EDGE, MarkupFill.COLOUR};
+            final String[] fill = {eraseFill};
             LinearLayout panel = new LinearLayout(a);
             panel.setOrientation(LinearLayout.VERTICAL);
+            int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+            panel.setPadding(pad, pad / 2, pad, 0);
+            // What the eraser paints (#858): the paper around it, the colours at its edge, or a colour
+            RadioGroup choices = new RadioGroup(a);
+            int[] names = {R.string.scan_markup_fill_paper, R.string.scan_markup_fill_edge, R.string.scan_markup_fill_colour};
             LinearLayout swatches = new LinearLayout(a);
+            for (int i = 0; i < fills.length; i++) {
+                RadioButton choice = new RadioButton(a);
+                choice.setId(View.generateViewId());
+                choice.setText(names[i]);
+                choice.setChecked(fills[i].equals(fill[0]));
+                final String value = fills[i];
+                choice.setOnCheckedChangeListener((button, on) -> {
+                    if (!on) return;
+                    fill[0] = value;
+                    swatches.setVisibility(MarkupFill.COLOUR.equals(value) ? View.VISIBLE : View.GONE);
+                });
+                choices.addView(choice);
+            }
+            panel.addView(choices);
+            swatches.setVisibility(MarkupFill.COLOUR.equals(fill[0]) ? View.VISIBLE : View.GONE);
             panel.addView(swatches);
             TextView info = new TextView(a);
             SeekBar size = new SeekBar(a);
@@ -296,7 +417,10 @@ final class PageInk {
             });
             new android.app.AlertDialog.Builder(a).setTitle(getContext().getString(R.string.scan_caption_erase_settings)).setView(panel)
                     .setNegativeButton(getContext().getString(R.string.scan_caption_cancel),null).setPositiveButton(getContext().getString(R.string.scan_caption_apply),(d,b)->{
-                        eraseColor=selection[0]; brushDp=size.getProgress()+1; eraseTool("eraseRect".equals(effect));
+                        eraseColor=selection[0]; brushDp=size.getProgress()+1; eraseFill=fill[0];
+                        a.getSharedPreferences(PREFS,android.content.Context.MODE_PRIVATE).edit()
+                                .putString("erase_fill",eraseFill).putInt("erase_colour",eraseColor).putInt("erase_brush_dp",brushDp).apply();
+                        if("eraseRect".equals(effect)||"whiteout".equals(effect))eraseTool("eraseRect".equals(effect));
                     }).show();
         }
         void rectangle(float endX,float endY) {
@@ -317,7 +441,9 @@ final class PageInk {
                 if(!bounds.contains(x,y))return false;
                 if(placement!=null){placeSignature(x,y);return true;}
                 anchorX=x; anchorY=y;
-                active=new Stroke(color,width);active.effect=effect;strokes.add(active);redo.clear();getParent().requestDisallowInterceptTouchEvent(true);
+                active=new Stroke(color,width);active.effect=effect;
+                if(effect.equals("whiteout")||effect.equals("eraseRect"))active.fill=eraseFill;
+                strokes.add(active);redo.clear();getParent().requestDisallowInterceptTouchEvent(true);
             } else if(active==null)return false;
             if(type==MotionEvent.ACTION_CANCEL){strokes.remove(active);active=null;invalidate();return true;}
             if(type==MotionEvent.ACTION_DOWN||type==MotionEvent.ACTION_MOVE||type==MotionEvent.ACTION_UP){
@@ -327,7 +453,7 @@ final class PageInk {
                     record(x,y);
                 }
                 invalidate();
-                if(type==MotionEvent.ACTION_UP){active=null;performClick();}
+                if(type==MotionEvent.ACTION_UP){boolean engine=engineFill(active);active=null;if(engine)rebake();performClick();}
             }
             return true;
         }
