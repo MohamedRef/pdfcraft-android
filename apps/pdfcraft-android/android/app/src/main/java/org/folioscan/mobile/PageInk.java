@@ -21,9 +21,11 @@ final class PageInk {
     /** Markup's remembered choices: the eraser's fill, colour and brush size. */
     static final String PREFS="scan_markup";
     /** Markup's tools, in the order of the toolbar (#857). */
-    static final int TOOL_PEN=0,TOOL_PEN_2=1,TOOL_HIGHLIGHTER=2,TOOL_ERASE=3,TOOL_RECT=4,TOOL_SMUDGE=5,TOOL_TEXT=6;
+    static final int TOOL_PEN=0,TOOL_PEN_2=1,TOOL_HIGHLIGHTER=2,TOOL_ERASE=3,TOOL_RECT=4,TOOL_SMUDGE=5,TOOL_TEXT=6,TOOL_STAMP=7;
     /** The tool's own colour among Markup's remembered inks: the pens, the highlighter and text (#861); -1 for none. */
-    static int inkSlot(int tool){return tool<=TOOL_HIGHLIGHTER?tool:tool==TOOL_TEXT?3:-1;}
+    static int inkSlot(int tool){return tool<=TOOL_HIGHLIGHTER?tool:tool==TOOL_TEXT?3:tool==TOOL_STAMP?4:-1;}
+    /** A text box or a stamp (#860): both are words at a point, a stamp bold in a frame. */
+    static boolean wordsMark(Stroke s){return (s.effect.equals("text")||s.effect.equals("stamp"))&&s.text!=null;}
     /** Text sizes as shares of the page's longer side: the earlier scanner's small, medium and large (#495). */
     static final float[] TEXT_SIZES={.018f,.026f,.04f};
 
@@ -97,12 +99,12 @@ final class PageInk {
         Paint.FontMetrics m=paint.getFontMetrics();
         String[] lines=s.text.split("\n",-1);float wide=0;
         for(String line:lines)wide=Math.max(wide,paint.measureText(line));
-        float pad=px*.15f;
+        float pad=px*(s.effect.equals("stamp")?.4f:.15f);
         return new float[]{area.left+p[0]*area.width(),area.top+p[1]*area.height(),wide+2*pad,(m.descent-m.ascent)*lines.length+2*pad,px};
     }
     private static Paint textPaint(Stroke s){
         Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
-        paint.setColor(s.color|0xff000000);paint.setTypeface(Typeface.DEFAULT);
+        paint.setColor(s.color|0xff000000);paint.setTypeface(s.effect.equals("stamp")?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);
         return paint;
     }
     private static void drawText(Canvas canvas,RectF area,Matrix sourceToPage,Stroke s){
@@ -110,7 +112,15 @@ final class PageInk {
         Paint paint=textPaint(s);
         float[] box=textLayout(area,sourceToPage,s,paint);
         Paint.FontMetrics m=paint.getFontMetrics();
-        float lineHeight=m.descent-m.ascent,pad=box[4]*.15f,top=box[1]-box[3]/2+pad;
+        boolean stamp=s.effect.equals("stamp");
+        float lineHeight=m.descent-m.ascent,pad=box[4]*(stamp?.4f:.15f),top=box[1]-box[3]/2+pad;
+        if(stamp){
+            // the stamp's frame, a little inside its box
+            Paint frame=new Paint(Paint.ANTI_ALIAS_FLAG);frame.setColor(s.color|0xff000000);frame.setStyle(Paint.Style.STROKE);
+            float line=Math.max(1,box[4]*.12f),inset=box[4]*.12f;frame.setStrokeWidth(line);
+            RectF r=new RectF(box[0]-box[2]/2+inset,box[1]-box[3]/2+inset,box[0]+box[2]/2-inset,box[1]+box[3]/2-inset);
+            canvas.drawRoundRect(r,box[4]*.3f,box[4]*.3f,frame);
+        }
         String[] lines=s.text.split("\n",-1);
         // each line centred in the box, as a label reads
         for(int i=0;i<lines.length;i++)canvas.drawText(lines[i],box[0]-paint.measureText(lines[i])/2,top-m.ascent+i*lineHeight,paint);
@@ -215,7 +225,7 @@ final class PageInk {
             if(s.points.isEmpty())continue;
             if(penStroke(s)){drawPen(canvas,area,sourceToPage,s,live);continue;}
             if(s.effect.equals("none"))continue;
-            if(s.effect.equals("text")){drawText(canvas,area,sourceToPage,s);continue;}
+            if(wordsMark(s)){drawText(canvas,area,sourceToPage,s);continue;}
             pen.setShader(null);pen.setColor(s.color);pen.setFilterBitmap(true);
             if(live&&engineFill(s)&&!MarkupFill.COLOUR.equals(s.fill)&&!MarkupFill.BLUR.equals(s.fill))pen.setColor(0xc8ffffff);
             if(s.effect.equals("smudge") && matte!=null) {
@@ -281,14 +291,14 @@ final class PageInk {
         ToolRow row=new ToolRow(a,tools);
         // Each pen and the highlighter keep their own colour, picked from the colour sheet or the page (#857).
         android.content.SharedPreferences prefs=a.getSharedPreferences(PREFS,android.content.Context.MODE_PRIVATE);
-        final int[] inks={prefs.getInt("pen_colour_1",0xff202020),prefs.getInt("pen_colour_2",0xff164aa6),prefs.getInt("highlighter_colour",0xffffcc00),prefs.getInt("text_colour",0xff202020)};
-        final String[] inkKeys={"pen_colour_1","pen_colour_2","highlighter_colour","text_colour"};
+        final int[] inks={prefs.getInt("pen_colour_1",0xff202020),prefs.getInt("pen_colour_2",0xff164aa6),prefs.getInt("highlighter_colour",0xffffcc00),prefs.getInt("text_colour",0xff202020),prefs.getInt("stamp_colour",0xffc62828)};
+        final String[] inkKeys={"pen_colour_1","pen_colour_2","highlighter_colour","text_colour","stamp_colour"};
         final int[] tool={TOOL_PEN};
         final String[] penStyles={prefs.getString("pen_style_1","ballpoint"),prefs.getString("pen_style_2","fountain")};
         for(int i=0;i<2;i++)if(!MarkupPen.known(penStyles[i])||"highlighter".equals(penStyles[i]))penStyles[i]="ballpoint";
         final float[] penWidths={prefs.getFloat("pen_width_1",2f),prefs.getFloat("pen_width_2",2f),prefs.getFloat("highlighter_width",14f)};
         Runnable[] penMenu=new Runnable[1];
-        final View[] inkViews=new View[4];
+        final View[] inkViews=new View[5];
         final View[] colourButton=new View[1];
         Runnable[] use=new Runnable[1];
         use[0]=()->{
@@ -301,6 +311,7 @@ final class PageInk {
             }
             else if(t==TOOL_ERASE||t==TOOL_RECT)sheet.eraseTool(t==TOOL_RECT);
             else if(t==TOOL_TEXT){sheet.color=inks[3]|0xff000000;sheet.effect="text";}
+            else if(t==TOOL_STAMP){sheet.color=inks[4]|0xff000000;sheet.effect="stamp";}
             else{sheet.color=Color.WHITE;sheet.width=.07f;sheet.effect="smudge";}
             if(colourButton[0]!=null){
                 boolean coloured=t!=TOOL_SMUDGE;
@@ -357,6 +368,10 @@ final class PageInk {
                 tool[0]=TOOL_TEXT;use[0].run();
                 Toast.makeText(a,a.getString(R.string.scan_markup_text_hint),Toast.LENGTH_LONG).show();
             });
+            // Stamps (#860): the viewer's standard stamps, today's date or your own words
+            inkViews[4]=row.tool("stamp",inks[4],a.getString(R.string.toolbar_stamp),()->{
+                tool[0]=TOOL_STAMP;use[0].run();sheet.chooseStamp(null);
+            },()->sheet.chooseStamp(null));
             row.action("sliders-horizontal",a.getString(R.string.scan_caption_erase_settings),()->sheet.eraseSettings(a,()->use[0].run()));
         } else {
             row.action("save",a.getString(R.string.scan_caption_save_signature),()->sheet.saveSignature(a));
@@ -376,6 +391,7 @@ final class PageInk {
     }
     interface PenChosen{void chosen(String style,float widthPt);}
     interface TextChosen{void chosen(String text,int size);}
+    interface StampChosen{void chosen(String words,int size);}
     /** The pen's options (#856): its style (null for the highlighter, which has none) and width in points. */
     static void penOptions(ScanActivity a,String style,float widthPt,PenChosen chosen){
         LinearLayout panel=new LinearLayout(a);panel.setOrientation(LinearLayout.VERTICAL);
@@ -500,6 +516,8 @@ final class PageInk {
         Runnable changed;
         /** The text box under the finger, and its moved copy while it is dragged (#861). */
         Stroke grabbed,moving;float downX,downY;boolean moved;int textSize=1;
+        /** The stamp the next tap places (#860), and its size. */
+        String stampWords;int stampSize=1;
         float loupeX,loupeY;int loupeColour;boolean loupe;
         final Paint loupePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
         /** The preview with every stroke of [bakedOf] drawn as it will be saved (#858), made off the main thread. */
@@ -677,7 +695,7 @@ final class PageInk {
                 return true;
             }
             if("pen".equals(effect)&&placement==null)return penTouch(e);
-            if("text".equals(effect)&&placement==null)return textTouch(e);
+            if(("text".equals(effect)||"stamp".equals(effect))&&placement==null)return textTouch(e);
             if(type==MotionEvent.ACTION_DOWN){
                 if(!bounds.contains(x,y))return false;
                 if(placement!=null){placeSignature(x,y);return true;}
@@ -729,7 +747,7 @@ final class PageInk {
             float slop=12*getResources().getDisplayMetrics().density;Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
             for(int i=strokes.size()-1;i>=0;i--){
                 Stroke s=strokes.get(i);
-                if(!s.effect.equals("text")||s.text==null)continue;
+                if(!wordsMark(s))continue;
                 float[] b=textLayout(bounds,matrix,s,paint);
                 if(Math.abs(x-b[0])<=b[2]/2+slop&&Math.abs(y-b[1])<=b[3]/2+slop)return s;
             }
@@ -753,7 +771,12 @@ final class PageInk {
             } else if(type==MotionEvent.ACTION_UP){
                 Stroke hit=grabbed;boolean wasMoved=moved;
                 grabbed=null;moving=null;moved=false;
-                if(!wasMoved){if(hit!=null)editText(hit);else addText(x,y);}
+                if(!wasMoved){
+                    if(hit!=null&&hit.effect.equals("stamp"))chooseStamp(hit);
+                    else if(hit!=null)editText(hit);
+                    else if("stamp".equals(effect))placeStamp(x,y);
+                    else addText(x,y);
+                }
                 if(changed!=null)changed.run();
                 performClick();
             } else if(type==MotionEvent.ACTION_CANCEL){
@@ -787,6 +810,42 @@ final class PageInk {
             android.app.AlertDialog shown=dialog.show();
             field.requestFocus();
             if(shown.getWindow()!=null)shown.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        }
+        /**
+         * Pick a stamp: the viewer's standard ones, today's date, or your own words; with [old], the
+         * picked one takes its place (or Delete removes it); without, the next tap places it.
+         */
+        void chooseStamp(Stroke old){
+            Context c=getContext();
+            java.util.List<String> labels=new java.util.ArrayList<>(MarkupStamps.labels());
+            String date=MarkupStamps.today(c);
+            labels.add(date);
+            labels.add(c.getString(R.string.scan_markup_stamp_own));
+            final int own=labels.size()-1;
+            StampChosen done=(words,size)->{
+                if(old==null){stampWords=words;stampSize=size;Toast.makeText(c,c.getString(R.string.viewer_hint_stamp),Toast.LENGTH_SHORT).show();return;}
+                Stroke next=textCopy(old);next.text=words;next.size=TEXT_SIZES[size];next.color=color;
+                replace(old,next);invalidate();if(changed!=null)changed.run();
+            };
+            android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(c)
+                    .setTitle(c.getString(old==null?R.string.toolbar_stamp_choose:R.string.scan_markup_stamp_change))
+                    .setItems(labels.toArray(new String[0]),(d,which)->{
+                        int size=old==null?stampSize:sizeOf(old.size);
+                        if(which==own)textDialog(c.getString(R.string.scan_markup_stamp_own),old==null?"":old.text,size,false,done::chosen,null);
+                        else done.chosen(labels.get(which),size);
+                    })
+                    .setNegativeButton(c.getString(R.string.scan_caption_cancel),null);
+            if(old!=null)dialog.setNeutralButton(c.getString(R.string.scan_markup_stamp_delete),(d,w)->{
+                Stroke gone=new Stroke(old.color,0);gone.effect="none";
+                replace(old,gone);invalidate();if(changed!=null)changed.run();
+            });
+            dialog.show();
+        }
+        private static int sizeOf(float size){int at=1;for(int i=0;i<TEXT_SIZES.length;i++)if(Math.abs(TEXT_SIZES[i]-size)<1e-4f)at=i;return at;}
+        private void placeStamp(float x,float y){
+            if(stampWords==null){chooseStamp(null);return;}
+            Stroke s=new Stroke(color,0);s.effect="stamp";s.text=stampWords;s.size=TEXT_SIZES[stampSize];s.points.add(source(x,y));
+            strokes.add(s);redo.clear();invalidate();if(changed!=null)changed.run();
         }
         private void addText(float x,float y){
             float[] at=source(x,y);
