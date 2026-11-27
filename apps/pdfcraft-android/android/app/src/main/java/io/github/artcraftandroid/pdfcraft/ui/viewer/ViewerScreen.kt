@@ -449,6 +449,29 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
             )
         }
 
+        // which result is on screen, of how many (still growing, with "…", while the rest of a long
+        // document is searched): in the bar, and in the floating Previous / Next below
+        val searchCount = when {
+            search.hits.isNotEmpty() -> stringResource(
+                if (search.running) R.string.viewer_search_count_running else R.string.viewer_search_count,
+                (search.current + 1).coerceAtLeast(1), search.hits.size,
+            )
+            search.running -> stringResource(R.string.viewer_searching)
+            else -> null
+        }
+        // Previous and Next again at the bottom, within thumb reach on a tall phone; drag it anywhere
+        SearchStepPill(
+            visible = ctl.searching && search.hits.isNotEmpty() && ctl.sheet == ViewerSheet.None,
+            count = searchCount,
+            canStep = search.hits.size > 1,
+            top = with(density) { doc.viewer.padTop.toDp() },
+            bottom = with(density) { doc.viewer.padBottom.toDp() },
+            prefs = vm.settings.toolPrefs,
+            onPrev = { search.step(false)?.let { showHit(doc, it) } },
+            onNext = { search.step(true)?.let { showHit(doc, it) } },
+            onShowAll = { ctl.sheet = ViewerSheet.SearchResults },
+        )
+
         HintToast(hint)
 
         // the file's name in a translucent white chip under the top bar for a moment after it opens
@@ -488,15 +511,10 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             onNext = { search.step(true)?.let { showHit(doc, it) } },
                             // which result is on screen, of how many (still growing, with "…", while
                             // the rest of a long document is searched)
-                            count = when {
-                                search.hits.isNotEmpty() -> stringResource(
-                                    if (search.running) R.string.viewer_search_count_running else R.string.viewer_search_count,
-                                    (search.current + 1).coerceAtLeast(1), search.hits.size,
-                                )
-                                search.running -> stringResource(R.string.viewer_searching)
-                                else -> null
-                            },
+                            count = searchCount,
                             onShowAll = if (search.hits.isNotEmpty()) ({ ctl.sheet = ViewerSheet.SearchResults }) else null,
+                            // a tablet keeps them on top too; a phone has them only in the pill (#887)
+                            stepButtons = config.smallestScreenWidthDp >= 600,
                             progress = if (search.running && doc.pageCount > 1) search.searched.toFloat() / doc.pageCount else null,
                             progressLabel = if (search.running) stringResource(R.string.viewer_search_progress, search.searched, doc.pageCount) else null,
                         )
