@@ -60,7 +60,7 @@ final class EditorSurface {
     index = selected;
     page = items.get(selected);
     batchEdit = activity.batch != null && activity.batch.doc == page.doc;
-    applyAll = batchEdit;
+    applyAll = batchEdit || ScanPreferences.applyFilterToAll(activity);
     screen = start;
     if (state != null && state.getLong("page") == page.id) {
       screen = state.getInt("screen");
@@ -271,7 +271,7 @@ final class EditorSurface {
     LinearLayout top = line(DARK);
     layout.addView(top, new LinearLayout.LayoutParams(-1, dp(56)));
     topButton(top, "←", batchEdit ? a.getString(R.string.scan_caption_cancel) : a.getString(R.string.scan_caption_back), this::back, false);
-    String heading = screen == CROP ? a.getString(R.string.scan_caption_crop) + (batchCropNavigation() ? " " + (index + 1) + "/" + pages.size() : "") : screen == FILTER ? a.getString(R.string.scan_caption_enhance) + (index + 1) + "/" + pages.size() : a.store.title(page.doc);
+    String heading = screen == CROP ? a.getString(R.string.scan_caption_crop) + (batchCropNavigation() ? " " + (index + 1) + "/" + pages.size() : "") : screen == FILTER ? a.getString(R.string.scan_caption_enhance) + " " + (index + 1) + "/" + pages.size() : a.store.title(page.doc);
     TextView title = label(heading, 18, WHITE);
     title.setSingleLine(true);
     title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -297,7 +297,11 @@ final class EditorSurface {
       all.setText(a.getString(R.string.scan_caption_apply_to_all_pages));
       all.setTextColor(WHITE);
       all.setChecked(applyAll);
-      all.setOnCheckedChangeListener((v,checked)->applyAll=checked);
+      all.setEnabled(!batchEdit);
+      all.setOnCheckedChangeListener((v, checked) -> {
+        applyAll = checked;
+        if (!batchEdit) ScanPreferences.applyFilterToAll(a, checked);
+      });
       top.addView(all);
     }
     if (screen == FILTER && batchEdit) {
@@ -340,7 +344,8 @@ final class EditorSurface {
     renderProgress = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
     renderProgress.setIndeterminate(true);
     stage.addView(renderProgress, new FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM));
-    if (screen == EDIT && pages.size() > 1) {
+    if ((screen == EDIT || batchFilterNavigation()) && pages.size() > 1) {
+      final boolean filtering = screen == FILTER;
       android.view.GestureDetector gestures = new android.view.GestureDetector(a,
           new android.view.GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent event) { return true; }
@@ -349,7 +354,9 @@ final class EditorSurface {
               float dx = end.getX() - start.getX();
               float dy = end.getY() - start.getY();
               if (Math.abs(dx) < dp(48) || Math.abs(dx) < 1.4f * Math.abs(dy)) return false;
-              jump(index + (dx < 0 ? 1 : -1));
+              int to = index + (dx < 0 ? 1 : -1);
+              if (filtering) jumpFilter(to);
+              else jump(to);
               return true;
             }
           });
@@ -411,6 +418,7 @@ final class EditorSurface {
           });
       done(bar, this::leave);
     } else if (screen == FILTER) {
+      if (batchFilterNavigation()) pageNavigation(this::jumpFilter);
       filters();
     } else adjustments();
   }
@@ -433,7 +441,8 @@ final class EditorSurface {
   void storeEdit(boolean applyToAll, boolean clearCurrentOcr) {
     if (clearCurrentOcr) page.ocr = "";
     page.batchRender = pages.size() > 1;
-    a.store.edit(page, applyToAll, applyToAll ? rotationDelta() : 0);
+    // A quarter turn reaches the other pages only in Batch Edit: Apply to All is about the look (#825).
+    a.store.edit(page, applyToAll, applyToAll && batchEdit ? rotationDelta() : 0);
   }
 
   private int pageOptionMask() {
@@ -460,7 +469,7 @@ final class EditorSurface {
 
   boolean applyAllChanges() {
     if (pages.size() < 2) return false;
-    if (rotationDelta() != 0) return true;
+    if (batchEdit && rotationDelta() != 0) return true;
     int optionMask = pageOptionMask();
     for (Store.Page other : pages) {
       if (other.id != page.id && (other.filter != page.filter
@@ -480,6 +489,21 @@ final class EditorSurface {
       a.batch = null;
     }
     a.active = 0;
+    a.draw();
+  }
+
+  /** Batch Edit's Enhance step moves between all pages to see the one filter on each (#825). */
+  boolean batchFilterNavigation() {
+    return batchEdit && screen == FILTER && pages.size() > 1;
+  }
+
+  /** Batch Edit (#825): store this page's look for all pages and open page [n] on Enhance. */
+  void jumpFilter(int n) {
+    if (n < 0 || n >= pages.size() || n == index) return;
+    if (filterChanged() || applyAllChanges()) storeEdit(true, filterChanged());
+    snapshot = null;
+    a.active = pages.get(n).id;
+    a.nextEditor = FILTER;
     a.draw();
   }
 
@@ -965,6 +989,13 @@ final class EditorSurface {
             }
             page.filter = preset;
             if (CertificateBounds.isCertificate(page.corners)) ScanPreferences.certificateFilter(a, preset);
+            if (batchEdit && pages.size() > 1) {
+              // One choice for the whole batch (#825): every page gets it now, Cancel restores them.
+              storeEdit(true, true);
+              remember();
+              Toast.makeText(a, a.getString(R.string.scan_caption_filter_applied_to_all, pages.size()), Toast.LENGTH_SHORT).show();
+              BatchEditSession.filterApplied(preset, pages.size());
+            }
             if (compareButton != null) compareButton.setVisibility(preset == 0 ? View.GONE : View.VISIBLE);
             show();
           });

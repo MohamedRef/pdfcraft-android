@@ -286,4 +286,5 @@
     <string name="scan_caption_fill_margins">Fill margins</string>
     <string name="scan_caption_remove_fingers">Remove fingers</string>
     <string name="scan_caption_batch_edit">Batch Edit</string>
+    <string name="scan_caption_filter_applied_to_all">Filter applied to all %1$d pages</string>
 </resources>
