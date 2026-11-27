@@ -392,7 +392,7 @@ internal class PenDynamics(
             made -> if (!speedKnown) 0.5f else 0.5f + PEN_MADE_PRESSURE_SPAN * (1f - 2f * speed / (speed + d.speedRef))
             // a sample without a pressure (0, or not a number) keeps the last one: it used to
             // count as the hardest press
-            pressure.isFinite() && pressure > 0f -> pressureCurve.map(range.stretch(pressure))
+            pressure.isFinite() && pressure > 0f -> despike(pressureCurve.map(range.stretch(pressure)))
             lastP01.isFinite() -> lastP01
             else -> 0.5f
         }
@@ -440,6 +440,28 @@ internal class PenDynamics(
             it.densities.add(density)
         }
         return out
+    }
+
+    /** The two pen pressures before this one, for [despike]; NaN before there are any. */
+    private var felt1 = Float.NaN
+    private var felt2 = Float.NaN
+
+    /**
+     * A pen sometimes reports one packet far lighter or harder than the ones around it (#892).
+     * Taken as it came, that one packet pulls the width toward it for a damping time and leaves a
+     * small bump or a pale nick in the line. The median of this pressure and the two before it
+     * keeps any change that lasts two samples (about 4 ms on an S Pen) and drops one that does not.
+     * It looks only back, so the line drawn under the pen stays the line saved. papercraft
+     * (Alyx-Labs, MIT OR Apache-2.0) smooths pressure over a few pixels for the same reason, but
+     * with samples still to come.
+     */
+    private fun despike(p: Float): Float {
+        val a = felt2
+        val b = felt1
+        felt2 = b
+        felt1 = p
+        if (a.isNaN() || b.isNaN()) return p
+        return maxOf(minOf(a, b), minOf(maxOf(a, b), p))
     }
 
     /** How long the pen has rested so far, in ms (see [PEN_REST_SPEED_DP_PER_S]). */
