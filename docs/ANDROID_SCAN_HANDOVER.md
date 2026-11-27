@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Markup shapes (#862)
+
+Markup has a Shapes tool (Lucide `shapes`). A drag draws the chosen shape from where it began to where it ends: line, arrow, double arrow, rectangle, oval, triangle, right triangle, diamond, pentagon or hexagon. `MarkupShapes` takes each from the viewer's shape geometry (`inkShapeGeometry`, `arrowPreview`, `catalogShapeParts`, #693) in pen points (as Markup's pens), and `PageInk.drawShape` strokes it with round ends at its width. A second tap on the tool picks the shape and a width from 0.5 to 12 pt. Colour comes from the colour sheet. All three are remembered. A shape is a mark with effect `shape`, its kind in `style`, `widthPt`, and two points. A tap draws nothing. JVM test: `MarkupShapesTest`. Not yet seen on a phone.
+
 ## Markup stamps (#860)
 
 Markup has a Stamp tool (Lucide `stamp`). Choosing it lists the viewer's 17 standard stamps as they read in the viewer (`STANDARD_STAMPS`, `stampLabel`), then today's date in the phone's format, then Your own words. The next tap places the chosen stamp. A tap on a stamp changes or deletes it, and a drag moves it, as with text (#861). A stamp is a mark with effect `stamp`: bold words in a rounded frame, red by default, its colour from the colour sheet and remembered. It is drawn the same on the screen and on the saved page. A second tap on the Stamp icon chooses another stamp. JVM test: `MarkupTextTest.stampsAreTheViewersStandardOnesAndDrawInAFrame`. Not yet seen on a phone.
@@ -340,6 +344,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #859 | Smudge is an engine tool that blurs the page itself under a soft brush, the same on screen and in the saved page | Done in code | this PR | The owner smudges a stain on a phone |
 | #861 | Markup text: tap to add, tap to change or delete, drag to move; three sizes, colour from the sheet; undo brings the old box back | Done in code | this PR | The owner adds text on a phone |
 | #860 | Markup stamps: the viewer's standard stamps, today's date or your own words, framed, placed by a tap, moved, changed or deleted | Done in code | this PR | The owner stamps a page on a phone |
+| #862 | Markup shapes from the viewer's geometry: line, arrows, rectangle, oval and flat shapes, with width and colour | Done in code | this PR | The owner draws an arrow and a box on a phone |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.

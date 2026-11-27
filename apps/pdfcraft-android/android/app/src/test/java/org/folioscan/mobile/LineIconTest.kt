@@ -28,7 +28,7 @@ class LineIconTest {
         }
         for (name in listOf("undo-2", "redo-2", "check")) LineIcon(name, 0)
         // the Markup and Sign tools (#855)
-        for (name in listOf("pen-line", "highlighter", "eraser", "square-dashed", "blend", "sliders-horizontal", "save", "signature", "palette", "pipette", "type", "stamp")) {
+        for (name in listOf("pen-line", "highlighter", "eraser", "square-dashed", "blend", "sliders-horizontal", "save", "signature", "palette", "pipette", "type", "stamp", "shapes")) {
             val icon = LineIcon(name, 0xffffffff.toInt())
             icon.setBounds(0, 0, 48, 48)
             icon.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888)))
