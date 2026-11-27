@@ -456,7 +456,7 @@ private suspend fun AppViewModel.saveScanNow(eng: io.github.artcraftandroid.pdfc
         val keepsRecent = !share && insertScanAt == null && scanRecent.on()
         val linkId = if (keepsRecent) scanRecent.idForSave() else null
         val linked = linkId != null && editing == null && scanLab.options.editFromViewer &&
-            runCatching { eng.tool("doc_set_info", mapOf("doc" to id, "key" to io.github.artcraftandroid.pdfcraft.ui.scan.SCAN_LINK_KEY, "value" to linkId)) }
+            runCatching { eng.tool("doc_set_info", mapOf("doc" to id, "key" to SCAN_LINK_KEY, "value" to linkId)) }
                 .onFailure { Diag.failure(DiagArea.Scan, "scan_link", it) }.isSuccess
         val out = tempFile("pdf")
         eng.tool("doc_save", mapOf("doc" to id, "path" to out.absolutePath, "full" to true))

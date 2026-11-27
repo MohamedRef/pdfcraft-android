@@ -1676,6 +1676,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     internal fun onScanWorkspaceClosed(uri: Uri?, inserting: Boolean) {
+        // opened by the viewer's Edit as scan: its pages go back over the PDF's (#877)
+        if (viewerScanEdit.closed(uri)) return
         val target = insertScanAt
         insertScanAt = null
         if (uri == null) return
@@ -2365,6 +2367,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     // ---- A saved scan edited from its PDF in the viewer (#513): see ScanViewerEditController ----
 
     internal val scanEdit = ScanViewerEditController(this)
+    internal val viewerScanEdit = ViewerScanEdit(this)
 
     /** The page (0-based) Enhance opens on next; the scan screen takes it and sets it back to null. */
     internal var scanShowAt by mutableStateOf<Int?>(null)

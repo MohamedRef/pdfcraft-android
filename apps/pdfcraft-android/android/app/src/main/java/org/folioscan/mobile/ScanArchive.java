@@ -12,6 +12,34 @@ public final class ScanArchive {
   private static final LruCache<String, Bitmap> thumbnails = new LruCache<>(48);
   private ScanArchive() {}
 
+  /** The custom document property naming the draft a scanner PDF was made from (#877). */
+  public static final String LINK_KEY = "PdfCraftScan";
+  private static final String LINK_PREFIX = "folio-";
+
+  /** The link value written into a PDF made from draft [id]. */
+  public static String link(long id) { return LINK_PREFIX + id; }
+
+  /** The draft a PDF's link value names, or 0 when it names none. */
+  public static long linkedDraft(String value) {
+    if (value == null) return 0;
+    String v = value.trim();
+    if (!v.startsWith(LINK_PREFIX) || v.length() > LINK_PREFIX.length() + 18) return 0;
+    try {
+      long id = Long.parseLong(v.substring(LINK_PREFIX.length()));
+      return id > 0 ? id : 0;
+    } catch (NumberFormatException notADraft) {
+      return 0;
+    }
+  }
+
+  /** Whether draft [id] still exists with pages. Call off the UI thread. */
+  public static boolean exists(Context context, long id) {
+    if (id <= 0) return false;
+    try (Store store = new Store(context.getApplicationContext())) {
+      return store.firstPage(id) != null;
+    }
+  }
+
   public static final class Entry {
     private final Store.Doc document;
 
