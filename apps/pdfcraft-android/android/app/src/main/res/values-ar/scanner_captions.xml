@@ -27,7 +27,7 @@
     <string name="scan_caption_back_to_scanner">العودة إلى تبويب الماسح</string>
     <string name="scan_caption_batch">دفعة</string>
     <string name="scan_caption_batch_scan">مسح عدة صفحات</string>
-    <string name="scan_caption_blue">أزرق</string>
+    <string name="scan_caption_blue_pen">قلم أزرق</string>
     <string name="scan_caption_book">كتاب</string>
     <string name="scan_caption_book_page_boundaries_drag_a_handle_to_adjust">حدود صفحتي الكتاب. اسحب نقطة لضبط الحدود.</string>
     <string name="scan_caption_brightness">السطوع</string>
@@ -91,6 +91,7 @@
     <string name="scan_caption_enhance">"تحسين  "</string>
     <string name="scan_caption_enhance_alt">تحسين</string>
     <string name="scan_caption_enhance_mode">وضع التحسين</string>
+    <string name="scan_caption_erase_rectangle">مسح مستطيل</string>
     <string name="scan_caption_erase_settings">إعدادات الممحاة</string>
     <string name="scan_caption_export_pages_as_separate_pdfs">تصدير كل صفحة في ملف PDF منفصل</string>
     <string name="scan_caption_extract_number">استخراج النص من الصفحة %1$d</string>
@@ -270,6 +271,7 @@
     <string name="scan_caption_view_saved_text">عرض النص المحفوظ</string>
     <string name="scan_caption_whiteboard">سبورة</string>
     <string name="scan_caption_whiteboard_saves_the_cropped_page_in_its_original_colors_offline">يحفظ وضع السبورة الصفحة المقصوصة بألوانها الأصلية على الجهاز.</string>
+    <string name="scan_caption_whiteout">تغطية بالأبيض</string>
     <string name="scan_caption_word">نص</string>
     <string name="scan_caption_zoom">التقريب</string>
     <string name="scan_caption_zoom_in">تكبير</string>

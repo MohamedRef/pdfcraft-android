@@ -4,6 +4,8 @@ import io.github.artcraftandroid.pdfcraft.R;
 
 import android.app.Dialog;
 import android.graphics.*;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
 import android.view.*;
 import android.widget.*;
@@ -142,9 +144,11 @@ final class PageInk {
         FrameLayout stage = new FrameLayout(a);
         panel.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
         stage.addView(sheet, new FrameLayout.LayoutParams(-1, -1));
-        tools.addView(button(a,a.getString(R.string.scan_caption_pen),()->{sheet.color=0xff202020;sheet.width=.006f;sheet.effect="ink";}));
-        tools.addView(button(a,a.getString(R.string.scan_caption_blue),()->{sheet.color=0xff164aa6;sheet.width=.006f;sheet.effect="ink";}));
-        if(!signing)tools.addView(button(a,a.getString(R.string.scan_caption_highlight),()->{sheet.color=0x72ffcc00;sheet.width=.052f;sheet.effect="ink";}));
+        // Tools are Lucide line icons (#855); the one that is on sits on a round backdrop.
+        ToolRow row=new ToolRow(a,tools);
+        View pen=row.tool("pen-line",0xff202020,a.getString(R.string.scan_caption_pen),()->{sheet.color=0xff202020;sheet.width=.006f;sheet.effect="ink";});
+        row.tool("pen-line",0xff164aa6,a.getString(R.string.scan_caption_blue_pen),()->{sheet.color=0xff164aa6;sheet.width=.006f;sheet.effect="ink";});
+        if(!signing)row.tool("highlighter",0xffffcc00,a.getString(R.string.scan_caption_highlight),()->{sheet.color=0x72ffcc00;sheet.width=.052f;sheet.effect="ink";});
         if (!signing) {
             PageOptionStrip strip = new PageOptionStrip(a, page.filter, stagedMagicOptions[0],
                     options -> stagedMagicOptions[0] = options);
@@ -156,15 +160,16 @@ final class PageInk {
             });
         }
         if(!signing){
-            tools.addView(button(a,"Whiteout",()->sheet.eraseTool(false)));
-            tools.addView(button(a,"Erase rectangle",()->sheet.eraseTool(true)));
-            tools.addView(button(a,a.getString(R.string.scan_caption_erase_settings),()->sheet.eraseSettings(a)));
-            tools.addView(button(a,a.getString(R.string.scan_caption_smudge),()->{sheet.color=Color.WHITE;sheet.width=.07f;sheet.effect="smudge";}));
+            row.tool("eraser",0,a.getString(R.string.scan_caption_whiteout),()->sheet.eraseTool(false));
+            row.tool("square-dashed",0,a.getString(R.string.scan_caption_erase_rectangle),()->sheet.eraseTool(true));
+            row.tool("blend",0,a.getString(R.string.scan_caption_smudge),()->{sheet.color=Color.WHITE;sheet.width=.07f;sheet.effect="smudge";});
+            row.action("sliders-horizontal",a.getString(R.string.scan_caption_erase_settings),()->sheet.eraseSettings(a));
         } else {
-            tools.addView(button(a,a.getString(R.string.scan_caption_save_signature),()->sheet.saveSignature(a)));
-            tools.addView(button(a,a.getString(R.string.scan_caption_insert_saved),()->sheet.chooseSignature(a)));
+            row.action("save",a.getString(R.string.scan_caption_save_signature),()->sheet.saveSignature(a));
+            row.action("signature",a.getString(R.string.scan_caption_insert_saved),()->sheet.chooseSignature(a));
         }
-        HorizontalScrollView scroll=new HorizontalScrollView(a);scroll.addView(tools);panel.addView(scroll);
+        row.select(pen);
+        HorizontalScrollView scroll=new HorizontalScrollView(a);scroll.setFillViewport(true);tools.setGravity(Gravity.CENTER);scroll.addView(tools,new HorizontalScrollView.LayoutParams(-2,-2));panel.addView(scroll);
         dialog.setContentView(panel);dialog.setOnDismissListener(ignored->{preview.recycle();sheet.matte.recycle();});dialog.show();
         Window win=dialog.getWindow();if(win!=null){win.setBackgroundDrawableResource(android.R.color.black);win.setLayout(-1,-1);}
     }
@@ -178,6 +183,61 @@ final class PageInk {
         int side=Math.round(48*a.getResources().getDisplayMetrics().density);
         b.setLayoutParams(new LinearLayout.LayoutParams(side,side));
         return b;
+    }
+    /**
+     * The Markup and Sign tool icons (#855). A tool stays on until another is chosen and shows a
+     * round backdrop with its icon in the accent colour; an action (settings, signatures) only
+     * runs. A pen's colour is a dot under its icon. Each icon names itself for TalkBack and on a
+     * long press.
+     */
+    static final class ToolRow {
+        private final android.content.Context a;private final LinearLayout row;private final List<ImageButton> tools=new ArrayList<>();
+        ToolRow(android.content.Context a,LinearLayout row){this.a=a;this.row=row;}
+        View tool(String icon,int dot,String label,Runnable choose){
+            ImageButton b=make(icon,dot,label);
+            tools.add(b);
+            b.setOnClickListener(v->{choose.run();select(v);});
+            return b;
+        }
+        void action(String icon,String label,Runnable run){make(icon,0,label).setOnClickListener(v->run.run());}
+        void select(View on){
+            for(ImageButton b:tools){
+                boolean chosen=b==on;
+                b.setSelected(chosen);
+                b.setBackground(chosen?backdrop():null);
+                Drawable d=b.getDrawable();
+                Drawable glyph=d instanceof LayerDrawable?((LayerDrawable)d).getDrawable(0):d;
+                glyph.setColorFilter(chosen?new PorterDuffColorFilter(TEAL,PorterDuff.Mode.SRC_IN):null);
+                b.invalidate();
+            }
+        }
+        private Drawable backdrop(){
+            android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();
+            g.setShape(android.graphics.drawable.GradientDrawable.OVAL);g.setColor(0x33ffffff);
+            return g;
+        }
+        private ImageButton make(String icon,int dot,String label){
+            float density=a.getResources().getDisplayMetrics().density;
+            ImageButton b=new ImageButton(a,null,android.R.attr.borderlessButtonStyle);
+            Drawable glyph=new LineIcon(icon,WHITE);
+            if(dot!=0){
+                android.graphics.drawable.GradientDrawable spot=new android.graphics.drawable.GradientDrawable();
+                spot.setShape(android.graphics.drawable.GradientDrawable.OVAL);spot.setColor(dot|0xff000000);spot.setStroke(Math.max(1,Math.round(density)),WHITE);
+                LayerDrawable layers=new LayerDrawable(new Drawable[]{glyph,spot});
+                int side=Math.round(24*density),spotSide=Math.round(9*density);
+                layers.setLayerSize(0,side,side);layers.setLayerSize(1,spotSide,spotSide);
+                layers.setLayerGravity(1,Gravity.BOTTOM|Gravity.END);
+                b.setImageDrawable(layers);
+            } else b.setImageDrawable(glyph);
+            int pad=Math.round(12*density),side=Math.round(48*density),gap=Math.round(4*density);
+            b.setPadding(pad,pad,pad,pad);
+            b.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            b.setContentDescription(label);
+            b.setTooltipText(label);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(side,side);lp.setMargins(gap,gap,gap,gap);
+            row.addView(b,lp);
+            return b;
+        }
     }
     private static void enable(View v,boolean on){v.setEnabled(on);v.setAlpha(on?1f:.35f);}
     private static LinearLayout row(ScanActivity a){LinearLayout l=new LinearLayout(a);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
