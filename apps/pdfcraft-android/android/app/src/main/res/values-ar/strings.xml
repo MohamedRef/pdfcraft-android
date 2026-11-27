@@ -391,6 +391,7 @@
     <string name="viewer_zoom_out">تصغير</string>
     <string name="viewer_search_count">%1$d من %2$d</string>
     <string name="viewer_search_show_all">عرض كل النتائج</string>
+    <string name="viewer_search_pill_move">نقل السابق والتالي: اسحب</string>
     <string name="viewer_search_results_running">%1$d نتيجة حتى الآن…</string>
     <plurals name="viewer_search_results">
         <item quantity="zero">لا نتائج</item>
