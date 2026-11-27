@@ -160,10 +160,19 @@ internal object FolioRust {
         return model
     }
 
-    @JvmStatic fun shadowScores(context: Context, planarBgr: FloatArray): FloatArray {
+    /** No Shadow with the scan pack's learned classifier (#872). The caller owns the new page. */
+    @JvmStatic fun noShadowLearned(context: Context, source: Bitmap): Bitmap {
         val (graph, weights) = shadowParameters(context)
-        val bytes = ByteArray(planarBgr.size) { planarBgr[it].toInt().toByte() }
-        return io.github.artcraftandroid.pdfcraft.core.folioShadowScores(graph, weights, bytes).toFloatArray()
+        val out = io.github.artcraftandroid.pdfcraft.core.folioNoShadowLearnedRgb(
+            rgbPixels(source), source.width.toUInt(), source.height.toUInt(), graph, weights)
+        val page = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        try {
+            writeRgb(page, out)
+        } catch (failure: RuntimeException) {
+            page.recycle()
+            throw failure
+        }
+        return page
     }
 
     @JvmStatic fun apply(bitmap: Bitmap, preset: Int) {

@@ -124,12 +124,18 @@ pub fn folio_remove_fingers_rgb(rgb: Vec<u8>, width: u32, height: u32) -> Result
     Ok(Some(FingerRemovalPixels { rgb: page.data, found: report.found, over_print: report.over_print, filled: report.filled }))
 }
 
-/// Evaluate the optional shadow classifier with graph parameters from the supplied asset pack.
+/// No Shadow on the scan-pack route (#872): the pack's learned classifier (`graph`, `weights`)
+/// decides paper balancing on the 1600-capped page, then the engine's background estimators and
+/// detail pass render it. Replaces the app's former C++ copy of the same steps.
 #[uniffi::export]
-pub fn folio_shadow_scores(graph: Vec<u8>, weights: Vec<u8>, planar_bgr: Vec<u8>) -> Result<Vec<f32>, MobileError> {
-    pdfcraft_scan::shadow_network::scores(&graph, &weights, &planar_bgr)
-        .map(|scores| scores.to_vec())
-        .ok_or_else(|| MobileError::Command("unsupported shadow classifier data or input shape".into()))
+pub fn folio_no_shadow_learned_rgb(rgb: Vec<u8>, width: u32, height: u32, graph: Vec<u8>, weights: Vec<u8>) -> Result<Vec<u8>, MobileError> {
+    if width == 0 || height == 0 || rgb.len() as u64 != u64::from(width) * u64::from(height) * 3 {
+        return Err(MobileError::Command("invalid scan image size".into()));
+    }
+    let page = Rgb { width, height, data: rgb };
+    let scores = pdfcraft_scan::shadow_network::scores(&graph, &weights, &pdfcraft_scan::folio_no_shadow_sample(&page))
+        .ok_or_else(|| MobileError::Command("unsupported shadow classifier data or input shape".into()))?;
+    Ok(pdfcraft_scan::folio_no_shadow_learned(&page, scores[0] > 0.5 && scores[0] > scores[1]))
 }
 
 /// The exact A4 image placement stream in Folio's PDF 1.4 writer. The caller writes the JPEG
