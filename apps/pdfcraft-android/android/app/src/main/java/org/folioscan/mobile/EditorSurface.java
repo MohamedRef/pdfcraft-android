@@ -59,9 +59,8 @@ final class EditorSurface {
     pages = items;
     index = selected;
     page = items.get(selected);
-    batchEdit = activity.batchEditOnOpen || (state != null && state.getBoolean("batchEdit", false));
+    batchEdit = activity.batch != null && activity.batch.doc == page.doc;
     applyAll = batchEdit;
-    activity.batchEditOnOpen = false;
     screen = start;
     if (state != null && state.getLong("page") == page.id) {
       screen = state.getInt("screen");
@@ -272,7 +271,7 @@ final class EditorSurface {
     LinearLayout top = line(DARK);
     layout.addView(top, new LinearLayout.LayoutParams(-1, dp(56)));
     topButton(top, "←", batchEdit ? a.getString(R.string.scan_caption_cancel) : a.getString(R.string.scan_caption_back), this::back, false);
-    String heading = screen == CROP ? a.getString(R.string.scan_caption_crop) : screen == FILTER ? a.getString(R.string.scan_caption_enhance) + (index + 1) + "/" + pages.size() : a.store.title(page.doc);
+    String heading = screen == CROP ? a.getString(R.string.scan_caption_crop) + (batchCropNavigation() ? " " + (index + 1) + "/" + pages.size() : "") : screen == FILTER ? a.getString(R.string.scan_caption_enhance) + (index + 1) + "/" + pages.size() : a.store.title(page.doc);
     TextView title = label(heading, 18, WHITE);
     title.setSingleLine(true);
     title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -371,23 +370,7 @@ final class EditorSurface {
           bottom - topEdge != oldBottom - oldTop)) preview();
     });
     if (screen == EDIT) {
-      LinearLayout nav = line(DARK);
-      layout.addView(nav, new LinearLayout.LayoutParams(-1, dp(43)));
-      TextView prev = label("‹", 28, WHITE);
-      prev.setContentDescription(a.getString(R.string.scan_caption_previous_page));
-      prev.setEnabled(index > 0);
-      prev.setAlpha(index > 0 ? 1f : .3f);
-      prev.setOnClickListener(v -> jump(index - 1));
-      nav.addView(prev, new LinearLayout.LayoutParams(0, -1, 1));
-      nav.addView(
-          label((index + 1) + " / " + pages.size(), 15, WHITE),
-          new LinearLayout.LayoutParams(dp(80), -1));
-      TextView next = label("›", 28, WHITE);
-      next.setContentDescription(a.getString(R.string.scan_caption_next_page));
-      next.setEnabled(index + 1 < pages.size());
-      next.setAlpha(index + 1 < pages.size() ? 1f : .3f);
-      next.setOnClickListener(v -> jump(index + 1));
-      nav.addView(next, new LinearLayout.LayoutParams(0, -1, 1));
+      pageNavigation(this::jump);
       LinearLayout bar = line(BAR);
       layout.addView(bar, new LinearLayout.LayoutParams(-1, dp(64)));
       action(bar, "＋", "Add", false, () -> a.addMenu());
@@ -488,7 +471,25 @@ final class EditorSurface {
     return false;
   }
 
+  /** Batch Edit's Cancel (#824): every page goes back to how it was when the pass started. */
+  void cancelBatch() {
+    snapshot = null;
+    batchEdit = false;
+    if (a.batch != null) {
+      a.batch.restore(a.store);
+      a.batch = null;
+    }
+    a.active = 0;
+    a.draw();
+  }
+
+  /** Batch Edit's Crop step moves between all pages (#824). */
+  boolean batchCropNavigation() {
+    return batchEdit && screen == CROP && cropReturn != FILTER && pages.size() > 1;
+  }
+
   void leave() {
+    a.batch = null;
     if (a.embeddedScan() && !a.extractAfterScan
         && a.getIntent().getBooleanExtra(ScanActivity.EXTRA_INSERT, false)) {
       a.openScannedPdf();
@@ -507,6 +508,10 @@ final class EditorSurface {
 
   boolean back() {
     if (a.busy) return true;
+    if (screen == CROP && batchEdit && cropReturn != FILTER) {
+      cancelBatch();
+      return true;
+    }
     if (screen == EDIT) {
       leave();
       return true;
@@ -525,11 +530,7 @@ final class EditorSurface {
     }
     if (screen == FILTER) {
       if (batchEdit) {
-        revert();
-        snapshot = null;
-        batchEdit = false;
-        a.active = 0;
-        a.draw();
+        cancelBatch();
         return true;
       }
       if (a.embeddedScan()) {
@@ -758,6 +759,7 @@ final class EditorSurface {
   void crop() {
     try {
       PageJpeg working = PageJpeg.describe(new File(a.store.photos, page.file));
+      cropWorking = working;
       if (source == null) source = working.read(1080);
       Bitmap display = source;
       if (cropTurns % 4 != 0) {
@@ -772,6 +774,10 @@ final class EditorSurface {
       imageArea.setMargins(dp(10), 0, dp(10), dp(10));
       cropper.setPadding(dp(15), dp(15), dp(15), dp(15));
       layout.addView(cropper, imageArea);
+      if (batchCropNavigation()) {
+        cropper.onSwipe = step -> jumpCrop(index + step);
+        pageNavigation(this::jumpCrop);
+      }
       LinearLayout bar = line(BAR);
       bar.setPadding(dp(12), 0, dp(12), 0);
       layout.addView(bar, new LinearLayout.LayoutParams(-1, dp(56)));
@@ -802,28 +808,71 @@ final class EditorSurface {
           "Next",
           false,
           () -> {
-            page.curvedCrop = draftCurve;
-            page.magicOptions = draftMagicOptions;
-            boolean quarterTurn = (cropTurns & 1) != 0;
-            float[] selected = cropper.q;
-            // Keep the integer source corners when accepting an untouched HEIF import.
-            boolean unchangedHeif = Images.isHeifPage(page.file) && cropTurns == page.turns
-                && java.util.Arrays.equals(selected, remap(Images.corners(page.corners), cropTurns));
-            if (!unchangedHeif && !CaptureScenes.preserveSource(page.corners) && !CertificateBounds.isCertificate(page.corners))
-              selected = cropper.reviewedCorners(quarterTurn ? working.displayHeight : working.displayWidth,
-                                                quarterTurn ? working.displayWidth : working.displayHeight);
-            page.corners = CaptureScenes.editedCrop(page.corners, remap(selected, 4 - cropTurns));
-            page.turns = cropTurns % 4;
-            if (!batchEdit) {
-              storeEdit();
-              remember();
-            }
+            acceptCrop();
             screen = FILTER;
             show();
           });
     } catch (Exception e) {
       a.error(e);
     }
+  }
+
+  private PageJpeg cropWorking;
+
+  /** Takes the crop on screen into the page. Batch Edit stores it at once, so moving pages keeps it. */
+  private void acceptCrop() {
+    String corners = page.corners;
+    int turns = page.turns, options = page.magicOptions;
+    boolean curved = page.curvedCrop;
+    page.curvedCrop = draftCurve;
+    page.magicOptions = draftMagicOptions;
+    boolean quarterTurn = (cropTurns & 1) != 0;
+    float[] selected = cropper.q;
+    // Keep the integer source corners when accepting an untouched HEIF import.
+    boolean unchangedHeif = Images.isHeifPage(page.file) && cropTurns == page.turns
+        && java.util.Arrays.equals(selected, remap(Images.corners(page.corners), cropTurns));
+    if (!unchangedHeif && !CaptureScenes.preserveSource(page.corners) && !CertificateBounds.isCertificate(page.corners))
+      selected = cropper.reviewedCorners(quarterTurn ? cropWorking.displayHeight : cropWorking.displayWidth,
+                                        quarterTurn ? cropWorking.displayWidth : cropWorking.displayHeight);
+    page.corners = CaptureScenes.editedCrop(page.corners, remap(selected, 4 - cropTurns));
+    page.turns = cropTurns % 4;
+    boolean moved = !Objects.equals(corners, page.corners) || turns != page.turns
+        || options != page.magicOptions || curved != page.curvedCrop;
+    if (!batchEdit || moved) storeEdit();
+    remember();
+  }
+
+  /** Batch Edit (#824): keep this page's crop and open page [n] on Crop. */
+  void jumpCrop(int n) {
+    if (n < 0 || n >= pages.size() || n == index || cropper == null) return;
+    try {
+      acceptCrop();
+    } catch (RuntimeException e) {
+      a.error(e);
+      return;
+    }
+    a.active = pages.get(n).id;
+    a.nextEditor = CROP;
+    a.draw();
+  }
+
+  /** A ‹ n / N › row; [go] receives the page index to open. */
+  private void pageNavigation(java.util.function.IntConsumer go) {
+    LinearLayout nav = line(DARK);
+    layout.addView(nav, new LinearLayout.LayoutParams(-1, dp(43)));
+    TextView prev = label("‹", 28, WHITE);
+    prev.setContentDescription(a.getString(R.string.scan_caption_previous_page));
+    prev.setEnabled(index > 0);
+    prev.setAlpha(index > 0 ? 1f : .3f);
+    prev.setOnClickListener(v -> go.accept(index - 1));
+    nav.addView(prev, new LinearLayout.LayoutParams(0, -1, 1));
+    nav.addView(label((index + 1) + " / " + pages.size(), 15, WHITE), new LinearLayout.LayoutParams(dp(80), -1));
+    TextView next = label("›", 28, WHITE);
+    next.setContentDescription(a.getString(R.string.scan_caption_next_page));
+    next.setEnabled(index + 1 < pages.size());
+    next.setAlpha(index + 1 < pages.size() ? 1f : .3f);
+    next.setOnClickListener(v -> go.accept(index + 1));
+    nav.addView(next, new LinearLayout.LayoutParams(0, -1, 1));
   }
 
   void rotateCrop(int n) {
@@ -1012,6 +1061,10 @@ final class EditorSurface {
           if (changed || propagate) storeEdit(applyAll, changed);
           snapshot = null;
           batchEdit = false;
+          if (a.batch != null) {
+            a.batch.finished("filter");
+            a.batch = null;
+          }
           if (a.embeddedScan() && !a.getIntent().getBooleanExtra(ScanActivity.EXTRA_INSERT, false)) {
             screen = EDIT;
             show();

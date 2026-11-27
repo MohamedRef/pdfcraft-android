@@ -43,7 +43,8 @@ public final class ScanActivity extends Activity {
   int docTab = 0;
   DocumentSurface docSurface;
   int nextEditor = EditorSurface.EDIT;
-  boolean batchEditOnOpen = false;
+  /** The Batch Edit pass in progress (#824), or null. */
+  BatchEditSession batch;
   Bundle restoredEditor;
   final ExecutorService worker = Executors.newSingleThreadExecutor();
   final Handler handler = new Handler(Looper.getMainLooper());
@@ -73,6 +74,7 @@ public final class ScanActivity extends Activity {
       replacePage = b.getLong("replacePage");
       replacementLook = b.getIntArray("replacementLook");
       restoredEditor = b.getBundle("editor");
+      batch = BatchEditSession.from(b.getBundle("batch"));
       docTab = b.getInt("docTab");
       extractAfterScan = b.getBoolean("extractAfterScan");
     }
@@ -128,6 +130,7 @@ public final class ScanActivity extends Activity {
     b.putInt("docTab", docTab);
     b.putBoolean("extractAfterScan", extractAfterScan);
     if (editor != null) b.putBundle("editor", editor.save());
+    if (batch != null) b.putBundle("batch", batch.save());
   }
 
   void external(Intent intent) {
