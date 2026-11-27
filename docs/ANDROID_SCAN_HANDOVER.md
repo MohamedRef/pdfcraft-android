@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Measuring a Magic Pro page's time (#828)
+
+The owner's log of 2026-11-27 showed 2 to 3 s per Magic Pro master, but only the network names and the finished master had times. `MagicProPageCache.prepare` now logs `pro_master_stages` for each master: `trim_ms`, `decode_ms`, `look_ms` (finger search and the learned pipeline), `save_ms` (the JPEG master), `total_ms`, `learned`, width and height. `finger_removal` gains `ms`. Nothing is made faster yet. The next phone log decides what to change first: parallel masters, a smaller master for previews, or a faster encoder.
+
 ## Document grid shows a first picture at once (#834)
 
 The owner's log of 2026-11-27 showed every grid tile white for about 35 s on a 13-page scan. Each tile waited for `Images.render`, which for Magic Pro builds a full-size master through the learned pipeline, one page after another at 2 to 3 s each on the single worker. `getView` queued more renders on every call, and failures were swallowed. Now `DocumentSurface.showTile` shows a quick picture first: the photo decoded at up to 512 px and straightened by its corners (`Images.draftPreview`, shared with the editor's first picture), made on its own executor (`ScanActivity.drafts`). Full tiles are made on `ScanActivity.tileWorker`, so a long queue of grid pages no longer holds up the editor's previews on `worker`. The made page replaces it when ready. Each token is rendered once (`tilesInFlight`), finished tiles stay in a 24 MB `tiles` cache, and failures are logged as `tile_failed`. Log: `tile_draft` and `tile_made` with ms. The 09:22 masters belong to a new scan of the same photos (new page files), not a cache loss. Still open in #828: making the masters faster. Not yet run on a phone.
