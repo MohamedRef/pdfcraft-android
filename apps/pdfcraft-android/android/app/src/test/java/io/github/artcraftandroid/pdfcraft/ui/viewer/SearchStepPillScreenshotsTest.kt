@@ -43,7 +43,7 @@ class SearchStepPillScreenshotsTest {
 
     private val out = File(System.getProperty("pdfcraft.screenshots.dir") ?: "build/screenshots", "viewer").apply { mkdirs() }
 
-    private fun draw(config: String, theme: ThemeChoice = ThemeChoice.Light) {
+    private fun draw(config: String, theme: ThemeChoice = ThemeChoice.Light, tablet: Boolean = false) {
         rule.setContent {
             val prefs = ToolPrefs(LocalContext.current)
             PdfcraftTheme(theme) {
@@ -53,7 +53,7 @@ class SearchStepPillScreenshotsTest {
                     Box(Modifier.align(Alignment.TopCenter)) {
                         SearchBar(
                             query = "tool", onQuery = {}, canStep = true, onSubmit = {}, onClear = {}, onClose = {},
-                            onPrev = {}, onNext = {}, count = "5 of 35", onShowAll = {},
+                            onPrev = {}, onNext = {}, count = "5 of 35", onShowAll = {}, stepButtons = tablet,
                         )
                     }
                     SearchStepPill(
@@ -71,5 +71,5 @@ class SearchStepPillScreenshotsTest {
     @Test @Config(qualifiers = "en-w384dp-h832dp-xhdpi") fun phone() = draw("en_384x832")
     @Test @Config(qualifiers = "en-w384dp-h832dp-xhdpi") fun phoneDark() = draw("en_384x832", ThemeChoice.Dark)
     @Test @Config(qualifiers = "ar-w384dp-h832dp-xhdpi") fun phoneArabic() = draw("ar_384x832")
-    @Test @Config(qualifiers = "en-w800dp-h1280dp-mdpi") fun tablet() = draw("en_800x1280")
+    @Test @Config(qualifiers = "en-w800dp-h1280dp-mdpi") fun tablet() = draw("en_800x1280", tablet = true)
 }

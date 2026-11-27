@@ -513,6 +513,8 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             // the rest of a long document is searched)
                             count = searchCount,
                             onShowAll = if (search.hits.isNotEmpty()) ({ ctl.sheet = ViewerSheet.SearchResults }) else null,
+                            // a tablet keeps them on top too; a phone has them only in the pill (#887)
+                            stepButtons = config.smallestScreenWidthDp >= 600,
                             progress = if (search.running && doc.pageCount > 1) search.searched.toFloat() / doc.pageCount else null,
                             progressLabel = if (search.running) stringResource(R.string.viewer_search_progress, search.searched, doc.pageCount) else null,
                         )
