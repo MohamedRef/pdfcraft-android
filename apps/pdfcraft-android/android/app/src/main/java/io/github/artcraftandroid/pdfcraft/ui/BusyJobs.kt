@@ -10,8 +10,6 @@ internal object BusyJobs {
     /** Jobs that report their count at least once per page or file; those marked † also offer Cancel between them. */
     val counted = setOf(
         "msg_busy_recognizing", "msg_busy_recognizing_page", // text recognition, page by page †
-        "msg_busy_cleaning_page", "msg_busy_finishing_page", "msg_busy_saving_scan", "scan_busy_preparing", // a scan's pages †
-        "scan_gallery_busy", // a scan's pages to the gallery †
         "msg_busy_exporting_images", // Export to images, page by page †; Images in the PDF is one call (below)
         "msg_busy_combining", "msg_busy_creating_pdf", // files read in one by one †, then the engine's steps file by file † (#634)
         "msg_busy_setting_password", // Set a password: opening a copy, protecting, saving; between them and inside the saving † (#634, #646)

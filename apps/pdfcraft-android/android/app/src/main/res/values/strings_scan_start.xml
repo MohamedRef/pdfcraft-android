@@ -7,8 +7,4 @@
     <string name="scan_share_label">Scan to PDF</string>
     <string name="scan_shared_none">None of the shared files is an image PdfCraft can read. Nothing was kept.</string>
     <string name="scan_shared_first">Only the first %1$d images were added.</string>
-    <plurals name="scan_shared_left_out">
-        <item quantity="one">%1$d shared file is not a readable image and was left out.</item>
-        <item quantity="other">%1$d shared files are not readable images and were left out.</item>
-    </plurals>
 </resources>

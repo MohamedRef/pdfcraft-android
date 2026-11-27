@@ -31,8 +31,6 @@ import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.FilePickKind
 import io.github.artcraftandroid.pdfcraft.ui.PdfcraftTheme
 import io.github.artcraftandroid.pdfcraft.ui.XFDF_MIME
-import io.github.artcraftandroid.pdfcraft.ui.scan.ScanCameraModel
-import io.github.artcraftandroid.pdfcraft.ui.scan.ScanCameraRouter
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.delay
@@ -83,9 +81,8 @@ class MainActivity : ComponentActivity() {
     private val pickComments = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> vm.commenting.onCommentsPicked(uri) }
 
     private val saveCopy = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri -> vm.sharing.copyTo(uri) }
-    // Scan's photos: PdfCraft's camera screen or the phone's camera app (#294)
-    private val scanCameraModel: ScanCameraModel by viewModels()
-    private val scanCamera = ScanCameraRouter(this, { vm }, { scanCameraModel })
+    // Add image's photo, taken with the phone's camera app
+    private val imageCamera = io.github.artcraftandroid.pdfcraft.ui.ImageCamera(this) { vm }
     private val pickImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> vm.editor.addImage(uri) }
     private val pickSignature = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> vm.signing.importSignatureImage(uri) }
     private val pickPhotos = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris -> vm.home.onPhotosPicked(uris) }
@@ -136,8 +133,6 @@ class MainActivity : ComponentActivity() {
                         onPickSignatureImage = { launchSafely { pickSignature.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
                         onViewerBack = ::onViewerBack,
                     )
-                    // the in-app scan camera, over everything while a photo is wanted (#294)
-                    scanCamera.Screen()
                 }
             }
         }
@@ -230,14 +225,7 @@ class MainActivity : ComponentActivity() {
         // a failed request is logged and the next one still taken (#716): one exception used to end
         // the loop, and Scan from photos then did nothing until the app was restarted
         lifecycleScope.launch {
-            for (f in vm.cameraShots) keepTaking("camera_route") { scanCamera.route(f) }
-        }
-        lifecycleScope.launch {
-            for (u in vm.scanImports) keepTaking("photo_picker") { scanCamera.importPhotos() }
-        }
-        // pictures shared from another app start a scan (#617)
-        lifecycleScope.launch {
-            for (uris in vm.scanShared) keepTaking("shared_import") { scanCamera.importShared(uris) }
+            for (f in vm.cameraShots) keepTaking("camera_route") { imageCamera.take(f) }
         }
         lifecycleScope.launch {
             for (r in vm.requests.creates) launchSafely {
@@ -461,8 +449,8 @@ class MainActivity : ComponentActivity() {
     private fun startFromIntent(intent: Intent?): Boolean {
         val action = runCatching { intent?.action }.getOrNull() ?: return false
         when (action) {
-            io.github.artcraftandroid.pdfcraft.ui.scan.ScanShortcuts.ACTION_NEW_SCAN -> vm.startScan(io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart.Shortcut)
-            io.github.artcraftandroid.pdfcraft.ui.scan.ScanShortcuts.ACTION_SCAN_PHOTOS -> vm.startScan(io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart.Shortcut, photos = true)
+            io.github.artcraftandroid.pdfcraft.ui.scan.ScanShortcuts.ACTION_NEW_SCAN -> vm.startScan()
+            io.github.artcraftandroid.pdfcraft.ui.scan.ScanShortcuts.ACTION_SCAN_PHOTOS -> vm.startScan(photos = true)
             io.github.artcraftandroid.pdfcraft.ui.scan.ScanShortcuts.ACTION_OPEN_FILE -> {
                 Diag.event(DiagArea.Home, "shortcut_open_file")
                 launchSafely { pickPdf.launch(arrayOf("application/pdf")) }

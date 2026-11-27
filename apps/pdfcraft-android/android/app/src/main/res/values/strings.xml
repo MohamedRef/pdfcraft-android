@@ -94,7 +94,6 @@
     <string name="scanner_archive_title">Scan drafts</string>
     <string name="scanner_refresh">Refresh</string>
     <string name="scanner_search_hint">Search saved scans</string>
-    <string name="scanner_manage">Manage</string>
     <string name="scanner_archive_empty">Your saved scans will appear here.</string>
     <string name="scanner_untitled">Untitled scan</string>
     <plurals name="scanner_page_count">
@@ -374,41 +373,12 @@
     <!-- Verb: put the crop back to the whole page -->
     <string name="tools_reset">Reset</string>
     <!-- Verb (button) and the title of the scan's crop screen -->
-    <string name="tools_crop">Crop</string>
-    <string name="tools_auto_detect">Auto-detect</string>
-    <string name="tools_no_crop">No crop</string>
 
     <!-- Tool screens: Scan -->
     <!-- %1$d is the page shown, %2$d the number of pages -->
-    <string name="tools_page_of">Page %1$d of %2$d</string>
-    <string name="tools_save_pdf">Save PDF</string>
     <!-- Accessibility label of the new file's name; %1$s is the name -->
-    <string name="tools_scan_name_description">File name: %1$s. Change</string>
-    <string name="tools_scan_empty">Take a photo of each page</string>
-    <string name="tools_add_page">Add page</string>
     <!-- Verb: take this page's photo again -->
-    <string name="tools_retake">Retake</string>
     <!-- Looks a scanned page can have -->
-    <string name="tools_filter_original">Original</string>
-    <string name="tools_filter_clean_scan">Clean scan</string>
-    <string name="tools_filter_auto_colour">Auto color</string>
-    <string name="tools_filter_grayscale">Grayscale</string>
-    <string name="tools_filter_whiteboard">Whiteboard</string>
-    <string name="tools_filter_light_text">Black and white</string>
-    <string name="tools_scan_flatten">Flatten page</string>
-    <string name="tools_scan_view_result">Result</string>
-    <string name="tools_scan_view_photo">Photo</string>
-    <string name="tools_scan_preparing">Preparing the page</string>
-    <string name="tools_scan_result_description">Page %1$d as it will be saved</string>
-    <string name="tools_crop_snap">Snap</string>
-    <string name="tools_crop_top_left">Top-left corner</string>
-    <string name="tools_crop_top_right">Top-right corner</string>
-    <string name="tools_crop_bottom_right">Bottom-right corner</string>
-    <string name="tools_crop_bottom_left">Bottom-left corner</string>
-    <string name="tools_crop_top_side">Top side</string>
-    <string name="tools_crop_right_side">Right side</string>
-    <string name="tools_crop_bottom_side">Bottom side</string>
-    <string name="tools_crop_left_side">Left side</string>
 
     <!-- App dialogs: the first comment's name prompt -->
     <!-- Verb: go on without entering a name -->
@@ -1515,8 +1485,6 @@
     </plurals>
 
     <!-- Messages: Scan. %1$d is the page being cleaned up, %2$d how many pages there are. -->
-    <string name="msg_busy_saving_scan">Saving scan…</string>
-    <string name="msg_busy_cleaning_page">Cleaning up page %1$d of %2$d…</string>
 
     <!-- Messages: Home and files. %1$s is a file name. -->
     <string name="msg_rename_exists">A file named %1$s is already there.</string>
@@ -1923,28 +1891,8 @@
     <string name="scan_lab_clear_title">Delete the kept scans?</string>
     <string name="scan_lab_nothing_kept">No scans are kept yet</string>
     <string name="scan_lab_subject">PdfCraft scans for testing</string>
-    <string name="scan_lab_finder">Find the page with</string>
-    <string name="scan_lab_finder_auto">Automatic</string>
-    <string name="scan_lab_finder_network">Neural network</string>
-    <string name="scan_lab_finder_lines">Lines</string>
-    <string name="scan_lab_finder_off">Nothing</string>
-    <string name="scan_lab_refine">Refine edges on the full photo</string>
-    <string name="scan_lab_perspective">Proportions from perspective</string>
-    <string name="scan_lab_snap_paper">Match standard paper sizes</string>
-    <string name="scan_lab_upright">Turn pages upright</string>
-    <string name="scan_lab_sharpen">Sharpen text (Clean scan)</string>
-    <string name="scan_lab_off">Off</string>
-    <string name="scan_lab_denoise">Smooth grain in dim photos (Clean scan)</string>
-    <string name="scan_lab_grain_white">Draw the paper of a grainy photo white (Clean scan)</string>
-    <string name="scan_lab_preview">Show pages as they will be saved</string>
-    <string name="scan_lab_crop">Crop with magnifier and snapping to edges</string>
-    <string name="scan_lab_flatten_auto">Flatten pages automatically when it makes their lines straighter</string>
-    <string name="scan_lab_flatten_trim">Trim the background left along a flattened page\'s edges</string>
-    <string name="scan_lab_strength">Filter strength</string>
-    <string name="scan_lab_strength_own">Default</string>
     <string name="scan_lab_options_body">Turns parts of the scanner off, or back to what they replaced, to find where a problem comes from. The log records the settings of every page.</string>
     <string name="scan_lab_reset">Reset scanner testing options</string>
-    <string name="scan_lab_active">A scanner testing option is on (Settings, Diagnostics, Scanner testing)</string>
     <!-- Translator note: Diagnostics log messages, continued. -->
     <string name="home_diagnostics_empty">No diagnostics yet: turn this on, then use the app.</string>
     <string name="home_diagnostics_subject">PdfCraft diagnostics log</string>
@@ -2827,25 +2775,4 @@
     <string name="error_engine_render">This page couldn\'t be drawn.</string>
     <string name="error_engine_no_document">This document is no longer open.</string>
     <string name="error_engine_internal">An internal error stopped this action. If the document looks wrong, close it and open it again.</string>
-    <string name="scan_lab_crop_resolution_hint">Show a tip for low-resolution crops</string>
-    <string name="scan_crop_resolution_hint">The short side has %1$d source pixels. For small print, take a closer photo or import the full-resolution image.</string>
-    <string name="scan_lab_finder_page_border">Optional page-border model</string>
-    <string name="scan_lab_finder_colour_lines">Color and line edges</string>
-    <string name="tools_lighten">Lighten</string>
-    <string name="tools_neutral_grey">Neutral grayscale</string>
-    <string name="tools_invert">Invert</string>
-    <string name="tools_shadow_balance">Balance lighting</string>
-    <string name="scan_filter_magic_pro">Magic pro</string>
-    <string name="scan_filter_magic_color">Magic color</string>
-    <string name="scan_filter_eco">Eco</string>
-    <string name="scan_filter_ink">Ink</string>
-    <string name="scan_filter_no_shadow">Remove shadow</string>
-    <string name="scan_brightness">Brightness</string>
-    <string name="scan_contrast">Contrast</string>
-    <string name="scan_detail">Detail</string>
-    <string name="scan_lab_fill_camera_preview">Fill the camera viewfinder</string>
-    <string name="scan_lab_quick_camera_review">Edit the latest capture from the viewfinder</string>
-    <string name="scan_camera_modify">Modify</string>
-    <string name="scan_camera_single_short">Single</string>
-    <string name="scan_camera_batch_short">Batch</string>
 </resources>
