@@ -113,9 +113,9 @@ fn portable_magic_pro_fills_a_thumb_that_loses_its_colour_after_whitening() {
     // Whitening removes the skin colour, so the thumb is no longer found on the toned page.
     let mut toned = Rgb { width: W, height: H, data: tone.clone() };
     assert_eq!(crate::defects::remove_fingers_magic_pro(&mut toned).filled, 0);
-    // #826: the look fills the thumb on the photo first, as the earlier scanner did.
+    // #826: the look fills the thumb on the photo first; #842: found on an evened-out copy.
     let mut source = page.clone();
-    assert_eq!(crate::defects::remove_fingers(&mut source).filled, 1);
+    assert_eq!(crate::defects::remove_fingers_on_photo(&mut source).filled, 1);
     let expected = crate::magic_pro::apply(source.data.as_chunks::<3>().0, W as usize, H as usize);
     let actual = folio_apply(&page, Look::MagicPro, 100).unwrap();
     assert_eq!(actual, expected);
@@ -188,4 +188,87 @@ fn eco_matches_reference_on_ink_at_the_right_paper_edge() {
     let page = Rgb { width, height, data: pixels.into_raw() };
     assert_eq!(digest(&page.data), "88a6a3d47b0773dd4b7954079f16c9779104a536cd4be6a5fafdf2261571afde");
     assert_eq!(digest(&folio_apply(&page, Look::Eco, 100).unwrap()), "ad32f0cd5381f1adfdad17f9a70bf0b9add96fa077914f911eebd123fa3ec095");
+}
+
+/// #842: a straightened photo as the camera gives it: dim grey paper lit unevenly (darker at the
+/// top left, like the owner's 0.0.51 photos, paper about 130), and a thumb at the bottom edge
+/// that is nearer the lens and brighter than the paper. On the photo as it is the thumb is not
+/// skin by the paper-relative rule (0.0.51 logged found=0 on every page); on the evened-out copy
+/// the earlier scanner searched, it is found and filled.
+#[test]
+fn a_bright_thumb_on_a_dim_unevenly_lit_photo_is_found_and_filled() {
+    const W: u32 = 1200;
+    const H: u32 = 1700;
+    let light = |x: u32, y: u32| 0.42 + 0.22 * x as f32 / W as f32 + 0.18 * y as f32 / H as f32;
+    let mut data = vec![0u8; (W * H * 3) as usize];
+    for y in 0..H {
+        for x in 0..W {
+            let k = light(x, y);
+            let i = ((y * W + x) * 3) as usize;
+            data[i..i + 3].copy_from_slice(&[(236.0 * k) as u8, (234.0 * k) as u8, (228.0 * k) as u8]);
+        }
+    }
+    // a printed frame near the bottom and a few lines of text
+    for yy in H - 210..H - 205 {
+        for x in 90..1110 {
+            let i = ((yy * W + x) * 3) as usize;
+            data[i..i + 3].copy_from_slice(&[28, 28, 30]);
+        }
+    }
+    for line in 0..12u32 {
+        let y0 = 200 + line * 70;
+        for yy in y0..y0 + 6 {
+            for x in 150..1050 {
+                if (x / 9) % 3 == 0 { continue; }
+                let i = ((yy * W + x) * 3) as usize;
+                data[i..i + 3].copy_from_slice(&[35, 35, 38]);
+            }
+        }
+    }
+    let (cx, width, length) = (330u32, 130u32, 300u32);
+    let radius = width as f32 / 2.0;
+    for y in H - length..H {
+        for x in cx - width / 2..cx + width / 2 {
+            let dx = x as f32 - cx as f32;
+            let tip = (H - length) as f32 + radius;
+            if (y as f32) < tip && dx.hypot(y as f32 - tip) > radius { continue; }
+            let shade = 1.0 - 0.18 * (dx / radius).powi(2);
+            let i = ((y * W + x) * 3) as usize;
+            data[i..i + 3].copy_from_slice(&[(238.0 * shade) as u8, (182.0 * shade) as u8, (150.0 * shade) as u8]);
+        }
+    }
+    let page = Rgb { width: W, height: H, data };
+    let mut as_is = page.clone();
+    assert_eq!(crate::defects::remove_fingers(&mut as_is).filled, 0, "0.0.51 missed this thumb");
+    let mut evened = page.clone();
+    let fill = crate::defects::remove_fingers_on_photo(&mut evened);
+    assert_eq!((fill.found, fill.filled), (1, 1));
+    // the thumb is gone: no skin left where it was, and the paper away from it is untouched
+    let warm = |img: &[u8], x0: u32, x1: u32, y0: u32, y1: u32| {
+        let mut n = 0u32;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let i = ((y * W + x) * 3) as usize;
+                if i32::from(img[i]) - i32::from(img[i + 2]) > 40 { n += 1; }
+            }
+        }
+        n
+    };
+    assert!(warm(&page.data, cx - 40, cx + 40, H - 150, H - 20) > 5000);
+    assert_eq!(warm(&evened.data, cx - 40, cx + 40, H - 150, H - 20), 0);
+    let far = (((H / 2) * W + 1100) * 3) as usize;
+    assert_eq!(evened.data[far..far + 30], page.data[far..far + 30]);
+    // a page without a finger is left byte for byte
+    let mut plain = page.clone();
+    for y in H - length..H {
+        for x in cx - width / 2..cx + width / 2 {
+            let k = light(x, y);
+            let i = ((y * W + x) * 3) as usize;
+            if (H - 210..H - 205).contains(&y) { continue; }
+            plain.data[i..i + 3].copy_from_slice(&[(236.0 * k) as u8, (234.0 * k) as u8, (228.0 * k) as u8]);
+        }
+    }
+    let before = plain.data.clone();
+    assert_eq!(crate::defects::remove_fingers_on_photo(&mut plain).filled, 0);
+    assert_eq!(plain.data, before);
 }

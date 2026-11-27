@@ -114,9 +114,10 @@ pub fn folio_remove_fingers_rgb(rgb: Vec<u8>, width: u32, height: u32) -> Result
         return Err(MobileError::Command("invalid finger-removal RGB buffer".into()));
     }
     let mut page = Rgb { width, height, data: rgb };
-    // The same rule the earlier scanner used on the cropped page (#826). The stricter Magic Pro
-    // gate refused fingers at a page corner and fingers whose skin colour whitening had changed.
-    let report = pdfcraft_scan::defects::remove_fingers(&mut page);
+    // The earlier scanner's finger rule (#826), run on an evened-out copy of the photo as that
+    // scanner's was (#842): on the dim photo itself nothing passed. The stricter Magic Pro gate
+    // refused fingers at a page corner and fingers whose skin colour whitening had changed.
+    let report = pdfcraft_scan::defects::remove_fingers_on_photo(&mut page);
     if report.filled == 0 {
         return Ok(None);
     }

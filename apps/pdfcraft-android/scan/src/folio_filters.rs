@@ -75,13 +75,13 @@ pub fn apply_with_finger_removal(page: &Rgb, look: Look, strength: u8, remove_fi
         Look::FastMagicColor => crate::magic_pro::fast_color::apply(pixels, w, h),
         Look::MagicColor => crate::magic_color::apply(pixels, w, h),
         Look::MagicPro => {
-            // Fill fingers on the photo before the look (#826), as the earlier scanner did:
-            // whitening removes the skin colour the search needs, and the stricter Magic Pro
-            // gate refused fingers held at a page corner.
+            // Fill fingers on the photo before the look (#826): whitening removes the skin colour
+            // the search needs. The search itself runs on an evened-out copy, as the earlier
+            // scanner's did (#842); on the photo as it is, nothing was found.
             let mut cleaned = None;
             if remove_fingers && w.min(h) >= 224 {
                 let mut copy = page.clone();
-                if crate::defects::remove_fingers(&mut copy).filled > 0 {
+                if crate::defects::remove_fingers_on_photo(&mut copy).filled > 0 {
                     cleaned = Some(copy);
                 }
             }

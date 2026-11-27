@@ -65,6 +65,16 @@ glare is clipped light. It works on a copy at most 800 pixels long; its masks ar
   and wider than print). Over 10 % (`FINGER_RAGGED`) the finger goes on past what was found (a
   sleeve, the rest of the hand, a wide shadow) and is not filled: paper over part of it would
   leave the rest cut off beside a white patch.
+- **On a photo that was not evened out (#842).** The new scanner fills fingers before its look,
+  on the straightened photo itself (`remove_fingers_on_photo`). There the paper is a dim grey,
+  darker on one side, and a thumb near the lens can be brighter than it, so the rules above find
+  nothing (0.0.51 logged `found=0` on every page). The search therefore runs on a working copy
+  whose light is divided out by a quadratic surface fitted to the paper's luminance (pixels within
+  8 of the paper's Cr and 10 of its Cb, refitted four times without what is under 85 % of the
+  surface). The paper comes out at grey 150 (`EVEN_PAPER`), not white, so a brighter thumb keeps
+  its colour, and skin may reach 1.7 times the paper's luminance (`PHOTO_SKIN_CEILING`). The
+  Auto look is not used for this copy: it clips such a thumb to white. What is found is filled on
+  the photo, with the photo's own paper.
 - **Glare.** In the uncorrected page: regions where at least two channels are 250 or more,
   covering at least 0.2 % of the page, whose surroundings 3 to 8 % of the page's width away
   (print left out) are at least 10 % darker than the region's core (the halo of a highlight,

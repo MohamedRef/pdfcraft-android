@@ -215,6 +215,17 @@ fn paper(work: &Work) -> [f32; 3] {
 /// `before` the same page before that (for glare), or `None` to skip glare. `None` when a buffer
 /// does not match its size or the two differ in size.
 pub fn find(page: &Rgb, before: Option<&Rgb>) -> Option<Defects> {
+    find_with(page, before, SKIN_CEILING)
+}
+
+/// The brightest skin, as a share of the paper's luminance, on a page whose paper was drawn white.
+const SKIN_CEILING: f32 = 0.97;
+/// The brightest skin on a photo whose light was evened out without whitening its paper
+/// ([`remove_fingers_on_photo`]): a thumb near the lens is brighter than the dim paper behind it
+/// (the owner's 0.0.51 photos), and nothing there was clipped to white.
+const PHOTO_SKIN_CEILING: f32 = 1.7;
+
+fn find_with(page: &Rgb, before: Option<&Rgb>, ceiling: f32) -> Option<Defects> {
     let work = Work::new(page)?;
     let raw = match before {
         Some(b) if (b.width, b.height) != (page.width, page.height) => return None,
@@ -224,7 +235,7 @@ pub fn find(page: &Rgb, before: Option<&Rgb>) -> Option<Defects> {
     let paper = paper(&work);
     let paper_luma = luma(paper).max(1.0);
     let ink: Vec<bool> = work.rgb.iter().map(|&c| luma(c) < INK_SHARE * paper_luma).collect();
-    let fingers = fingers(&work, paper, &ink);
+    let fingers = fingers(&work, paper, &ink, ceiling);
     let mut taken = vec![false; work.w * work.h];
     for r in &fingers {
         for &i in &r.pixels {
@@ -245,12 +256,12 @@ pub fn find(page: &Rgb, before: Option<&Rgb>) -> Option<Defects> {
 /// neither ink-dark nor paper-bright. The ranges take in skin in shadow and the stronger colours
 /// the Auto look gives it (the owner's photos: Cr 17 to 49 and Cb −46 to −6 over the middle half
 /// of three fingers, luminance down to 0.16 of the paper's under a hand's shadow).
-fn skin(c: [f32; 3], paper: [f32; 3], paper_luma: f32) -> bool {
+fn skin(c: [f32; 3], paper: [f32; 3], paper_luma: f32, ceiling: f32) -> bool {
     let (cb, cr) = chroma(c);
     let (pb, pr) = chroma(paper);
     let l = luma(c) / paper_luma;
     let (db, dr) = (cb - pb, cr - pr);
-    (6.0..=75.0).contains(&dr) && (-62.0..=-2.0).contains(&db) && dr >= 0.45 * db.abs() && (0.12..=0.97).contains(&l)
+    (6.0..=75.0).contains(&dr) && (-62.0..=-2.0).contains(&db) && dr >= 0.45 * db.abs() && (0.12..=ceiling).contains(&l)
 }
 
 /// The skin mask with its gaps closed and the pockets it shuts in filled: a nail, a ring or the
@@ -285,10 +296,10 @@ fn closed_skin(skin: &[bool], w: usize, h: usize) -> Vec<bool> {
     closed.iter().zip(&back).map(|(&c, &b)| c && b).collect()
 }
 
-fn fingers(work: &Work, paper: [f32; 3], ink: &[bool]) -> Vec<Region> {
+fn fingers(work: &Work, paper: [f32; 3], ink: &[bool], ceiling: f32) -> Vec<Region> {
     let (w, h) = (work.w, work.h);
     let paper_luma = luma(paper).max(1.0);
-    let skin: Vec<bool> = work.rgb.iter().map(|&c| skin(c, paper, paper_luma)).collect();
+    let skin: Vec<bool> = work.rgb.iter().map(|&c| skin(c, paper, paper_luma, ceiling)).collect();
     let mask = closed_skin(&skin, w, h);
     let short = w.min(h) as f32;
     let total = (w * h) as f32;
@@ -815,6 +826,128 @@ pub struct FingerFill {
 /// it ([`whole_finger`]); one that goes on past what was found is not filled.
 pub fn remove_fingers(page: &mut Rgb) -> FingerFill {
     remove_fingers_where(page, false, |_, _, _, _| true)
+}
+
+/// Fingers on a straightened photo whose light has not been evened out yet (#842): the Magic Pro
+/// master and the new scanner's other looks fill fingers before their look. [`find`]'s rules are
+/// measured on a page whose light the Auto look evened out and whose paper it drew white, where
+/// the earlier scanner searched (`page.rs`, #466). On the photo itself the paper is a dim grey
+/// that is darker on one side, so the whole-finger and raggedness steps saw unlit paper as part
+/// of the hand, and a thumb near the lens is brighter than that paper, so its skin failed the
+/// luminance rule: 0.0.51 found no finger on any page. The Auto look cannot be borrowed either,
+/// since it clips such a thumb to white. So the search runs on a working-size copy whose light is
+/// evened out by a smooth fit to the paper, with the paper left at [`EVEN_PAPER`] grey so a
+/// brighter thumb keeps its colour, and with skin allowed above the paper's luminance. What is
+/// found is filled on the photo itself, with the photo's own paper.
+pub fn remove_fingers_on_photo(page: &mut Rgb) -> FingerFill {
+    let clock = std::time::Instant::now();
+    let ms = |clock: std::time::Instant| u32::try_from(clock.elapsed().as_millis()).unwrap_or(u32::MAX);
+    let Some(work) = Work::new(page) else { return FingerFill { ms: ms(clock), ..FingerFill::default() } };
+    let even = even_lit(&work);
+    let Some(found) = find_with(&even, None, PHOTO_SKIN_CEILING) else { return FingerFill { ms: ms(clock), ..FingerFill::default() } };
+    let filled = if found.fingers.is_empty() { 0 } else { fill_fingers(page, &found) };
+    FingerFill {
+        found: u32::try_from(found.fingers.len()).unwrap_or(u32::MAX),
+        over_print: u32::try_from(found.fingers_over_print()).unwrap_or(u32::MAX),
+        filled: u32::try_from(filled).unwrap_or(u32::MAX),
+        ms: ms(clock),
+    }
+}
+
+/// The paper's grey on the evened-out copy: low enough that a thumb half again as bright as the
+/// paper keeps its colour below 255.
+const EVEN_PAPER: f32 = 150.0;
+
+/// The working copy with its light divided out: a quadratic surface fitted to the paper's
+/// luminance (pixels near the paper's colour and not much darker than the surface, so print,
+/// shadow and skin do not pull it), each pixel scaled so the paper comes out at [`EVEN_PAPER`].
+/// One scale per pixel for all three channels, so colours keep their hue.
+fn even_lit(work: &Work) -> Rgb {
+    let (w, h) = (work.w, work.h);
+    let paper = paper(work);
+    let (pb, pr) = chroma(paper);
+    let neutral: Vec<bool> = work.rgb.iter().map(|&c| {
+        let (cb, cr) = chroma(c);
+        (cr - pr).abs() < 8.0 && (cb - pb).abs() < 10.0
+    }).collect();
+    let terms = |x: usize, y: usize| {
+        let (u, v) = (x as f64 / w.max(2) as f64 - 0.5, y as f64 / h.max(2) as f64 - 0.5);
+        [1.0, u, v, u * u, u * v, v * v]
+    };
+    let step = (w.max(h) / 200).max(1);
+    let mut coef: Option<[f64; 6]> = None;
+    for _ in 0..4 {
+        let mut ata = [[0f64; 6]; 6];
+        let mut atb = [0f64; 6];
+        let mut n = 0usize;
+        for y in (0..h).step_by(step) {
+            for x in (0..w).step_by(step) {
+                let i = y * w + x;
+                if !neutral[i] {
+                    continue;
+                }
+                let l = f64::from(luma(work.rgb[i]));
+                let t = terms(x, y);
+                if let Some(c) = coef {
+                    let fit: f64 = c.iter().zip(&t).map(|(a, b)| a * b).sum();
+                    if l < 0.85 * fit {
+                        continue;
+                    }
+                }
+                for r in 0..6 {
+                    atb[r] += t[r] * l;
+                    for k in 0..6 {
+                        ata[r][k] += t[r] * t[k];
+                    }
+                }
+                n += 1;
+            }
+        }
+        if n < 50 {
+            break;
+        }
+        match solve6(ata, atb) {
+            Some(c) => coef = Some(c),
+            None => break,
+        }
+    }
+    let flat = f64::from(luma(paper).max(1.0));
+    let mut data = Vec::with_capacity(w * h * 3);
+    for y in 0..h {
+        for x in 0..w {
+            let surface = coef.map_or(flat, |c| c.iter().zip(&terms(x, y)).map(|(a, b)| a * b).sum::<f64>()).max(8.0);
+            let k = f64::from(EVEN_PAPER) / surface;
+            for v in work.rgb[y * w + x] {
+                data.push((f64::from(v) * k).round().clamp(0.0, 255.0) as u8);
+            }
+        }
+    }
+    Rgb { width: w as u32, height: h as u32, data }
+}
+
+/// Gaussian elimination with partial pivoting for the 6×6 normal equations of [`even_lit`].
+fn solve6(mut a: [[f64; 6]; 6], mut b: [f64; 6]) -> Option<[f64; 6]> {
+    for col in 0..6 {
+        let pivot = (col..6).max_by(|&i, &j| a[i][col].abs().total_cmp(&a[j][col].abs()))?;
+        if a[pivot][col].abs() < 1e-9 {
+            return None;
+        }
+        a.swap(col, pivot);
+        b.swap(col, pivot);
+        for row in col + 1..6 {
+            let f = a[row][col] / a[col][col];
+            for k in col..6 {
+                a[row][k] -= f * a[col][k];
+            }
+            b[row] -= f * b[col];
+        }
+    }
+    let mut x = [0f64; 6];
+    for row in (0..6).rev() {
+        let s: f64 = (row + 1..6).map(|k| a[row][k] * x[k]).sum();
+        x[row] = (b[row] - s) / a[row][row];
+    }
+    Some(x)
 }
 
 /// The Magic Pro optional cleanup is more conservative at page corners: candidates must enter
