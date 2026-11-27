@@ -63,7 +63,7 @@ final class CurvedOutline {
     float[] input = prepare(leaf, mw, mh);
     if (input == null) return null;
     float[] mask = RustBookNetwork.curveOutlineIfAvailable(context, input);
-    if (mask == null) mask = ProCpu.forward(context.getAssets(), GRAPH, input, SIDE * SIDE);
+    if (mask == null) throw RustImageNetworks.missing(GRAPH);
     int[] contour = extract(mask, mw, mh, scale, w, h);
     if (contour == null) return null;
     byte[] paper = raster(projectForOverlap(contour, w, h), SIDE, SIDE, false);

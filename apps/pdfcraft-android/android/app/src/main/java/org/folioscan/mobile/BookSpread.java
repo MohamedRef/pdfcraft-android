@@ -18,17 +18,9 @@ final class BookSpread {
     if (w < 10 || h < 10) return null;
     if (!LearnedCorners.available(context)) return FolioRust.bookLeaves(source, w, h, BookScanFacts.options(context).getBookGutter());
     io.github.artcraftandroid.pdfcraft.core.ScanBorderNetwork network = RustBorderNetwork.get(context);
-    byte[] edge;
-    if (network != null) {
-      edge = RustBorderNetwork.bookOuterMask(network, source, w, h);
-      if (edge.length != w * h) return null;
-    } else {
-      float[] input = LearnedCorners.prepareBook(source, w, h);
-      float[] prediction = ProCpu.forwardCpu(context.getAssets(), "page-border", input, 0, 4);
-      int side = (int)Math.sqrt(prediction.length / 2);
-      if (side < 1 || 2 * side * side != prediction.length) return null;
-      edge = BorderConfidence.resize(prediction, side, w, h, 0);
-    }
+    if (network == null) throw RustImageNetworks.missing("page-border");
+    byte[] edge = RustBorderNetwork.bookOuterMask(network, source, w, h);
+    if (edge.length != w * h) return null;
     byte[] gray = grayPixels(source, w, h);
     // The first source map supplies the two outside lines. A vertical opening on the
     // grayscale difference suppresses isolated text strokes when looking for the binding.
