@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Markup text (#861)
+
+The new scanner's Markup had no text tool (the earlier scanner had one, #495). The Text icon (Lucide `type`) is a tool: a tap on the page asks for the words and a size (the earlier scanner's small, medium and large: 1.8, 2.6 and 4 % of the page's longer side). A tap on a text box opens it to change or delete, and a drag moves it. Text takes its colour from the colour sheet like the pens, and the colour is remembered. A box is a mark with effect `text`, its words, its size and one point at its centre (in source-photo shares). It is drawn centred line by line on the screen and on the saved page alike (`PageInk.textLayout`, `drawText`). A change, a move or a delete puts a new mark in the old one's place (`replaces`; a deleted box becomes effect `none`, which is not saved), so one Undo brings the old box back where it was. JVM test: `MarkupTextTest`. Not yet seen on a phone.
+
 ## Smudge blurs the real page (#859)
 
 Smudge painted with a copy of the page scaled down to at most 85 pixels wide, so it smeared big blocks of colour with a hard edge. The scan crate's markup now has `Tool::Smudge` (`"smudge"` in `ScanStroke.tool`). Under the brush the page moves toward a blurred copy of itself: three box passes with a radius of half the brush's radius (`SMUDGE_BLUR`), read from beyond the brush so the edge pulls in no dark rim. Each pixel moves by the eraser's soft weight (`eraser_cover`). Consecutive smudges blur the page as it was before them, once. On a black-and-white page a smudge is left out and counted in `skipped`. New Markup smudges carry `fill: "blur"` and go to the engine through `MarkupFill` like the eraser fills. Older smudges draw as before, and the old picture-based look is the stand-in until the engine's preview is made. Rust test `the_smudge_blurs_under_the_brush_only` passes (all 14 markup tests pass locally). The app-side `scan` crate is not under `crates/`, so no provenance entry is needed. Not yet seen on a phone, and the time on a 12 MP page has not been measured.
@@ -330,6 +334,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #857 | Markup colours per pen and highlighter: swatches, recent colours, a hue and saturation-brightness picker, and an eyedropper with a loupe | Done in code | this PR | The owner picks a colour from a page on a phone |
 | #856 | Markup pens and highlighter write with the viewer's pen engine (pressure, smoothing, taper, nib, pencil grain, the Pen lab calibration); style and width per pen | Done in code | this PR | The owner writes with a finger and the S Pen on a phone |
 | #859 | Smudge is an engine tool that blurs the page itself under a soft brush, the same on screen and in the saved page | Done in code | this PR | The owner smudges a stain on a phone |
+| #861 | Markup text: tap to add, tap to change or delete, drag to move; three sizes, colour from the sheet; undo brings the old box back | Done in code | this PR | The owner adds text on a phone |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.
