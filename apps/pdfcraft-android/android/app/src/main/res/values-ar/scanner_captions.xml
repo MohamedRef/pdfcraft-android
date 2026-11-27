@@ -288,4 +288,9 @@
     <string name="scan_caption_remove_fingers">إزالة الإصبع</string>
     <string name="scan_caption_batch_edit">تعديل جماعي</string>
     <string name="scan_caption_filter_applied_to_all">تم تطبيق الفلتر على كل الصفحات (%1$d)</string>
+    <string name="scan_caption_pages_selected">%d محددة</string>
+    <string name="scan_caption_select_all">تحديد الكل</string>
+    <string name="scan_caption_clear_selection">إلغاء التحديد</string>
+    <string name="scan_caption_rotate">تدوير</string>
+    <string name="scan_caption_delete_selected_pages">حذف الصفحات المحددة؟</string>
 </resources>

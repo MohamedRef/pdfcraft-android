@@ -1,5 +1,18 @@
 # Scanner: handover
 
+## Selecting pages in the grid (#853)
+
+The owner (0.0.52) asked for a long press to start selection, with a slide selecting more pages. In the page grid (Image tab, two or more pages):
+- A long press selects that page and starts selection (`DocumentSurface.startDrag`).
+- While the finger stays down, every page from that one to the page under the finger is added to what was selected before the slide (`dragTo`). The grid does not scroll by itself during the slide, except within 72 dp of its top or bottom edge (`edgeScroll`).
+- After lifting, a tap toggles a page. Deselecting the last page, ✕, or Back ends selection.
+- The title row shows the count and Select all / Clear selection. Selected tiles get a teal frame and a ticked circle.
+- The bottom bar becomes Share (PDF, images or long image, only those pages, through `PdfOptions.choose(..., only, ...)` and `shareImages(..., only, ...)`), Rotate 90°, Batch Edit and Delete (asks first).
+- Batch Edit on a selection starts `BatchEditSession.start(store, doc, only)`. `ScanActivity.draw` then gives the editor just those pages, and Apply to All reaches only them (`Store.edit(..., only)`); one selected page just opens it.
+- Selection lives in `ScanActivity.picking`/`picked`, so it survives a redraw. It is not kept across the activity being recreated.
+
+Not yet run on a phone.
+
 ## Finished pages stay made (#849)
 
 The owner (0.0.52-beta, while an import was still being made) saw every page made again after opening one page and going back, and a finished page made again when opened. In the log, about 14 masters were made, then 12 again for the same page sizes, right after a `magic_pro_options` save. The second pass ran finger removal on every page; the first pass mostly did not. So the pages' options changed, and with them every `MagicProPageCache` key. Apply to All Pages is remembered ticked (#831), and Done or back copied the opened page's look onto every page that differed, even with nothing changed. `EditorSurface.leavePropagates` now copies an unchanged look only when the box was ticked on this visit (`allTickedHere`); a changed look still goes to all pages as before, and Batch Edit is unchanged.
@@ -288,6 +301,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #844 | Scanner document screen, settings and dialogs follow Preferences ▸ Theme and the phone's dark mode | Done in code | #845 | The owner's look on a phone in dark mode |
 | #849 | Leaving an unchanged page no longer copies its options to all pages; finished masters read without the lock; grid pictures kept on disk | Done in code | this PR | The owner opens a finished page during a batch and goes back |
 | #851 | Grid tiles being made show an eight-spoke spinner drawn in code, light and dark | Done in code | #850 | The owner's look on a phone |
+| #853 | Long press selects a page, sliding selects a run; share, rotate, Batch Edit or delete the selected pages | Done in code | this PR | The owner's selection on a phone |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.
