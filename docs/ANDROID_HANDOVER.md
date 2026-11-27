@@ -22,6 +22,12 @@
 - Merged so far: the `pdfcraft-scan` crate and single-pass pipeline (#331, #346), the Auto look (#346), true proportions (#353), edge refinement (#356), 1-bit black and white (#359), the detector network (#360), Flatten page (#365), testing options and kept scans (#367), upright pages (#370), grain and sharpening (#373), the native preview (#376).
 - **The scanner has run on the owner's phone since 13 November 2026** (0.0.27 and 0.0.28-beta, SM-S928B); what his logs showed is in [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md#1a-what-has-run-on-the-owners-phone). He tests with the options and kept scans described in [`ANDROID_SCAN_TESTING.md`](ANDROID_SCAN_TESTING.md). Release 0.0.25-beta (25012) is the first to contain it.
 
+## RELEASE 0.0.55-beta (55012) — 2026-11-27 (coordinator's go-ahead: batch ready)
+
+- Release PR publishes `0.0.55-beta` / ARM64 build `55012` (`pdfcraft.versionCode=5501`), same package ID and signer. Trigger matches only `chore(release): publish 0.0.55-beta (55012)`.
+- Included since 0.0.54-beta: #871 (#856), #878 (#859), #879 (#861), #880 (#860), #882 (#872), #883 (#862), #885 (#863), #886 (#876), #888 (#887), #889 (#864), #884 (#881), #890 (part of #877).
+- Nothing in it was tried on a phone or tablet.
+
 ## RELEASE 0.0.54-beta (54012) — 2026-11-27 (coordinator's go-ahead while the owner tests the scanner)
 
 - Release PR publishes `0.0.54-beta` / ARM64 build `54012` (`pdfcraft.versionCode=5401`), same package ID and signer. Trigger matches only `chore(release): publish 0.0.54-beta (54012)`.

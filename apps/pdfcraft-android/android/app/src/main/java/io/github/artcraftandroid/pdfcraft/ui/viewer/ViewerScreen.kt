@@ -317,7 +317,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                                 ctl.barsVisible = false
                             }
                             // a page of a saved scan shows alone, with Edit (#513)
-                            at != null && ctl.tool == ViewerTool.None && vm.scanEdit.tapPage(doc, at.page) -> Unit
+                            at != null && ctl.tool == ViewerTool.None && vm.viewerScanEdit.tapPage(doc, at.page) -> Unit
                             else -> ctl.toggleBars()
                         }
                     }
@@ -449,6 +449,29 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
             )
         }
 
+        // which result is on screen, of how many (still growing, with "…", while the rest of a long
+        // document is searched): in the bar, and in the floating Previous / Next below
+        val searchCount = when {
+            search.hits.isNotEmpty() -> stringResource(
+                if (search.running) R.string.viewer_search_count_running else R.string.viewer_search_count,
+                (search.current + 1).coerceAtLeast(1), search.hits.size,
+            )
+            search.running -> stringResource(R.string.viewer_searching)
+            else -> null
+        }
+        // Previous and Next again at the bottom, within thumb reach on a tall phone; drag it anywhere
+        SearchStepPill(
+            visible = ctl.searching && search.hits.isNotEmpty() && ctl.sheet == ViewerSheet.None,
+            count = searchCount,
+            canStep = search.hits.size > 1,
+            top = with(density) { doc.viewer.padTop.toDp() },
+            bottom = with(density) { doc.viewer.padBottom.toDp() },
+            prefs = vm.settings.toolPrefs,
+            onPrev = { search.step(false)?.let { showHit(doc, it) } },
+            onNext = { search.step(true)?.let { showHit(doc, it) } },
+            onShowAll = { ctl.sheet = ViewerSheet.SearchResults },
+        )
+
         HintToast(hint)
 
         // the file's name in a translucent white chip under the top bar for a moment after it opens
@@ -488,15 +511,10 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             onNext = { search.step(true)?.let { showHit(doc, it) } },
                             // which result is on screen, of how many (still growing, with "…", while
                             // the rest of a long document is searched)
-                            count = when {
-                                search.hits.isNotEmpty() -> stringResource(
-                                    if (search.running) R.string.viewer_search_count_running else R.string.viewer_search_count,
-                                    (search.current + 1).coerceAtLeast(1), search.hits.size,
-                                )
-                                search.running -> stringResource(R.string.viewer_searching)
-                                else -> null
-                            },
+                            count = searchCount,
                             onShowAll = if (search.hits.isNotEmpty()) ({ ctl.sheet = ViewerSheet.SearchResults }) else null,
+                            // a tablet keeps them on top too; a phone has them only in the pill (#887)
+                            stepButtons = config.smallestScreenWidthDp >= 600,
                             progress = if (search.running && doc.pageCount > 1) search.searched.toFloat() / doc.pageCount else null,
                             progressLabel = if (search.running) stringResource(R.string.viewer_search_progress, search.searched, doc.pageCount) else null,
                         )
@@ -609,7 +627,10 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         if (vm.sharing.readAloud == null && vm.editor.fieldActions == null) Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter).then(if (vm.editor.editing != null) Modifier.imePadding() else Modifier)) {
             vm.tools.success?.let { SuccessBannerView(it, onClose = { vm.tools.success = null }) }
             // edits that can't reach the original: said as soon as there are any, not only on leaving (#191)
-            if (showReadOnlyNotice(doc.writable, doc.source != null, doc.info.dirty || doc.notWrittenBack, doc.readOnlyNoticeClosed)) {
+            // a chat or mail app's file is only PdfCraft's copy: Save to Downloads puts it in the phone's files (#881)
+            if (showOnlyInAppNotice(doc.onlyInApp, doc.onlyInAppNoticeClosed)) {
+                OnlyInAppNotice(onSave = { vm.sharing.saveToDownloads(doc) }, onClose = { doc.onlyInAppNoticeClosed = true })
+            } else if (showReadOnlyNotice(doc.writable, doc.source != null, doc.info.dirty || doc.notWrittenBack, doc.readOnlyNoticeClosed)) {
                 ReadOnlyNotice(onSaveCopy = { vm.sharing.saveCopyAs(doc) }, onClose = { doc.readOnlyNoticeClosed = true })
             }
             AnimatedVisibility(
@@ -726,10 +747,10 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         if (vm.sharing.shortcutsHelp) ShortcutsDialog(onDismiss = { vm.sharing.shortcutsHelp = false })
         if (ctl.pagesOpen) PagesScreen(vm, doc, onClose = { ctl.pagesOpen = false })
         // a saved scan's page alone, with Edit (#513)
-        vm.scanEdit.shown?.takeIf { it.first === doc }?.let { (_, page) -> io.github.artcraftandroid.pdfcraft.ui.scan.ScanViewerPage(vm, doc, page) }
+        vm.viewerScanEdit.shown?.takeIf { it.first === doc }?.let { (_, page) -> io.github.artcraftandroid.pdfcraft.ui.ViewerScanPage(vm, doc, page) }
     }
     // which kept scan the PDF was made from, once its information is read (#513)
-    LaunchedEffect(doc, doc.info.preparing, doc.info.generation, vm.scanLab.options.editFromViewer) { vm.scanEdit.load(doc) }
+    LaunchedEffect(doc, doc.info.preparing, doc.info.generation, vm.scanLab.options.editFromViewer) { vm.viewerScanEdit.load(doc) }
 }
 
 /** -1 for a tap in the left edge strip, 1 in the right one, else 0 (18 % of the width, at most 150 px). */
@@ -968,20 +989,33 @@ private fun SuccessBannerView(b: io.github.artcraftandroid.pdfcraft.ui.SuccessBa
 internal fun showReadOnlyNotice(writable: Boolean, hasSource: Boolean, edited: Boolean, closed: Boolean): Boolean =
     !writable && hasSource && edited && !closed
 
+/** Whether the viewer says that a chat or mail app's file is in no folder of the phone yet (#881). */
+internal fun showOnlyInAppNotice(onlyInApp: Boolean, closed: Boolean): Boolean = onlyInApp && !closed
+
+/** Over the bar: the file another app sent is only PdfCraft's copy; Save to Downloads keeps it in the phone's files (#881). */
+@Composable
+private fun OnlyInAppNotice(onSave: () -> Unit, onClose: () -> Unit) =
+    FileNotice(LucideIcons.FileDown, stringResource(R.string.viewer_only_in_app_notice), stringResource(R.string.common_save_downloads), onSave, onClose)
+
 /** Over the bar: changes stay in PdfCraft because the original can't be written; Save a copy keeps them. */
 @Composable
-private fun ReadOnlyNotice(onSaveCopy: () -> Unit, onClose: () -> Unit) {
+private fun ReadOnlyNotice(onSaveCopy: () -> Unit, onClose: () -> Unit) =
+    FileNotice(LucideIcons.TriangleAlert, stringResource(R.string.viewer_read_only_notice), stringResource(R.string.common_save_copy), onSaveCopy, onClose)
+
+/** A notice over the bar about where the file is: [message], its [action] and a close button. */
+@Composable
+private fun FileNotice(icon: androidx.compose.ui.graphics.vector.ImageVector, message: String, action: String, onAction: () -> Unit, onClose: () -> Unit) {
     val c = pdfColors
     Column(Modifier.fillMaxWidth().background(c.surfaceRaised).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.Top) {
-            Icon(LucideIcons.TriangleAlert, null, tint = c.icon, modifier = Modifier.padding(top = 2.dp).size(22.dp))
+            Icon(icon, null, tint = c.icon, modifier = Modifier.padding(top = 2.dp).size(22.dp))
             Spacer(Modifier.width(14.dp))
-            Text(stringResource(R.string.viewer_read_only_notice), color = c.text, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
+            Text(message, color = c.text, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
             BarIcon(LucideIcons.X, stringResource(R.string.viewer_close), onClose, size = 40.dp)
         }
         Text(
-            stringResource(R.string.common_save_copy), color = c.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.align(Alignment.End).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onSaveCopy).padding(horizontal = 24.dp, vertical = 12.dp),
+            action, color = c.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.align(Alignment.End).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onAction).padding(horizontal = 24.dp, vertical = 12.dp),
         )
     }
 }

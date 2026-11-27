@@ -169,7 +169,9 @@ class DocumentFiles(private val context: Context) {
             val realPath = runCatching { directFile(uri)?.path }.getOrNull()
             // a chat or mail app sent it (marked as it arrived), or its copy was made before: a copy, always (#656)
             val marked = File(dir, ONE_VISIT_MARK).exists()
-            val reachable = !marked && lastingAccess(persisted, realPath)
+            // a file PdfCraft itself put in Downloads (#881) stays its own: no grant can be taken back
+            val own = !marked && ownDownload(uri)
+            val reachable = !marked && (own || lastingAccess(persisted, realPath))
             Diag.event(
                 DiagArea.Open, "one_visit_check", "persisted" to persisted, "marked" to marked,
                 "path" to when {
@@ -178,6 +180,7 @@ class DocumentFiles(private val context: Context) {
                     else -> "shared"
                 },
                 "lasting" to reachable,
+                "own_download" to own,
             )
             reachable
         }
@@ -439,6 +442,42 @@ class DocumentFiles(private val context: Context) {
     /** Mark [uri]'s working copy as the copy of a file lent for one visit, kept while it is in Recent (#476). */
     fun markOneVisit(uri: Uri) {
         runCatching { File(workDir, sha(uri.toString())).apply { mkdirs() }.let { File(it, ONE_VISIT_MARK).createNewFile() } }
+    }
+
+    /**
+     * Delete the copy of a file a chat or mail app sent ([markOneVisit]) as it closes (#881).
+     * With [force] (the original could never be written) a pending write-back doesn't keep it:
+     * nothing was ever owed to that app's file. Otherwise it goes as [discardWorkingCopy] says.
+     * Returns the bytes removed, or -1 when the copy was kept.
+     */
+    fun discardOneVisitCopy(uri: Uri, force: Boolean): Long {
+        val dir = File(workDir, sha(uri.toString()))
+        if (!dir.exists()) return 0L
+        val bytes = dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+        if (force) PendingWorkingCopy.discard(dir) else if (!discardWorkingCopy(uri)) return -1L
+        return bytes
+    }
+
+    /**
+     * Whether [uri] is a file a chat or mail app sent, kept only as PdfCraft's own copy
+     * ([markOneVisit]): it is not in the phone's files until it is saved to Downloads (#881).
+     */
+    fun isOneVisitCopy(uri: Uri): Boolean =
+        uri.scheme == ContentResolver.SCHEME_CONTENT && File(File(workDir, sha(uri.toString())), ONE_VISIT_MARK).exists()
+
+    /**
+     * Whether [uri] is a MediaStore entry PdfCraft created itself (Save to Downloads, scans,
+     * tools): the app reads and writes its own entries without any grant, for as long as it is
+     * installed, so such a file opens in place like any lasting one (#881).
+     */
+    fun ownDownload(uri: Uri): Boolean {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority != MediaStore.AUTHORITY) return false
+        val owner = runCatching {
+            resolver.query(uri, arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull()
+        return owner == context.packageName
     }
 
     /**

@@ -21,7 +21,7 @@ final class PageInk {
     /** Markup's remembered choices: the eraser's fill, colour and brush size. */
     static final String PREFS="scan_markup";
     /** Markup's tools, in the order of the toolbar (#857). */
-    static final int TOOL_PEN=0,TOOL_PEN_2=1,TOOL_HIGHLIGHTER=2,TOOL_ERASE=3,TOOL_RECT=4,TOOL_SMUDGE=5,TOOL_TEXT=6,TOOL_STAMP=7,TOOL_SHAPE=8;
+    static final int TOOL_PEN=0,TOOL_PEN_2=1,TOOL_HIGHLIGHTER=2,TOOL_ERASE=3,TOOL_RECT=4,TOOL_SMUDGE=5,TOOL_TEXT=6,TOOL_STAMP=7,TOOL_SHAPE=8,TOOL_REMOVE=9;
     /** The tool's own colour among Markup's remembered inks: the pens, the highlighter and text (#861); -1 for none. */
     static int inkSlot(int tool){return tool<=TOOL_HIGHLIGHTER?tool:tool==TOOL_TEXT?3:tool==TOOL_STAMP?4:tool==TOOL_SHAPE?5:-1;}
     /** A text box or a stamp (#860): both are words at a point, a stamp bold in a frame. */
@@ -43,6 +43,8 @@ final class PageInk {
         String text;float size;
         /** Set on a mark that took another's place (moved, changed or removed, effect "none"): undo puts that one back where it was. */
         Stroke replaces;int replacedAt;
+        /** Set on the mark (effect "none") that Remove marks left (#864): the marks one drag took away, and where each was, in the order taken. */
+        List<Stroke> removed;int[] removedAt;
         final List<float[]> points = new ArrayList<>();
         Stroke(int color,float width){this.color=color;this.width=width;}
     }
@@ -116,6 +118,59 @@ final class PageInk {
             for(int i=0;i+1<part.length;i+=2){float x=area.left+part[i]*k,y=area.top+part[i+1]*k;if(i==0)path.moveTo(x,y);else path.lineTo(x,y);}
             canvas.drawPath(path,paint);
         }
+    }
+    /** Whether mark [s] as drawn in [area] comes within [reach] pixels of (x, y): what Remove marks takes away (#864). */
+    static boolean touches(Stroke s,RectF area,Matrix sourceToPage,float x,float y,float reach){
+        if(s.points.isEmpty()||s.effect.equals("none"))return false;
+        if(wordsMark(s)){
+            float[] b=textLayout(area,sourceToPage,s,new Paint(Paint.ANTI_ALIAS_FLAG));
+            return Math.abs(x-b[0])<=b[2]/2+reach&&Math.abs(y-b[1])<=b[3]/2+reach;
+        }
+        float[] page=penPage(area),p=new float[2];float k=area.width()/page[0];
+        if(s.effect.equals("shape")){
+            if(s.points.size()<2||!MarkupShapes.known(s.style))return false;
+            float[] a=new float[2],b=new float[2];
+            sourceToPage.mapPoints(a,s.points.get(0));sourceToPage.mapPoints(b,s.points.get(s.points.size()-1));
+            float half=Math.max(1,s.widthPt*k)/2;
+            for(float[] part:MarkupShapes.parts(s.style,a[0]*page[0],a[1]*page[1],b[0]*page[0],b[1]*page[1],page[0],page[1])){
+                float[] xy=new float[part.length];
+                for(int i=0;i+1<part.length;i+=2){xy[i]=area.left+part[i]*k;xy[i+1]=area.top+part[i+1]*k;}
+                if(near(xy,false,x,y,reach+half))return true;
+            }
+            return false;
+        }
+        float[] xy=new float[s.points.size()*2];
+        for(int i=0;i<s.points.size();i++){sourceToPage.mapPoints(p,s.points.get(i));xy[2*i]=area.left+p[0]*area.width();xy[2*i+1]=area.top+p[1]*area.height();}
+        if(s.effect.equals("eraseRect")&&s.points.size()==4)return inside(xy,x,y)||near(xy,true,x,y,reach);
+        float half;
+        if(penStroke(s)){float most=1;for(float v:s.scales)most=Math.max(most,v);half=Math.max(1,s.widthPt*k*most)/2;}
+        else half=Math.max(1,s.width*Math.min(area.width(),area.height()))/2;
+        return near(xy,false,x,y,reach+half);
+    }
+    /** Whether the line through [xy] (x, y, x, y …; [closed] back to its start) passes within [r] of (x, y). */
+    private static boolean near(float[] xy,boolean closed,float x,float y,float r){
+        int n=xy.length/2;
+        if(n==0)return false;
+        if(n==1)return Math.hypot(xy[0]-x,xy[1]-y)<=r;
+        for(int i=0;i<(closed?n:n-1);i++){
+            int j=(i+1)%n;
+            float ax=xy[2*i],ay=xy[2*i+1],dx=xy[2*j]-ax,dy=xy[2*j+1]-ay;
+            float len=dx*dx+dy*dy,t=len>0?Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/len)):0;
+            if(Math.hypot(ax+t*dx-x,ay+t*dy-y)<=r)return true;
+        }
+        return false;
+    }
+    private static boolean inside(float[] xy,float x,float y){
+        boolean in=false;int n=xy.length/2;
+        for(int i=0,j=n-1;i<n;j=i++){
+            float yi=xy[2*i+1],yj=xy[2*j+1];
+            if((yi>y)!=(yj>y)&&x<(xy[2*j]-xy[2*i])*(y-yi)/(yj-yi)+xy[2*i])in=!in;
+        }
+        return in;
+    }
+    /** Put back what a Remove marks drag took (#864), last taken first, each where it was. */
+    static void putBack(List<Stroke> strokes,Stroke gone){
+        for(int k=gone.removed.size()-1;k>=0;k--)strokes.add(Math.min(gone.removedAt[k],strokes.size()),gone.removed.get(k));
     }
     private static Paint textPaint(Stroke s){
         Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
@@ -332,9 +387,10 @@ final class PageInk {
             else if(t==TOOL_TEXT){sheet.color=inks[3]|0xff000000;sheet.effect="text";}
             else if(t==TOOL_STAMP){sheet.color=inks[4]|0xff000000;sheet.effect="stamp";}
             else if(t==TOOL_SHAPE){sheet.color=inks[5]|0xff000000;sheet.effect="shape";sheet.shape=shape[0];sheet.penWidthPt=shapeWidth[0];}
+            else if(t==TOOL_REMOVE)sheet.effect="remove";
             else{sheet.color=Color.WHITE;sheet.width=.07f;sheet.effect="smudge";}
             if(colourButton[0]!=null){
-                boolean coloured=t!=TOOL_SMUDGE;
+                boolean coloured=t!=TOOL_SMUDGE&&t!=TOOL_REMOVE;
                 enable(colourButton[0],coloured);
                 row.setDot(colourButton[0],inkSlot(t)>=0?inks[inkSlot(t)]:sheet.eraseColor);
             }
@@ -382,6 +438,11 @@ final class PageInk {
         }
         if(!signing){
             row.tool("eraser",0,a.getString(R.string.scan_caption_whiteout),()->{tool[0]=TOOL_ERASE;use[0].run();});
+            // Remove marks (#864): rubs away your own marks, where the eraser paints over the scan
+            row.tool("brush-cleaning",0,a.getString(R.string.scan_markup_remove),()->{
+                tool[0]=TOOL_REMOVE;use[0].run();
+                Toast.makeText(a,a.getString(R.string.scan_markup_remove_any_hint),Toast.LENGTH_SHORT).show();
+            });
             row.tool("square-dashed",0,a.getString(R.string.scan_caption_erase_rectangle),()->{tool[0]=TOOL_RECT;use[0].run();});
             row.tool("blend",0,a.getString(R.string.scan_caption_smudge),()->{tool[0]=TOOL_SMUDGE;use[0].run();});
             inkViews[3]=row.tool("type",inks[3],a.getString(R.string.scan_markup_text),()->{
@@ -404,10 +465,10 @@ final class PageInk {
         }
         colourButton[0]=row.action("palette",inks[0],a.getString(R.string.scan_markup_more_colours),()->{
             int t=tool[0];
-            if(t==TOOL_SMUDGE)return;
+            if(t==TOOL_SMUDGE||t==TOOL_REMOVE)return;
             MarkupColourSheet.show(a,prefs,inkSlot(t)>=0?inks[inkSlot(t)]:sheet.eraseColor,take,dropper);
         });
-        row.action("pipette",a.getString(R.string.scan_markup_dropper),()->{if(tool[0]!=TOOL_SMUDGE)dropper.run();});
+        row.action("pipette",a.getString(R.string.scan_markup_dropper),()->{if(tool[0]!=TOOL_SMUDGE&&tool[0]!=TOOL_REMOVE)dropper.run();});
         row.select(pen);
         use[0].run();
         HorizontalScrollView scroll=new HorizontalScrollView(a);scroll.setFillViewport(true);tools.setGravity(Gravity.CENTER);scroll.addView(tools,new HorizontalScrollView.LayoutParams(-2,-2));panel.addView(scroll);
@@ -584,6 +645,8 @@ final class PageInk {
         String stampWords;int stampSize=1;
         /** The shape a drag draws (#862). */
         String shape="arrow";
+        /** The marks the Remove marks drag under way took away, and where each was (#864). */
+        List<Stroke> removing;List<Integer> removingAt;
         float loupeX,loupeY;int loupeColour;boolean loupe;
         final Paint loupePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
         /** The preview with every stroke of [bakedOf] drawn as it will be saved (#858), made off the main thread. */
@@ -818,6 +881,7 @@ final class PageInk {
             if("pen".equals(effect)&&placement==null)return penTouch(e);
             if(("text".equals(effect)||"stamp".equals(effect))&&placement==null)return textTouch(e);
             if("shape".equals(effect)&&placement==null)return shapeTouch(e);
+            if("remove".equals(effect)&&placement==null)return removeTouch(e);
             if(type==MotionEvent.ACTION_DOWN){
                 if(!bounds.contains(x,y))return false;
                 if(placement!=null){placeSignature(x,y);return true;}
@@ -863,16 +927,56 @@ final class PageInk {
             invalidate();
             return true;
         }
+        /** Remove marks (#864): every mark the drag comes near goes; the drag is one step to undo. */
+        private boolean removeTouch(MotionEvent e){
+            int type=e.getActionMasked();
+            if(type==MotionEvent.ACTION_DOWN){
+                if(!bounds.contains(e.getX(),e.getY()))return false;
+                removing=new ArrayList<>();removingAt=new ArrayList<>();
+                getParent().requestDisallowInterceptTouchEvent(true);
+            } else if(removing==null)return false;
+            float reach=14*getResources().getDisplayMetrics().density;
+            boolean engine=false;
+            for(int i=0;i<e.getHistorySize();i++)engine|=removeNear(e.getHistoricalX(i),e.getHistoricalY(i),reach);
+            engine|=removeNear(e.getX(),e.getY(),reach);
+            if(type==MotionEvent.ACTION_CANCEL){
+                for(int k=removing.size()-1;k>=0;k--){Stroke s=removing.get(k);strokes.add(Math.min(removingAt.get(k),strokes.size()),s);engine|=engineFill(s);}
+                removing=null;
+            } else if(type==MotionEvent.ACTION_UP){
+                if(!removing.isEmpty()){
+                    Stroke gone=new Stroke(0,0);gone.effect="none";gone.removed=removing;
+                    gone.removedAt=new int[removingAt.size()];for(int k=0;k<gone.removedAt.length;k++)gone.removedAt[k]=removingAt.get(k);
+                    strokes.add(gone);redo.clear();
+                    if(changed!=null)changed.run();
+                }
+                removing=null;performClick();
+            }
+            if(engine)rebake();
+            invalidate();
+            return true;
+        }
+        /** Take away every mark within [reach] of (x, y); true when one of them was drawn by the engine. */
+        private boolean removeNear(float x,float y,float reach){
+            boolean engine=false;
+            for(int i=strokes.size()-1;i>=0;i--){
+                Stroke s=strokes.get(i);
+                if(!touches(s,bounds,matrix,x,y,reach))continue;
+                strokes.remove(i);removing.add(s);removingAt.add(i);engine|=engineFill(s);
+            }
+            return engine;
+        }
         void undo(){
             if(strokes.isEmpty())return;
             Stroke s=strokes.remove(strokes.size()-1);
             if(s.replaces!=null)strokes.add(Math.min(s.replacedAt,strokes.size()),s.replaces);
+            if(s.removed!=null)putBack(strokes,s);
             redo.add(s);rebake();invalidate();
         }
         void redo(){
             if(redo.isEmpty())return;
             Stroke s=redo.remove(redo.size()-1);
             if(s.replaces!=null)strokes.remove(s.replaces);
+            if(s.removed!=null)for(Stroke r:s.removed)strokes.remove(r);
             strokes.add(s);rebake();invalidate();
         }
         /** [next] takes [old]'s place, so one undo brings [old] back where it was. */

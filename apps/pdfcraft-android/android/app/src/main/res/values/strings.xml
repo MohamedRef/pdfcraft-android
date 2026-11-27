@@ -424,6 +424,7 @@
     <string name="root_discard_body">Your changes will be lost. This can\'t be undone.</string>
     <!-- %1$s is the file name -->
     <string name="root_read_only_body">Your changes to %1$s can\'t be saved where the file is. Save a copy to keep them.</string>
+    <string name="root_read_only_body_only_in_app">%1$s came from another app and isn\'t in your files. Save it to Downloads to keep your changes.</string>
 
     <!-- App dialogs: a link in a document -->
     <string name="root_open_link_title">Open web page</string>
@@ -541,6 +542,7 @@
     <string name="viewer_zoom_out">Zoom out</string>
     <string name="viewer_search_count">%1$d of %2$d</string>
     <string name="viewer_search_show_all">Show all results</string>
+    <string name="viewer_search_pill_move">Move Previous and Next: drag</string>
     <string name="viewer_search_results_running">%1$d results so far…</string>
     <plurals name="viewer_search_results">
         <item quantity="one">%d result</item>
@@ -1346,6 +1348,9 @@
     <string name="msg_file_moved">This file has been moved or deleted.</string>
     <string name="msg_opened_own_copy">This is PdfCraft\'s saved copy. The original can\'t be reached.</string>
     <string name="viewer_read_only_notice">Changes can\'t be saved to the original. They\'re kept in PdfCraft until you save a copy.</string>
+    <string name="viewer_only_in_app_notice">This file isn\'t in your files. It came from another app, so PdfCraft keeps it only among your recent files for a while.</string>
+    <string name="common_save_downloads">Save to Downloads</string>
+    <string name="msg_saved_downloads_continues">Saved as %1$s in Downloads. You\'re now working in that file.</string>
     <!-- "Open file" is the name of the button on Home that picks a file. -->
     <string name="msg_file_access_lost">PdfCraft can\'t open this file any more. Open it again from the app it\'s in, or with Open file.</string>
 

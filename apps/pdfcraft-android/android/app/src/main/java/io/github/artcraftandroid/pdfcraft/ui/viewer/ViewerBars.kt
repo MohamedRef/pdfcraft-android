@@ -257,7 +257,8 @@ private fun ReadAloudSwitch(on: Boolean, onToggle: () -> Unit) {
 
 /**
  * Find in the top bar: collapse, the query field (searched on submit), then clear, Previous and
- * Next, greyed until they can be used. [count] ("3 of 12") sits between the field and the buttons,
+ * Next, greyed until they can be used; without [stepButtons] (a phone) Previous and Next are only
+ * in the floating pill at the bottom. [count] ("3 of 12") sits between the field and the buttons,
  * and [progress] draws a thin line under the bar while a long document is still being searched.
  */
 @Composable
@@ -274,6 +275,7 @@ fun SearchBar(
     progress: Float? = null,
     progressLabel: String? = null,
     onShowAll: (() -> Unit)? = null,
+    stepButtons: Boolean = true,
 ) {
     val c = pdfColors
     val focus = remember { FocusRequester() }
@@ -327,8 +329,11 @@ fun SearchBar(
         }
         BarIcon(LucideIcons.X, stringResource(R.string.common_clear), onClear, size = 40.dp, enabled = query.isNotEmpty())
         if (onShowAll != null) BarIcon(LucideIcons.List, stringResource(R.string.viewer_search_show_all), onShowAll, size = 40.dp)
-        BarIcon(LucideIcons.ChevronLeft, stringResource(R.string.viewer_find_previous), onPrev, enabled = canStep, size = 40.dp)
-        BarIcon(LucideIcons.ChevronRight, stringResource(R.string.viewer_find_next), onNext, enabled = canStep, size = 40.dp)
+        // on a phone, Previous and Next are only in the floating pill at the bottom (#887)
+        if (stepButtons) {
+            BarIcon(LucideIcons.ChevronLeft, stringResource(R.string.viewer_find_previous), onPrev, enabled = canStep, size = 40.dp)
+            BarIcon(LucideIcons.ChevronRight, stringResource(R.string.viewer_find_next), onNext, enabled = canStep, size = 40.dp)
+        }
         Spacer(Modifier.width(6.dp))
     }
     // a long document is searched page by page: a thin line under the bar shows how far it got

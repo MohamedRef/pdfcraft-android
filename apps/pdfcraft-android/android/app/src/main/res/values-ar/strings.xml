@@ -327,6 +327,7 @@
     <string name="root_discard_title">تجاهل التغييرات على %1$s؟</string>
     <string name="root_discard_body">ستضيع تغييراتك. لا يمكن التراجع عن ذلك.</string>
     <string name="root_read_only_body">تعذّر حفظ تغييراتك على %1$s في موقع الملف. احفظ نسخة للاحتفاظ بها.</string>
+    <string name="root_read_only_body_only_in_app">وصل %1$s من تطبيق آخر وليس في ملفاتك. احفظه في التنزيلات للاحتفاظ بتغييراتك.</string>
     <string name="root_open_link_title">فتح صفحة ويب</string>
     <string name="root_open_link_body">هل تريد فتح الصفحة على %1$s؟</string>
     <string name="root_delete_bookmarks_title">حذف جميع الإشارات المرجعية؟</string>
@@ -391,6 +392,7 @@
     <string name="viewer_zoom_out">تصغير</string>
     <string name="viewer_search_count">%1$d من %2$d</string>
     <string name="viewer_search_show_all">عرض كل النتائج</string>
+    <string name="viewer_search_pill_move">نقل السابق والتالي: اسحب</string>
     <string name="viewer_search_results_running">%1$d نتيجة حتى الآن…</string>
     <plurals name="viewer_search_results">
         <item quantity="zero">لا نتائج</item>
@@ -873,6 +875,9 @@
     <string name="msg_file_moved">نُقل هذا الملف أو حُذف.</string>
     <string name="msg_opened_own_copy">هذه نسخة PdfCraft المحفوظة. لا يمكن الوصول إلى الملف الأصلي.</string>
     <string name="viewer_read_only_notice">لا يمكن حفظ التغييرات في الملف الأصلي. ستبقى في PdfCraft إلى أن تحفظ نسخة.</string>
+    <string name="viewer_only_in_app_notice">هذا الملف ليس في ملفاتك. وصل من تطبيق آخر، لذلك يحتفظ به PdfCraft في الملفات الأخيرة لفترة فقط.</string>
+    <string name="common_save_downloads">حفظ في التنزيلات</string>
+    <string name="msg_saved_downloads_continues">تم الحفظ باسم %1$s في التنزيلات. أنت تعمل الآن في هذا الملف.</string>
     <string name="msg_file_access_lost">تعذّر على PdfCraft فتح هذا الملف. افتحه مجددًا من التطبيق الموجود فيه أو باستخدام «فتح ملف».</string>
     <string name="msg_undone">تم التراجع عن %1$s</string>
     <string name="msg_redone">تمت إعادة %1$s</string>

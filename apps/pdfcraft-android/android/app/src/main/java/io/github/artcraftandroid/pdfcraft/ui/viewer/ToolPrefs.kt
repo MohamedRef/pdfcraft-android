@@ -345,6 +345,21 @@ class ToolPrefs(context: Context) {
         prefs.edit().putBoolean("hand.left", on).apply()
     }
 
+    /**
+     * Where the floating Previous / Next of Find sits, as fractions (0…1) of the free area across
+     * and down; down is 1 (the bottom, within thumb reach) until the pill is dragged elsewhere.
+     */
+    var searchPillX by mutableFloatStateOf(prefs.getFloat("search.pill.x", 0.5f).coerceIn(0f, 1f))
+        private set
+    var searchPillY by mutableFloatStateOf(prefs.getFloat("search.pill.y", 1f).coerceIn(0f, 1f))
+        private set
+
+    fun updateSearchPill(x: Float, y: Float) {
+        searchPillX = x.coerceIn(0f, 1f)
+        searchPillY = y.coerceIn(0f, 1f)
+        prefs.edit().putFloat("search.pill.x", searchPillX).putFloat("search.pill.y", searchPillY).apply()
+    }
+
     /** Ignore finger touches beside and below a hovering or writing pen (#156). Off by default. */
     var palmGuard by mutableStateOf(prefs.getBoolean("hand.palmGuard", false))
         private set

@@ -988,7 +988,7 @@ public final class ScanActivity extends Activity {
       docSurface.endPicking();
     } else if (doc != 0) {
       if (embeddedScan() && !getIntent().getBooleanExtra(EXTRA_INSERT, false)) finish();
-      else if (ACTION_EDIT_DRAFT.equals(getIntent().getAction())) finish();
+      else if (ACTION_EDIT_DRAFT.equals(getIntent().getAction()) && !getIntent().getBooleanExtra(EXTRA_INSERT, false)) finish();
       else openScannedPdf();
     } else super.onBackPressed();
   }
