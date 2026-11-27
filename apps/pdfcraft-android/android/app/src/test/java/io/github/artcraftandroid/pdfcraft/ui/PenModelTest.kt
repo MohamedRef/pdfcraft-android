@@ -100,8 +100,15 @@ class PenModelTest {
     }
 
     @Test fun fountainDownstrokesAreThickerThanSidestrokes() {
-        val d = quantile(middle(widths(InkStyle.Fountain, down)), 0.5f)!!
-        val s = quantile(middle(widths(InkStyle.Fountain, side)), 0.5f)!!
+        // since #896 the fountain pen's oval tip draws it: a line is as wide as the oval across
+        // the line's direction, for the same width of tip
+        val nib = PenDials.default(InkStyle.Fountain).inkNib!!
+        fun across(dirDeg: Float): Float {
+            val a = Math.toRadians((dirDeg - nib.angleDeg).toDouble())
+            return kotlin.math.sqrt(kotlin.math.sin(a) * kotlin.math.sin(a) + nib.roundness * nib.roundness * kotlin.math.cos(a) * kotlin.math.cos(a)).toFloat()
+        }
+        val d = quantile(middle(widths(InkStyle.Fountain, down)), 0.5f)!! * across(90f)
+        val s = quantile(middle(widths(InkStyle.Fountain, side)), 0.5f)!! * across(0f)
         assertTrue("down $d > side $s", d > s * 1.2f)
         // the ballpoint's tip is round
         assertEquals(quantile(middle(widths(InkStyle.Ballpoint, down)), 0.5f)!!, quantile(middle(widths(InkStyle.Ballpoint, side)), 0.5f)!!, 0.01f)
@@ -146,7 +153,8 @@ class PenModelTest {
     @Test fun theEndTaperGoesSmoothlyToAPoint() {
         val w = widths(InkStyle.Fountain, lightToHard, finish = true)
         val untapered = widths(InkStyle.Fountain, lightToHard)
-        assertEquals(untapered.last() * PEN_TAPER_FLOOR, w.last(), 1e-4f)
+        // at the floor, or as near it as the steepest taper reaches over the last step
+        assertEquals(untapered.last() * PEN_TAPER_FLOOR, w.last(), untapered.last() * 0.01f)
         // no jump where the taper begins: it starts gently and only ever narrows towards the end
         val ratio = w.indices.map { w[it] / untapered[it] }
         val first = ratio.indexOfFirst { it < 1f - 1e-6f }

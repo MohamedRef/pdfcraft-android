@@ -103,7 +103,10 @@ pub(crate) fn rect_for(shape: &Shape, style: &Style) -> Result<[f64; 4], AnnotEr
             }
             grow(ink_bounds(strokes).unwrap_or_default(), half + 1.0)
         }
-        Shape::PressureInk { strokes, widths, densities } => {
+        Shape::PressureInk { strokes, widths, densities, nib } => {
+            if nib.is_some_and(|n| !(n[0].is_finite() && n[1].is_finite() && (0.1..=1.0).contains(&n[1]))) {
+                return Err(bad("drawing (nib angle and roundness 0.1 to 1)"));
+            }
             if densities.len() > 0 && pencil_densities(strokes, densities).is_none() {
                 return Err(bad("drawing (one density from 0 to 1 per point)"));
             }
@@ -442,8 +445,13 @@ pub fn add_annotation(doc: &mut Document, new: &NewAnnotation, meta: &Meta) -> R
             }
             border(&mut d);
         }
-        Shape::PressureInk { strokes, widths, densities } => {
+        Shape::PressureInk { strokes, widths, densities, nib } => {
             d.set(b"C".to_vec(), rgb(style.color));
+            // Android adaptation (#896): the oval nib, drawn by the appearance only (an oval never
+            // wider than the widths, so the rectangle and the eraser's reach stay as they are)
+            if let Some([angle, round]) = nib.filter(|n| n[1] < 1.0) {
+                d.set(b"PCNib".to_vec(), num_array(&[(angle.rem_euclid(180.0) * 100.0).round() / 100.0, (round * 1000.0).round() / 1000.0]));
+            }
             let (factors, _, mean) = pressure_ink_factors(strokes, widths).ok_or_else(|| AnnotError::Invalid("pressure ink widths".into()))?;
             let kept: Vec<usize> = (0..strokes.len()).filter(|&i| !strokes[i].is_empty()).collect();
             d.set(b"InkList".to_vec(), Object::Array(kept.iter().map(|&i| num_array(&strokes[i].concat())).collect()));

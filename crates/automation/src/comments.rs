@@ -429,7 +429,24 @@ impl Automation {
                                 }
                                 None => Vec::new(),
                             };
-                            Shape::PressureInk { strokes, widths, densities }
+                            // Android adaptation (#896): `nib` [angle in degrees, roundness 0.1…1], an oval
+                            // nib; the angle is clockwise as seen (the view's y points down) and is
+                            // turned into the page's user space here, as the points are.
+                            let nib = match a.get("nib").filter(|n| !n.is_null()) {
+                                Some(n) => {
+                                    let bad = || ToolError::InvalidArgs("nib must be [angle in degrees, roundness from 0.1 to 1]".into());
+                                    let v: Vec<f64> = n.as_array().ok_or_else(bad)?.iter().map(|v| v.as_f64().filter(|x| x.is_finite()).ok_or_else(bad)).collect::<Result<_>>()?;
+                                    let [angle, round] = v[..] else { return Err(bad()) };
+                                    if !(0.1..=1.0).contains(&round) {
+                                        return Err(bad());
+                                    }
+                                    let (s, c) = angle.to_radians().sin_cos();
+                                    let (o, e) = (to_user(&info, 0.0, 0.0), to_user(&info, c * 100.0, s * 100.0));
+                                    Some([(e[1] - o[1]).atan2(e[0] - o[0]).to_degrees(), round])
+                                }
+                                None => None,
+                            };
+                            Shape::PressureInk { strokes, widths, densities, nib }
                         }
                         Some(_) => return Err(ToolError::InvalidArgs("widths apply to ink only".into())),
                         // Android adaptation (#610): `backdrop: "dark"` for a marker on dark paper.

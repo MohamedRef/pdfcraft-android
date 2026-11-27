@@ -69,7 +69,11 @@ internal fun inkPathKey(points: List<Offset>, preview: List<Offset>?, pressures:
  * A smoothed run path in page points, with the stroke width (points) it is drawn with, or (when
  * [filled]) the nonzero-filled outline of a whole pressure stroke.
  */
-internal class InkRunPath(val path: Path, val width: Float, val filled: Boolean = false, val grainLevel: Int = 0)
+internal class InkRunPath(
+    val path: Path, val width: Float, val filled: Boolean = false, val grainLevel: Int = 0,
+    /** The path is in this oval tip's space ([InkNib.toNib]) and is drawn mapped back (#896). */
+    val nib: InkNib? = null,
+)
 
 /**
  * The grain step of each point's disc and of each segment of a pencil stroke with [densities]
@@ -419,10 +423,13 @@ internal class InkPathCache {
         val settled = end?.from ?: own
         val total = own + (end?.extra?.size ?: 0)
         val base = inkStylePointWidths(listOf(1f), stroke.appearance.width, stroke.appearance.style).first()
-        fun point(i: Int) = if (i < own) line[i] else end!!.extra[i - own]
+        // an oval tip: the round tip's outline, built in the nib's space (#896)
+        val nib = stroke.appearance.nib
+        fun page(i: Int) = if (i < own) line[i] else end!!.extra[i - own]
+        fun point(i: Int) = if (nib == null) page(i) else nib.toNib(page(i))
         fun radius(i: Int): Float {
             val scale = if (end != null && i >= settled) end.scales[i - settled] else stroke.scales[i]
-            return (base * (scale.takeIf { it.isFinite() && it > 0f }?.coerceIn(0.01f, 3f) ?: 1f) / 2f).coerceIn(0.01f, 400f)
+            return (base * (scale.takeIf { it.isFinite() && it > 0f }?.coerceIn(0.01f, PEN_MAX_SCALE) ?: 1f) / 2f).coerceIn(0.01f, 400f)
         }
         // a pencil: each segment at the step of its two points' mean density, as the engine's `pencil_content`
         fun segmentLevel(i: Int) = if (!pencil) 0 else
@@ -445,7 +452,7 @@ internal class InkPathCache {
         // lightest first; at each step the settled path, then what is still live
         return (settledPaths.keys + live.keys).toSortedSet().flatMap { level ->
             val grain = if (!pencil || level >= PencilGrain.LEVELS) 0 else level
-            listOfNotNull(settledPaths[level], live[level]).filter { it.used }.map { InkRunPath(it.path, stroke.appearance.width, filled = true, grainLevel = grain) }
+            listOfNotNull(settledPaths[level], live[level]).filter { it.used }.map { InkRunPath(it.path, stroke.appearance.width, filled = true, grainLevel = grain, nib = nib) }
         }
     }
 
@@ -568,19 +575,15 @@ internal fun DrawScope.drawInkStroke(
         scale(scale, scale, Offset.Zero)
     }) {
         for (run in runs) {
-            if (run.grainLevel > 0) {
-                drawPath(
-                    run.path, PencilGrain.brush(color.copy(alpha = 1f).toArgb(), run.grainLevel, pageHeightPt),
-                    alpha = if (layered) 1f else opacity, style = Fill,
-                    blendMode = if (layered) BlendMode.SrcOver else blend,
-                )
+            if (run.nib != null) {
+                // the path is in the oval tip's space: turn it and stretch it back (#896)
+                withTransform({
+                    rotate(run.nib.angleDeg, Offset.Zero)
+                    scale(1f, run.nib.roundness.coerceIn(PEN_MIN_OVAL, 1f), Offset.Zero)
+                }) { drawRun(run, color, paintColor, layered, opacity, blend, cap, pageHeightPt) }
                 continue
             }
-            drawPath(
-                run.path, paintColor,
-                style = if (run.filled) Fill else Stroke(width = run.width, cap = cap, join = StrokeJoin.Round),
-                blendMode = if (layered) BlendMode.SrcOver else blend,
-            )
+            drawRun(run, color, paintColor, layered, opacity, blend, cap, pageHeightPt)
         }
     }
     if (!layered) {
@@ -593,6 +596,25 @@ internal fun DrawScope.drawInkStroke(
         strokes()
         canvas.restore()
     }
+}
+
+/** One run of [drawInkStroke], in the transform it is drawn in. */
+private fun DrawScope.drawRun(
+    run: InkRunPath, color: Color, paintColor: Color, layered: Boolean, opacity: Float, blend: BlendMode, cap: StrokeCap, pageHeightPt: Float,
+) {
+    if (run.grainLevel > 0) {
+        drawPath(
+            run.path, PencilGrain.brush(color.copy(alpha = 1f).toArgb(), run.grainLevel, pageHeightPt),
+            alpha = if (layered) 1f else opacity, style = Fill,
+            blendMode = if (layered) BlendMode.SrcOver else blend,
+        )
+        return
+    }
+    drawPath(
+        run.path, paintColor,
+        style = if (run.filled) Fill else Stroke(width = run.width, cap = cap, join = StrokeJoin.Round),
+        blendMode = if (layered) BlendMode.SrcOver else blend,
+    )
 }
 
 /**

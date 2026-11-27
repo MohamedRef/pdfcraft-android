@@ -278,3 +278,52 @@ fn a_pencils_densities_survive_the_eraser_and_a_bad_list_is_refused() {
     }
 }
 
+
+/// Columns painted (not white) in row `y` of a page rendered at scale 1.
+fn breadth(img: &super::RenderedImage, y: usize) -> usize {
+    (0..img.width as usize).filter(|&x| pixel(img, x, y) != [255, 255, 255, 255]).count()
+}
+
+/// #896: a horizontal and a vertical line, 10 pt wide, drawn with `nib` (or a round one).
+fn nib_strokes(s: &MobileSession, doc: u64, nib: Value) -> Result<String, super::MobileError> {
+    let flat: Vec<Value> = (0..=20).map(|i| json!([100.0 + i as f64 * 10.0, Y as f64])).collect();
+    let down: Vec<Value> = (0..=20).map(|i| json!([450.0, 300.0 + i as f64 * 10.0])).collect();
+    let widths = vec![10.0; 21];
+    s.execute(
+        "comment_add".into(),
+        json!({"doc": doc, "page": 1, "type": "ink", "strokes": [flat, down], "widths": [widths, widths], "color": "#000000", "width": 10, "nib": nib}).to_string(),
+    )
+}
+
+#[test]
+fn an_oval_nib_draws_thin_along_its_long_axis_and_turns_with_the_drawing() {
+    let s = MobileSession::new();
+    // round: both lines 10 pt wide
+    let doc = s.open(blank_letter(), None).unwrap().id;
+    nib_strokes(&s, doc, Value::Null).unwrap();
+    let img = s.render_page(doc, 0, 1.0, None).unwrap();
+    let (flat, down) = (thickness(&img, 200), breadth(&img, 400));
+    assert!((9..=12).contains(&flat) && (9..=12).contains(&down), "round {flat} {down}");
+    // a nib lying flat, a third as thick across: the line along it is thin, the one across it full
+    let doc = s.open(blank_letter(), None).unwrap().id;
+    nib_strokes(&s, doc, json!([0.0, 0.3])).unwrap();
+    let img = s.render_page(doc, 0, 1.0, None).unwrap();
+    let (flat, down) = (thickness(&img, 200), breadth(&img, 400));
+    assert!((2..=5).contains(&flat), "along the nib {flat}");
+    assert!((9..=12).contains(&down), "across the nib {down}");
+    // a quarter turn of the drawing turns the nib with it: now the first line runs down and is thin across
+    s.execute("comments_edit_many".into(), json!({"doc": doc, "page": 1, "comments": [1], "transform": [100.0, 100.0, 1.0, 90.0]}).to_string()).unwrap();
+    let img = s.render_page(doc, 0, 1.0, None).unwrap();
+    assert!((2..=5).contains(&breadth(&img, 200)), "the turned line along the nib {}", breadth(&img, 200));
+    // the eraser cuts it and the nib stays
+    s.execute("comment_erase".into(), json!({"doc": doc, "page": 1, "path": [[100.0, 200.0]], "radius": 4.0}).to_string()).unwrap();
+    let img = s.render_page(doc, 0, 1.0, None).unwrap();
+    assert!((2..=5).contains(&breadth(&img, 250)), "after the eraser {}", breadth(&img, 250));
+    // a round nib (1) is no nib at all, and a bad one is refused
+    let doc = s.open(blank_letter(), None).unwrap().id;
+    nib_strokes(&s, doc, json!([30.0, 1.0])).unwrap();
+    assert!((9..=12).contains(&thickness(&s.render_page(doc, 0, 1.0, None).unwrap(), 200)));
+    for bad in [json!([0.0, 0.05]), json!([0.0]), json!("flat"), json!([0.0, 1.5])] {
+        assert!(nib_strokes(&s, doc, bad.clone()).is_err(), "{bad}");
+    }
+}

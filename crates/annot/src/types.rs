@@ -401,6 +401,11 @@ pub enum Shape {
         /// A pencil's ink density per point (0…1, #569): empty for solid ink. Kept as
         /// `/PCDensity`; the appearance shows the paper through a grain where it is below 1.
         densities: Vec<Vec<f64>>,
+        /// Android adaptation (#896): an oval nib, `[angle, roundness]`. The line is drawn as an
+        /// oval swept along it rather than a disc: as wide as `widths` along its long axis (at
+        /// `angle` degrees, counter-clockwise from the page's x axis in user space) and
+        /// `roundness` (0.1…1) of that across it. Kept as `/PCNib`; `None` for a round nib.
+        nib: Option<[f64; 2]>,
     },
     /// A text box (FreeText) showing the comment's contents.
     TextBox {

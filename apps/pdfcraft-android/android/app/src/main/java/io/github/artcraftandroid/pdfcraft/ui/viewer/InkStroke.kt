@@ -298,7 +298,9 @@ internal fun newInkStroke(
     val curve = if (stylus) tuning.pressureCurve else PressureCurve.LINEAR
     val dynamics = PenDynamics(dials, source, range, appearance.width.takeIf { it.isFinite() && it > 0f } ?: 1f, stats, curve, onGlass, pressureSetting)
     PenDiag.inkStroke(stats)
-    return InkStroke(page, appearance, dials.varies && style != InkStyle.Highlighter, mode, dynamics, stylus, onGlass)
+    // the pen's oval tip goes with the stroke into its draft, the journal and the save (#896)
+    val nib = if (style == InkStyle.Highlighter) null else dials.inkNib
+    return InkStroke(page, appearance.copy(nib = nib), dials.varies && style != InkStyle.Highlighter, mode, dynamics, stylus, onGlass)
 }
 
 /**
