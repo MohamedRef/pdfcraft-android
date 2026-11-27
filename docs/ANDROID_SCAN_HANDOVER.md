@@ -8,6 +8,7 @@ Also:
 - A master already on disk is read without the `MagicProPageCache` lock. Masters are moved into place whole, so an existing one is complete. Opening a finished page no longer waits behind the next page's 2 to 4 s build, and the editor skips its quick draft when `MagicProPageCache.ready` holds.
 - Grid pictures are kept on disk in `cacheDir/scan-tiles` (`TileCache`, 80 MB cap). The tile token now also carries crop, turns, curve and markup, so an edited page gets a new picture. Coming back to the grid shows finished pages at once and carries on with the rest, with the progress line.
 - The memory tile cache is sized from the heap (24 to 64 MB).
+- Each tile still being made shows `SpokeSpinner` (#851): the owner's chosen eight-spoke spinner, drawn in code, stepping round once a second, on a small white or (dark mode) dark round backing.
 
 Not yet run on a phone.
 
@@ -286,6 +287,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #842 | Fingers searched on an evened-out copy of the photo (paper left grey, skin allowed brighter than paper) and filled on the photo; 0.0.51 found none | Done, checked on the owner's phone (0.0.52, 2026-11-27) | #843 | Nothing |
 | #844 | Scanner document screen, settings and dialogs follow Preferences ▸ Theme and the phone's dark mode | Done in code | #845 | The owner's look on a phone in dark mode |
 | #849 | Leaving an unchanged page no longer copies its options to all pages; finished masters read without the lock; grid pictures kept on disk | Done in code | this PR | The owner opens a finished page during a batch and goes back |
+| #851 | Grid tiles being made show an eight-spoke spinner drawn in code, light and dark | Done in code | #850 | The owner's look on a phone |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.

@@ -173,9 +173,9 @@ final class DocumentSurface {
             iv.setTag(token);
             showTile(iv, tile, p, token, previewPixels);
             if (a.tiles.get(token) == null && !TileCache.has(a, token)) {
-              ProgressBar busy = new ProgressBar(a, null, android.R.attr.progressBarStyleSmall);
+              SpokeSpinner busy = new SpokeSpinner(a, a.theme.dark);
               busy.setTag(BUSY);
-              FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.BOTTOM | Gravity.END);
+              FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.BOTTOM | Gravity.END);
               corner.setMargins(0, 0, dp(6), dp(6));
               tile.addView(busy, corner);
             }
