@@ -246,7 +246,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #825 | One filter tap in Batch Edit applies to every page at once, with ‹ › and swipe on Enhance; Apply to All Pages starts ticked and is remembered | Done in code | #831 | A phone check by the owner |
 | #826 | Fingers are filled on the cropped photo before the look with the earlier scanner's rule; Magic Pro no longer searches only the whitened page | Done in code | #833 | A phone check by the owner on pages held by a finger |
 | #829 | Lucide line icons replace the text glyphs on the scanner's editor and document screens; Undo/Redo moved to the top bar in Markup and Sign | Done in code | #836 | The owner's look on a phone |
-| #834 | Grid tiles show a straightened first picture at once and the made page when ready; one render per tile, failures logged | Done in code | PR_834 | A phone check by the owner |
+| #834 | Grid tiles show a straightened first picture at once and the made page when ready; one render per tile, failures logged | Done in code | #837 | A phone check by the owner |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.
