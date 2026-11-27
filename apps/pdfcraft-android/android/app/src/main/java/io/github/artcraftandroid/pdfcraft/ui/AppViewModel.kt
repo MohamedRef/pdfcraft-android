@@ -210,6 +210,23 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         }
     }
 
+    /**
+     * Recent, keeping at most [MAX_ONE_VISIT_IN_RECENT] files a chat or mail app sent (#881, the
+     * owner's choice): the older ones leave Recent and their copies are deleted, so the app's
+     * storage doesn't grow. Starred files, and those open ([keep]), stay.
+     */
+    private fun trimOneVisitRecents(keep: Set<String>): List<RecentFile> {
+        val all = recents.list()
+        val drop = runCatching {
+            io.github.artcraftandroid.pdfcraft.engine.oneVisitToDrop(all.filter { files.isOneVisitCopy(Uri.parse(it.uri)) }, keep, io.github.artcraftandroid.pdfcraft.engine.MAX_ONE_VISIT_IN_RECENT)
+        }.getOrDefault(emptyList())
+        if (drop.isEmpty()) return all
+        val bytes = drop.sumOf { runCatching { files.discardOneVisitCopy(Uri.parse(it), force = true) }.getOrDefault(0L).coerceAtLeast(0L) }
+        recents.remove(drop.toSet())
+        Diag.event(DiagArea.Open, "one_visit_trimmed", "files" to drop.size, "bytes" to bytes)
+        return recents.list()
+    }
+
     fun refreshRecents() {
         viewModelScope.launch {
             val open = document?.source?.toString()
@@ -218,7 +235,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             val tabUris = tabs.sources()
             val hot = tabs.tabs.filter { it.doc != null }.mapTo(HashSet()) { it.key }
             val (list, places, unreachable) = withContext(Dispatchers.IO) {
-                val list = recents.list().also { list ->
+                val list = trimOneVisitRecents(listOfNotNull(open).toSet() + tabUris).also { list ->
                     val uris = list.map { it.uri }
                     // access to documents that left Recent is given back (#108), before the copies
                     // are pruned, so a document whose grant goes keeps its copy
@@ -426,7 +443,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             return@withContext OpenSource(lent.file, lent)
         }
         val file = io.github.artcraftandroid.pdfcraft.engine.OpenTiming.measure("provider_and_working_copy") { files.workingCopy(uri) }
-        // a chat or mail app's file: its copy stays while it is open, then goes with its Recent entry (#881)
+        // a chat or mail app's file: its copy stays while it is in Recent (#476), up to MAX_ONE_VISIT_IN_RECENT (#881)
         if (reason == io.github.artcraftandroid.pdfcraft.engine.InPlaceReason.ONE_VISIT) files.markOneVisit(uri)
         io.github.artcraftandroid.pdfcraft.engine.OpenTiming.milestone("working_copy_ready", openStartedAt, bytes = file.length())
         Diag.event(DiagArea.Open, "open_source", "doc" to settings.diagDoc, "mode" to "copy", "reason" to reason, "bytes" to file.length())
@@ -682,7 +699,6 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                     readOnlyPrompt = doc
                     return@withLock
                 }
-                forgetOneVisitCopy(doc)
                 document = null
                 settings.readingMode = false
                 val next = tabs.closed(doc)
@@ -853,10 +869,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     /**
-     * The owner's choice (#881): a file a chat or mail app sent is kept in PdfCraft only while it
-     * is open. When it closes unsaved to Downloads, its copy is deleted and it leaves Recent, so
-     * the app's storage doesn't grow; it opens again from the app that sent it. Returns whether
-     * [doc] was such a file.
+     * A file a chat or mail app sent that was saved to Downloads, or whose changes were discarded,
+     * as it closes (#881): its copy is deleted and it leaves Recent (the Downloads file is listed
+     * instead). Returns whether [doc] was such a file.
      */
     internal suspend fun forgetOneVisitCopy(doc: OpenDocument): Boolean {
         val src = doc.source ?: return false

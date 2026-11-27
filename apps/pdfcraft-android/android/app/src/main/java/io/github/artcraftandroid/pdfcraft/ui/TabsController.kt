@@ -226,8 +226,6 @@ class TabsController internal constructor(private val vm: AppViewModel) {
                         if (tab.doc !== doc || vm.document === doc) return@withLock
                         if (splitWith === doc) splitWith = null
                         if (vm.saveAndClose(eng, doc, reading = tab.reading, pending = null)) {
-                            // a chat or mail app's file is kept only while it is open (#881)
-                            vm.forgetOneVisitCopy(doc)
                             tabs = tabs - tab
                             persist()
                             Diag.event(DiagArea.Viewer, "tab_close", "doc" to doc.diagNumber, "tabs" to tabs.size, "background" to true)
