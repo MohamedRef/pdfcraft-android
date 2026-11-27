@@ -162,7 +162,7 @@ internal const val ONE_VISIT_MARK = ".one_visit"
 internal fun keepsOneVisitCopy(inRecent: Boolean, marked: Boolean): Boolean = inRecent && marked
 
 /** How many files a chat or mail app sent stay in Recent with their copies (#881, the owner's choice). */
-internal const val MAX_ONE_VISIT_IN_RECENT = 10
+internal const val MAX_ONE_VISIT_IN_RECENT = 5
 
 /**
  * Of the Recent entries of files a chat or mail app sent ([oneVisit]), those to remove with
