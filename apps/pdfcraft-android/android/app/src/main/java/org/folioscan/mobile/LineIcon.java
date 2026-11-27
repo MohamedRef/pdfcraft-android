@@ -74,6 +74,7 @@ final class LineIcon extends Drawable {
     switch (name) {
       case "arrow-left": return new String[] {"m12 19-7-7 7-7", "M19 12H5"};
       case "blend": return new String[] {"M8 9a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M2 15a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"};
+      case "brush-cleaning": return new String[] {"m16 22-1-4", "M19 14a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2h-3a1 1 0 0 1-1-1V4a2 2 0 0 0-4 0v5a1 1 0 0 1-1 1H6a2 2 0 0 0-2 2v1a1 1 0 0 0 1 1", "M19 14H5l-1.973 6.767A1 1 0 0 0 4 22h16a1 1 0 0 0 .973-1.233z", "m8 22 1-4"};
       case "camera": return new String[] {"M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z", "M9 13a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"};
       case "check": return new String[] {"M20 6 9 17l-5-5"};
       case "chevron-left": return new String[] {"m15 18-6-6 6-6"};

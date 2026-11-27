@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Markup Remove marks (#864)
+
+Markup's eraser paints over the scan (Whiteout, #858), so a wrong pen line could only be undone in order or painted over. A Remove marks tool (Lucide `brush-cleaning`, the earlier scanner's name and words) now rubs away your own marks: a drag takes away every mark it comes within 14 dp of, whatever kind it is. Pen and highlighter lines and Whiteout and Smudge strokes are hit along their line plus half their width, shapes along their outline, text and stamps by their box, and an Erase rectangle anywhere inside it (`PageInk.touches`). The page under the marks is never touched. One drag is one step: it leaves a mark with effect `none` (not saved) that holds the marks it took and where each was, so one Undo puts them all back in their places (`PageInk.putBack`) and Redo takes them again. Colour and the eyedropper are off for this tool. JVM test: `MarkupRemoveTest`. Not yet seen on a phone.
+
 ## Markup zoom and stylus-only drawing (#863)
 
 Markup showed the page fitted to the screen with no zoom. Two fingers now pinch to zoom (up to 6×) and move the page. The page point under the fingers stays under them, and a zoomed page keeps its edges at the screen's edges (`PageInk.placed`). A second finger landing drops whatever the first one had started (a stroke, a shape, a text being moved), so a pinch never leaves a mark. With the app's Draw with stylus only setting on (`tools` preferences, `ink.stylusOnly`), one finger moves the page and only the stylus draws. Every mark is mapped through the page's place on the screen, so marks land where they are drawn at any zoom. The pen's speed is measured on the glass, and the eraser's brush keeps its size on the screen, so it rubs finer when zoomed. The zoomed picture is the 1200-pixel preview scaled up, so it gets soft at high zoom. A hint toast says how to draw and zoom when Markup opens. JVM test: `MarkupZoomTest`. Not yet seen on a phone.
@@ -350,6 +354,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #860 | Markup stamps: the viewer's standard stamps, today's date or your own words, framed, placed by a tap, moved, changed or deleted | Done in code | this PR | The owner stamps a page on a phone |
 | #862 | Markup shapes from the viewer's geometry: line, arrows, rectangle, oval and flat shapes, with width and colour | Done in code | this PR | The owner draws an arrow and a box on a phone |
 | #863 | Markup pinch-zoom and move with two fingers; with Draw with stylus only, a finger moves the page and the stylus draws | Done in code | this PR | The owner zooms and draws with finger and S Pen on a phone |
+| #864 | Markup Remove marks rubs away your own marks of any kind; one Undo puts back what a drag took | Done in code | this PR | The owner rubs out pen lines, a shape, a stamp and a text box on a phone, then undoes it |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.
