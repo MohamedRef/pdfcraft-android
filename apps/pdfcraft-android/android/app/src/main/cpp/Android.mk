@@ -34,8 +34,7 @@ PDFCRAFT_OPENCV_FLAGS := -std=c++17 -fexceptions -frtti -ffp-contract=off -DPDFC
 include $(CLEAR_VARS)
 LOCAL_MODULE := folio_pro_cpu
 LOCAL_SRC_FILES := pro/pro_pixels.cpp pro/border_pixels.cpp pro/book_dewarp.cpp \
-    pro/curve_outline.cpp pro/page_prewarp.cpp pro/page_warp.cpp pro/page_background.cpp \
-    pro/shadow_regions.cpp pro/shadow_render.cpp
+    pro/curve_outline.cpp pro/page_prewarp.cpp pro/page_warp.cpp pro/page_background.cpp
 LOCAL_CPPFLAGS := $(PDFCRAFT_OPENCV_FLAGS)
 LOCAL_LDFLAGS := -Wl,--gc-sections
 LOCAL_LDLIBS := -ljnigraphics $(PDFCRAFT_OPENCV_LINK)
