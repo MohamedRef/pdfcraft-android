@@ -1,17 +1,12 @@
 package org.folioscan.mobile;
 
-import android.content.res.AssetManager;
 import android.graphics.Bitmap;
 
-/** Generic MNN inference and OpenCV pixel primitives used by the reconstructed Pro pipeline. */
+/** OpenCV pixel primitives used by the scan-pack Pro pipeline. Inference runs in the engine (#876). */
 final class ProCpu {
     static { System.loadLibrary("folio_pro_cpu"); }
     private ProCpu() {}
     static void ensureLoaded() {}
-    static float[] forward(AssetManager assets, String graph, float[] input, int outputCount) {
-        return forwardCpu(assets, graph, input, outputCount, 1);
-    }
-    static native float[] forwardCpu(AssetManager assets, String graph, float[] input, int outputCount, int threads);
     static float[] rgbPixels(Bitmap source, int width, int height, boolean blueFirst) {
         return samplePixels(source, width, height, blueFirst, 1);
     }

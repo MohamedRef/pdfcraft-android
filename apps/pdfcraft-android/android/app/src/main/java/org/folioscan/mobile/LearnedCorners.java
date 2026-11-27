@@ -3,12 +3,9 @@ package org.folioscan.mobile;
 import android.content.Context;
 import android.content.res.AssetManager;
 import android.graphics.Bitmap;
-import io.github.artcraftandroid.pdfcraft.core.Pdfcraft_androidKt;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 
 /**
  * Ordinary full-frame import detector using the selected APK's verified offline graph parameters.
@@ -119,38 +116,7 @@ final class LearnedCorners {
 
   private static float[] geometry(Context context, Bitmap source, int w, int h, int mode) {
     io.github.artcraftandroid.pdfcraft.core.ScanBorderNetwork rust = RustBorderNetwork.get(context);
-    if (rust != null) return RustBorderNetwork.geometry(rust, source, w, h, mode);
-    byte[] confidence = mask(context, source, w, h, mode);
-    return mode == BOOK ? BorderMask.bookGutter(confidence, w, h) : BorderMask.corners(confidence, w, h);
-  }
-
-  private static byte[] mask(Context context, Bitmap source, int w, int h, int mode) {
-    float[] input = prepare(source, w, h, mode);
-    if (input == null) return null;
-    float[] result = ProCpu.forward(context.getAssets(), GRAPH, input, 0);
-    // The serialized prediction head has two NCHW planes. Ordinary cropping reads plane 0.
-    // The book splitter reads plane 1 for the gutter even when the outside border is stronger.
-    int side = (int)Math.sqrt(result.length / 2);
-    if (side <= 0 || 2L * side * side != result.length)
-      throw new IllegalStateException("Unexpected shape for the two border probability planes");
-    return BorderConfidence.resize(result, side, w, h, mode == BOOK ? 1 : 0);
-  }
-
-  static float[] prepareBook(Bitmap source, int width, int height) {
-    return prepare(source, width, height, BOOK);
-  }
-
-  private static float[] prepare(Bitmap source, int workWidth, int workHeight, int mode) {
-    if (source.getConfig() != Bitmap.Config.ARGB_8888) {
-      throw new IllegalStateException("Expected RGBA_8888 bitmap pixels");
-    }
-    ByteBuffer pixels = ByteBuffer.allocate(source.getByteCount());
-    source.copyPixelsToBuffer(pixels);
-    byte[] packed = Pdfcraft_androidKt.scanBorderInput(pixels.array(), source.getWidth(),
-        source.getHeight(), source.getRowBytes(), workWidth, workHeight, mode);
-    if (packed.length == 0) return null;
-    float[] tensor = new float[packed.length / Float.BYTES];
-    ByteBuffer.wrap(packed).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(tensor);
-    return tensor;
+    if (rust == null) throw RustImageNetworks.missing(GRAPH);
+    return RustBorderNetwork.geometry(rust, source, w, h, mode);
   }
 }

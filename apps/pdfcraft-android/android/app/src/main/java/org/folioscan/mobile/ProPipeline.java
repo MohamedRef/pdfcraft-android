@@ -5,7 +5,6 @@ import android.graphics.Bitmap;
 
 /** The classifier and two learned color branches, up to the separately applied page deformation. */
 final class ProPipeline {
-    private static final int RADAR = 448;
     private static final int BACKGROUND = 480;
     private static final int COARSE = 360;
     private static final int FINE = 1024;
@@ -147,37 +146,14 @@ final class ProPipeline {
 
     private static float[] backgroundField(Context context, float[] input, String pipeline) {
         float[] field = RustIllumination.fieldIfAvailable(context, input, pipeline);
-        return field != null ? field : ProCpu.forward(context.getAssets(), "background", input, samples(BACKGROUND));
+        if (field == null) throw RustImageNetworks.missing("background");
+        return field;
     }
 
     private static int classifyPage(Context context, Bitmap source) {
         Integer kind = RustRadar.classifyIfAvailable(context, source);
-        if (kind != null) return kind;
-        return documentClass(ProCpu.forward(context.getAssets(), "radar", radarInput(source), 9));
-    }
-
-    private static int documentClass(float[] scores) {
-        if (scores.length != 9) throw new IllegalArgumentException("Expected nine class scores");
-        int best = 0;
-        for (int i = 1; i < scores.length; i++) if (scores[i] > scores[best]) best = i;
-        return best;
-    }
-
-    private static float[] radarInput(Bitmap source) {
-        int sw = source.getWidth(), sh = source.getHeight();
-        float factor = Math.min((float) RADAR / sw, (float) RADAR / sh);
-        int w = (int) (factor * sw), h = (int) (factor * sh);
-        if (w < 1 || h < 1) throw new IllegalArgumentException("Classifier input is too narrow");
-        float[] reduced = ProCpu.rgbPixels(source, w, h, true);
-        int left = (RADAR - w) / 2, top = (RADAR - h) / 2;
-        // Padding is BGR (128,128,128), which becomes exactly zero.
-        float[] out = new float[samples(RADAR)];
-        for (int c = 0; c < 3; c++) for (int y = 0; y < h; y++) {
-            int from = (c * h + y) * w;
-            int to = (c * RADAR + y + top) * RADAR + left;
-            for (int x = 0; x < w; x++) out[to+x] = (reduced[from+x] - 128.0f) / 128.0f;
-        }
-        return out;
+        if (kind == null) throw RustImageNetworks.missing("radar");
+        return kind;
     }
 
     private static void scale(float[] values, float multiplier) {
