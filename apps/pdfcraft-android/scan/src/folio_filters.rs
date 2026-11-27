@@ -47,6 +47,19 @@ fn luma([r, g, b]: [u8; 3]) -> i32 {
     (77 * i32::from(r) + 150 * i32::from(g) + 29 * i32::from(b) + 128) >> 8
 }
 
+/// No Shadow for the scan-pack route: the caller's learned classifier scores pick paper balancing
+/// (#872).
+pub fn no_shadow_learned(page: &Rgb, class_two: bool) -> Vec<u8> {
+    let (w, h) = (page.width as usize, page.height as usize);
+    shadow_scene::render_learned(page.data.as_chunks::<3>().0, w, h, class_two)
+}
+
+/// The learned shadow classifier's input for this page: 224 × 224 packed planar B,G,R.
+pub fn no_shadow_classifier_sample(page: &Rgb) -> Vec<u8> {
+    let (w, h) = (page.width as usize, page.height as usize);
+    shadow_scene::classifier_sample(page.data.as_chunks::<3>().0, w, h)
+}
+
 pub fn apply(page: &Rgb, look: Look, strength: u8) -> Option<Vec<u8>> {
     apply_with_finger_removal(page, look, strength, true)
 }

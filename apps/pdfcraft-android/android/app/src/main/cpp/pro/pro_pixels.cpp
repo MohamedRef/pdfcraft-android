@@ -269,29 +269,6 @@ Java_org_folioscan_mobile_ProCpu_applyDewarpField(JNIEnv* env,jclass,jobject sou
     } catch (const std::exception& e) { report(env,e.what()); return nullptr; }
 }
 
-extern "C" JNIEXPORT jint JNICALL
-Java_org_folioscan_mobile_NoShadowClassifier_sceneFromHsv(JNIEnv* env,jclass,jfloatArray input,jint w,jint h) {
-    try {
-        size_t count=area(w,h);
-        auto planar=floats(env,input,3*count);
-        std::vector<uint8_t> bgr(count*3),hsv(count*3);
-        for (size_t i=0;i<count;i++) for (int c=0;c<3;c++) bgr[3*i+c]=uint8_t(planar[c*count+i]);
-        auto src=header(w,h,U8+16,bgr.data()),dst=header(w,h,U8+16,hsv.data());
-        cvCvtColor(&src,&dst,40);
-        uint64_t hueSum=0;
-        for (size_t i=0;i<count;i++) hueSum+=hsv[i*3];
-        int darkLimit=std::min(64,int(double(hueSum)/double(count)));
-        int dark=0,bright=0,saturated=0;
-        for (size_t i=0;i<count;i++) {
-            uint8_t saturation=hsv[3*i+1],value=hsv[3*i+2];
-            dark+=value<darkLimit; bright+=value>=80; saturated+=saturation>=60;
-        }
-        double unit=1.0/double(count);
-        bool retain=dark*unit>=0.1 ? bright*unit<=0.85 || dark*unit>=0.14 : bright*unit<0.7 || saturated*unit>0.65;
-        return retain?4:3;
-    } catch (const std::exception& e) { report(env,e.what()); return 0; }
-}
-
 extern "C" JNIEXPORT jobject JNICALL
 Java_org_folioscan_mobile_LegacyShadow_resize(JNIEnv* env,jclass,jobject source,jint w,jint h,jdouble factor) {
     try {
@@ -310,35 +287,4 @@ Java_org_folioscan_mobile_LegacyShadow_resize(JNIEnv* env,jclass,jobject source,
         }
         return result;
     } catch (const std::exception& e) { report(env,e.what()); return nullptr; }
-}
-
-extern "C" JNIEXPORT void JNICALL
-Java_org_folioscan_mobile_LegacyShadow_detail(JNIEnv* env,jclass,jobject image) {
-    try {
-        BitmapPixels page(env,image);
-        int w=page.info.width,h=page.info.height,small=std::min(w,h);
-        int side=small<=400?4:small<=1600?8:16, half=side/2;
-        if (h<half) return;
-        // Original integral image uses replicated borders and an even window anchored at its midpoint.
-        int iw=w+side, ih=h+side;
-        std::vector<int64_t> summed(area(iw,ih));
-        for (int c=0;c<3;c++) {
-            for (int y=1;y<ih;y++) {
-                int64_t running=0;
-                uint8_t* row=page.row(std::clamp(y-1-half,0,h-1));
-                for (int x=1;x<iw;x++) {
-                    running+=row[4*std::clamp(x-1-half,0,w-1)+c];
-                    summed[size_t(y)*iw+x]=running+summed[size_t(y-1)*iw+x];
-                }
-            }
-            for (int y=0;y<h;y++) for (int x=0;x<w;x++) {
-                size_t a=size_t(y)*iw+x,b=size_t(y+side)*iw+x;
-                int mean=int((summed[b+side]-summed[b]-summed[a+side]+summed[a])/(side*side));
-                uint8_t& src=page.row(y)[4*x+c];
-                int delta=int(src)-mean;
-                int correction=delta< -20?2*delta:delta< -9?delta:delta/2;
-                src=std::clamp(int(src)+correction,0,255);
-            }
-        }
-    } catch (const std::exception& e) { report(env,e.what()); }
 }
