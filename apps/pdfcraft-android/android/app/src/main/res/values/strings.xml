@@ -1835,6 +1835,8 @@
     <string name="ink_eraser_size_help">The circle shows exactly what will be erased.</string>
     <string name="ink_eraser_whole">Erase whole strokes</string>
     <string name="ink_eraser_whole_summary">Touch a stroke to remove all of it, not only the part under the eraser.</string>
+    <string name="ink_eraser_highlighter_only">Erase only highlighter</string>
+    <string name="ink_eraser_highlighter_only_summary">Take what the highlighter drew and leave the writing under it.</string>
     <string name="ink_toolbar_marker">Highlighter</string>
     <string name="ink_toolbar_brush">Brush</string>
     <string name="ink_toolbar_pencil">Pencil</string>

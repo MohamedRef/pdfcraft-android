@@ -374,6 +374,19 @@ fun PropertyPicker(vm: AppViewModel, ctl: ViewerController, tool: StyledTool, pi
                     }
                     io.github.artcraftandroid.pdfcraft.ui.PdfSwitch(prefs.eraseWholeStrokes, null)
                 }
+                // #891: take the highlighter's ink and leave the writing under it
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(value = prefs.eraseOnlyHighlighter, role = androidx.compose.ui.semantics.Role.Switch) { prefs.updateEraseOnlyHighlighter(it) }
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.ink_eraser_highlighter_only), color = c.text, fontSize = 15.sp)
+                        Text(stringResource(R.string.ink_eraser_highlighter_only_summary), color = c.label, fontSize = 12.sp)
+                    }
+                    io.github.artcraftandroid.pdfcraft.ui.PdfSwitch(prefs.eraseOnlyHighlighter, null)
+                }
                 Spacer(Modifier.height(12.dp))
             }
             Picker.None, Picker.Stamp -> Unit

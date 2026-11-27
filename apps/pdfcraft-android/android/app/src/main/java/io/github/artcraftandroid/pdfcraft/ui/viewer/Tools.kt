@@ -401,6 +401,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     // Snapshot for the duration of a gesture: slider changes never resize an in-flight erase.
     var activeEraserRadius by remember { mutableFloatStateOf(prefs.eraserRadius) }
     var activeEraseWhole by remember { mutableStateOf(prefs.eraseWholeStrokes) }
+    var activeEraseOnlyHighlights by remember { mutableStateOf(prefs.eraseOnlyHighlighter) }
     // Preview only: hovering never inserts annotation points or touches document history.
     var hoverPosition by remember(doc) { mutableStateOf<Offset?>(null) }
     var hoverEraser by remember(doc) { mutableStateOf(false) }
@@ -506,7 +507,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             liveErasePrev = before
         }
         liveErase = null
-        val hidden = erasableInk(doc.comments, page)
+        val hidden = erasableInk(doc.comments, page, activeEraseOnlyHighlights)
         if (hidden.isEmpty()) return
         val view = androidx.compose.ui.geometry.Rect(Offset.Zero, layerSize)
         val region = eraseRegion(page, doc.viewer.pageRectOnScreen(page), view, doc.viewer.pixelsPerPoint(page)) ?: return
@@ -520,7 +521,8 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             le.rendered(img, android.os.SystemClock.uptimeMillis())
         }
         if (le.whole) liveEraseScope.launch {
-            val strokes = doc.images.erasableStrokes(page)
+            // only the strokes this eraser may take are hidden as it touches them (#891)
+            val strokes = doc.images.erasableStrokes(page)?.filter { it.index in hidden }
             le.strokesRead(strokes, android.os.SystemClock.uptimeMillis())
         }
     }
@@ -535,9 +537,10 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         eraseDraftsBefore = strokes.toList()
         activeEraserRadius = prefs.eraserRadius
         activeEraseWhole = prefs.eraseWholeStrokes
-        eraseDrafts(strokes, at.page, Offset(at.x, at.y), Offset(at.x, at.y), activeEraserRadius, activeEraseWhole)
+        activeEraseOnlyHighlights = prefs.eraseOnlyHighlighter
+        eraseDrafts(strokes, at.page, Offset(at.x, at.y), Offset(at.x, at.y), activeEraserRadius, activeEraseWhole, activeEraseOnlyHighlights)
         eraseMarkupHits.clear()
-        eraseMarkups = erasableMarkups(doc.comments, at.page)
+        eraseMarkups = erasableMarkups(doc.comments, at.page, activeEraseOnlyHighlights)
         touchMarkups(Offset(at.x, at.y), Offset(at.x, at.y))
         eraserPage = at.page
         activeEraserRadius = prefs.eraserRadius
@@ -555,7 +558,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         val at = doc.viewer.screenToPageUnclamped(page, p) ?: return
         eraserScreen = p
         eraserPoints.lastOrNull()?.let { from ->
-            eraseDrafts(strokes, page, from, Offset(at.x, at.y), activeEraserRadius, activeEraseWhole)
+            eraseDrafts(strokes, page, from, Offset(at.x, at.y), activeEraserRadius, activeEraseWhole, activeEraseOnlyHighlights)
             touchMarkups(from, Offset(at.x, at.y))
         }
         val live = liveErase?.takeIf { it.region.page == page && it.liftedGen == null }
@@ -565,7 +568,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             // A very long gesture erases its finished part now; the rest follows on lift (#76).
             eraserChunks[0]++
             val radius = activeEraserRadius
-            documentEdit("comment_erase", inkEraseCommand(page, chunk, radius.toDouble(), activeEraseWhole)) { made ->
+            documentEdit("comment_erase", inkEraseCommand(page, chunk, radius.toDouble(), activeEraseWhole, activeEraseOnlyHighlights)) { made ->
                 if (made) eraseTouchesJournal(doc, page, chunk, radius)
             }
         }
@@ -610,7 +613,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             documentEdit("comments_edit_many", mapOf("page" to page + 1, "comments" to markups.map { it + 1 }, "delete" to true))
         }
         // the engine only has saved ink to erase, and ink still being saved
-        val savedInk = erasableInk(doc.comments, page).isNotEmpty() || drafts.saving.any { it.page == page }
+        val savedInk = erasableInk(doc.comments, page, activeEraseOnlyHighlights).isNotEmpty() || drafts.saving.any { it.page == page }
         // the live view stays until the edit's page is drawn (#521)
         val le = liveErase?.takeIf { it.region.page == page }?.also {
             it.liftedGen = doc.pageGenerations.of(page)
@@ -623,7 +626,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         if (path.isNotEmpty() && savedInk) {
             // One native Edit::Batch per gesture, including freehand marker Ink.
             val radius = activeEraserRadius
-            documentEdit("comment_erase", inkEraseCommand(page, path, radius.toDouble(), activeEraseWhole)) { made ->
+            documentEdit("comment_erase", inkEraseCommand(page, path, radius.toDouble(), activeEraseWhole, activeEraseOnlyHighlights)) { made ->
                 if (made) eraseTouchesJournal(doc, page, path, radius)
                 // nothing erased (or the edit failed): nothing changes on the page, so the live
                 // view goes now, also when a newer gesture has started meanwhile (#655)

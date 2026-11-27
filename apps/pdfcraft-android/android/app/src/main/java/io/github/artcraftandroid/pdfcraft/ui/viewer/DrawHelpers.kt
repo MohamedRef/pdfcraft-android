@@ -118,11 +118,12 @@ internal fun activeProtractor(doc: OpenDocument): Protractor? =
  * The eraser over draft strokes on [page], from [a] to [b]: they are cut here, at once. [radius] and
  * [whole] ("Erase whole strokes") are the gesture's, fixed when it touched down.
  */
-internal fun eraseDrafts(strokes: MutableList<InkStroke>, page: Int, a: Offset, b: Offset, radius: Float, whole: Boolean) {
+internal fun eraseDrafts(strokes: MutableList<InkStroke>, page: Int, a: Offset, b: Offset, radius: Float, whole: Boolean, onlyHighlights: Boolean = false) {
     var i = 0
     while (i < strokes.size) {
         val s = strokes[i]
-        if (s.page != page) { i++; continue }
+        // the "Erase only highlighter" eraser leaves every other pen's line (#891)
+        if (s.page != page || (onlyHighlights && s.appearance.style != InkStyle.Highlighter)) { i++; continue }
         // far from the eraser: left without copying its points (#687); a line is at most 3 times its pen's width
         val widest = inkStylePointWidths(listOf(3f), s.appearance.width, s.appearance.style).first() / 2f
         val box = s.bounds()
