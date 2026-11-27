@@ -37,6 +37,8 @@ final class PageInk {
         String fill;
         /** A pen of the app's pen engine (#856), effect "pen": its style, width in pen points, whether its width varies, and per point its width multiple and pencil density. */
         String style;float widthPt;boolean varies;float[] scales=new float[0],densities=new float[0];
+        /** The pen's oval tip (#896): its angle in page degrees and its roundness; empty for a round tip. */
+        float[] nib=new float[0];
         /** The screen's copy of a pen stroke's outline (main thread only) and the page shape it is for. */
         MarkupPen.Saved shown;float shownFor;
         /** A text box (#861), effect "text": its words and size (a share of the page's longer side); its one point is its centre. */
@@ -63,6 +65,7 @@ final class PageInk {
                 if(item.has("style")){
                     stroke.style=item.getString("style");stroke.widthPt=(float)item.optDouble("widthPt",2);stroke.varies=item.optBoolean("varies",false);
                     stroke.scales=floats(item.optJSONArray("scales"));stroke.densities=floats(item.optJSONArray("densities"));
+                    stroke.nib=floats(item.optJSONArray("nib"));
                 }
                 JSONArray xy=item.getJSONArray("points");
                 for(int j=0;j+1<xy.length();j+=2)stroke.points.add(new float[]{(float)xy.getDouble(j),(float)xy.getDouble(j+1)});
@@ -87,7 +90,7 @@ final class PageInk {
         if(made==null){
             float[] p=new float[2],xy=new float[s.points.size()*2];
             for(int i=0;i<s.points.size();i++){sourceToPage.mapPoints(p,s.points.get(i));xy[2*i]=p[0]*page[0];xy[2*i+1]=p[1]*page[1];}
-            made=MarkupPen.saved(s.style,s.color,s.widthPt,s.varies,xy,s.scales,s.densities);
+            made=MarkupPen.saved(s.style,s.color,s.widthPt,s.varies,xy,s.scales,s.densities,s.nib);
             if(made==null)return;
             if(screen){s.shown=made;s.shownFor=page[0]/page[1];}
         }
@@ -208,6 +211,7 @@ final class PageInk {
                 item.put("style",stroke.style).put("widthPt",(double)stroke.widthPt).put("varies",stroke.varies);
                 JSONArray sc=new JSONArray();for(float v:stroke.scales)sc.put(Math.round(v*1000)/1000.0);item.put("scales",sc);
                 if(stroke.densities.length>0){JSONArray de=new JSONArray();for(float v:stroke.densities)de.put(Math.round(v*1000)/1000.0);item.put("densities",de);}
+                if(stroke.nib.length==2){JSONArray nb=new JSONArray();for(float v:stroke.nib)nb.put(Math.round(v*1000)/1000.0);item.put("nib",nb);}
             }
             items.put(item);
         }
@@ -1133,7 +1137,7 @@ final class PageInk {
                 float[] xy=live.points();
                 if(xy.length>=2){
                     Stroke s=new Stroke(color,0);s.effect="pen";s.style=penStyle;s.widthPt=penWidthPt;s.varies=live.varies();
-                    s.scales=live.scales();s.densities=live.densities();
+                    s.scales=live.scales();s.densities=live.densities();s.nib=live.nib();
                     for(int i=0;i+1<xy.length;i+=2){
                         float[] q={xy[i]/page[0],xy[i+1]/page[1]};
                         inverse.mapPoints(q);s.points.add(q);

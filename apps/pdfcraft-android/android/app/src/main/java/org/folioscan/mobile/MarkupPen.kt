@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkAppearance
+import io.github.artcraftandroid.pdfcraft.ui.viewer.InkNib
+import io.github.artcraftandroid.pdfcraft.ui.viewer.PEN_MIN_OVAL
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkShapeMode
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkStroke
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkStyle
@@ -68,6 +70,9 @@ internal object MarkupPen {
         fun densities(): FloatArray = stroke.densities.toFloatArray()
         fun varies(): Boolean = stroke.pressureSensitive
 
+        /** The pen's oval tip (#896): angle in page degrees and roundness, or empty for a round tip. */
+        fun nib(): FloatArray = stroke.appearance.nib?.let { floatArrayOf(it.angleDeg, it.roundness) } ?: FloatArray(0)
+
         /** Draw on [canvas] with page point (0, 0) at ([originX], [originY]) and [scale] pixels a point. */
         fun draw(canvas: android.graphics.Canvas, originX: Float, originY: Float, scale: Float, pageHeightPt: Float) =
             paint(canvas, stroke, originX, originY, scale, pageHeightPt)
@@ -75,12 +80,14 @@ internal object MarkupPen {
 
     /**
      * Draw a saved stroke: [points] x, y … in page points with a width multiple each ([scales]) and
-     * a pencil's density each ([densities], empty for solid ink).
+     * a pencil's density each ([densities], empty for solid ink), and the pen's oval tip ([nib],
+     * angle and roundness as [Live.nib] gave them; empty for a round tip, as strokes saved before #896).
      */
-    @JvmStatic fun saved(style: String, argb: Int, widthPt: Float, varies: Boolean, points: FloatArray, scales: FloatArray, densities: FloatArray): Saved? {
+    @JvmStatic fun saved(style: String, argb: Int, widthPt: Float, varies: Boolean, points: FloatArray, scales: FloatArray, densities: FloatArray, nib: FloatArray): Saved? {
         val n = points.size / 2
         if (n == 0) return null
-        val stroke = InkStroke(0, appearance(style, argb, widthPt), varies, InkShapeMode.Freehand)
+        val tip = if (nib.size == 2 && nib[0].isFinite() && nib[1] in PEN_MIN_OVAL..1f) InkNib(nib[0], nib[1]) else null
+        val stroke = InkStroke(0, appearance(style, argb, widthPt).copy(nib = tip), varies, InkShapeMode.Freehand)
         for (i in 0 until n) {
             stroke.points.add(Offset(points[2 * i], points[2 * i + 1]))
             stroke.scales.add(scales.getOrElse(i) { 1f })

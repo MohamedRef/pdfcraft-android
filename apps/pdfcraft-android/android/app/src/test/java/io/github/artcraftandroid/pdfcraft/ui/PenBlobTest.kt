@@ -54,7 +54,8 @@ class PenBlobTest {
                             (lifted && dials.taperEnd > 0f && length - along < minOf(dials.taperEnd * penWidth, length / 3f))
                         // a pen resting where it came down fills its dot in PEN_DOT_FILL_MS (#661): only inside the pointed start
                         val filling = if (dials.taperStart > 0f && along - step < dials.taperStart * penWidth) dt * 1000f / PEN_DOT_FILL_MS * inkStylePointWidths(listOf(1f), penWidth, style).first() else 0f
-                        val room = (if (inTaper) PEN_MAX_TAPER_SLOPE else PEN_MAX_WIDTH_SLOPE) * (step + PEN_STILL_CREEP_DP_PER_S * dt / dpPerPt) + filling
+                        // an oval tip's widths are its long axis, and their limits grow with it (#896)
+                        val room = ((if (inTaper) PEN_MAX_TAPER_SLOPE else PEN_MAX_WIDTH_SLOPE) * (step + PEN_STILL_CREEP_DP_PER_S * dt / dpPerPt) + filling) * dials.ovalGrow
                         assertTrue(
                             "$style $name finger=$finger pen=$penWidth at ${dpPerPt}dp/pt lifted=$lifted: width ${w[i - 1]} -> ${w[i]} over $step pt",
                             kotlin.math.abs(w[i] - w[i - 1]) <= room + 1e-3f,
@@ -84,7 +85,8 @@ class PenBlobTest {
         for (style in listOf(InkStyle.Fountain, InkStyle.Brush)) for (finger in listOf(false, true)) {
             val stroke = PenSheet.strokes(finger, 0.61f).getValue("word")
             val w = middle(PenSheet.draw(style, stroke, finger, 2f, 0.61f, hand).widths)
-            val median = quantile(w, 0.5f)!!
+            // an oval tip (#896): its long axis over the square root of its shape is the line's weight
+            val median = quantile(w, 0.5f)!! / PenDials.default(style).ovalGrow
             assertTrue("$style finger=$finger writes $median pt with a 2 pt pen", median in 1.2f..2.6f)
         }
     }

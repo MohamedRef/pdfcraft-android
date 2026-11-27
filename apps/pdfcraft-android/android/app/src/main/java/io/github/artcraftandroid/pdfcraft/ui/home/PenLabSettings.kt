@@ -45,6 +45,8 @@ import io.github.artcraftandroid.pdfcraft.ui.viewer.InkShapeMode
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkStroke
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkStyle
 import io.github.artcraftandroid.pdfcraft.ui.viewer.PenDials
+import io.github.artcraftandroid.pdfcraft.ui.viewer.PEN_MAX_SCALE
+import io.github.artcraftandroid.pdfcraft.ui.viewer.PEN_MIN_OVAL
 import io.github.artcraftandroid.pdfcraft.ui.viewer.PressureCurve
 import io.github.artcraftandroid.pdfcraft.ui.viewer.drawInkStroke
 import io.github.artcraftandroid.pdfcraft.ui.viewer.drawInkTail
@@ -146,8 +148,8 @@ internal fun PenLabSettings(vm: AppViewModel) {
     }
 
     SettingsHeader(stringResource(R.string.pen_lab_group_pressure))
-    Dial(R.string.pen_lab_min, d.minScale, 0.05f..3f, 2) { d.copy(minScale = it, maxScale = maxOf(d.maxScale, it)) }
-    Dial(R.string.pen_lab_max, d.maxScale, 0.05f..3f, 2) { d.copy(maxScale = it, minScale = minOf(d.minScale, it)) }
+    Dial(R.string.pen_lab_min, d.minScale, 0.05f..PEN_MAX_SCALE, 2) { d.copy(minScale = it, maxScale = maxOf(d.maxScale, it)) }
+    Dial(R.string.pen_lab_max, d.maxScale, 0.05f..PEN_MAX_SCALE, 2) { d.copy(maxScale = it, minScale = minOf(d.minScale, it)) }
     Dial(R.string.pen_lab_curve, d.curve, 0.3f..3f, 2) { d.copy(curve = it) }
     SettingsHeader(stringResource(R.string.pen_lab_group_speed))
     Dial(R.string.pen_lab_speed_thin, d.speedThin, 0f..0.9f, 2) { d.copy(speedThin = it) }
@@ -155,6 +157,8 @@ internal fun PenLabSettings(vm: AppViewModel) {
     SettingsHeader(stringResource(R.string.pen_lab_group_tip))
     Dial(R.string.pen_lab_nib, d.nib, 0f..0.9f, 2) { d.copy(nib = it) }
     Dial(R.string.pen_lab_nib_angle, d.nibAngleDeg, -90f..90f, 0) { d.copy(nibAngleDeg = it) }
+    Dial(R.string.pen_lab_oval, d.oval, PEN_MIN_OVAL..1f, 2) { d.copy(oval = it) }
+    Dial(R.string.pen_lab_oval_angle, d.ovalAngleDeg, -90f..90f, 0) { d.copy(ovalAngleDeg = it) }
     Dial(R.string.pen_lab_width_slope, d.widthSlope, 0.1f..4f, 1) { d.copy(widthSlope = it) }
     Dial(R.string.pen_lab_taper_start, d.taperStart, 0f..10f, 1) { d.copy(taperStart = it) }
     Dial(R.string.pen_lab_taper_end, d.taperEnd, 0f..10f, 1) { d.copy(taperEnd = it) }

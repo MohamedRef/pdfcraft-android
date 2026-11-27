@@ -1,6 +1,7 @@
 package io.github.artcraftandroid.pdfcraft.ui
 
 import androidx.compose.ui.geometry.Offset
+import io.github.artcraftandroid.pdfcraft.ui.viewer.PenDials
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkOutlineBuilder
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkOutlineSink
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkStyle
@@ -179,7 +180,9 @@ class InkOutlineBuilderTest {
                 val line = PenSheet.draw(style, stroke, false, width, 1.2f, hand)
                 val pts = line.points
                 if (pts.size < 2) continue
-                val radii = pressureInkRadii(line.widths)
+                // an oval pen's widths are its tip's long axis, its outline built in the tip's
+                // space (#896); this is the round ribbon, at the widths of the line it draws
+                val radii = pressureInkRadii(line.widths.map { it / PenDials.default(style).ovalGrow })
                 val now = whole(pts, radii).getValue(0)
                 val samples = samplesBefore(pts, radii)
                 val theLine = samplesBefore(pts, radii, dense = true)

@@ -1287,6 +1287,12 @@ fn draw_ink(context: &AppearanceContext<'_>, drawing: &mut AppearanceDrawing) ->
             return Some(());
         }
     }
+    // Android adaptation (#896): an oval nib (`/PCNib [angle roundness]`)
+    if let Some(outline) = pc_nib(d).and_then(|(angle, round)| pressure_ink_oval_outline(list, factors, w, angle, round)) {
+        c.push_str(&rg(col));
+        c.push_str(&outline);
+        return Some(());
+    }
     if let Some(outline) = pressure_ink_outline(list, factors, w) {
         // Android pressure ink: one filled outline, so a translucent line is as opaque throughout
         // as one pen stroke, where overlapping strokes of varying width would darken.
@@ -1334,6 +1340,40 @@ pub(crate) fn pressure_ink_outline(list: &[Object], factors: Option<&[Object]>, 
         }
     }
     (!out.is_empty()).then_some(out)
+}
+
+/// Android adaptation (#896): an ink annotation's oval nib, `/PCNib [angle roundness]`, when it
+/// has a usable one (roundness 0.1 to just under 1; 1 is the round nib).
+pub(crate) fn pc_nib(d: &Dict) -> Option<(f64, f64)> {
+    let a = d.get(b"PCNib")?.as_array()?;
+    let [angle, round] = a.as_slice() else { return None };
+    let (angle, round) = (angle.as_f64()?, round.as_f64()?);
+    (angle.is_finite() && round.is_finite() && (0.1..1.0).contains(&round)).then_some((angle, round))
+}
+
+/// Android adaptation (#896): pressure ink drawn with an oval nib, as long as each point's width
+/// along `angle_deg` (user space, counter-clockwise) and `round` of that across it. An oval is a
+/// disc stretched, so the points are taken into the space where the nib is a disc (turned by
+/// `-angle_deg`, then stretched by `1 / round` across), outlined there exactly as round pressure ink
+/// ([`pressure_ink_outline`]: the same Catmull-Rom curve, which a stretch maps onto itself), and
+/// the outline is mapped back with one `cm`. A filled outline, opened and closed with `q`/`Q`.
+pub(crate) fn pressure_ink_oval_outline(list: &[Object], factors: Option<&[Object]>, width: f64, angle_deg: f64, round: f64) -> Option<String> {
+    if !(angle_deg.is_finite() && round.is_finite() && round >= 0.1 && round <= 1.0) {
+        return None;
+    }
+    let (sin, cos) = angle_deg.to_radians().sin_cos();
+    let mut out = String::new();
+    for (pts, radii) in pressure_ink_strokes(list, factors, width)? {
+        let pts: Vec<(f64, f64)> = pts.iter().map(|&(x, y)| (cos * x + sin * y, (-sin * x + cos * y) / round)).collect();
+        let pieces = ink_pieces(&pts, &radii, &|_| 0, 0);
+        for (p, r, _) in &pieces.discs {
+            disc(&mut out, *p, *r);
+        }
+        for (_, ribbon) in &pieces.ribbons {
+            polygon_path(&mut out, ribbon);
+        }
+    }
+    (!out.is_empty()).then(|| format!("q {:.6} {:.6} {:.6} {:.6} 0 0 cm\n{out}f\nQ\n", cos, sin, -round * sin, round * cos))
 }
 
 /// One stroke of pressure ink as the shapes its outline is the union of, each with the step

@@ -66,6 +66,9 @@ internal fun inkSaveCommands(strokes: List<InkSaveStroke>, hex: (Int) -> String)
         // a marker on dark paper is saved for it: Lighten in place of Darken (#610)
         if (a.style == InkStyle.Highlighter && a.onDark) command["backdrop"] = "dark"
         if (first.widths != null) command["widths"] = list.map { piece -> piece.widths!!.map { it.toDouble() } }
+        // an oval tip (#896): the engine draws the same outline turned and stretched (`/PCNib`)
+        val nib = a.nib
+        if (first.widths != null && nib != null) command["nib"] = listOf(nib.angleDeg.toDouble(), nib.roundness.toDouble())
         if (first.widths != null && list.all { it.densities != null }) {
             command["densities"] = list.map { piece -> piece.densities!!.map { (Math.round(it.coerceIn(0f, 1f) * 100f) / 100.0) } }
         }

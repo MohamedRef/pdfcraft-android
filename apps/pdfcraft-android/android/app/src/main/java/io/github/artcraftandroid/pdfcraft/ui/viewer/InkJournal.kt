@@ -75,6 +75,13 @@ internal fun encodeInkJournalStroke(s: InkSaveStroke): ByteArray {
         for (v in s.scales) out.writeFloat(v)
         out.writeInt(s.densities.size)
         for (v in s.densities) out.writeFloat(v)
+        // the oval tip (#896), last, so a journal written before it reads as a round tip
+        val nib = s.appearance.nib
+        out.writeBoolean(nib != null)
+        if (nib != null) {
+            out.writeFloat(nib.angleDeg)
+            out.writeFloat(nib.roundness)
+        }
     }
     return bytes.toByteArray()
 }
@@ -96,7 +103,10 @@ internal fun decodeInkJournalStroke(bytes: ByteArray): InkSaveStroke {
     val scales = List(count()) { input.readFloat() }
     val densities = List(count()) { input.readFloat() }
     require(points.isNotEmpty() && scales.size == points.size) { "bad stroke" }
-    return InkSaveStroke(page, InkAppearance(argb, opacity, width, author, style, onDark), points, scales, varies, densities)
+    val nib = if (input.available() > 0 && input.readBoolean()) {
+        InkNib(input.readFloat(), input.readFloat()).takeIf { it.angleDeg.isFinite() && it.roundness.isFinite() && it.roundness in PEN_MIN_OVAL..1f }
+    } else null
+    return InkSaveStroke(page, InkAppearance(argb, opacity, width, author, style, onDark, nib), points, scales, varies, densities)
 }
 
 /** What reading a journal found. */
@@ -503,6 +513,6 @@ internal fun inkJournalMatch(s: InkSaveStroke, rects: List<List<Float>>): InkJou
 /** [s] as the lasso's resize and turn handles leave it (#689, #703): as [lassoTransformedDraft] leaves a draft. */
 internal fun lassoTransformedSaved(s: InkSaveStroke, pivot: Offset, scale: Float, angleDeg: Float): InkSaveStroke =
     s.copy(
-        appearance = s.appearance.copy(width = (s.appearance.width * scale).coerceIn(0.1f, 30f)),
+        appearance = s.appearance.copy(width = (s.appearance.width * scale).coerceIn(0.1f, 30f), nib = s.appearance.nib?.turned(angleDeg)),
         points = s.points.map { lassoTransformPoint(it, pivot, scale, angleDeg) },
     )
