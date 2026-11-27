@@ -19,6 +19,9 @@ internal class BatchEditSession private constructor(
         Diag.event(DiagArea.Scan, "batch_edit_cancelled", "pages" to before.size)
     }
 
+    /** The pages this pass edits: every page, or the ones selected in the grid. */
+    fun ids(): LongArray = LongArray(before.size) { before[it].id }
+
     fun finished(screen: String) {
         Diag.event(DiagArea.Scan, "batch_edit_done", "pages" to before.size, "screen" to screen)
     }
@@ -42,8 +45,12 @@ internal class BatchEditSession private constructor(
 
     companion object {
         @JvmStatic
-        fun start(store: Store, doc: Long): BatchEditSession {
-            val pages = store.pages(doc).map(::copy)
+        fun start(store: Store, doc: Long): BatchEditSession = start(store, doc, null)
+
+        /** Batch Edit on just the pages selected in the grid when [only] is given. */
+        @JvmStatic
+        fun start(store: Store, doc: Long, only: Set<Long>?): BatchEditSession {
+            val pages = store.pages(doc).filter { only == null || it.id in only }.map(::copy)
             Diag.event(DiagArea.Scan, "batch_edit_started", "pages" to pages.size, "screen" to "crop")
             return BatchEditSession(doc, pages)
         }

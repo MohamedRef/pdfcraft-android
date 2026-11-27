@@ -288,4 +288,9 @@
     <string name="scan_caption_remove_fingers">Remove fingers</string>
     <string name="scan_caption_batch_edit">Batch Edit</string>
     <string name="scan_caption_filter_applied_to_all">Filter applied to all %1$d pages</string>
+    <string name="scan_caption_pages_selected">%d selected</string>
+    <string name="scan_caption_select_all">Select all</string>
+    <string name="scan_caption_clear_selection">Clear selection</string>
+    <string name="scan_caption_rotate">Rotate</string>
+    <string name="scan_caption_delete_selected_pages">Delete the selected pages?</string>
 </resources>

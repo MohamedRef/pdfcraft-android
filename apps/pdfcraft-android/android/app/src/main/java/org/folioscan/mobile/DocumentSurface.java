@@ -20,6 +20,14 @@ final class DocumentSurface {
   String[] tokens;
   TextView progress;
   long gridStarted;
+  LinearLayout head, bar;
+  boolean multi;
+  /** Selection (#853): the count in the title row, and the drag that selects a run of pages. */
+  TextView pickCount, pickAll;
+  int dragAnchor = -1;
+  float dragX, dragY;
+  final Set<Long> dragBase = new LinkedHashSet<>();
+  static final String PICK = "pick";
 
   DocumentSurface(ScanActivity a) {
     this.a = a;
@@ -48,14 +56,30 @@ final class DocumentSurface {
     return v;
   }
 
-  void show() {
-    a.theme.bars(a.getWindow());
-    container = a.col();
-    container.setBackgroundColor(SURFACE);
-    a.setContentView(container);
-    LinearLayout head = new LinearLayout(a);
-    head.setGravity(Gravity.CENTER_VERTICAL);
-    container.addView(head, new LinearLayout.LayoutParams(-1, dp(54)));
+  /** The document's own title row, or the selection's row while pages are selected (#853). */
+  private void fillHead() {
+    head.removeAllViews();
+    if (a.picking) {
+      button(head, "×", a.getString(R.string.scan_caption_clear_selection), 46, this::endPicking);
+      pickCount = a.text("", 19, INK, false);
+      pickCount.setGravity(Gravity.CENTER_VERTICAL);
+      head.addView(pickCount, new LinearLayout.LayoutParams(0, -1, 1));
+      TextView all = label(a.getString(R.string.scan_caption_select_all), 14, TEAL);
+      all.setPadding(dp(12), 0, dp(14), 0);
+      all.setFocusable(true);
+      all.setOnClickListener(v -> {
+        boolean every = a.picked.size() == pages.size();
+        a.picked.clear();
+        if (!every) for (Store.Page p : pages) a.picked.add(p.id);
+        refreshPicks();
+      });
+      head.addView(all, new LinearLayout.LayoutParams(-2, -1));
+      pickAll = all;
+      refreshCount();
+      return;
+    }
+    pickCount = null;
+    pickAll = null;
     button(
         head,
         "←",
@@ -71,7 +95,6 @@ final class DocumentSurface {
     title.setFocusable(true);
     head.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
     title.setOnClickListener(v -> rename());
-    boolean multi = a.docTab == 0 && pages.size() > 1;
     if (multi) {
       TextView batch = label(a.getString(R.string.scan_caption_batch_edit), 12, INK);
       batch.setSingleLine(true);
@@ -82,6 +105,43 @@ final class DocumentSurface {
       head.addView(batch, new LinearLayout.LayoutParams(dp(88), -1));
     }
     button(head, "⋮", a.getString(R.string.scan_caption_document_options), 40, this::more);
+  }
+
+  /** The document's tools, or what can be done to the selected pages (#853). */
+  private void fillBar() {
+    bar.removeAllViews();
+    if (a.picking) {
+      tool(bar, "♧", a.getString(R.string.scan_caption_share), this::sharePicked);
+      tool(bar, "↷", a.getString(R.string.scan_caption_rotate), this::rotatePicked);
+      tool(bar, "◐", a.getString(R.string.scan_caption_batch_edit), this::batchPicked);
+      tool(bar, "⌫", a.getString(R.string.scan_caption_delete), this::deletePicked);
+      return;
+    }
+    tool(bar, "▤", a.getString(R.string.scan_caption_open_pdf), () -> {
+      if (!pages.isEmpty()) a.openScannedPdf();
+    });
+    tool(bar, "✎", "Markup", () -> {
+      if (!pages.isEmpty()) PageInk.show(a, pages.get(current()), false, a::draw);
+    });
+    tool(bar, "▣", "Add", a::addMenu);
+    tool(bar, "♧", "Share", this::share);
+    tool(bar, "⋮", "More", this::more);
+  }
+
+  void show() {
+    a.theme.bars(a.getWindow());
+    container = a.col();
+    container.setBackgroundColor(SURFACE);
+    a.setContentView(container);
+    head = new LinearLayout(a);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    container.addView(head, new LinearLayout.LayoutParams(-1, dp(54)));
+    multi = a.docTab == 0 && pages.size() > 1;
+    if (!multi) {
+      a.picking = false;
+      a.picked.clear();
+    }
+    fillHead();
     LinearLayout tabs = new LinearLayout(a);
     container.addView(tabs, new LinearLayout.LayoutParams(-1, dp(46)));
     for (int i = 0; i < 2; i++) {
@@ -193,41 +253,39 @@ final class DocumentSurface {
               description += ", " + review;
             }
             tile.setContentDescription(description);
+            mark(tile, p.id);
             return tile;
           }
         });
     list.setOnItemClickListener(
         (parent, view, i, id) -> {
-          if (a.docTab == 1) {
+          if (a.picking) {
+            Long picked = pages.get(i).id;
+            if (!a.picked.remove(picked)) a.picked.add(picked);
+            if (a.picked.isEmpty()) endPicking();
+            else refreshPicks();
+          } else if (a.docTab == 1) {
             Store.Page p = pages.get(i);
             if (p.ocr.isEmpty()) a.readText(p);
             else a.openSavedText(p);
           } else open(i);
         });
+    if (multi) {
+      // #853: hold a page to start selecting, then slide over pages to select them too
+      list.setOnItemLongClickListener((parent, view, i, id) -> {
+        startDrag(i);
+        return true;
+      });
+      list.setOnTouchListener((v, e) -> dragTouch(e));
+    }
     if (pages.isEmpty()) {
       TextView text = label(a.getString(R.string.scan_caption_add_a_page_to_this_document), 16, INK);
       container.addView(text);
     }
-    LinearLayout bar = new LinearLayout(a);
+    bar = new LinearLayout(a);
     bar.setGravity(Gravity.CENTER_VERTICAL);
     container.addView(bar, new LinearLayout.LayoutParams(-1, dp(58)));
-    tool(
-        bar,
-        "▤",
-        a.getString(R.string.scan_caption_open_pdf),
-        () -> {
-          if (!pages.isEmpty()) a.openScannedPdf();
-        });
-    tool(
-        bar,
-        "✎",
-        "Markup",
-        () -> {
-          if (!pages.isEmpty()) PageInk.show(a, pages.get(current()), false, a::draw);
-        });
-    tool(bar, "▣", "Add", a::addMenu);
-    tool(bar, "♧", "Share", this::share);
-    tool(bar, "⋮", "More", this::more);
+    fillBar();
   }
 
   /**
@@ -385,6 +443,179 @@ final class DocumentSurface {
 
   int current() {
     return Math.min(Math.max(0, list.getFirstVisiblePosition()), Math.max(0, pages.size() - 1));
+  }
+
+  /** Long press: start selecting (if not already) and select from this page as the finger slides. */
+  void startDrag(int i) {
+    if (!a.picking) {
+      a.picking = true;
+      a.picked.clear();
+      fillHead();
+      fillBar();
+    }
+    dragBase.clear();
+    dragBase.addAll(a.picked);
+    dragAnchor = i;
+    dragTo(i);
+    list.requestDisallowInterceptTouchEvent(true);
+    list.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+  }
+
+  /** Pages from the anchor to [i] join what was selected before this slide. */
+  void dragTo(int i) {
+    if (dragAnchor < 0 || i < 0 || i >= pages.size()) return;
+    a.picked.clear();
+    a.picked.addAll(dragBase);
+    for (int k = Math.min(dragAnchor, i); k <= Math.max(dragAnchor, i); k++) a.picked.add(pages.get(k).id);
+    refreshPicks();
+  }
+
+  private final Runnable edgeScroll = new Runnable() {
+    @Override public void run() {
+      if (dragAnchor < 0 || list == null) return;
+      int edge = dp(72), step = 0;
+      if (dragY < edge) step = -dp(14);
+      else if (dragY > list.getHeight() - edge) step = dp(14);
+      if (step == 0) return;
+      list.scrollListBy(step);
+      dragTo(list.pointToPosition((int) dragX, (int) dragY));
+      list.postDelayed(this, 16);
+    }
+  };
+
+  /** While a slide is selecting, the grid does not scroll by itself; near its edges it scrolls. */
+  boolean dragTouch(MotionEvent e) {
+    if (dragAnchor < 0) return false;
+    switch (e.getActionMasked()) {
+      case MotionEvent.ACTION_MOVE:
+        dragX = e.getX();
+        dragY = e.getY();
+        dragTo(list.pointToPosition((int) dragX, (int) dragY));
+        list.removeCallbacks(edgeScroll);
+        list.post(edgeScroll);
+        return true;
+      case MotionEvent.ACTION_UP:
+      case MotionEvent.ACTION_CANCEL:
+        dragAnchor = -1;
+        list.removeCallbacks(edgeScroll);
+        return false;
+      default:
+        return false;
+    }
+  }
+
+  void endPicking() {
+    a.picking = false;
+    a.picked.clear();
+    dragAnchor = -1;
+    fillHead();
+    fillBar();
+    refreshPicks();
+  }
+
+  /** Redraw the marks on the pages on screen and the count. */
+  void refreshPicks() {
+    if (list == null) return;
+    int first = list.getFirstVisiblePosition();
+    for (int c = 0; c < list.getChildCount(); c++) {
+      View child = list.getChildAt(c);
+      int i = first + c;
+      if (child instanceof FrameLayout && i < pages.size()) mark((FrameLayout) child, pages.get(i).id);
+    }
+    refreshCount();
+  }
+
+  private void refreshCount() {
+    if (pickCount != null) pickCount.setText(a.getString(R.string.scan_caption_pages_selected, a.picked.size()));
+    if (pickAll != null)
+      pickAll.setText(a.getString(a.picked.size() == pages.size()
+          ? R.string.scan_caption_clear_selection : R.string.scan_caption_select_all));
+  }
+
+  /** A selected page gets a teal frame and a ticked circle; while selecting, others get an empty one. */
+  void mark(FrameLayout tile, long id) {
+    View old = tile.findViewWithTag(PICK);
+    if (old != null) tile.removeView(old);
+    tile.setForeground(null);
+    if (!a.picking) return;
+    boolean on = a.picked.contains(id);
+    if (on) {
+      android.graphics.drawable.GradientDrawable frame = new android.graphics.drawable.GradientDrawable();
+      frame.setColor(0x2200b59c);
+      frame.setStroke(dp(3), TEAL);
+      tile.setForeground(frame);
+    }
+    TextView tick = label(on ? "✓" : "", 15, WHITE);
+    android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
+    dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+    dot.setColor(on ? TEAL : 0x66000000);
+    dot.setStroke(dp(2), WHITE);
+    tick.setBackground(dot);
+    tick.setTag(PICK);
+    tick.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP | Gravity.END);
+    corner.setMargins(0, dp(6), dp(6), 0);
+    tile.addView(tick, corner);
+  }
+
+  /** The selected pages, in page order. */
+  private List<Store.Page> pickedPages() {
+    List<Store.Page> out = new ArrayList<>();
+    for (Store.Page p : pages) if (a.picked.contains(p.id)) out.add(p);
+    return out;
+  }
+
+  void sharePicked() {
+    if (a.picked.isEmpty()) return;
+    Set<Long> only = new LinkedHashSet<>(a.picked);
+    String[] kinds = {
+      a.getString(R.string.scan_caption_share_as_pdf),
+      a.getString(R.string.scan_caption_share_as_images),
+      a.getString(R.string.scan_caption_share_as_long_image)
+    };
+    new AlertDialog.Builder(a).setItems(kinds, (d, k) -> {
+      if (k == 0) a.sharePdf(a.doc, only, false);
+      else a.shareImages(a.doc, only, k == 2);
+    }).show();
+  }
+
+  void rotatePicked() {
+    for (Store.Page p : pickedPages()) {
+      p.turns = (p.turns + 1) % 4;
+      p.ocr = "";
+      p.ocrLayout = "";
+      a.store.edit(p);
+    }
+    a.draw();
+  }
+
+  /** Batch Edit on just the selected pages: their crop, then one filter for them all. */
+  void batchPicked() {
+    List<Store.Page> chosen = pickedPages();
+    if (chosen.isEmpty()) return;
+    a.picking = false;
+    a.picked.clear();
+    if (chosen.size() == 1) {
+      open(pages.indexOf(chosen.get(0)));
+      return;
+    }
+    Set<Long> only = new LinkedHashSet<>();
+    for (Store.Page p : chosen) only.add(p.id);
+    a.active = chosen.get(0).id;
+    a.batch = BatchEditSession.start(a.store, a.doc, only);
+    a.nextEditor = EditorSurface.CROP;
+    a.draw();
+  }
+
+  void deletePicked() {
+    List<Store.Page> chosen = pickedPages();
+    if (chosen.isEmpty()) return;
+    a.confirm(a.getString(R.string.scan_caption_delete_selected_pages), () -> {
+      for (Store.Page p : chosen) a.store.remove(p);
+      a.picking = false;
+      a.picked.clear();
+      a.draw();
+    });
   }
 
   void batchEdit() {
