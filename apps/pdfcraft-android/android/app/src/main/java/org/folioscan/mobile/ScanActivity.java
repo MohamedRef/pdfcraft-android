@@ -56,7 +56,8 @@ public final class ScanActivity extends Activity {
   /** Grid tiles' full pages (#828): their queue no longer holds up the editor's own previews on [worker]. */
   final ExecutorService tileWorker = Executors.newSingleThreadExecutor();
   /** Finished grid tiles by render token (#828), so scrolling back does not make a page again. */
-  final android.util.LruCache<String, Bitmap> tiles = new android.util.LruCache<String, Bitmap>(24 * 1024 * 1024) {
+  final android.util.LruCache<String, Bitmap> tiles = new android.util.LruCache<String, Bitmap>(
+      (int) Math.min(64L * 1024 * 1024, Math.max(24L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 8))) {
     @Override protected int sizeOf(String key, Bitmap value) { return value.getAllocationByteCount(); }
   };
   /** Grid tiles whose page is being made now (#828): getView runs often and must not queue it twice. */

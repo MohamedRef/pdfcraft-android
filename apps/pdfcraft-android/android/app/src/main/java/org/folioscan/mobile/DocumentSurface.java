@@ -122,7 +122,13 @@ final class DocumentSurface {
       container.addView(progress, new LinearLayout.LayoutParams(-1, dp(26)));
     }
     container.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
-    if (multi && a.makeAllTiles) {
+    // after an import, and again on coming back while pages are still being made (#849), the grid
+    // makes the rest in order and shows its progress; finished pages come from the tile cache
+    boolean stillMaking;
+    synchronized (a.tilesInFlight) {
+      stillMaking = !a.tilesInFlight.isEmpty();
+    }
+    if (multi && (a.makeAllTiles || stillMaking)) {
       a.makeAllTiles = false;
       list.post(this::makeEveryPage);
     }
@@ -166,10 +172,10 @@ final class DocumentSurface {
             String token = token(p, i, previewPixels);
             iv.setTag(token);
             showTile(iv, tile, p, token, previewPixels);
-            if (a.tiles.get(token) == null) {
-              ProgressBar busy = new ProgressBar(a, null, android.R.attr.progressBarStyleSmall);
+            if (a.tiles.get(token) == null && !TileCache.has(a, token)) {
+              SpokeSpinner busy = new SpokeSpinner(a, a.theme.dark);
               busy.setTag(BUSY);
-              FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.BOTTOM | Gravity.END);
+              FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.BOTTOM | Gravity.END);
               corner.setMargins(0, 0, dp(6), dp(6));
               tile.addView(busy, corner);
             }
@@ -239,6 +245,19 @@ final class DocumentSurface {
     long started = android.os.SystemClock.uptimeMillis();
     a.drafts.execute(() -> {
       if (a.tiles.get(token) != null) return;
+      // #849: a page made before (on this visit or an earlier one) shows at once from disk,
+      // without waiting behind the pages still being made
+      Bitmap kept = TileCache.read(a, token);
+      if (kept != null) {
+        synchronized (a.tilesMade) {
+          a.tilesMade.add(token);
+        }
+        a.handler.post(() -> {
+          a.tiles.put(token, kept);
+          if (a.docSurface != null && a.docSurface.list != null) a.docSurface.refreshTile(token, kept);
+        });
+        return;
+      }
       Bitmap draft = Images.draftPreview(a.store, p, Math.min(previewPixels, 512));
       if (draft == null) return;
       a.handler.post(() -> {
@@ -261,7 +280,11 @@ final class DocumentSurface {
     a.tileWorker.execute(() -> {
       Bitmap im = null;
       try {
-        im = Images.render(a.store, p, previewPixels);
+        im = TileCache.read(a, token);
+        if (im == null) {
+          im = Images.render(a.store, p, previewPixels);
+          if (im != null) TileCache.write(a, token, im);
+        }
       } catch (Exception | LinkageError | OutOfMemoryError failure) {
         ScanTileFacts.failed(failure);
       } finally {
@@ -319,7 +342,9 @@ final class DocumentSurface {
   }
 
   String token(Store.Page p, int i, int previewPixels) {
-    return p.file + ":" + i + ":" + p.filter + ":" + MagicProOptions.forFilter(p.filter, p.magicOptions) + ":" + p.brightness + ":" + p.contrast + ":" + p.sharpness + ":" + previewPixels + ScanModelAssets.renderRecipe(a);
+    // everything that changes the made page, so an edited page (crop, turn, markup) gets a new tile
+    return p.file + ":" + i + ":" + p.filter + ":" + MagicProOptions.forFilter(p.filter, p.magicOptions) + ":" + p.brightness + ":" + p.contrast + ":" + p.sharpness + ":" + previewPixels
+        + ":" + p.corners + ":" + p.turns + ":" + p.curvedCrop + ":" + (p.ink == null ? 0 : p.ink.hashCode()) + ScanModelAssets.renderRecipe(a);
   }
 
   /**
