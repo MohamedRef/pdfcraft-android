@@ -381,3 +381,35 @@ fn the_new_fills_leave_the_others_alone() {
     let (Pixels::Rgb(a), Pixels::Rgb(b)) = (a, b) else { panic!("still colour") };
     assert_eq!(a[..W * 3 * 560], b[..W * 3 * 560]);
 }
+
+/// The smudge (#859) blurs a hard edge under the brush, softly, and leaves the page beyond it alone;
+/// on a black-and-white page it is left out.
+#[test]
+fn the_smudge_blurs_under_the_brush_only() {
+    // white above y 300, dark below: a hard edge across the page
+    let page: Vec<u8> = (0..W * H).flat_map(|i| if i / W < 300 { [250u8; 3] } else { [20u8; 3] }).collect();
+    let mut pixels = Pixels::Rgb(page.clone());
+    let brush = stroke(Tool::Smudge, [0; 3], 0.05, &[(0.3, 0.5), (0.7, 0.5)]);
+    let applied = apply(&mut pixels, W as u32, H as u32, 0, &marks(vec![brush.clone()]));
+    assert_eq!(applied.smudge, 1);
+    let Pixels::Rgb(out) = &pixels else { panic!() };
+    // on the edge, inside the brush: grey between the two sides now
+    let above = px(out, 200, 298)[0];
+    let below = px(out, 200, 302)[0];
+    assert!(above < 240.0 && above > 60.0, "above the edge {above}");
+    assert!(below > 30.0 && below < 210.0, "below the edge {below}");
+    assert!(above > below);
+    // far from the brush: untouched
+    assert_eq!(px(out, 20, 298), px(&page, 20, 298));
+    assert_eq!(px(out, 200, 100), px(&page, 200, 100));
+    assert_eq!(px(out, 200, 500), px(&page, 200, 500));
+    // the same marks give the same pixels
+    let mut again = Pixels::Rgb(page.clone());
+    apply(&mut again, W as u32, H as u32, 0, &marks(vec![brush.clone()]));
+    let Pixels::Rgb(again) = again else { panic!() };
+    assert_eq!(&again, out);
+
+    let mut bits = Pixels::Bilevel(Bitmap1 { width: W as u32, height: H as u32, data: vec![0xFF; W.div_ceil(8) * H] });
+    let on_bits = apply(&mut bits, W as u32, H as u32, 0, &marks(vec![brush]));
+    assert_eq!((on_bits.smudge, on_bits.skipped), (0, 1));
+}

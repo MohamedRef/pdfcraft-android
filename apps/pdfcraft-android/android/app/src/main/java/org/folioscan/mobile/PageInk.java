@@ -6,6 +6,7 @@ import android.app.Dialog;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
+import android.content.Context;
 import android.os.Bundle;
 import android.view.*;
 import android.widget.*;
@@ -20,19 +21,33 @@ final class PageInk {
     /** Markup's remembered choices: the eraser's fill, colour and brush size. */
     static final String PREFS="scan_markup";
     /** Markup's tools, in the order of the toolbar (#857). */
-    static final int TOOL_PEN=0,TOOL_PEN_2=1,TOOL_HIGHLIGHTER=2,TOOL_ERASE=3,TOOL_RECT=4,TOOL_SMUDGE=5;
+    static final int TOOL_PEN=0,TOOL_PEN_2=1,TOOL_HIGHLIGHTER=2,TOOL_ERASE=3,TOOL_RECT=4,TOOL_SMUDGE=5,TOOL_TEXT=6,TOOL_STAMP=7;
+    /** The tool's own colour among Markup's remembered inks: the pens, the highlighter and text (#861); -1 for none. */
+    static int inkSlot(int tool){return tool<=TOOL_HIGHLIGHTER?tool:tool==TOOL_TEXT?3:tool==TOOL_STAMP?4:-1;}
+    /** A text box or a stamp (#860): both are words at a point, a stamp bold in a frame. */
+    static boolean wordsMark(Stroke s){return (s.effect.equals("text")||s.effect.equals("stamp"))&&s.text!=null;}
+    /** Text sizes as shares of the page's longer side: the earlier scanner's small, medium and large (#495). */
+    static final float[] TEXT_SIZES={.018f,.026f,.04f};
 
-    private static final class Stroke {
-        final int color;
+    static final class Stroke {
+        int color;
         final float width;
         String effect="ink";
         /** Whiteout and Erase rectangle drawn by the engine's eraser (#858): MarkupFill.PAPER, EDGE or COLOUR; null for the flat colour of older pages. */
         String fill;
+        /** A pen of the app's pen engine (#856), effect "pen": its style, width in pen points, whether its width varies, and per point its width multiple and pencil density. */
+        String style;float widthPt;boolean varies;float[] scales=new float[0],densities=new float[0];
+        /** The screen's copy of a pen stroke's outline (main thread only) and the page shape it is for. */
+        MarkupPen.Saved shown;float shownFor;
+        /** A text box (#861), effect "text": its words and size (a share of the page's longer side); its one point is its centre. */
+        String text;float size;
+        /** Set on a mark that took another's place (moved, changed or removed, effect "none"): undo puts that one back where it was. */
+        Stroke replaces;int replacedAt;
         final List<float[]> points = new ArrayList<>();
         Stroke(int color,float width){this.color=color;this.width=width;}
     }
 
-    private static List<Stroke> decode(String json) {
+    static List<Stroke> decode(String json) {
         List<Stroke> strokes=new ArrayList<>();
         if(json==null||json.isEmpty()) return strokes;
         try {
@@ -42,6 +57,11 @@ final class PageInk {
                 Stroke stroke=new Stroke(item.getInt("color"),(float)item.getDouble("width"));
                 stroke.effect=item.optString("effect","ink");
                 if(item.has("fill"))stroke.fill=item.getString("fill");
+                if(item.has("text")){stroke.text=item.getString("text");stroke.size=(float)item.optDouble("size",TEXT_SIZES[1]);}
+                if(item.has("style")){
+                    stroke.style=item.getString("style");stroke.widthPt=(float)item.optDouble("widthPt",2);stroke.varies=item.optBoolean("varies",false);
+                    stroke.scales=floats(item.optJSONArray("scales"));stroke.densities=floats(item.optJSONArray("densities"));
+                }
                 JSONArray xy=item.getJSONArray("points");
                 for(int j=0;j+1<xy.length();j+=2)stroke.points.add(new float[]{(float)xy.getDouble(j),(float)xy.getDouble(j+1)});
                 if(!stroke.points.isEmpty())strokes.add(stroke);
@@ -49,13 +69,76 @@ final class PageInk {
         } catch(JSONException e){throw new IllegalArgumentException("Cannot read the saved marks.",e);}
         return strokes;
     }
-    private static String encode(List<Stroke> strokes) throws JSONException {
+    private static float[] floats(JSONArray a) throws JSONException {
+        if(a==null)return new float[0];
+        float[] out=new float[a.length()];for(int i=0;i<out.length;i++)out[i]=(float)a.getDouble(i);
+        return out;
+    }
+    /** Whether [s] is drawn by the app's pen engine (#856). */
+    static boolean penStroke(Stroke s){return s.effect.equals("pen")&&MarkupPen.known(s.style);}
+    /** A page of [area]'s shape in pen points: its width and height. */
+    static float[] penPage(RectF area){float l=Math.max(area.width(),area.height());return new float[]{MarkupPen.PAGE_LONG*area.width()/l,MarkupPen.PAGE_LONG*area.height()/l};}
+    /** [screen]: drawn on the main thread, so the stroke's outline is kept for the next frame. */
+    private static void drawPen(Canvas canvas,RectF area,Matrix sourceToPage,Stroke s,boolean screen){
+        float[] page=penPage(area);
+        MarkupPen.Saved made=screen&&s.shown!=null&&s.shownFor==page[0]/page[1]?s.shown:null;
+        if(made==null){
+            float[] p=new float[2],xy=new float[s.points.size()*2];
+            for(int i=0;i<s.points.size();i++){sourceToPage.mapPoints(p,s.points.get(i));xy[2*i]=p[0]*page[0];xy[2*i+1]=p[1]*page[1];}
+            made=MarkupPen.saved(s.style,s.color,s.widthPt,s.varies,xy,s.scales,s.densities);
+            if(made==null)return;
+            if(screen){s.shown=made;s.shownFor=page[0]/page[1];}
+        }
+        MarkupPen.draw(canvas,made,area.left,area.top,area.width()/page[0],page[1]);
+    }
+    /** A text box laid out on [area]: centre x, y, width, height and the font size, in its pixels. */
+    static float[] textLayout(RectF area,Matrix sourceToPage,Stroke s,Paint paint){
+        float[] p=new float[2];sourceToPage.mapPoints(p,s.points.get(0));
+        float px=Math.max(1,s.size*Math.max(area.width(),area.height()));
+        paint.setTextSize(px);
+        Paint.FontMetrics m=paint.getFontMetrics();
+        String[] lines=s.text.split("\n",-1);float wide=0;
+        for(String line:lines)wide=Math.max(wide,paint.measureText(line));
+        float pad=px*(s.effect.equals("stamp")?.4f:.15f);
+        return new float[]{area.left+p[0]*area.width(),area.top+p[1]*area.height(),wide+2*pad,(m.descent-m.ascent)*lines.length+2*pad,px};
+    }
+    private static Paint textPaint(Stroke s){
+        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
+        paint.setColor(s.color|0xff000000);paint.setTypeface(s.effect.equals("stamp")?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);
+        return paint;
+    }
+    private static void drawText(Canvas canvas,RectF area,Matrix sourceToPage,Stroke s){
+        if(s.text==null||s.text.isEmpty())return;
+        Paint paint=textPaint(s);
+        float[] box=textLayout(area,sourceToPage,s,paint);
+        Paint.FontMetrics m=paint.getFontMetrics();
+        boolean stamp=s.effect.equals("stamp");
+        float lineHeight=m.descent-m.ascent,pad=box[4]*(stamp?.4f:.15f),top=box[1]-box[3]/2+pad;
+        if(stamp){
+            // the stamp's frame, a little inside its box
+            Paint frame=new Paint(Paint.ANTI_ALIAS_FLAG);frame.setColor(s.color|0xff000000);frame.setStyle(Paint.Style.STROKE);
+            float line=Math.max(1,box[4]*.12f),inset=box[4]*.12f;frame.setStrokeWidth(line);
+            RectF r=new RectF(box[0]-box[2]/2+inset,box[1]-box[3]/2+inset,box[0]+box[2]/2-inset,box[1]+box[3]/2-inset);
+            canvas.drawRoundRect(r,box[4]*.3f,box[4]*.3f,frame);
+        }
+        String[] lines=s.text.split("\n",-1);
+        // each line centred in the box, as a label reads
+        for(int i=0;i<lines.length;i++)canvas.drawText(lines[i],box[0]-paint.measureText(lines[i])/2,top-m.ascent+i*lineHeight,paint);
+    }
+    static String encode(List<Stroke> strokes) throws JSONException {
         JSONArray items=new JSONArray();
         for(Stroke stroke:strokes){
+            if(stroke.effect.equals("none"))continue;
             JSONArray xy=new JSONArray();
             for(float[] p:stroke.points){xy.put((double)p[0]);xy.put((double)p[1]);}
             JSONObject item=new JSONObject().put("color",stroke.color).put("width",(double)stroke.width).put("effect",stroke.effect).put("points",xy);
             if(stroke.fill!=null)item.put("fill",stroke.fill);
+            if(stroke.text!=null)item.put("text",stroke.text).put("size",(double)stroke.size);
+            if(stroke.style!=null){
+                item.put("style",stroke.style).put("widthPt",(double)stroke.widthPt).put("varies",stroke.varies);
+                JSONArray sc=new JSONArray();for(float v:stroke.scales)sc.put(Math.round(v*1000)/1000.0);item.put("scales",sc);
+                if(stroke.densities.length>0){JSONArray de=new JSONArray();for(float v:stroke.densities)de.put(Math.round(v*1000)/1000.0);item.put("densities",de);}
+            }
             items.put(item);
         }
         return items.toString();
@@ -81,7 +164,8 @@ final class PageInk {
     }
     /** Whether the engine's eraser draws [s] (#858). */
     static boolean engineFill(Stroke s){
-        return MarkupFill.tool(s.fill)!=null&&(s.effect.equals("whiteout")||(s.effect.equals("eraseRect")&&s.points.size()==4));
+        if(s.effect.equals("smudge"))return MarkupFill.BLUR.equals(s.fill);
+        return MarkupFill.tool(s.fill)!=null&&!MarkupFill.BLUR.equals(s.fill)&&(s.effect.equals("whiteout")||(s.effect.equals("eraseRect")&&s.points.size()==4));
     }
     /**
      * Draw [strokes] in order on [target]: runs of engine erasers through MarkupFill, the rest on a
@@ -139,8 +223,11 @@ final class PageInk {
         canvas.save();canvas.clipRect(area);
         for(Stroke s:strokes){
             if(s.points.isEmpty())continue;
+            if(penStroke(s)){drawPen(canvas,area,sourceToPage,s,live);continue;}
+            if(s.effect.equals("none"))continue;
+            if(wordsMark(s)){drawText(canvas,area,sourceToPage,s);continue;}
             pen.setShader(null);pen.setColor(s.color);pen.setFilterBitmap(true);
-            if(live&&engineFill(s)&&!MarkupFill.COLOUR.equals(s.fill))pen.setColor(0xc8ffffff);
+            if(live&&engineFill(s)&&!MarkupFill.COLOUR.equals(s.fill)&&!MarkupFill.BLUR.equals(s.fill))pen.setColor(0xc8ffffff);
             if(s.effect.equals("smudge") && matte!=null) {
                 BitmapShader shader=new BitmapShader(matte,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
                 Matrix map=new Matrix();map.setRectToRect(new RectF(0,0,matte.getWidth(),matte.getHeight()),area,Matrix.ScaleToFit.FILL);
@@ -190,8 +277,9 @@ final class PageInk {
         ImageButton undo=iconButton(a,"undo-2",a.getString(R.string.scan_caption_undo));
         ImageButton redo=iconButton(a,"redo-2",a.getString(R.string.scan_caption_redo));
         Runnable history=()->{enable(undo,!sheet.strokes.isEmpty());enable(redo,!sheet.redo.isEmpty());};
-        undo.setOnClickListener(v->{if(!sheet.strokes.isEmpty()){sheet.redo.add(sheet.strokes.remove(sheet.strokes.size()-1));sheet.rebake();sheet.invalidate();}history.run();});
-        redo.setOnClickListener(v->{if(!sheet.redo.isEmpty()){sheet.strokes.add(sheet.redo.remove(sheet.redo.size()-1));sheet.rebake();sheet.invalidate();}history.run();});
+        undo.setOnClickListener(v->{sheet.undo();history.run();});
+        redo.setOnClickListener(v->{sheet.redo();history.run();});
+        sheet.changed=history;
         sheet.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL)v.post(history);return false;});
         history.run();
         header.addView(undo);header.addView(redo);header.addView(done);
@@ -203,29 +291,40 @@ final class PageInk {
         ToolRow row=new ToolRow(a,tools);
         // Each pen and the highlighter keep their own colour, picked from the colour sheet or the page (#857).
         android.content.SharedPreferences prefs=a.getSharedPreferences(PREFS,android.content.Context.MODE_PRIVATE);
-        final int[] inks={prefs.getInt("pen_colour_1",0xff202020),prefs.getInt("pen_colour_2",0xff164aa6),prefs.getInt("highlighter_colour",0xffffcc00)};
-        final String[] inkKeys={"pen_colour_1","pen_colour_2","highlighter_colour"};
+        final int[] inks={prefs.getInt("pen_colour_1",0xff202020),prefs.getInt("pen_colour_2",0xff164aa6),prefs.getInt("highlighter_colour",0xffffcc00),prefs.getInt("text_colour",0xff202020),prefs.getInt("stamp_colour",0xffc62828)};
+        final String[] inkKeys={"pen_colour_1","pen_colour_2","highlighter_colour","text_colour","stamp_colour"};
         final int[] tool={TOOL_PEN};
-        final View[] inkViews=new View[3];
+        final String[] penStyles={prefs.getString("pen_style_1","ballpoint"),prefs.getString("pen_style_2","fountain")};
+        for(int i=0;i<2;i++)if(!MarkupPen.known(penStyles[i])||"highlighter".equals(penStyles[i]))penStyles[i]="ballpoint";
+        final float[] penWidths={prefs.getFloat("pen_width_1",2f),prefs.getFloat("pen_width_2",2f),prefs.getFloat("highlighter_width",14f)};
+        Runnable[] penMenu=new Runnable[1];
+        final View[] inkViews=new View[5];
         final View[] colourButton=new View[1];
         Runnable[] use=new Runnable[1];
         use[0]=()->{
             int t=tool[0];
-            if(t==TOOL_PEN||t==TOOL_PEN_2){sheet.color=inks[t]|0xff000000;sheet.width=.006f;sheet.effect="ink";}
-            else if(t==TOOL_HIGHLIGHTER){sheet.color=(inks[t]&0xffffff)|0x72000000;sheet.width=.052f;sheet.effect="ink";}
+            if(signing&&(t==TOOL_PEN||t==TOOL_PEN_2)){sheet.color=inks[t]|0xff000000;sheet.width=.006f;sheet.effect="ink";}
+            else if(t<=TOOL_HIGHLIGHTER){
+                // the app's pens (#856): each keeps its style and width
+                sheet.color=inks[t]|0xff000000;sheet.effect="pen";
+                sheet.penStyle=t==TOOL_HIGHLIGHTER?"highlighter":penStyles[t];sheet.penWidthPt=penWidths[t];
+            }
             else if(t==TOOL_ERASE||t==TOOL_RECT)sheet.eraseTool(t==TOOL_RECT);
+            else if(t==TOOL_TEXT){sheet.color=inks[3]|0xff000000;sheet.effect="text";}
+            else if(t==TOOL_STAMP){sheet.color=inks[4]|0xff000000;sheet.effect="stamp";}
             else{sheet.color=Color.WHITE;sheet.width=.07f;sheet.effect="smudge";}
             if(colourButton[0]!=null){
                 boolean coloured=t!=TOOL_SMUDGE;
                 enable(colourButton[0],coloured);
-                row.setDot(colourButton[0],t<=TOOL_HIGHLIGHTER?inks[t]:sheet.eraseColor);
+                row.setDot(colourButton[0],inkSlot(t)>=0?inks[inkSlot(t)]:sheet.eraseColor);
             }
         };
         final MarkupColourSheet.Picked take=c->{
             int t=tool[0];
-            if(t<=TOOL_HIGHLIGHTER){
-                inks[t]=c|0xff000000;prefs.edit().putInt(inkKeys[t],inks[t]).apply();
-                if(inkViews[t]!=null)row.setDot(inkViews[t],inks[t]);
+            int slot=inkSlot(t);
+            if(slot>=0){
+                inks[slot]=c|0xff000000;prefs.edit().putInt(inkKeys[slot],inks[slot]).apply();
+                if(inkViews[slot]!=null)row.setDot(inkViews[slot],inks[slot]);
             } else if(t==TOOL_ERASE||t==TOOL_RECT){
                 sheet.eraseColor=c|0xff000000;sheet.eraseFill=MarkupFill.COLOUR;
                 prefs.edit().putInt("erase_colour",sheet.eraseColor).putString("erase_fill",sheet.eraseFill).apply();
@@ -236,9 +335,21 @@ final class PageInk {
             Toast.makeText(a,a.getString(R.string.scan_markup_dropper_hint),Toast.LENGTH_SHORT).show();
             sheet.dropper=c->{MarkupColours.remember(prefs,c);take.colour(c);};
         };
-        View pen=inkViews[0]=row.tool("pen-line",inks[0],a.getString(R.string.scan_caption_pen),()->{tool[0]=TOOL_PEN;use[0].run();});
-        inkViews[1]=row.tool("pen-line",inks[1],a.getString(R.string.scan_caption_blue_pen),()->{tool[0]=TOOL_PEN_2;use[0].run();});
-        if(!signing)inkViews[2]=row.tool("highlighter",inks[2],a.getString(R.string.scan_caption_highlight),()->{tool[0]=TOOL_HIGHLIGHTER;use[0].run();});
+        // A second tap on a pen that is on opens its style and width (#856); Sign keeps its plain pens.
+        penMenu[0]=()->{
+            int t=tool[0];
+            if(signing||t>TOOL_HIGHLIGHTER)return;
+            penOptions(a,t==TOOL_HIGHLIGHTER?null:penStyles[t],penWidths[t],(style,width)->{
+                penWidths[t]=width;
+                android.content.SharedPreferences.Editor edit=prefs.edit();
+                if(t==TOOL_HIGHLIGHTER)edit.putFloat("highlighter_width",width);
+                else{penStyles[t]=style;edit.putString(t==TOOL_PEN?"pen_style_1":"pen_style_2",style).putFloat(t==TOOL_PEN?"pen_width_1":"pen_width_2",width);}
+                edit.apply();use[0].run();
+            });
+        };
+        View pen=inkViews[0]=row.tool("pen-line",inks[0],a.getString(R.string.scan_caption_pen),()->{tool[0]=TOOL_PEN;use[0].run();},()->penMenu[0].run());
+        inkViews[1]=row.tool("pen-line",inks[1],a.getString(R.string.scan_caption_blue_pen),()->{tool[0]=TOOL_PEN_2;use[0].run();},()->penMenu[0].run());
+        if(!signing)inkViews[2]=row.tool("highlighter",inks[2],a.getString(R.string.scan_caption_highlight),()->{tool[0]=TOOL_HIGHLIGHTER;use[0].run();},()->penMenu[0].run());
         if (!signing) {
             PageOptionStrip strip = new PageOptionStrip(a, page.filter, stagedMagicOptions[0],
                     options -> stagedMagicOptions[0] = options);
@@ -253,6 +364,14 @@ final class PageInk {
             row.tool("eraser",0,a.getString(R.string.scan_caption_whiteout),()->{tool[0]=TOOL_ERASE;use[0].run();});
             row.tool("square-dashed",0,a.getString(R.string.scan_caption_erase_rectangle),()->{tool[0]=TOOL_RECT;use[0].run();});
             row.tool("blend",0,a.getString(R.string.scan_caption_smudge),()->{tool[0]=TOOL_SMUDGE;use[0].run();});
+            inkViews[3]=row.tool("type",inks[3],a.getString(R.string.scan_markup_text),()->{
+                tool[0]=TOOL_TEXT;use[0].run();
+                Toast.makeText(a,a.getString(R.string.scan_markup_text_hint),Toast.LENGTH_LONG).show();
+            });
+            // Stamps (#860): the viewer's standard stamps, today's date or your own words
+            inkViews[4]=row.tool("stamp",inks[4],a.getString(R.string.toolbar_stamp),()->{
+                tool[0]=TOOL_STAMP;use[0].run();sheet.chooseStamp(null);
+            },()->sheet.chooseStamp(null));
             row.action("sliders-horizontal",a.getString(R.string.scan_caption_erase_settings),()->sheet.eraseSettings(a,()->use[0].run()));
         } else {
             row.action("save",a.getString(R.string.scan_caption_save_signature),()->sheet.saveSignature(a));
@@ -261,7 +380,7 @@ final class PageInk {
         colourButton[0]=row.action("palette",inks[0],a.getString(R.string.scan_markup_more_colours),()->{
             int t=tool[0];
             if(t==TOOL_SMUDGE)return;
-            MarkupColourSheet.show(a,prefs,t<=TOOL_HIGHLIGHTER?inks[t]:sheet.eraseColor,take,dropper);
+            MarkupColourSheet.show(a,prefs,inkSlot(t)>=0?inks[inkSlot(t)]:sheet.eraseColor,take,dropper);
         });
         row.action("pipette",a.getString(R.string.scan_markup_dropper),()->{if(tool[0]!=TOOL_SMUDGE)dropper.run();});
         row.select(pen);
@@ -269,6 +388,36 @@ final class PageInk {
         HorizontalScrollView scroll=new HorizontalScrollView(a);scroll.setFillViewport(true);tools.setGravity(Gravity.CENTER);scroll.addView(tools,new HorizontalScrollView.LayoutParams(-2,-2));panel.addView(scroll);
         dialog.setContentView(panel);dialog.setOnDismissListener(ignored->sheet.release(()->{preview.recycle();sheet.matte.recycle();}));dialog.show();
         Window win=dialog.getWindow();if(win!=null){win.setBackgroundDrawableResource(android.R.color.black);win.setLayout(-1,-1);}
+    }
+    interface PenChosen{void chosen(String style,float widthPt);}
+    interface TextChosen{void chosen(String text,int size);}
+    interface StampChosen{void chosen(String words,int size);}
+    /** The pen's options (#856): its style (null for the highlighter, which has none) and width in points. */
+    static void penOptions(ScanActivity a,String style,float widthPt,PenChosen chosen){
+        LinearLayout panel=new LinearLayout(a);panel.setOrientation(LinearLayout.VERTICAL);
+        int pad=Math.round(20*a.getResources().getDisplayMetrics().density);panel.setPadding(pad,pad/2,pad,0);
+        final String[] pick={style};
+        if(style!=null){
+            RadioGroup group=new RadioGroup(a);
+            for(String key:MarkupPen.getStyles()){
+                RadioButton b=new RadioButton(a);b.setId(View.generateViewId());b.setText(MarkupPen.label(key));b.setChecked(key.equals(style));
+                b.setOnCheckedChangeListener((v,on)->{if(on)pick[0]=key;});group.addView(b);
+            }
+            panel.addView(group);
+        }
+        // widths from half a point to 24 points in half points, as the page is A4 high
+        TextView info=new TextView(a);SeekBar size=new SeekBar(a);size.setMax(47);
+        size.setProgress(Math.max(0,Math.min(47,Math.round(widthPt*2)-1)));
+        Runnable describe=()->info.setText(a.getString(R.string.ink_width_value,(size.getProgress()+1)/2f));
+        size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onStartTrackingTouch(SeekBar bar){}
+            public void onStopTrackingTouch(SeekBar bar){}
+            public void onProgressChanged(SeekBar bar,int value,boolean fromUser){describe.run();}
+        });
+        describe.run();panel.addView(info);panel.addView(size);
+        new android.app.AlertDialog.Builder(a).setTitle(style==null?a.getString(R.string.scan_caption_highlight):a.getString(R.string.scan_caption_pen)).setView(panel)
+                .setNegativeButton(a.getString(R.string.scan_caption_cancel),null)
+                .setPositiveButton(a.getString(R.string.scan_caption_apply),(d,w)->chosen.chosen(pick[0],(size.getProgress()+1)/2f)).show();
     }
     private static ImageButton iconButton(ScanActivity a,String icon,String description){
         ImageButton b=new ImageButton(a,null,android.R.attr.borderlessButtonStyle);
@@ -290,10 +439,12 @@ final class PageInk {
     static final class ToolRow {
         private final android.content.Context a;private final LinearLayout row;private final List<ImageButton> tools=new ArrayList<>();
         ToolRow(android.content.Context a,LinearLayout row){this.a=a;this.row=row;}
-        View tool(String icon,int dot,String label,Runnable choose){
+        View tool(String icon,int dot,String label,Runnable choose){return tool(icon,dot,label,choose,null);}
+        /** [again] runs when the tool is tapped while it is already on (its options). */
+        View tool(String icon,int dot,String label,Runnable choose,Runnable again){
             ImageButton b=make(icon,dot,label);
             tools.add(b);
-            b.setOnClickListener(v->{choose.run();select(v);});
+            b.setOnClickListener(v->{if(again!=null&&v.isSelected()){again.run();return;}choose.run();select(v);});
             return b;
         }
         View action(String icon,String label,Runnable run){return action(icon,0,label,run);}
@@ -359,6 +510,14 @@ final class PageInk {
         String eraseFill=MarkupFill.PAPER;
         /** Set while the eyedropper is out (#857): the next touch shows a loupe and lifting takes its colour. */
         MarkupColourSheet.Picked dropper;
+        /** With effect "pen" (#856): the pen's style and width in pen points, and the stroke being written. */
+        String penStyle="ballpoint";float penWidthPt=2f;MarkupPen.Live live;
+        /** Runs after the marks change outside a stroke (a text added, changed or removed). */
+        Runnable changed;
+        /** The text box under the finger, and its moved copy while it is dragged (#861). */
+        Stroke grabbed,moving;float downX,downY;boolean moved;int textSize=1;
+        /** The stamp the next tap places (#860), and its size. */
+        String stampWords;int stampSize=1;
         float loupeX,loupeY;int loupeColour;boolean loupe;
         final Paint loupePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
         /** The preview with every stroke of [bakedOf] drawn as it will be saved (#858), made off the main thread. */
@@ -417,6 +576,10 @@ final class PageInk {
             int done=bakedCount();
             c.drawBitmap(done>0?baked:bitmap,null,bounds,imagePaint);
             PageInk.draw(c,bounds,matrix,done>0?strokes.subList(done,strokes.size()):strokes,matte,true);
+            if(live!=null){
+                float[] page=penPage(bounds);
+                c.save();c.clipRect(bounds);live.draw(c,bounds.left,bounds.top,bounds.width()/page[0],page[1]);c.restore();
+            }
             if(loupe){
                 float d=getResources().getDisplayMetrics().density,r=28*d;
                 float cy=loupeY-r-36*d<r?loupeY+r+36*d:loupeY-r-36*d;
@@ -531,12 +694,15 @@ final class PageInk {
                 invalidate();
                 return true;
             }
+            if("pen".equals(effect)&&placement==null)return penTouch(e);
+            if(("text".equals(effect)||"stamp".equals(effect))&&placement==null)return textTouch(e);
             if(type==MotionEvent.ACTION_DOWN){
                 if(!bounds.contains(x,y))return false;
                 if(placement!=null){placeSignature(x,y);return true;}
                 anchorX=x; anchorY=y;
                 active=new Stroke(color,width);active.effect=effect;
                 if(effect.equals("whiteout")||effect.equals("eraseRect"))active.fill=eraseFill;
+                else if(effect.equals("smudge"))active.fill=MarkupFill.BLUR;
                 strokes.add(active);redo.clear();getParent().requestDisallowInterceptTouchEvent(true);
             } else if(active==null)return false;
             if(type==MotionEvent.ACTION_CANCEL){strokes.remove(active);active=null;invalidate();return true;}
@@ -549,6 +715,184 @@ final class PageInk {
                 invalidate();
                 if(type==MotionEvent.ACTION_UP){boolean engine=engineFill(active);active=null;if(engine)rebake();performClick();}
             }
+            return true;
+        }
+        void undo(){
+            if(strokes.isEmpty())return;
+            Stroke s=strokes.remove(strokes.size()-1);
+            if(s.replaces!=null)strokes.add(Math.min(s.replacedAt,strokes.size()),s.replaces);
+            redo.add(s);rebake();invalidate();
+        }
+        void redo(){
+            if(redo.isEmpty())return;
+            Stroke s=redo.remove(redo.size()-1);
+            if(s.replaces!=null)strokes.remove(s.replaces);
+            strokes.add(s);rebake();invalidate();
+        }
+        /** [next] takes [old]'s place, so one undo brings [old] back where it was. */
+        private void replace(Stroke old,Stroke next){
+            next.replaces=old;next.replacedAt=Math.max(0,strokes.indexOf(old));
+            strokes.remove(old);strokes.add(next);redo.clear();
+        }
+        private float[] source(float x,float y){
+            float[] p={Math.max(0,Math.min(1,(x-bounds.left)/bounds.width())),Math.max(0,Math.min(1,(y-bounds.top)/bounds.height()))};
+            inverse.mapPoints(p);return p;
+        }
+        private Stroke textCopy(Stroke s){
+            Stroke c=new Stroke(s.color,0);c.effect=s.effect;c.text=s.text;c.size=s.size;c.points.add(s.points.get(0).clone());
+            return c;
+        }
+        /** The text box under (x, y), the top one first, with a finger's room around it. */
+        private Stroke textAt(float x,float y){
+            float slop=12*getResources().getDisplayMetrics().density;Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+            for(int i=strokes.size()-1;i>=0;i--){
+                Stroke s=strokes.get(i);
+                if(!wordsMark(s))continue;
+                float[] b=textLayout(bounds,matrix,s,paint);
+                if(Math.abs(x-b[0])<=b[2]/2+slop&&Math.abs(y-b[1])<=b[3]/2+slop)return s;
+            }
+            return null;
+        }
+        /** Text (#861): a tap adds a box or opens the one under it; a drag moves it. */
+        private boolean textTouch(MotionEvent e){
+            int type=e.getActionMasked();float x=e.getX(),y=e.getY();
+            if(type==MotionEvent.ACTION_DOWN){
+                if(!bounds.contains(x,y))return false;
+                grabbed=textAt(x,y);moving=null;moved=false;downX=x;downY=y;
+                getParent().requestDisallowInterceptTouchEvent(true);
+                return true;
+            }
+            if(type==MotionEvent.ACTION_MOVE&&grabbed!=null){
+                if(!moved&&Math.hypot(x-downX,y-downY)>ViewConfiguration.get(getContext()).getScaledTouchSlop())moved=true;
+                if(moved){
+                    if(moving==null){moving=textCopy(grabbed);replace(grabbed,moving);}
+                    moving.points.set(0,source(x,y));invalidate();
+                }
+            } else if(type==MotionEvent.ACTION_UP){
+                Stroke hit=grabbed;boolean wasMoved=moved;
+                grabbed=null;moving=null;moved=false;
+                if(!wasMoved){
+                    if(hit!=null&&hit.effect.equals("stamp"))chooseStamp(hit);
+                    else if(hit!=null)editText(hit);
+                    else if("stamp".equals(effect))placeStamp(x,y);
+                    else addText(x,y);
+                }
+                if(changed!=null)changed.run();
+                performClick();
+            } else if(type==MotionEvent.ACTION_CANCEL){
+                if(moving!=null)undo();
+                grabbed=null;moving=null;moved=false;
+            }
+            return true;
+        }
+        private void textDialog(String title,String value,int size,boolean removable,TextChosen chosen,Runnable remove){
+            Context c=getContext();
+            LinearLayout panel=new LinearLayout(c);panel.setOrientation(LinearLayout.VERTICAL);
+            int pad=Math.round(20*getResources().getDisplayMetrics().density);panel.setPadding(pad,pad/2,pad,0);
+            EditText field=new EditText(c);field.setText(value);field.setSelectAllOnFocus(true);field.setMinLines(1);field.setMaxLines(6);
+            field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            panel.addView(field);
+            RadioGroup sizes=new RadioGroup(c);sizes.setOrientation(RadioGroup.HORIZONTAL);
+            int[] names={R.string.scan_markup_size_small,R.string.scan_markup_size_medium,R.string.scan_markup_size_large};
+            final int[] pick={size};
+            for(int i=0;i<3;i++){
+                RadioButton b=new RadioButton(c);b.setId(View.generateViewId());b.setText(names[i]);b.setChecked(i==size);
+                final int which=i;b.setOnCheckedChangeListener((v,on)->{if(on)pick[0]=which;});sizes.addView(b);
+            }
+            panel.addView(sizes);
+            android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(c).setTitle(title).setView(panel)
+                    .setNegativeButton(c.getString(R.string.scan_caption_cancel),null)
+                    .setPositiveButton(c.getString(R.string.scan_caption_ok),(d,w)->{
+                        String text=field.getText().toString().trim();
+                        if(!text.isEmpty())chosen.chosen(text,pick[0]);
+                    });
+            if(removable)dialog.setNeutralButton(c.getString(R.string.scan_markup_delete_text),(d,w)->remove.run());
+            android.app.AlertDialog shown=dialog.show();
+            field.requestFocus();
+            if(shown.getWindow()!=null)shown.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        }
+        /**
+         * Pick a stamp: the viewer's standard ones, today's date, or your own words; with [old], the
+         * picked one takes its place (or Delete removes it); without, the next tap places it.
+         */
+        void chooseStamp(Stroke old){
+            Context c=getContext();
+            java.util.List<String> labels=new java.util.ArrayList<>(MarkupStamps.labels());
+            String date=MarkupStamps.today(c);
+            labels.add(date);
+            labels.add(c.getString(R.string.scan_markup_stamp_own));
+            final int own=labels.size()-1;
+            StampChosen done=(words,size)->{
+                if(old==null){stampWords=words;stampSize=size;Toast.makeText(c,c.getString(R.string.viewer_hint_stamp),Toast.LENGTH_SHORT).show();return;}
+                Stroke next=textCopy(old);next.text=words;next.size=TEXT_SIZES[size];next.color=color;
+                replace(old,next);invalidate();if(changed!=null)changed.run();
+            };
+            android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(c)
+                    .setTitle(c.getString(old==null?R.string.toolbar_stamp_choose:R.string.scan_markup_stamp_change))
+                    .setItems(labels.toArray(new String[0]),(d,which)->{
+                        int size=old==null?stampSize:sizeOf(old.size);
+                        if(which==own)textDialog(c.getString(R.string.scan_markup_stamp_own),old==null?"":old.text,size,false,done::chosen,null);
+                        else done.chosen(labels.get(which),size);
+                    })
+                    .setNegativeButton(c.getString(R.string.scan_caption_cancel),null);
+            if(old!=null)dialog.setNeutralButton(c.getString(R.string.scan_markup_stamp_delete),(d,w)->{
+                Stroke gone=new Stroke(old.color,0);gone.effect="none";
+                replace(old,gone);invalidate();if(changed!=null)changed.run();
+            });
+            dialog.show();
+        }
+        private static int sizeOf(float size){int at=1;for(int i=0;i<TEXT_SIZES.length;i++)if(Math.abs(TEXT_SIZES[i]-size)<1e-4f)at=i;return at;}
+        private void placeStamp(float x,float y){
+            if(stampWords==null){chooseStamp(null);return;}
+            Stroke s=new Stroke(color,0);s.effect="stamp";s.text=stampWords;s.size=TEXT_SIZES[stampSize];s.points.add(source(x,y));
+            strokes.add(s);redo.clear();invalidate();if(changed!=null)changed.run();
+        }
+        private void addText(float x,float y){
+            float[] at=source(x,y);
+            textDialog(getContext().getString(R.string.scan_markup_add_text),"",textSize,false,(text,size)->{
+                Stroke s=new Stroke(color,0);s.effect="text";s.text=text;s.size=TEXT_SIZES[size];textSize=size;s.points.add(at);
+                strokes.add(s);redo.clear();invalidate();if(changed!=null)changed.run();
+            },null);
+        }
+        private void editText(Stroke old){
+            int size=1;for(int i=0;i<TEXT_SIZES.length;i++)if(Math.abs(TEXT_SIZES[i]-old.size)<1e-4f)size=i;
+            textDialog(getContext().getString(R.string.scan_markup_edit_text),old.text,size,true,(text,chosenSize)->{
+                Stroke next=textCopy(old);next.text=text;next.size=TEXT_SIZES[chosenSize];next.color=color;
+                replace(old,next);invalidate();if(changed!=null)changed.run();
+            },()->{
+                Stroke gone=new Stroke(old.color,0);gone.effect="none";
+                replace(old,gone);invalidate();if(changed!=null)changed.run();
+            });
+        }
+        /** A stroke of the app's pen engine (#856): every sample with its time and pressure goes to the pen model. */
+        private boolean penTouch(MotionEvent e){
+            int type=e.getActionMasked();
+            float[] page=penPage(bounds);float perPt=bounds.width()/page[0];
+            if(type==MotionEvent.ACTION_DOWN){
+                if(!bounds.contains(e.getX(),e.getY()))return false;
+                boolean stylus=e.getToolType(0)==MotionEvent.TOOL_TYPE_STYLUS;
+                live=new MarkupPen.Live(getContext(),penStyle,color,penWidthPt,stylus,perPt/getResources().getDisplayMetrics().density);
+                redo.clear();getParent().requestDisallowInterceptTouchEvent(true);
+            } else if(live==null)return false;
+            if(type==MotionEvent.ACTION_CANCEL){live=null;invalidate();return true;}
+            for(int i=0;i<e.getHistorySize();i++)
+                live.add((e.getHistoricalX(i)-bounds.left)/perPt,(e.getHistoricalY(i)-bounds.top)/perPt,e.getHistoricalEventTime(i),e.getHistoricalPressure(i));
+            live.add((e.getX()-bounds.left)/perPt,(e.getY()-bounds.top)/perPt,e.getEventTime(),e.getPressure());
+            if(type==MotionEvent.ACTION_UP){
+                live.finish();
+                float[] xy=live.points();
+                if(xy.length>=2){
+                    Stroke s=new Stroke(color,0);s.effect="pen";s.style=penStyle;s.widthPt=penWidthPt;s.varies=live.varies();
+                    s.scales=live.scales();s.densities=live.densities();
+                    for(int i=0;i+1<xy.length;i+=2){
+                        float[] q={xy[i]/page[0],xy[i+1]/page[1]};
+                        inverse.mapPoints(q);s.points.add(q);
+                    }
+                    strokes.add(s);
+                }
+                live=null;performClick();
+            }
+            invalidate();
             return true;
         }
         private android.content.SharedPreferences signatures(ScanActivity a){return a.getSharedPreferences("local_signatures",android.content.Context.MODE_PRIVATE);}
