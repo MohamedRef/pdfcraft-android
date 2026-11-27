@@ -256,7 +256,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #829 | Lucide line icons replace the text glyphs on the scanner's editor and document screens; Undo/Redo moved to the top bar in Markup and Sign | Done in code | #836 | The owner's look on a phone |
 | #834 | Grid tiles show a straightened first picture at once and the made page when ready; one render per tile, failures logged | Done in code | #837 | A phone check by the owner |
 | #828 | Each Magic Pro master logs its stage times (`pro_master_stages`: trim, decode, look, save) and finger removal its ms; measurement only, speed fix waits for a phone log | Logging in code | #839 | A phone log from the new beta |
-| #840 | Importing several photos opens the page grid, makes every page in order with a spinner per tile and a progress line, then the user picks Crop, Filters or Batch Edit | Done in code | PR_840 | A phone check by the owner |
+| #840 | Importing several photos opens the page grid, makes every page in order with a spinner per tile and a progress line, then the user picks Crop, Filters or Batch Edit | Done in code | #841 | A phone check by the owner |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.
