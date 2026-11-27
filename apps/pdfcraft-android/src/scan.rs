@@ -276,7 +276,7 @@ pub struct ScanMarkup {
 /// One stroke (#495).
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ScanStroke {
-    /// "erase", "erase_colour", "erase_edge", "pen" or "highlighter"; anything else is left out.
+    /// "erase", "erase_colour", "erase_edge", "pen", "highlighter" or "smudge" (#859); anything else is left out.
     pub tool: String,
     /// 0xRRGGBB (not used by the eraser's paper and edge fills).
     pub colour: u32,
@@ -356,6 +356,7 @@ pub(crate) fn markup_of(markup: &ScanMarkup) -> pdfcraft_scan::markup::Markup {
                     "erase_edge" => Tool::EraseEdge,
                     "pen" => Tool::Pen,
                     "highlighter" => Tool::Highlighter,
+                    "smudge" => Tool::Smudge,
                     _ => return None,
                 };
                 let points = s.points.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
