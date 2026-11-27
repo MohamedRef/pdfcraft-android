@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Measuring a Magic Pro page's time (#828)
+
+The owner's log of 2026-11-27 showed 2 to 3 s per Magic Pro master, but only the network names and the finished master had times. `MagicProPageCache.prepare` now logs `pro_master_stages` for each master: `trim_ms`, `decode_ms`, `look_ms` (finger search and the learned pipeline), `save_ms` (the JPEG master), `total_ms`, `learned`, width and height. `finger_removal` gains `ms`. Nothing is made faster yet. The next phone log decides what to change first: parallel masters, a smaller master for previews, or a faster encoder.
+
 ## Document grid shows a first picture at once (#834)
 
 The owner's log of 2026-11-27 showed every grid tile white for about 35 s on a 13-page scan. Each tile waited for `Images.render`, which for Magic Pro builds a full-size master through the learned pipeline, one page after another at 2 to 3 s each on the single worker. `getView` queued more renders on every call, and failures were swallowed. Now `DocumentSurface.showTile` shows a quick picture first: the photo decoded at up to 512 px and straightened by its corners (`Images.draftPreview`, shared with the editor's first picture), made on its own executor (`ScanActivity.drafts`). Full tiles are made on `ScanActivity.tileWorker`, so a long queue of grid pages no longer holds up the editor's previews on `worker`. The made page replaces it when ready. Each token is rendered once (`tilesInFlight`), finished tiles stay in a 24 MB `tiles` cache, and failures are logged as `tile_failed`. Log: `tile_draft` and `tile_made` with ms. The 09:22 masters belong to a new scan of the same photos (new page files), not a cache loss. Still open in #828: making the masters faster. Not yet run on a phone.
@@ -247,6 +251,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #826 | Fingers are filled on the cropped photo before the look with the earlier scanner's rule; Magic Pro no longer searches only the whitened page | Done in code | #833 | A phone check by the owner on pages held by a finger |
 | #829 | Lucide line icons replace the text glyphs on the scanner's editor and document screens; Undo/Redo moved to the top bar in Markup and Sign | Done in code | #836 | The owner's look on a phone |
 | #834 | Grid tiles show a straightened first picture at once and the made page when ready; one render per tile, failures logged | Done in code | #837 | A phone check by the owner |
+| #828 | Each Magic Pro master logs its stage times (`pro_master_stages`: trim, decode, look, save) and finger removal its ms; measurement only, speed fix waits for a phone log | Logging in code | #839 | A phone log from the new beta |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.

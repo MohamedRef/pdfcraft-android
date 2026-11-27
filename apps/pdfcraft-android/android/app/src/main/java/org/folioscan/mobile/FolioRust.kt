@@ -180,9 +180,11 @@ internal object FolioRust {
     @JvmStatic fun removeFingersCopy(bitmap: Bitmap): Bitmap? {
         if (bitmap.config != Bitmap.Config.ARGB_8888 || bitmap.width < 1 || bitmap.height < 1) return null
         return try {
+            val started = android.os.SystemClock.uptimeMillis()
             val result = folioRemoveFingersRgb(rgbPixels(bitmap), bitmap.width.toUInt(), bitmap.height.toUInt())
             io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Scan, "finger_removal",
-                "width" to bitmap.width, "height" to bitmap.height, "found" to (result?.found ?: 0u).toInt(), "filled" to (result?.filled ?: 0u).toInt())
+                "width" to bitmap.width, "height" to bitmap.height, "found" to (result?.found ?: 0u).toInt(), "filled" to (result?.filled ?: 0u).toInt(),
+                "ms" to android.os.SystemClock.uptimeMillis() - started)
             if (result == null) return null
             if (result.filled == 0u || result.rgb.size != Math.multiplyExact(Math.multiplyExact(bitmap.width, bitmap.height), 3)) return null
             val copy = bitmap.copy(Bitmap.Config.ARGB_8888, true) ?: throw OutOfMemoryError("Unable to allocate finger-cleaned page")
