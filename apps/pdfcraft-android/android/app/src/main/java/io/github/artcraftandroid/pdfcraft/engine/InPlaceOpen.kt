@@ -161,6 +161,17 @@ internal const val ONE_VISIT_MARK = ".one_visit"
 /** Whether opening in place still keeps a working folder: a one-visit copy whose document is in Recent (#476). */
 internal fun keepsOneVisitCopy(inRecent: Boolean, marked: Boolean): Boolean = inRecent && marked
 
+/** How many files a chat or mail app sent stay in Recent with their copies (#881, the owner's choice). */
+internal const val MAX_ONE_VISIT_IN_RECENT = 10
+
+/**
+ * Of the Recent entries of files a chat or mail app sent ([oneVisit]), those to remove with
+ * their copies (#881): all but the [max] most recently opened. Starred ones and those in [keep]
+ * (open in the viewer or a tab) are never removed, and starred ones don't count.
+ */
+internal fun oneVisitToDrop(oneVisit: List<RecentFile>, keep: Set<String>, max: Int): List<String> =
+    oneVisit.filter { !it.starred }.sortedByDescending { it.opened }.drop(max).map { it.uri }.filter { it !in keep }
+
 private val APP_OWNED_FOLDER = Regex("""^/storage/[^/]+(/[0-9]+)?/Android/(media|data|obb)/""")
 
 /** A chat app's own top-level folder in shared storage, kept by older installs (`/storage/emulated/0/WhatsApp/…`). */

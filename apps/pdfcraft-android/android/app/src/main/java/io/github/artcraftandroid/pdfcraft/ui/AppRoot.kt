@@ -180,18 +180,22 @@ fun AppRoot(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () -> 
                 } else {
                     PdfDialog(
                         onDismiss = { vm.answerReadOnly(null) }, title = stringResource(R.string.root_read_only_title),
-                        confirm = stringResource(R.string.common_save_copy), onConfirm = { vm.answerReadOnly(true) },
+                        // a chat or mail app's file (#881): Downloads is where it can be kept
+                        confirm = stringResource(if (d.onlyInApp) R.string.common_save_downloads else R.string.common_save_copy), onConfirm = { vm.answerReadOnly(true) },
                         dismiss = stringResource(R.string.root_keep_editing), onDismissButton = { vm.answerReadOnly(null) },
                     ) {
                         // why it can't be saved there, and what to do next time (#491)
-                        val why = when (d.readOnlyReason) {
+                        val why = when {
+                            d.onlyInApp -> R.string.root_read_only_body_only_in_app
+                            else -> when (d.readOnlyReason) {
                             io.github.artcraftandroid.pdfcraft.ui.OpenDocument.WRITE_FAILED -> R.string.root_read_only_body_failed
                             io.github.artcraftandroid.pdfcraft.engine.WriteAccess.READ_GRANT_ONLY -> R.string.root_read_only_body_lent
                             else -> R.string.root_read_only_body
+                            }
                         }
                         Text(stringResource(why, d.name), color = c.text, fontSize = 14.sp)
                         // save to originals other apps lend read-only, as PDF readers with All files access do
-                        if (io.github.artcraftandroid.pdfcraft.engine.WriteAccess.allFilesHelps(d.readOnlyReason) &&
+                        if (!d.onlyInApp && io.github.artcraftandroid.pdfcraft.engine.WriteAccess.allFilesHelps(d.readOnlyReason) &&
                             io.github.artcraftandroid.pdfcraft.engine.AllFilesAccess.offered && !vm.settings.allFilesAccess
                         ) {
                             val context = LocalContext.current

@@ -103,6 +103,12 @@ class OpenDocument(
     /** The "can't save to the original" banner was closed for this visit (#191). */
     var readOnlyNoticeClosed by mutableStateOf(false)
 
+    /** A file a chat or mail app sent, kept only in PdfCraft's own copy until it is saved to Downloads (#881). */
+    var onlyInApp by mutableStateOf(false)
+
+    /** Whether the "not in your files" notice was closed for this visit. */
+    var onlyInAppNoticeClosed by mutableStateOf(false)
+
     /** The links of each page (0-based), refreshed when the document changes. */
     var links by mutableStateOf<Map<Int, List<io.github.artcraftandroid.pdfcraft.core.LinkInfo>>>(emptyMap())
     /** Only visible page links are loaded; the initial open never scans every page. */
