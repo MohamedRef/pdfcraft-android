@@ -268,7 +268,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #834 | Grid tiles show a straightened first picture at once and the made page when ready; one render per tile, failures logged | Done in code | #837 | A phone check by the owner |
 | #828 | Each Magic Pro master logs its stage times (`pro_master_stages`: trim, decode, look, save) and finger removal its ms; measurement only, speed fix waits for a phone log | Logging in code | #839 | A phone log from the new beta |
 | #840 | Importing several photos opens the page grid, makes every page in order with a spinner per tile and a progress line, then the user picks Crop, Filters or Batch Edit | Done in code | #841 | A phone check by the owner |
-| #842 | Fingers searched on an evened-out copy of the photo (paper left grey, skin allowed brighter than paper) and filled on the photo; 0.0.51 found none | Done in code | PR_842 | The owner's original photos of pages 04 and 05, then a phone check |
+| #842 | Fingers searched on an evened-out copy of the photo (paper left grey, skin allowed brighter than paper) and filled on the photo; 0.0.51 found none | Done in code | #843 | The owner's original photos of pages 04 and 05, then a phone check |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.
