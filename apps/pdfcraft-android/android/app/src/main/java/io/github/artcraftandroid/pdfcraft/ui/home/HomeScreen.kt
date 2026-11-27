@@ -295,8 +295,6 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
                     }
                     Text(stringResource(if (vm.recentList.isEmpty()) R.string.home_or_start_with_tool else R.string.home_start_with_tool), color = c.text, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = if (vm.recentList.isEmpty()) 0.dp else 8.dp, bottom = 8.dp))
                     ToolsCarousel(vm, onBrowse)
-                    // the last scans, one tap from Home (#516)
-                    io.github.artcraftandroid.pdfcraft.ui.scan.ScanRecentHomeRow(vm)
                     if (vm.study.studyAnyRows || vm.study.dueCounts.values.sum() > 0 || vm.study.studySuggestion != null) ContinueStudying(vm)
                     Spacer(Modifier.height(16.dp))
                     Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -369,7 +367,7 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
             SheetRow(LucideIcons.FolderOpen, stringResource(R.string.toolbar_label_recent_scans), { fabMenu = false; vm.openScanLibrary() })
             SheetRow(LucideIcons.Camera, stringResource(R.string.home_new_scan), { fabMenu = false; vm.startScan() })
             // straight to the photo picker, for pages already photographed (#617)
-            SheetRow(LucideIcons.Images, stringResource(R.string.scan_from_photos), { fabMenu = false; vm.startScan(io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart.Import, photos = true) })
+            SheetRow(LucideIcons.Images, stringResource(R.string.scan_from_photos), { fabMenu = false; vm.startScan(photos = true) })
             SheetRow(LucideIcons.BookOpen, stringResource(R.string.notebook_new), { fabMenu = false; vm.study.newNotebookOpen = true })
             SheetDivider()
             SheetRow(LucideIcons.FilePenLine, stringResource(R.string.common_tool_edit_pdf), { fabMenu = false; vm.startToolFromHome(QuickTool.Edit) })

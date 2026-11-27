@@ -7,8 +7,7 @@ import java.util.zip.ZipOutputStream
 
 /**
  * The scans kept for testing (#288): one folder per scan under [root], in the app's private
- * storage. A page is its camera photo as taken (`page-01.jpg`), its facts (`page-01.json`, see
- * [scanTestPageJson]) and, for a saved scan, the page the app made of it (`page-01.out.jpg` or
+ * storage. A page is its camera photo as taken (`page-01.jpg`), its facts (`page-01.json`) and, for a saved scan, the page the app made of it (`page-01.out.jpg` or
  * `.png`). They hold the documents themselves, so nothing leaves the device unless the person
  * shares the zip, and nothing is kept unless they turned keeping on.
  *
@@ -126,3 +125,6 @@ internal class ScanTestStore(private val root: File) {
         private val PHOTO_TYPES = setOf("jpg", "jpeg", "png")
     }
 }
+
+/** The file name of page [index] (from 0) of a kept scan. */
+internal fun scanTestName(index: Int): String = String.format(java.util.Locale.US, "page-%02d", index + 1)

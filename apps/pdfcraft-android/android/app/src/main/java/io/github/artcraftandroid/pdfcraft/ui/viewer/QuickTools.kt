@@ -169,7 +169,7 @@ fun AppViewModel.startToolFromHome(tool: QuickTool) {
     when (tool) {
         QuickTool.Create -> tools.openCreate()
         QuickTool.Scan -> startScan()
-        QuickTool.ScanPhotos -> startScan(io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart.Import, photos = true)
+        QuickTool.ScanPhotos -> startScan(photos = true)
         QuickTool.ScanRecent -> openScanLibrary()
         QuickTool.Combine -> pickFiles(io.github.artcraftandroid.pdfcraft.ui.FilePickKind.Combine)
         QuickTool.Unlock -> openUnlock(null)
@@ -289,7 +289,7 @@ fun AppViewModel.runQuickTool(doc: OpenDocument, tool: QuickTool) {
         QuickTool.Handwriting -> noteTaking.recognizeHandwriting(doc, doc.viewer.currentPage)
         QuickTool.Create -> tools.openCreate()
         QuickTool.Scan -> startScan()
-        QuickTool.ScanPhotos -> startScan(io.github.artcraftandroid.pdfcraft.ui.scan.ScanStart.Import, photos = true)
+        QuickTool.ScanPhotos -> startScan(photos = true)
         QuickTool.ReadAloud -> sharing.startReadAloud(doc)
         QuickTool.Measure -> enterTool(doc, ViewerTool.Measure)
         QuickTool.Bates -> openBates()
