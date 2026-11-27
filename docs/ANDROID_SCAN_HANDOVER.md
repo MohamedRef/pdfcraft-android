@@ -11,6 +11,8 @@ The owner (0.0.52) asked for a long press to start selection, with a slide selec
 - Batch Edit on a selection starts `BatchEditSession.start(store, doc, only)`. `ScanActivity.draw` then gives the editor just those pages, and Apply to All reaches only them (`Store.edit(..., only)`); one selected page just opens it.
 - Selection lives in `ScanActivity.picking`/`picked`, so it survives a redraw. It is not kept across the activity being recreated.
 
+Two more actions were added with #866, at the owner's request. **New scan** (`Store.moveToNew`) moves the selected pages, in order, into a new document that the user names. **Gallery** (`GalleryOutput.save`) saves the selected pages to Pictures/PDF Craft as they look now, whatever the Save to gallery setting is.
+
 Not yet run on a phone.
 
 ## Finished pages stay made (#849)
@@ -302,6 +304,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #849 | Leaving an unchanged page no longer copies its options to all pages; finished masters read without the lock; grid pictures kept on disk | Done in code | this PR | The owner opens a finished page during a batch and goes back |
 | #851 | Grid tiles being made show an eight-spoke spinner drawn in code, light and dark | Done in code | #850 | The owner's look on a phone |
 | #853 | Long press selects a page, sliding selects a run; share, rotate, Batch Edit or delete the selected pages | Done in code | this PR | The owner's selection on a phone |
+| #866 | Selection can also move pages to a new scan and save them to the gallery | Done in code | this PR | The owner's check on a phone |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.

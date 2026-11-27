@@ -198,6 +198,25 @@ final class Store extends SQLiteOpenHelper {
     }
   }
 
+  /** Move [ids] (in page order) out of [doc] into a new document named [title]; returns its id (#866). */
+  long moveToNew(long doc, List<Long> ids, String title) {
+    SQLiteDatabase d = getWritableDatabase();
+    d.beginTransaction();
+    try {
+      ContentValues cv = new ContentValues();
+      cv.put("title", title);
+      cv.put("updated", System.currentTimeMillis());
+      long fresh = d.insertOrThrow("docs", null, cv);
+      for (int i = 0; i < ids.size(); i++)
+        d.execSQL("UPDATE pages SET doc=?,ord=? WHERE id=? AND doc=?", new Object[] {fresh, i, ids.get(i), doc});
+      touch(doc);
+      d.setTransactionSuccessful();
+      return fresh;
+    } finally {
+      d.endTransaction();
+    }
+  }
+
   private void touch(long doc) {
     getWritableDatabase()
         .execSQL(

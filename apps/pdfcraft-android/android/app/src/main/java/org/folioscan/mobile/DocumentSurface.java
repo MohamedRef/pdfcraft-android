@@ -114,6 +114,8 @@ final class DocumentSurface {
       tool(bar, "♧", a.getString(R.string.scan_caption_share), this::sharePicked);
       tool(bar, "↷", a.getString(R.string.scan_caption_rotate), this::rotatePicked);
       tool(bar, "◐", a.getString(R.string.scan_caption_batch_edit), this::batchPicked);
+      tool(bar, "⊞", a.getString(R.string.scan_caption_move_to_new_scan), this::movePicked);
+      tool(bar, "▧", a.getString(R.string.scan_caption_save_to_gallery_short), this::galleryPicked);
       tool(bar, "⌫", a.getString(R.string.scan_caption_delete), this::deletePicked);
       return;
     }
@@ -605,6 +607,32 @@ final class DocumentSurface {
     a.batch = BatchEditSession.start(a.store, a.doc, only);
     a.nextEditor = EditorSurface.CROP;
     a.draw();
+  }
+
+  /** Move the selected pages into a new scan of their own, named by the user (#866). */
+  void movePicked() {
+    List<Store.Page> chosen = pickedPages();
+    if (chosen.isEmpty()) return;
+    a.input(a.getString(R.string.scan_caption_document_name), a.store.title(a.doc) + " (2)", name -> {
+      List<Long> ids = new ArrayList<>();
+      for (Store.Page p : chosen) ids.add(p.id);
+      a.store.moveToNew(a.doc, ids, name.isEmpty() ? a.store.title(a.doc) : name);
+      a.picking = false;
+      a.picked.clear();
+      Toast.makeText(a, a.getString(R.string.scan_caption_moved_pages, ids.size()), Toast.LENGTH_SHORT).show();
+      a.draw();
+    });
+  }
+
+  /** Save the selected pages to the photo gallery as they look now (#866). */
+  void galleryPicked() {
+    if (a.picked.isEmpty()) return;
+    Set<Long> only = new LinkedHashSet<>(a.picked);
+    a.job(a.getString(R.string.scan_caption_saving_scans_to_gallery), () -> GalleryOutput.save(a, a.store, a.doc, only),
+        count -> {
+          if (count > 0) Toast.makeText(a, a.getString(R.string.scan_caption_saved_to_gallery), Toast.LENGTH_SHORT).show();
+          endPicking();
+        });
   }
 
   void deletePicked() {

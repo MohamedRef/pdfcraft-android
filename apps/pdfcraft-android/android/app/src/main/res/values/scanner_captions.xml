@@ -293,4 +293,7 @@
     <string name="scan_caption_clear_selection">Clear selection</string>
     <string name="scan_caption_rotate">Rotate</string>
     <string name="scan_caption_delete_selected_pages">Delete the selected pages?</string>
+    <string name="scan_caption_move_to_new_scan">New scan</string>
+    <string name="scan_caption_save_to_gallery_short">Gallery</string>
+    <string name="scan_caption_moved_pages">Moved %d pages to a new scan</string>
 </resources>
