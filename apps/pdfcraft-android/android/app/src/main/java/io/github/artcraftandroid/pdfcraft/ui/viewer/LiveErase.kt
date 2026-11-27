@@ -59,9 +59,13 @@ internal fun eraseRegion(page: Int, pageOnScreen: Rect, view: Rect, pxPerPt: Flo
     return EraseRegion(page, (pxPerPt * k).toFloat(), x, y, w, h)
 }
 
-/** The comments a Draw eraser on [page] can change (`comment_erase`): unlocked ink that is not a Fill & Sign mark. */
-internal fun erasableInk(comments: List<io.github.artcraftandroid.pdfcraft.core.CommentInfo>, page: Int): List<Int> =
-    comments.filter { it.page.toInt() == page && it.subtype == "Ink" && !it.locked && !it.fillSign }.map { it.index.toInt() }
+/**
+ * The comments a Draw eraser on [page] can change (`comment_erase`): unlocked ink that is not a
+ * Fill & Sign mark; with [onlyHighlights] (the "Erase only highlighter" eraser, #891) only what the
+ * freehand highlighter drew.
+ */
+internal fun erasableInk(comments: List<io.github.artcraftandroid.pdfcraft.core.CommentInfo>, page: Int, onlyHighlights: Boolean = false): List<Int> =
+    comments.filter { it.page.toInt() == page && it.subtype == "Ink" && !it.locked && !it.fillSign && (!onlyHighlights || it.highlight) }.map { it.index.toInt() }
 
 /**
  * One live-erase gesture (#521): the page without its erasable ink ([image], once rendered) is
@@ -323,8 +327,9 @@ internal fun markupIndicesNow(comments: List<io.github.artcraftandroid.pdfcraft.
  * (#660): unlocked, shown, not Fill & Sign. Each line is its own box ([CommentInfo.lines]), so the
  * blank end of a short line does not count; a markup with none uses its rectangle.
  */
-internal fun erasableMarkups(comments: List<io.github.artcraftandroid.pdfcraft.core.CommentInfo>, page: Int): List<ErasableMarkup> =
-    comments.filter { it.page.toInt() == page && it.subtype in TEXT_MARKUP_SUBTYPES && !it.locked && !it.fillSign && !it.hidden }
+internal fun erasableMarkups(comments: List<io.github.artcraftandroid.pdfcraft.core.CommentInfo>, page: Int, onlyHighlights: Boolean = false): List<ErasableMarkup> =
+    // the "Erase only highlighter" eraser takes text highlights, not underlines or strike-throughs (#891)
+    comments.filter { it.page.toInt() == page && it.subtype in TEXT_MARKUP_SUBTYPES && !it.locked && !it.fillSign && !it.hidden && (!onlyHighlights || it.subtype == "Highlight") }
         .mapNotNull { c ->
             val flat = c.lines.takeIf { it.size >= 4 && it.size % 4 == 0 } ?: c.rect.takeIf { it.size == 4 } ?: return@mapNotNull null
             val boxes = flat.chunked(4).map { it.toFloatArray() }.filter { b -> b.all { it.isFinite() } && b[0] <= b[2] && b[1] <= b[3] }

@@ -77,4 +77,12 @@ class InkEraseCommandTest {
         assertEquals(true, command["whole"])
         assertEquals(setOf("page", "path", "radius", "erase_highlights", "whole"), command.keys)
     }
+
+    @Test fun theHighlighterOnlyEraserAsksForHighlightsOnly() {
+        // #891
+        val command = inkEraseCommand(0, listOf(Offset(12f, 30f)), 8.0, whole = true, onlyHighlights = true)
+        assertEquals(true, command["only_highlights"])
+        assertEquals(setOf("page", "path", "radius", "erase_highlights", "whole", "only_highlights"), command.keys)
+        assertEquals(false, inkEraseCommand(0, listOf(Offset(12f, 30f))).containsKey("only_highlights"))
+    }
 }

@@ -1131,7 +1131,8 @@ pub fn tools() -> Vec<ToolDef> {
                 "path": { "type": "array", "items": point(), "minItems": 1, "maxItems": 4096 },
                 "radius": { "type": "number", "minimum": 0.1, "maximum": 100.0, "default": 8.0 },
                 "erase_highlights": { "type": "boolean", "default": false, "description": "Also erase freehand highlights (Android's marker)." },
-                "whole": { "type": "boolean", "default": false, "description": "Remove every stroke the eraser touches whole, instead of only the parts under it." }
+                "whole": { "type": "boolean", "default": false, "description": "Remove every stroke the eraser touches whole, instead of only the parts under it." },
+                "only_highlights": { "type": "boolean", "default": false, "description": "Erase freehand highlights only and leave every other drawing (Android's Erase only highlighter)." }
             }), &["doc", "page", "path"])),
         t("comments_edit_many", "Edit selected comments", "Android lasso: move (`move` [dx, dy] in points, y down), turn and scale (`transform` [anchor x, anchor y, scale, angle in degrees], y down so a positive angle turns clockwise as seen; drawings, lines and polygons turn and scale with their line width, rectangles, ovals, text boxes and stamps only scale), recolour (`color`) or delete (`delete`: true) several comments on one page as one undo step. `comments`: 1-based indices from comment_list. Locked and Fill & Sign comments are left alone and listed in `skipped`. Exactly one of move, transform, color or delete.")
             .destructive()
