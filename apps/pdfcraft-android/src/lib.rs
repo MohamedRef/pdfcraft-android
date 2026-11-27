@@ -444,6 +444,10 @@ pub struct CommentInfo {
     /// rectangle around all of them, which also covers the blank ends of short lines.
     #[uniffi(default = [])]
     pub lines: Vec<f32>,
+    /// Drawn with the freehand highlighter (Ink with `/IT /FreehandHighlight`): what the
+    /// "Erase only highlighter" eraser takes, and all it takes (#891).
+    #[uniffi(default = false)]
+    pub highlight: bool,
 }
 
 /// Most points [`MobileSession::erasable_strokes`] gives for one page (#655): past it Draw does
@@ -1942,6 +1946,7 @@ fn comment_records(snapshot: &pdfcraft_engine::OverlaySnapshot) -> Vec<CommentIn
                         .collect(),
                     _ => Vec::new(),
                 },
+                highlight: a.subtype == "Ink" && a.intent.as_deref() == Some("FreehandHighlight"),
             }
         })
         .collect()
