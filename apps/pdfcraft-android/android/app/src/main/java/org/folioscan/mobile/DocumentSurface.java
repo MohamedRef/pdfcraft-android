@@ -153,20 +153,7 @@ final class DocumentSurface {
             int previewPixels = Math.max(height, multi ? viewWidth/2 : viewWidth);
             String token = p.file + ":" + i + ":" + p.filter + ":" + MagicProOptions.forFilter(p.filter, p.magicOptions) + ":" + p.brightness + ":" + p.contrast + ":" + p.sharpness + ":" + previewPixels + ScanModelAssets.renderRecipe(a);
             iv.setTag(token);
-            a.worker.execute(
-                () -> {
-                  try {
-                    Bitmap im = Images.render(a.store, p, previewPixels);
-                    a.handler.post(
-                        () -> {
-                          if (a.docSurface == DocumentSurface.this
-                              && iv.getParent() == tile
-                              && token.equals(iv.getTag())) iv.setImageBitmap(im);
-                          else im.recycle();
-                        });
-                  } catch (Exception ignored) {
-                  }
-                });
+            showTile(iv, tile, p, token, previewPixels);
             TextView position = label(multi ? String.format(Locale.getDefault(), "%02d", i+1) : (i + 1) + "/" + pages.size(), 13, WHITE);
             position.setBackground(a.bg(0xaa242424, 2));
             position.setPadding(dp(5), 0, dp(5), 0);
@@ -216,6 +203,67 @@ final class DocumentSurface {
     tool(bar, "▣", "Add", a::addMenu);
     tool(bar, "♧", "Share", this::share);
     tool(bar, "⋮", "More", this::more);
+  }
+
+  /**
+   * #828: a finished tile comes from the cache at once. Otherwise the tile shows a quick
+   * straightened picture of the photo first, then the made page when it is ready. A page is made
+   * once even though the grid asks for the same tile many times, and a failure is logged and
+   * leaves the quick picture rather than a blank tile.
+   */
+  private void showTile(ImageView iv, FrameLayout tile, Store.Page p, String token, int previewPixels) {
+    Bitmap done = a.tiles.get(token);
+    if (done != null && !done.isRecycled()) {
+      iv.setImageBitmap(done);
+      return;
+    }
+    long started = android.os.SystemClock.uptimeMillis();
+    a.drafts.execute(() -> {
+      if (a.tiles.get(token) != null) return;
+      Bitmap draft = Images.draftPreview(a.store, p, Math.min(previewPixels, 512));
+      if (draft == null) return;
+      a.handler.post(() -> {
+        if (a.docSurface == DocumentSurface.this && iv.getParent() == tile && token.equals(iv.getTag())
+            && iv.getDrawable() == null) {
+          iv.setImageBitmap(draft);
+          ScanTileFacts.draft(android.os.SystemClock.uptimeMillis() - started);
+        } else draft.recycle();
+      });
+    });
+    synchronized (a.tilesInFlight) {
+      if (!a.tilesInFlight.add(token)) return;
+    }
+    a.tileWorker.execute(() -> {
+      Bitmap im = null;
+      try {
+        im = Images.render(a.store, p, previewPixels);
+      } catch (Exception | LinkageError | OutOfMemoryError failure) {
+        ScanTileFacts.failed(failure);
+      } finally {
+        synchronized (a.tilesInFlight) {
+          a.tilesInFlight.remove(token);
+        }
+      }
+      if (im == null) return;
+      final Bitmap made = im;
+      ScanTileFacts.made(android.os.SystemClock.uptimeMillis() - started, p.filter);
+      a.handler.post(() -> {
+        a.tiles.put(token, made);
+        if (a.docSurface != null && a.docSurface.list != null) a.docSurface.refreshTile(token, made);
+      });
+    });
+  }
+
+  /** Puts a page that finished making into its tile when that tile is still on screen. */
+  void refreshTile(String token, Bitmap made) {
+    for (int i = 0; i < list.getChildCount(); i++) {
+      View child = list.getChildAt(i);
+      if (!(child instanceof FrameLayout)) continue;
+      FrameLayout tile = (FrameLayout) child;
+      if (tile.getChildCount() == 0 || !(tile.getChildAt(0) instanceof ImageView)) continue;
+      ImageView iv = (ImageView) tile.getChildAt(0);
+      if (token.equals(iv.getTag())) iv.setImageBitmap(made);
+    }
   }
 
   int current() {

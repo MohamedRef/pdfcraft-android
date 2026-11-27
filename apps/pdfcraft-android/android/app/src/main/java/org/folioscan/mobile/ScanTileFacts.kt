@@ -1,0 +1,17 @@
+package org.folioscan.mobile
+
+import io.github.artcraftandroid.pdfcraft.engine.Diag
+import io.github.artcraftandroid.pdfcraft.engine.DiagArea
+
+/** Log lines for the document grid's tiles (#828): how soon each one shows something, and failures. */
+internal object ScanTileFacts {
+    @JvmStatic
+    fun draft(ms: Long) = Diag.event(DiagArea.Scan, "tile_draft", "ms" to ms)
+
+    @JvmStatic
+    fun made(ms: Long, filter: Int) = Diag.event(DiagArea.Scan, "tile_made", "ms" to ms, "filter" to filter)
+
+    @JvmStatic
+    fun failed(failure: Throwable) =
+        Diag.event(DiagArea.Scan, "tile_failed", "error" to failure.javaClass.simpleName)
+}
