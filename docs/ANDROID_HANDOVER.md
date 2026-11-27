@@ -25,7 +25,7 @@
 ## RELEASE 0.0.54-beta (54012) — 2026-11-27 (coordinator's go-ahead while the owner tests the scanner)
 
 - Release PR publishes `0.0.54-beta` / ARM64 build `54012` (`pdfcraft.versionCode=5401`), same package ID and signer. Trigger matches only `chore(release): publish 0.0.54-beta (54012)`.
-- Included since 0.0.53-beta: #854 (#853), #865 (#855), #867 (#866), #868 (#858).
+- Included since 0.0.53-beta: #854 (#853), #865 (#855), #867 (#866), #868 (#858), #869 (#857).
 - Nothing in it was tried on a phone or tablet.
 
 ## RELEASE 0.0.53-beta (53012) — 2026-11-27 (coordinator's go-ahead while the owner tests the scanner)
