@@ -19,6 +19,8 @@ final class PageInk {
     private PageInk() {}
     /** Markup's remembered choices: the eraser's fill, colour and brush size. */
     static final String PREFS="scan_markup";
+    /** Markup's tools, in the order of the toolbar (#857). */
+    static final int TOOL_PEN=0,TOOL_PEN_2=1,TOOL_HIGHLIGHTER=2,TOOL_ERASE=3,TOOL_RECT=4,TOOL_SMUDGE=5;
 
     private static final class Stroke {
         final int color;
@@ -199,9 +201,44 @@ final class PageInk {
         stage.addView(sheet, new FrameLayout.LayoutParams(-1, -1));
         // Tools are Lucide line icons (#855); the one that is on sits on a round backdrop.
         ToolRow row=new ToolRow(a,tools);
-        View pen=row.tool("pen-line",0xff202020,a.getString(R.string.scan_caption_pen),()->{sheet.color=0xff202020;sheet.width=.006f;sheet.effect="ink";});
-        row.tool("pen-line",0xff164aa6,a.getString(R.string.scan_caption_blue_pen),()->{sheet.color=0xff164aa6;sheet.width=.006f;sheet.effect="ink";});
-        if(!signing)row.tool("highlighter",0xffffcc00,a.getString(R.string.scan_caption_highlight),()->{sheet.color=0x72ffcc00;sheet.width=.052f;sheet.effect="ink";});
+        // Each pen and the highlighter keep their own colour, picked from the colour sheet or the page (#857).
+        android.content.SharedPreferences prefs=a.getSharedPreferences(PREFS,android.content.Context.MODE_PRIVATE);
+        final int[] inks={prefs.getInt("pen_colour_1",0xff202020),prefs.getInt("pen_colour_2",0xff164aa6),prefs.getInt("highlighter_colour",0xffffcc00)};
+        final String[] inkKeys={"pen_colour_1","pen_colour_2","highlighter_colour"};
+        final int[] tool={TOOL_PEN};
+        final View[] inkViews=new View[3];
+        final View[] colourButton=new View[1];
+        Runnable[] use=new Runnable[1];
+        use[0]=()->{
+            int t=tool[0];
+            if(t==TOOL_PEN||t==TOOL_PEN_2){sheet.color=inks[t]|0xff000000;sheet.width=.006f;sheet.effect="ink";}
+            else if(t==TOOL_HIGHLIGHTER){sheet.color=(inks[t]&0xffffff)|0x72000000;sheet.width=.052f;sheet.effect="ink";}
+            else if(t==TOOL_ERASE||t==TOOL_RECT)sheet.eraseTool(t==TOOL_RECT);
+            else{sheet.color=Color.WHITE;sheet.width=.07f;sheet.effect="smudge";}
+            if(colourButton[0]!=null){
+                boolean coloured=t!=TOOL_SMUDGE;
+                enable(colourButton[0],coloured);
+                row.setDot(colourButton[0],t<=TOOL_HIGHLIGHTER?inks[t]:sheet.eraseColor);
+            }
+        };
+        final MarkupColourSheet.Picked take=c->{
+            int t=tool[0];
+            if(t<=TOOL_HIGHLIGHTER){
+                inks[t]=c|0xff000000;prefs.edit().putInt(inkKeys[t],inks[t]).apply();
+                if(inkViews[t]!=null)row.setDot(inkViews[t],inks[t]);
+            } else if(t==TOOL_ERASE||t==TOOL_RECT){
+                sheet.eraseColor=c|0xff000000;sheet.eraseFill=MarkupFill.COLOUR;
+                prefs.edit().putInt("erase_colour",sheet.eraseColor).putString("erase_fill",sheet.eraseFill).apply();
+            } else return;
+            use[0].run();
+        };
+        Runnable dropper=()->{
+            Toast.makeText(a,a.getString(R.string.scan_markup_dropper_hint),Toast.LENGTH_SHORT).show();
+            sheet.dropper=c->{MarkupColours.remember(prefs,c);take.colour(c);};
+        };
+        View pen=inkViews[0]=row.tool("pen-line",inks[0],a.getString(R.string.scan_caption_pen),()->{tool[0]=TOOL_PEN;use[0].run();});
+        inkViews[1]=row.tool("pen-line",inks[1],a.getString(R.string.scan_caption_blue_pen),()->{tool[0]=TOOL_PEN_2;use[0].run();});
+        if(!signing)inkViews[2]=row.tool("highlighter",inks[2],a.getString(R.string.scan_caption_highlight),()->{tool[0]=TOOL_HIGHLIGHTER;use[0].run();});
         if (!signing) {
             PageOptionStrip strip = new PageOptionStrip(a, page.filter, stagedMagicOptions[0],
                     options -> stagedMagicOptions[0] = options);
@@ -213,15 +250,22 @@ final class PageInk {
             });
         }
         if(!signing){
-            row.tool("eraser",0,a.getString(R.string.scan_caption_whiteout),()->sheet.eraseTool(false));
-            row.tool("square-dashed",0,a.getString(R.string.scan_caption_erase_rectangle),()->sheet.eraseTool(true));
-            row.tool("blend",0,a.getString(R.string.scan_caption_smudge),()->{sheet.color=Color.WHITE;sheet.width=.07f;sheet.effect="smudge";});
-            row.action("sliders-horizontal",a.getString(R.string.scan_caption_erase_settings),()->sheet.eraseSettings(a));
+            row.tool("eraser",0,a.getString(R.string.scan_caption_whiteout),()->{tool[0]=TOOL_ERASE;use[0].run();});
+            row.tool("square-dashed",0,a.getString(R.string.scan_caption_erase_rectangle),()->{tool[0]=TOOL_RECT;use[0].run();});
+            row.tool("blend",0,a.getString(R.string.scan_caption_smudge),()->{tool[0]=TOOL_SMUDGE;use[0].run();});
+            row.action("sliders-horizontal",a.getString(R.string.scan_caption_erase_settings),()->sheet.eraseSettings(a,()->use[0].run()));
         } else {
             row.action("save",a.getString(R.string.scan_caption_save_signature),()->sheet.saveSignature(a));
             row.action("signature",a.getString(R.string.scan_caption_insert_saved),()->sheet.chooseSignature(a));
         }
+        colourButton[0]=row.action("palette",inks[0],a.getString(R.string.scan_markup_more_colours),()->{
+            int t=tool[0];
+            if(t==TOOL_SMUDGE)return;
+            MarkupColourSheet.show(a,prefs,t<=TOOL_HIGHLIGHTER?inks[t]:sheet.eraseColor,take,dropper);
+        });
+        row.action("pipette",a.getString(R.string.scan_markup_dropper),()->{if(tool[0]!=TOOL_SMUDGE)dropper.run();});
         row.select(pen);
+        use[0].run();
         HorizontalScrollView scroll=new HorizontalScrollView(a);scroll.setFillViewport(true);tools.setGravity(Gravity.CENTER);scroll.addView(tools,new HorizontalScrollView.LayoutParams(-2,-2));panel.addView(scroll);
         dialog.setContentView(panel);dialog.setOnDismissListener(ignored->sheet.release(()->{preview.recycle();sheet.matte.recycle();}));dialog.show();
         Window win=dialog.getWindow();if(win!=null){win.setBackgroundDrawableResource(android.R.color.black);win.setLayout(-1,-1);}
@@ -252,7 +296,17 @@ final class PageInk {
             b.setOnClickListener(v->{choose.run();select(v);});
             return b;
         }
-        void action(String icon,String label,Runnable run){make(icon,0,label).setOnClickListener(v->run.run());}
+        View action(String icon,String label,Runnable run){return action(icon,0,label,run);}
+        View action(String icon,int dot,String label,Runnable run){ImageButton b=make(icon,dot,label);b.setOnClickListener(v->run.run());return b;}
+        /** Show [colour] in the dot under [button]'s icon. */
+        void setDot(View button,int colour){
+            if(!(button instanceof ImageButton))return;
+            Drawable d=((ImageButton)button).getDrawable();
+            if(d instanceof LayerDrawable&&((LayerDrawable)d).getNumberOfLayers()>1&&((LayerDrawable)d).getDrawable(1) instanceof android.graphics.drawable.GradientDrawable){
+                ((android.graphics.drawable.GradientDrawable)((LayerDrawable)d).getDrawable(1)).setColor(colour|0xff000000);
+                button.invalidate();
+            }
+        }
         void select(View on){
             for(ImageButton b:tools){
                 boolean chosen=b==on;
@@ -303,6 +357,10 @@ final class PageInk {
         String effect="ink";
         int eraseColor=Color.WHITE, brushDp=5;
         String eraseFill=MarkupFill.PAPER;
+        /** Set while the eyedropper is out (#857): the next touch shows a loupe and lifting takes its colour. */
+        MarkupColourSheet.Picked dropper;
+        float loupeX,loupeY;int loupeColour;boolean loupe;
+        final Paint loupePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
         /** The preview with every stroke of [bakedOf] drawn as it will be saved (#858), made off the main thread. */
         Bitmap baked;List<Stroke> bakedOf=new ArrayList<>();int generation;
         final java.util.concurrent.ExecutorService baker=java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -359,6 +417,28 @@ final class PageInk {
             int done=bakedCount();
             c.drawBitmap(done>0?baked:bitmap,null,bounds,imagePaint);
             PageInk.draw(c,bounds,matrix,done>0?strokes.subList(done,strokes.size()):strokes,matte,true);
+            if(loupe){
+                float d=getResources().getDisplayMetrics().density,r=28*d;
+                float cy=loupeY-r-36*d<r?loupeY+r+36*d:loupeY-r-36*d;
+                loupePaint.setStyle(Paint.Style.FILL);loupePaint.setColor(loupeColour);c.drawCircle(loupeX,cy,r,loupePaint);
+                loupePaint.setStyle(Paint.Style.STROKE);loupePaint.setStrokeWidth(3*d);loupePaint.setColor(WHITE);c.drawCircle(loupeX,cy,r,loupePaint);
+                loupePaint.setStrokeWidth(1.5f*d);loupePaint.setColor(0xff000000);c.drawCircle(loupeX,cy,r+2*d,loupePaint);
+                loupePaint.setColor(WHITE);loupePaint.setStrokeWidth(2*d);c.drawCircle(loupeX,loupeY,8*d,loupePaint);
+            }
+        }
+        /** The colour of the page as shown under (x, y), averaged over the eyedropper's disc; 0 off the page. */
+        int sample(float x,float y){
+            Bitmap shown=bakedCount()>0?baked:bitmap;
+            int w=shown.getWidth(),h=shown.getHeight();
+            float bx=(x-bounds.left)/bounds.width()*w,by=(y-bounds.top)/bounds.height()*h;
+            float r=MarkupColours.dropperRadius(w,h);
+            int x0=Math.max(0,(int)Math.floor(bx-r)),y0=Math.max(0,(int)Math.floor(by-r));
+            int x1=Math.min(w,(int)Math.ceil(bx+r)+1),y1=Math.min(h,(int)Math.ceil(by+r)+1);
+            if(x1<=x0||y1<=y0)return 0;
+            int[] px=new int[(x1-x0)*(y1-y0)];
+            shown.getPixels(px,0,x1-x0,x0,y0,x1-x0,y1-y0);
+            Integer mean=MarkupColours.discMean(px,x1-x0,y1-y0,bx-x0,by-y0,r);
+            return mean==null?0:mean;
         }
         void eraseTool(boolean rectangle) {
             effect = rectangle ? "eraseRect" : "whiteout";
@@ -366,7 +446,7 @@ final class PageInk {
             width = brushDp * getResources().getDisplayMetrics().density /
                     Math.max(1f, Math.min(bounds.width(), bounds.height()));
         }
-        void eraseSettings(ScanActivity a) {
+        void eraseSettings(ScanActivity a,Runnable applied) {
             final int[] colors = {0xffffffff, 0xfff7f7f7, 0xfff1f1f1, 0xffdcdcdc,
                     0xffcccccc, 0xff9c9c9c, 0xff5a5a5a, 0xff000000};
             final int[] selection = {eraseColor};
@@ -421,6 +501,7 @@ final class PageInk {
                         a.getSharedPreferences(PREFS,android.content.Context.MODE_PRIVATE).edit()
                                 .putString("erase_fill",eraseFill).putInt("erase_colour",eraseColor).putInt("erase_brush_dp",brushDp).apply();
                         if("eraseRect".equals(effect)||"whiteout".equals(effect))eraseTool("eraseRect".equals(effect));
+                        applied.run();
                     }).show();
         }
         void rectangle(float endX,float endY) {
@@ -437,6 +518,19 @@ final class PageInk {
         }
         public boolean onTouchEvent(MotionEvent e){
             int type=e.getActionMasked();float x=e.getX(),y=e.getY();
+            if(dropper!=null){
+                if(type==MotionEvent.ACTION_DOWN)getParent().requestDisallowInterceptTouchEvent(true);
+                float cx=Math.max(bounds.left,Math.min(bounds.right-1,x)),cy=Math.max(bounds.top,Math.min(bounds.bottom-1,y));
+                int c=sample(cx,cy);
+                if(c!=0){loupeColour=c;loupeX=cx;loupeY=cy;loupe=true;}
+                if(type==MotionEvent.ACTION_UP){
+                    MarkupColourSheet.Picked picked=dropper;dropper=null;loupe=false;
+                    if(loupeColour!=0)picked.colour(loupeColour);
+                    performClick();
+                } else if(type==MotionEvent.ACTION_CANCEL){dropper=null;loupe=false;}
+                invalidate();
+                return true;
+            }
             if(type==MotionEvent.ACTION_DOWN){
                 if(!bounds.contains(x,y))return false;
                 if(placement!=null){placeSignature(x,y);return true;}
