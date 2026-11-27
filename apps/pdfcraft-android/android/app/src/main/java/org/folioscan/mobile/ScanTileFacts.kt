@@ -12,6 +12,11 @@ internal object ScanTileFacts {
     fun made(ms: Long, filter: Int) = Diag.event(DiagArea.Scan, "tile_made", "ms" to ms, "filter" to filter)
 
     @JvmStatic
+    fun masterStages(trimMs: Long, decodeMs: Long, lookMs: Long, saveMs: Long, totalMs: Long, learned: Boolean, width: Int, height: Int) =
+        Diag.event(DiagArea.Scan, "pro_master_stages", "trim_ms" to trimMs, "decode_ms" to decodeMs, "look_ms" to lookMs,
+            "save_ms" to saveMs, "total_ms" to totalMs, "learned" to learned, "width" to width, "height" to height)
+
+    @JvmStatic
     fun failed(failure: Throwable) =
         Diag.event(DiagArea.Scan, "tile_failed", "error" to failure.javaClass.simpleName)
 }

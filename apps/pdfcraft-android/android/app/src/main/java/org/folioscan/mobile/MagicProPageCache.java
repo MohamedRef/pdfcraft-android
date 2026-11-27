@@ -184,6 +184,7 @@ final class MagicProPageCache {
         checkPackRecipe(context, packRecipe);
         ScanModelAssets.Route route = ScanModelAssets.route(context);
         boolean comparison = route.getLearned();
+        long started = android.os.SystemClock.uptimeMillis(), trimMs = 0;
         if (!trim.isFile()) {
             File temp = File.createTempFile("encode-", ".jpg", trim.getParentFile());
             try {
@@ -200,8 +201,10 @@ final class MagicProPageCache {
                 Files.move(temp.toPath(), trim.toPath(), StandardCopyOption.ATOMIC_MOVE,
                            StandardCopyOption.REPLACE_EXISTING);
             } finally { Files.deleteIfExists(temp.toPath()); }
+            trimMs = android.os.SystemClock.uptimeMillis() - started;
         }
         if (!enhanced || pro.isFile()) return null;
+        long decodeStart = android.os.SystemClock.uptimeMillis();
         Bitmap decoded;
         try { decoded = decodeMaster(context, trim); }
         catch (IllegalStateException | IOException corrupt) {
@@ -210,11 +213,17 @@ final class MagicProPageCache {
         }
         Bitmap output = decoded;
         try {
+            long lookStart = android.os.SystemClock.uptimeMillis();
             output = comparison ? ProPipeline.magicPro(context, decoded, magicOptions)
                                 : ScanFilters.apply(decoded, 3, 0, 0, Store.NEUTRAL_DETAIL, null, magicOptions);
             long pixels = (long) output.getWidth() * output.getHeight();
             checkPackRecipe(context, packRecipe);
+            long saveStart = android.os.SystemClock.uptimeMillis();
             save(pro, output, pixels <= 2_000_000L ? 70 : 60);
+            long end = android.os.SystemClock.uptimeMillis();
+            // #828: where a page's 2-3 s go on the phone, measured before anything is made faster.
+            ScanTileFacts.masterStages(trimMs, lookStart - decodeStart, saveStart - lookStart, end - saveStart,
+                end - started, comparison, output.getWidth(), output.getHeight());
             return route;
         } finally {
             if (output != decoded) output.recycle();
