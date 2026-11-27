@@ -17,6 +17,12 @@ internal object ScanTileFacts {
             "save_ms" to saveMs, "total_ms" to totalMs, "learned" to learned, "width" to width, "height" to height)
 
     @JvmStatic
+    fun importedToGrid(pages: Int) = Diag.event(DiagArea.Scan, "import_opened_grid", "pages" to pages)
+
+    @JvmStatic
+    fun gridReady(pages: Int, ms: Long) = Diag.event(DiagArea.Scan, "grid_ready", "pages" to pages, "ms" to ms)
+
+    @JvmStatic
     fun failed(failure: Throwable) =
         Diag.event(DiagArea.Scan, "tile_failed", "error" to failure.javaClass.simpleName)
 }

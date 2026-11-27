@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Several imported photos open the page grid (#840)
+
+The owner (0.0.51-beta, 2026-11-27) wants an import of several photos to open the page grid, not the first page's Crop, and to watch each page get its automatic crop and filter one after another before choosing Crop, Filters or Batch Edit. `ScanActivity.importImages` now opens the document when `galleryBatch(capture, pages)` holds (no camera scene and more than one page; PDFs too). It sets `makeAllTiles`, so `DocumentSurface.makeEveryPage` queues every page on `tileWorker` in order, not only the tiles on screen. Each tile shows its quick picture with a small spinner until its page is made, and a "Processing pages n/N" line above the grid counts `tilesMade` and hides when all are done. One photo still opens Crop; camera flows are unchanged. Log: `import_opened_grid` (pages) and `grid_ready` (pages, ms). Not yet run on a phone.
+
 ## Measuring a Magic Pro page's time (#828)
 
 The owner's log of 2026-11-27 showed 2 to 3 s per Magic Pro master, but only the network names and the finished master had times. `MagicProPageCache.prepare` now logs `pro_master_stages` for each master: `trim_ms`, `decode_ms`, `look_ms` (finger search and the learned pipeline), `save_ms` (the JPEG master), `total_ms`, `learned`, width and height. `finger_removal` gains `ms`. Nothing is made faster yet. The next phone log decides what to change first: parallel masters, a smaller master for previews, or a faster encoder.
@@ -252,6 +256,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #829 | Lucide line icons replace the text glyphs on the scanner's editor and document screens; Undo/Redo moved to the top bar in Markup and Sign | Done in code | #836 | The owner's look on a phone |
 | #834 | Grid tiles show a straightened first picture at once and the made page when ready; one render per tile, failures logged | Done in code | #837 | A phone check by the owner |
 | #828 | Each Magic Pro master logs its stage times (`pro_master_stages`: trim, decode, look, save) and finger removal its ms; measurement only, speed fix waits for a phone log | Logging in code | #839 | A phone log from the new beta |
+| #840 | Importing several photos opens the page grid, makes every page in order with a spinner per tile and a progress line, then the user picks Crop, Filters or Batch Edit | Done in code | #841 | A phone check by the owner |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.
