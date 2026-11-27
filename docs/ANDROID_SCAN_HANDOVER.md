@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Markup stamps (#860)
+
+Markup has a Stamp tool (Lucide `stamp`). Choosing it lists the viewer's 17 standard stamps as they read in the viewer (`STANDARD_STAMPS`, `stampLabel`), then today's date in the phone's format, then Your own words. The next tap places the chosen stamp. A tap on a stamp changes or deletes it, and a drag moves it, as with text (#861). A stamp is a mark with effect `stamp`: bold words in a rounded frame, red by default, its colour from the colour sheet and remembered. It is drawn the same on the screen and on the saved page. A second tap on the Stamp icon chooses another stamp. JVM test: `MarkupTextTest.stampsAreTheViewersStandardOnesAndDrawInAFrame`. Not yet seen on a phone.
+
 ## Markup text (#861)
 
 The new scanner's Markup had no text tool (the earlier scanner had one, #495). The Text icon (Lucide `type`) is a tool: a tap on the page asks for the words and a size (the earlier scanner's small, medium and large: 1.8, 2.6 and 4 % of the page's longer side). A tap on a text box opens it to change or delete, and a drag moves it. Text takes its colour from the colour sheet like the pens, and the colour is remembered. A box is a mark with effect `text`, its words, its size and one point at its centre (in source-photo shares). It is drawn centred line by line on the screen and on the saved page alike (`PageInk.textLayout`, `drawText`). A change, a move or a delete puts a new mark in the old one's place (`replaces`; a deleted box becomes effect `none`, which is not saved), so one Undo brings the old box back where it was. JVM test: `MarkupTextTest`. Not yet seen on a phone.
@@ -335,6 +339,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #856 | Markup pens and highlighter write with the viewer's pen engine (pressure, smoothing, taper, nib, pencil grain, the Pen lab calibration); style and width per pen | Done in code | this PR | The owner writes with a finger and the S Pen on a phone |
 | #859 | Smudge is an engine tool that blurs the page itself under a soft brush, the same on screen and in the saved page | Done in code | this PR | The owner smudges a stain on a phone |
 | #861 | Markup text: tap to add, tap to change or delete, drag to move; three sizes, colour from the sheet; undo brings the old box back | Done in code | this PR | The owner adds text on a phone |
+| #860 | Markup stamps: the viewer's standard stamps, today's date or your own words, framed, placed by a tap, moved, changed or deleted | Done in code | this PR | The owner stamps a page on a phone |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.

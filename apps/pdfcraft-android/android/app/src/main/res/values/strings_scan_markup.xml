@@ -34,4 +34,9 @@
     <string name="scan_markup_fill_paper">Paper around it</string>
     <string name="scan_markup_fill_colour">Color</string>
     <string name="scan_markup_fill_edge">Follow the edges</string>
+    <!-- #860: stamps -->
+    <string name="scan_markup_stamp_date">Today\'s date</string>
+    <string name="scan_markup_stamp_own">Your own words…</string>
+    <string name="scan_markup_stamp_change">Change stamp</string>
+    <string name="scan_markup_stamp_delete">Delete stamp</string>
 </resources>

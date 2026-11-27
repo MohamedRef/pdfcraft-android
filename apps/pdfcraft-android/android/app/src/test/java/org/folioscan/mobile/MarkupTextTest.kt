@@ -44,4 +44,22 @@ class MarkupTextTest {
         assertEquals(80f, large[4], 1e-3f)
         assertTrue(large[2] > small[2] * 4 && large[3] > small[3] * 4)
     }
+
+    @Test
+    fun stampsAreTheViewersStandardOnesAndDrawInAFrame() {
+        val labels = MarkupStamps.labels()
+        assertEquals(17, labels.size)
+        assertEquals("Approved", labels[0])
+        assertEquals("For Public Release", labels[7])
+        assertTrue(MarkupStamps.today(org.robolectric.RuntimeEnvironment.getApplication()).isNotBlank())
+        val stamp = PageInk.decode("""[{"color":-3790808,"width":0,"effect":"stamp","text":"Approved","size":0.026,"points":[0.5,0.5]}]""")
+        assertEquals("Approved", PageInk.decode(PageInk.encode(stamp))[0].text)
+        assertEquals("stamp", PageInk.decode(PageInk.encode(stamp))[0].effect)
+        val text = PageInk.decode("""[{"color":-3790808,"width":0,"effect":"text","text":"Approved","size":0.026,"points":[0.5,0.5]}]""")[0]
+        val area = RectF(0f, 0f, 1000f, 1400f)
+        val framed = PageInk.textLayout(area, Matrix(), stamp[0], Paint(Paint.ANTI_ALIAS_FLAG))
+        val plain = PageInk.textLayout(area, Matrix(), text, Paint(Paint.ANTI_ALIAS_FLAG))
+        // a stamp keeps room for its frame around the words
+        assertTrue(framed[3] > plain[3])
+    }
 }
