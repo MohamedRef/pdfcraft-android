@@ -4,6 +4,9 @@ import io.github.artcraftandroid.pdfcraft.ui.ScanFilter
 import io.github.artcraftandroid.pdfcraft.ui.ScanLab
 import io.github.artcraftandroid.pdfcraft.ui.ScanSession
 import io.github.artcraftandroid.pdfcraft.ui.scanTestPageJson
+import io.github.artcraftandroid.pdfcraft.ui.SCAN_LINK_KEY
+import io.github.artcraftandroid.pdfcraft.ui.scanLinkId
+import io.github.artcraftandroid.pdfcraft.ui.scanPictureCovers
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
