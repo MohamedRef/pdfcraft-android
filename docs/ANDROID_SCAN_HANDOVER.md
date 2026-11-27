@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Markup zoom and stylus-only drawing (#863)
+
+Markup showed the page fitted to the screen with no zoom. Two fingers now pinch to zoom (up to 6×) and move the page. The page point under the fingers stays under them, and a zoomed page keeps its edges at the screen's edges (`PageInk.placed`). A second finger landing drops whatever the first one had started (a stroke, a shape, a text being moved), so a pinch never leaves a mark. With the app's Draw with stylus only setting on (`tools` preferences, `ink.stylusOnly`), one finger moves the page and only the stylus draws. Every mark is mapped through the page's place on the screen, so marks land where they are drawn at any zoom. The pen's speed is measured on the glass, and the eraser's brush keeps its size on the screen, so it rubs finer when zoomed. The zoomed picture is the 1200-pixel preview scaled up, so it gets soft at high zoom. A hint toast says how to draw and zoom when Markup opens. JVM test: `MarkupZoomTest`. Not yet seen on a phone.
+
 ## Markup shapes (#862)
 
 Markup has a Shapes tool (Lucide `shapes`). A drag draws the chosen shape from where it began to where it ends: line, arrow, double arrow, rectangle, oval, triangle, right triangle, diamond, pentagon or hexagon. `MarkupShapes` takes each from the viewer's shape geometry (`inkShapeGeometry`, `arrowPreview`, `catalogShapeParts`, #693) in pen points (as Markup's pens), and `PageInk.drawShape` strokes it with round ends at its width. A second tap on the tool picks the shape and a width from 0.5 to 12 pt. Colour comes from the colour sheet. All three are remembered. A shape is a mark with effect `shape`, its kind in `style`, `widthPt`, and two points. A tap draws nothing. JVM test: `MarkupShapesTest`. Not yet seen on a phone.
@@ -345,6 +349,7 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #861 | Markup text: tap to add, tap to change or delete, drag to move; three sizes, colour from the sheet; undo brings the old box back | Done in code | this PR | The owner adds text on a phone |
 | #860 | Markup stamps: the viewer's standard stamps, today's date or your own words, framed, placed by a tap, moved, changed or deleted | Done in code | this PR | The owner stamps a page on a phone |
 | #862 | Markup shapes from the viewer's geometry: line, arrows, rectangle, oval and flat shapes, with width and colour | Done in code | this PR | The owner draws an arrow and a box on a phone |
+| #863 | Markup pinch-zoom and move with two fingers; with Draw with stylus only, a finger moves the page and the stylus draws | Done in code | this PR | The owner zooms and draws with finger and S Pen on a phone |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.
