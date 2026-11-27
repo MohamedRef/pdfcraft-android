@@ -131,6 +131,15 @@ class ToolPrefs(context: Context) {
         prefs.edit().putBoolean("ink.eraser.whole", on).apply()
     }
 
+    /** The eraser takes only what the highlighter drew and leaves the writing under it (#891). */
+    var eraseOnlyHighlighter by mutableStateOf(prefs.getBoolean("ink.eraser.highlighter_only", false))
+        private set
+
+    fun updateEraseOnlyHighlighter(on: Boolean) {
+        eraseOnlyHighlighter = on
+        prefs.edit().putBoolean("ink.eraser.highlighter_only", on).apply()
+    }
+
     /** Fill & Sign's one colour for everything it places, and its text size. */
     var fillColor by mutableIntStateOf(prefs.getInt("fill.color", 0xFF000000.toInt()))
         private set

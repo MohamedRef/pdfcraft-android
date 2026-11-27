@@ -932,6 +932,13 @@ impl Automation {
             Some(Value::Bool(value)) => *value,
             _ => return Err(ToolError::InvalidArgs("whole must be a boolean".into())),
         };
+        // Android adaptation (#891): the eraser's "Erase only highlighter" choice takes freehand
+        // highlights alone and leaves every other drawing as it is.
+        let only_highlights = match a.get("only_highlights") {
+            None => false,
+            Some(Value::Bool(value)) => *value,
+            _ => return Err(ToolError::InvalidArgs("only_highlights must be a boolean".into())),
+        };
         let min_x = path.iter().map(|p| p[0]).fold(f64::INFINITY, f64::min);
         let min_y = path.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min);
         let max_x = path.iter().map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max);
@@ -943,7 +950,8 @@ impl Automation {
             .iter()
             .filter(|c| {
                 // Ink signatures/initials and freehand highlights are not ordinary pen drawings.
-                c.page == page && c.subtype == "Ink" && !c.fill_sign && !c.locked && (erase_highlights || c.intent.as_deref() != Some("FreehandHighlight"))
+                let highlight = c.intent.as_deref() == Some("FreehandHighlight");
+                c.page == page && c.subtype == "Ink" && !c.fill_sign && !c.locked && if only_highlights { highlight } else { erase_highlights || !highlight }
             })
             .filter(|c| {
                 let r = c.rect;

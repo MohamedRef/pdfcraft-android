@@ -212,3 +212,45 @@ fn the_whole_stroke_erasers_strokes_are_read_as_the_edit_measures_them() {
     assert!(mobile.erasable_strokes(doc.id, 7).unwrap().is_empty(), "no such page");
     mobile.close(doc.id, true).unwrap();
 }
+
+#[test]
+fn the_highlighter_only_eraser_takes_highlights_and_leaves_the_writing() {
+    // #891: "Erase only highlighter" removes a highlight over writing and keeps the writing.
+    let fixture = Fixture::new();
+    let mobile = MobileSession::new();
+    let doc = mobile.open(fixture.0.to_string_lossy().to_string(), None).unwrap();
+    tool(&mobile, "comment_add", json!({
+        "doc": doc.id, "page": 1, "type": "ink", "strokes": [[[20, 50], [180, 50]]],
+        "color": "#161616", "opacity": 1.0, "width": 2.0,
+    }));
+    tool(&mobile, "comment_add", json!({
+        "doc": doc.id, "page": 1, "type": "freehand_highlight", "strokes": [[[20, 52], [180, 52]]],
+        "color": "#FFEB3B", "opacity": 0.4, "width": 12.0,
+    }));
+    let before = mobile.comments(doc.id).unwrap();
+    assert_eq!(before.len(), 2);
+    let hl = |c: &&super::CommentInfo| c.highlight;
+    let ink = before.iter().find(|c| !hl(c)).unwrap().rect.clone();
+    let out = tool(&mobile, "comment_erase", json!({
+        "doc": doc.id, "page": 1, "path": [[60, 50], [140, 50]], "radius": 8.0, "whole": true, "only_highlights": true,
+    }));
+    assert_eq!(out["candidates"], 1, "only the highlight is a candidate");
+    let after = mobile.comments(doc.id).unwrap();
+    assert_eq!(after.len(), 1, "the highlight is gone");
+    assert_eq!(after[0].rect, ink, "the writing under it is untouched");
+    assert!(!hl(&&after[0]));
+    // a cut instead of a whole stroke: the writing still stays
+    tool(&mobile, "edit_undo", json!({ "doc": doc.id }));
+    tool(&mobile, "comment_erase", json!({
+        "doc": doc.id, "page": 1, "path": [[60, 50], [140, 50]], "radius": 8.0, "only_highlights": true,
+    }));
+    let cut = mobile.comments(doc.id).unwrap();
+    assert!(cut.iter().any(|c| !hl(&c) && c.rect == ink), "the writing is untouched");
+    let mark_index = cut.iter().find(hl).unwrap().index;
+    let pieces = mobile.erasable_strokes(doc.id, 0).unwrap().iter().filter(|s| s.index == mark_index).count();
+    assert_eq!(pieces, 2, "the highlight was cut in two");
+    assert!(mobile.execute("comment_erase".into(), json!({
+        "doc": doc.id, "page": 1, "path": [[60, 50]], "only_highlights": "yes",
+    }).to_string()).is_err());
+    mobile.close(doc.id, true).unwrap();
+}
