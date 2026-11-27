@@ -334,7 +334,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 if (!isCurrentOpenRequest(requestId)) return@withLock
                 if (copy != null) {
                     openFile(eng, uri, OpenSource(copy), password, fromOtherApp, requestId)
-                    tell(text(R.string.msg_opened_own_copy), text(R.string.common_save_copy)) { document?.let { sharing.saveCopyAs(it) } }
+                    ownCopyOpened()
                 } else {
                     withContext(Dispatchers.IO) { recents.remove(setOf(uri.toString())) }
                     refreshRecents()
@@ -352,7 +352,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 if (!isCurrentOpenRequest(requestId)) return@withLock
                 if (copy != null) {
                     openFile(eng, uri, OpenSource(copy), password, fromOtherApp, requestId)
-                    tell(text(R.string.msg_opened_own_copy), text(R.string.common_save_copy)) { document?.let { sharing.saveCopyAs(it) } }
+                    ownCopyOpened()
                 } else {
                     fail(text(R.string.msg_file_access_lost))
                 }
@@ -445,6 +445,17 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             // the engine keeps its own descriptor of an in-place file
             opened.lent?.descriptor?.let { runCatching { it.close() } }
         }
+    }
+
+    /**
+     * PdfCraft's own copy opened because the original can't be reached. A chat or mail app's
+     * file already shows the Save to Downloads notice (#881), so no second message; any other
+     * file says so, with Save a copy.
+     */
+    private fun ownCopyOpened() {
+        val doc = document ?: return
+        if (doc.onlyInApp) return
+        tell(text(R.string.msg_opened_own_copy), text(R.string.common_save_copy)) { document?.let { sharing.saveCopyAs(it) } }
     }
 
     /** The engine could not open a provider's file in place (#453); it is copied in instead. */
