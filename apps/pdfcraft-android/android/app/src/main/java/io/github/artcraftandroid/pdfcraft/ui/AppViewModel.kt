@@ -426,7 +426,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             return@withContext OpenSource(lent.file, lent)
         }
         val file = io.github.artcraftandroid.pdfcraft.engine.OpenTiming.measure("provider_and_working_copy") { files.workingCopy(uri) }
-        // a chat or mail app's file: its copy stays while it is in Recent, which reopens it (#476)
+        // a chat or mail app's file: its copy stays while it is open, then goes with its Recent entry (#881)
         if (reason == io.github.artcraftandroid.pdfcraft.engine.InPlaceReason.ONE_VISIT) files.markOneVisit(uri)
         io.github.artcraftandroid.pdfcraft.engine.OpenTiming.milestone("working_copy_ready", openStartedAt, bytes = file.length())
         Diag.event(DiagArea.Open, "open_source", "doc" to settings.diagDoc, "mode" to "copy", "reason" to reason, "bytes" to file.length())
@@ -514,8 +514,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             val access = source?.let { withContext(Dispatchers.IO) { files.writeAccess(it) } }
             doc.writable = access == null || access in io.github.artcraftandroid.pdfcraft.engine.WriteAccess.WRITABLE
             if (!doc.writable) doc.readOnlyReason = access
+            // a chat or mail app's file is in no folder of the phone: Save to Downloads is offered (#881)
+            doc.onlyInApp = lent == null && source != null && withContext(Dispatchers.IO) { files.isOneVisitCopy(source) }
             // why a document can or can't be saved where it is (#491)
-            Diag.event(DiagArea.Open, "source_access", "doc" to doc.diagNumber, "access" to access, "writable" to doc.writable, "provider" to source?.let { files.providerKind(it) }, "from_other_app" to fromOtherApp)
+            Diag.event(DiagArea.Open, "source_access", "doc" to doc.diagNumber, "access" to access, "writable" to doc.writable, "provider" to source?.let { files.providerKind(it) }, "from_other_app" to fromOtherApp, "only_in_app" to doc.onlyInApp)
             doc.notWrittenBack = source?.let { withContext(Dispatchers.IO) { files.hasPendingWriteBack(it) } } ?: false
             io.github.artcraftandroid.pdfcraft.engine.OpenTiming.milestone("source_access_ready", openStartedAt)
             doc.controller.nightMode = settings.savedNightMode
@@ -669,6 +671,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                     readOnlyPrompt = doc
                     return@withLock
                 }
+                forgetOneVisitCopy(doc)
                 document = null
                 settings.readingMode = false
                 val next = tabs.closed(doc)
@@ -743,13 +746,14 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         readOnlyPrompt = null
         resolvingReadOnly = true
         if (saveCopy) {
-            sharing.saveCopyAs(doc, then = {
+            val closeAfter = {
                 // The saved copy finished. Close only after excluding concurrent opens.
                 viewModelScope.launch {
                     try {
                         openMutex.withLock {
                             if (document !== doc) return@withLock
                             closeQuietly(eng, doc)
+                            forgetOneVisitCopy(doc)
                             document = null
                             val next = tabs.closed(doc)
                             refreshRecents()
@@ -759,7 +763,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                         resolvingReadOnly = false
                     }
                 }
-            })
+                Unit
+            }
+            // a chat or mail app's file goes to Downloads, then PdfCraft's copy goes (#881)
+            if (doc.onlyInApp) sharing.saveToDownloads(doc, then = closeAfter) else sharing.saveCopyAs(doc, then = closeAfter)
         } else {
             viewModelScope.launch {
                 try {
@@ -768,7 +775,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                         // Explicit Discard, never automatic cleanup: preserve file recovery
                         // until the user confirms and the native document has closed.
                         closeQuietly(eng, doc, discarded = true)
-                        doc.source?.let { src ->
+                        // a chat or mail app's file: its copy and Recent entry go as it closes (#881)
+                        if (forgetOneVisitCopy(doc)) Unit else doc.source?.let { src ->
                             val discarded = withContext(Dispatchers.IO) {
                                 runCatching { files.discardWorkingCopy(src) }
                                     .onFailure { fail(it.userMessage) }
@@ -830,6 +838,24 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             doc.source?.let { src -> files.size(src)?.let { size -> recents.update(src.toString()) { it.copy(size = size) } } }
         }
         closeQuietly(eng, doc)
+        return true
+    }
+
+    /**
+     * The owner's choice (#881): a file a chat or mail app sent is kept in PdfCraft only while it
+     * is open. When it closes unsaved to Downloads, its copy is deleted and it leaves Recent, so
+     * the app's storage doesn't grow; it opens again from the app that sent it. Returns whether
+     * [doc] was such a file.
+     */
+    internal suspend fun forgetOneVisitCopy(doc: OpenDocument): Boolean {
+        val src = doc.source ?: return false
+        if (!doc.onlyInApp) return false
+        val bytes = withContext(Dispatchers.IO) {
+            val removed = runCatching { files.discardOneVisitCopy(src, force = !doc.writable) }.getOrDefault(-1L)
+            recents.remove(setOf(src.toString()))
+            removed
+        }
+        Diag.event(DiagArea.Save, "one_visit_forgotten", "doc" to doc.diagNumber, "bytes" to bytes)
         return true
     }
 
@@ -1119,6 +1145,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
      */
     fun saveNow(doc: OpenDocument, trigger: String = "save_now") {
         if (doc.saving) return
+        // a chat or mail app's file goes to Downloads, the place it can be kept (#881)
+        if (doc.onlyInApp && !doc.writable) {
+            sharing.saveToDownloads(doc)
+            return
+        }
         if (!doc.writable && doc.source != null) {
             sharing.saveCopyAs(doc)
             return

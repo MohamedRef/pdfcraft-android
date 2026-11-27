@@ -609,7 +609,10 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         if (vm.sharing.readAloud == null && vm.editor.fieldActions == null) Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter).then(if (vm.editor.editing != null) Modifier.imePadding() else Modifier)) {
             vm.tools.success?.let { SuccessBannerView(it, onClose = { vm.tools.success = null }) }
             // edits that can't reach the original: said as soon as there are any, not only on leaving (#191)
-            if (showReadOnlyNotice(doc.writable, doc.source != null, doc.info.dirty || doc.notWrittenBack, doc.readOnlyNoticeClosed)) {
+            // a chat or mail app's file is only PdfCraft's copy: Save to Downloads puts it in the phone's files (#881)
+            if (showOnlyInAppNotice(doc.onlyInApp, doc.onlyInAppNoticeClosed)) {
+                OnlyInAppNotice(onSave = { vm.sharing.saveToDownloads(doc) }, onClose = { doc.onlyInAppNoticeClosed = true })
+            } else if (showReadOnlyNotice(doc.writable, doc.source != null, doc.info.dirty || doc.notWrittenBack, doc.readOnlyNoticeClosed)) {
                 ReadOnlyNotice(onSaveCopy = { vm.sharing.saveCopyAs(doc) }, onClose = { doc.readOnlyNoticeClosed = true })
             }
             AnimatedVisibility(
@@ -968,20 +971,33 @@ private fun SuccessBannerView(b: io.github.artcraftandroid.pdfcraft.ui.SuccessBa
 internal fun showReadOnlyNotice(writable: Boolean, hasSource: Boolean, edited: Boolean, closed: Boolean): Boolean =
     !writable && hasSource && edited && !closed
 
+/** Whether the viewer says that a chat or mail app's file is in no folder of the phone yet (#881). */
+internal fun showOnlyInAppNotice(onlyInApp: Boolean, closed: Boolean): Boolean = onlyInApp && !closed
+
+/** Over the bar: the file another app sent is only PdfCraft's copy; Save to Downloads keeps it in the phone's files (#881). */
+@Composable
+private fun OnlyInAppNotice(onSave: () -> Unit, onClose: () -> Unit) =
+    FileNotice(LucideIcons.FileDown, stringResource(R.string.viewer_only_in_app_notice), stringResource(R.string.common_save_downloads), onSave, onClose)
+
 /** Over the bar: changes stay in PdfCraft because the original can't be written; Save a copy keeps them. */
 @Composable
-private fun ReadOnlyNotice(onSaveCopy: () -> Unit, onClose: () -> Unit) {
+private fun ReadOnlyNotice(onSaveCopy: () -> Unit, onClose: () -> Unit) =
+    FileNotice(LucideIcons.TriangleAlert, stringResource(R.string.viewer_read_only_notice), stringResource(R.string.common_save_copy), onSaveCopy, onClose)
+
+/** A notice over the bar about where the file is: [message], its [action] and a close button. */
+@Composable
+private fun FileNotice(icon: androidx.compose.ui.graphics.vector.ImageVector, message: String, action: String, onAction: () -> Unit, onClose: () -> Unit) {
     val c = pdfColors
     Column(Modifier.fillMaxWidth().background(c.surfaceRaised).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.Top) {
-            Icon(LucideIcons.TriangleAlert, null, tint = c.icon, modifier = Modifier.padding(top = 2.dp).size(22.dp))
+            Icon(icon, null, tint = c.icon, modifier = Modifier.padding(top = 2.dp).size(22.dp))
             Spacer(Modifier.width(14.dp))
-            Text(stringResource(R.string.viewer_read_only_notice), color = c.text, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
+            Text(message, color = c.text, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
             BarIcon(LucideIcons.X, stringResource(R.string.viewer_close), onClose, size = 40.dp)
         }
         Text(
-            stringResource(R.string.common_save_copy), color = c.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.align(Alignment.End).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onSaveCopy).padding(horizontal = 24.dp, vertical = 12.dp),
+            action, color = c.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.align(Alignment.End).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onAction).padding(horizontal = 24.dp, vertical = 12.dp),
         )
     }
 }

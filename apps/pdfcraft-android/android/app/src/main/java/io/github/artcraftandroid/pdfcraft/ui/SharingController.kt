@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.first
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
+import io.github.artcraftandroid.pdfcraft.engine.DocumentFiles
 
 class SharingController internal constructor(private val vm: AppViewModel) {
     private val app: Application get() = vm.getApplication()
@@ -506,18 +507,7 @@ class SharingController internal constructor(private val vm: AppViewModel) {
                 // The Save a copy picker, onPause and auto-save must never race over
                 // the same local PDF; only the successful copy may clear the marker.
                 vm.saveMutex.withLock {
-                    if (doc.info.dirty) {
-                        // The working copy now holds edits its original lacks: mark it first and
-                        // keep it owed to the original, as any save does (#103).
-                        vm.markBeforeWorkingCopyChanges(doc)
-                        val out = vm.engine?.tool("doc_save", mapOf("doc" to doc.id))
-                        // an in-place original takes only appended revisions while open (#453)
-                        doc.lent?.saved(out?.optBoolean("incremental", false) ?: false)
-                        if (doc.source != null) doc.notWrittenBack = true
-                        // a file edited in place has just been written
-                        doc.source?.takeIf { it.scheme == "file" && File(requireNotNull(it.path)).canonicalPath == doc.file.canonicalPath }
-                            ?.let { doc.wroteOriginal = true }
-                    }
+                    saveWorkingCopy(doc)
                     withContext(Dispatchers.IO) {
                         vm.files.writeBack(vm.savedFile(doc, "save_copy"), target)
                         if (then != null) doc.source?.let { vm.files.clearPendingWriteBack(it) }
@@ -546,12 +536,80 @@ class SharingController internal constructor(private val vm: AppViewModel) {
         }
     }
 
+    /** Write [doc]'s unsaved changes to its working file, owed to its original (#103). The caller holds the save lock. */
+    private suspend fun saveWorkingCopy(doc: OpenDocument) {
+        if (!doc.info.dirty) return
+        // The working copy now holds edits its original lacks: mark it first and
+        // keep it owed to the original, as any save does (#103).
+        vm.markBeforeWorkingCopyChanges(doc)
+        val out = vm.engine?.tool("doc_save", mapOf("doc" to doc.id))
+        // an in-place original takes only appended revisions while open (#453)
+        doc.lent?.saved(out?.optBoolean("incremental", false) ?: false)
+        if (doc.source != null) doc.notWrittenBack = true
+        // a file edited in place has just been written
+        doc.source?.takeIf { it.scheme == "file" && File(requireNotNull(it.path)).canonicalPath == doc.file.canonicalPath }
+            ?.let { doc.wroteOriginal = true }
+    }
+
+    /**
+     * Save to Downloads (#881), as Google Drive's viewer offers: a file a chat or mail app sent
+     * lives only in PdfCraft's own copy, so it goes into the phone's Downloads with every change,
+     * no permission needed. The viewer then goes on in that file (or, with [then], the document
+     * closes), and PdfCraft's copy and the chat app's entry in Recent are removed, so the app's
+     * storage doesn't grow.
+     */
+    fun saveToDownloads(doc: OpenDocument, then: (() -> Unit)? = null) {
+        if (doc.saving) return
+        // Draw's strokes are the document's too
+        if (doc.controller.tool == ViewerTool.Draw) doc.commitTool?.invoke()
+        val src = doc.source
+        doc.holdWriteBack = true
+        vm.viewModelScope.launch {
+            val started = android.os.SystemClock.elapsedRealtime()
+            try {
+                val target = vm.saveMutex.withLock {
+                    saveWorkingCopy(doc)
+                    val file = vm.savedFile(doc, "save_downloads")
+                    val uri = withContext(Dispatchers.IO) { vm.files.saveToDownloads(file, DocumentFiles.safeName(doc.name)) }
+                    // every change is in Downloads now: nothing is owed to the chat app's file
+                    withContext(Dispatchers.IO) { src?.let { runCatching { vm.files.clearPendingWriteBack(it) } } }
+                    doc.notWrittenBack = false
+                    Diag.event(DiagArea.Save, "save_downloads", "doc" to doc.diagNumber, "bytes" to file.length(), "ms" to android.os.SystemClock.elapsedRealtime() - started)
+                    uri
+                }
+                if (then != null) {
+                    // closing: the copy and Recent entry go as the document closes (#881)
+                    vm.tell(text(R.string.msg_saved_downloads, doc.name))
+                    then()
+                    return@launch
+                }
+                if (src == null) {
+                    doc.holdWriteBack = false
+                    vm.tell(text(R.string.msg_saved_downloads, doc.name))
+                    return@launch
+                }
+                // the chat app's address can't be reached again: Recent lists the Downloads file instead
+                withContext(Dispatchers.IO) { vm.recents.remove(setOf(src.toString())) }
+                continueInCopy(doc, target, R.string.msg_saved_downloads_continues)
+            } catch (e: Exception) {
+                doc.holdWriteBack = false
+                Diag.failure(DiagArea.Save, "save_downloads", e)
+                // the close's question comes back rather than losing the changes
+                if (then != null && vm.resolvingReadOnly) {
+                    vm.readOnlyPrompt = doc
+                    vm.resolvingReadOnly = false
+                }
+                vm.fail(e.userMessage)
+            }
+        }
+    }
+
     /**
      * Save a copy is "save as" (#190): [target] now holds every change, so the viewer goes on in it
      * and [doc]'s original is left as it was opened, unless an earlier save of this visit already
      * wrote it (then the message says so).
      */
-    private suspend fun continueInCopy(doc: OpenDocument, target: Uri) {
+    private suspend fun continueInCopy(doc: OpenDocument, target: Uri, message: Int? = null) {
         val eng = vm.engine ?: return
         val src = doc.source ?: return
         var left = false
@@ -579,7 +637,7 @@ class SharingController internal constructor(private val vm: AppViewModel) {
         if (!left) return
         vm.open(target)
         val name = withContext(Dispatchers.IO) { runCatching { vm.files.displayName(target) }.getOrDefault("") }
-        vm.tell(text(if (doc.wroteOriginal) R.string.msg_copy_continues_saved_before else R.string.msg_copy_continues, name))
+        vm.tell(text(message ?: if (doc.wroteOriginal) R.string.msg_copy_continues_saved_before else R.string.msg_copy_continues, name))
     }
 
     /** Export PDF (to Word, RTF, Excel, PowerPoint, or images of its pages). */
