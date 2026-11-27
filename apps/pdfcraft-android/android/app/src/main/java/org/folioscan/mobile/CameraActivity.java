@@ -1431,7 +1431,7 @@ public final class CameraActivity extends Activity {
                 BookTurn.Observation observed=null;
                 boolean failed=false;
                 try {
-                    observed=BookTurn.observe(getAssets(),full);
+                    observed=BookTurn.observe(this,full);
                 } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
                     android.util.Log.w("PdfCraftScan","Could not analyze the book frame",error);
                     failed=true;

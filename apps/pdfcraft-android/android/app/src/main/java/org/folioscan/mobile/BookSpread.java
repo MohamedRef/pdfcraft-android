@@ -16,13 +16,13 @@ final class BookSpread {
     int w = width >= height ? Math.min(600, width) : (int)(width * scale);
     int h = height >= width ? Math.min(600, height) : (int)(height * scale);
     if (w < 10 || h < 10) return null;
+    if (!LearnedCorners.available(context)) return FolioRust.bookLeaves(source, w, h, BookScanFacts.options(context).getBookGutter());
     io.github.artcraftandroid.pdfcraft.core.ScanBorderNetwork network = RustBorderNetwork.get(context);
     byte[] edge;
     if (network != null) {
       edge = RustBorderNetwork.bookOuterMask(network, source, w, h);
       if (edge.length != w * h) return null;
     } else {
-      if (!LearnedCorners.available(context)) return FolioRust.bookLeaves(source, w, h, BookScanFacts.options(context).getBookGutter());
       float[] input = LearnedCorners.prepareBook(source, w, h);
       float[] prediction = ProCpu.forwardCpu(context.getAssets(), "page-border", input, 0, 4);
       int side = (int)Math.sqrt(prediction.length / 2);

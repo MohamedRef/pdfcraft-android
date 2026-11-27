@@ -48,7 +48,7 @@ final class CurvedOutline {
     Bitmap result = null;
     try {
       if (!rectifyPage(source, crop, flat)) return null;
-      result = PagePrewarp.correct(context.getAssets(), flat, false, enlarge ? 1 : 4, fillMargins).image;
+      result = PagePrewarp.correct(context, flat, false, enlarge ? 1 : 4, fillMargins).image;
       return result;
     } finally {
       if (result != flat) flat.recycle();
@@ -62,7 +62,7 @@ final class CurvedOutline {
     if (mw < 2 || mh < 2) return null;
     float[] input = prepare(leaf, mw, mh);
     if (input == null) return null;
-    float[] mask = RustBookNetwork.curveOutlineIfAvailable(context.getAssets(), input);
+    float[] mask = RustBookNetwork.curveOutlineIfAvailable(context, input);
     if (mask == null) mask = ProCpu.forward(context.getAssets(), GRAPH, input, SIDE * SIDE);
     int[] contour = extract(mask, mw, mh, scale, w, h);
     if (contour == null) return null;

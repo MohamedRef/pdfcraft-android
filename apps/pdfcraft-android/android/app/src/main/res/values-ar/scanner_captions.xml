@@ -129,6 +129,16 @@
     <string name="scan_caption_import_images_from_gallery">استيراد صور من المعرض</string>
     <string name="scan_caption_import_images_or_pdf">استيراد صور أو ملف PDF</string>
     <string name="scan_caption_import_local_language_model">استيراد نموذج لغة محلي…</string>
+    <string name="scan_caption_local_scan_pack">بيانات المسح دون اتصال</string>
+    <string name="scan_caption_import_local_scan_pack">اختيار حزمة بيانات المسح…</string>
+    <string name="scan_caption_choose_local_scan_pack">اختيار حزمة بيانات مسح دون اتصال</string>
+    <string name="scan_caption_importing_local_scan_pack">جارٍ استيراد بيانات المسح…</string>
+    <string name="scan_caption_checking_scan_pack">جارٍ التحقق من بيانات المسح…</string>
+    <string name="scan_caption_scan_pack_installed_status">بيانات المسح دون اتصال مثبّتة</string>
+    <string name="scan_caption_scan_pack_not_installed">لا توجد حزمة بيانات مسح مثبّتة</string>
+    <string name="scan_caption_scan_pack_installed">تم تثبيت بيانات المسح دون اتصال بنجاح.</string>
+    <string name="scan_caption_could_not_open_scan_pack">تعذّر فتح الملف المحدد.</string>
+    <string name="scan_caption_scan_pack_install_incomplete">تعذّر إكمال تثبيت حزمة بيانات المسح.</string>
     <string name="scan_caption_import_pdf">استيراد PDF</string>
     <string name="scan_caption_importing_local_language_model">جارٍ استيراد نموذج اللغة…</string>
     <string name="scan_caption_insert_saved">إدراج توقيع محفوظ</string>
@@ -268,6 +278,7 @@
     <string name="scan_caption_live_filter">معاينة الفلتر أثناء التصوير</string>
     <string name="scan_lab_capture_card">عرض الصفحة بعد القص وتطبيق الفلتر عند التصوير</string>
     <string name="scan_lab_model_camera_bounds">استخدام نموذج كشف الورق في إطار الكاميرا والقص</string>
+    <string name="scan_lab_use_imported_scan_pack">استخدام حزمة المسح المستوردة</string>
     <string name="scan_caption_magic_flatten">فرد الصفحة</string>
     <string name="scan_caption_magic_fill">ملء الهوامش</string>
     <string name="scan_caption_magic_remove_fingers">إزالة الأصابع</string>

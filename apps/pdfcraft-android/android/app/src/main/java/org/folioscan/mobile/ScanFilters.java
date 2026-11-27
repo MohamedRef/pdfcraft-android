@@ -71,7 +71,7 @@ public final class ScanFilters {
 
     static Bitmap applyMagicColor(Bitmap image, int selector) {
         // An unset local preference reads AppConfigJson.enhance_with_sharpen, initially 0.
-        if (selector == FAST_MAGIC_COLOR && learnedAvailable()) return ProPipeline.magicColor(app.getAssets(), image, false);
+        if (selector == FAST_MAGIC_COLOR && learnedAvailable()) return ProPipeline.magicColor(app, image, false);
         FolioRust.apply(image, selector);
         return image;
     }
@@ -125,11 +125,11 @@ public final class ScanFilters {
                 image = applyMagicColor(image, magicColorSelector(fastestCpuKHz()));
                 break;
             case 3:
-                if (learnedAvailable()) image = ProPipeline.magicPro(app.getAssets(), image, magicOptions);
+                if (learnedAvailable()) image = ProPipeline.magicPro(app, image, magicOptions);
                 else FolioRust.applyMagicPro(image, MagicProOptions.removeFingers(preset, magicOptions));
                 break;
             case 7:
-                Bitmap recovered = learnedAvailable() ? LegacyShadow.renderRecoveredClass(app.getAssets(), image) : null;
+                Bitmap recovered = learnedAvailable() ? LegacyShadow.renderRecoveredClass(app, image) : null;
                 if (recovered != null) image = recovered;
                 else FolioRust.apply(image, preset);
                 break;

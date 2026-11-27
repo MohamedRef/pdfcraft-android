@@ -1,5 +1,8 @@
 #include "page_field.hpp"
 #include "page_background.hpp"
+#ifdef PDFCRAFT_PUBLIC_OPENCV
+#include <opencv2/photo.hpp>
+#endif
 
 namespace folio_book {
 using folio::area;
@@ -7,16 +10,20 @@ using folio_page::header;
 using folio_page::grid;
 using folio_page::samples;
 using Bytes = std::vector<uint8_t>;
+#ifndef PDFCRAFT_PUBLIC_OPENCV
 using folio_cv::ArrayView;
+#endif
 using folio_page::Scalar;
 
 extern "C" void cvDilate(const void*, void*, void*, int);
 extern "C" void cvAddWeighted(const void*,double,const void*,double,double,void*);
+#ifndef PDFCRAFT_PUBLIC_OPENCV
 void inpaint(const ArrayView&,const ArrayView&,const ArrayView&,double,int)
     asm("_ZN2cv7inpaintERKNS_11_InputArrayES2_RKNS_12_OutputArrayEdi");
 const ArrayView& noArray() asm("_ZN2cv7noArrayEv");
 void remap(const ArrayView&,const ArrayView&,const ArrayView&,const ArrayView&,int,int,const Scalar&)
     asm("_ZN2cv5remapERKNS_11_InputArrayERKNS_12_OutputArrayES2_S2_iiRKNS_7Scalar_IdEE");
+#endif
 
 Bytes maskBytes(JNIEnv* env,jbyteArray mask,size_t count) {
     folio::require(mask && size_t(env->GetArrayLength(mask))==count,"Invalid book mask");
@@ -40,9 +47,7 @@ Bytes resizeBytes(Bytes& pixels,int w,int h,int width,int height,int channels,in
     int type=8*(channels-1);
     auto src=header(w,h,type,pixels.data()),dst=header(width,height,type,smaller.data());
     if (scale>0 && std::nearbyint(w*scale)>=1 && std::nearbyint(h*scale)>=1) {
-        auto a=folio_cv::external(&src,false,true,0,nullptr),b=folio_cv::external(&dst,false,true,0,nullptr);
-        ArrayView in{0x1010000,0,&a,0,0},out{0x2010000,0,&b,0,0};
-        folio_cv::resizeImpl(in,out,{0,0},scale,scale,interp);
+        folio_cv::resizeScaled(src,dst,scale,interp);
     } else cvResize(&src,&dst,interp);
     return smaller;
 }
@@ -57,10 +62,15 @@ void repairExterior(folio::BitmapPixels& leaf,Bytes& mask) {
     // Six centered 3x3 rectangular dilations have the same support as one 13x13 rectangle.
     cvDilate(&m,&d,nullptr,6);
     auto s=header(sw,sh,16,smallColor.data()),f=header(sw,sh,16,fixed.data());
+#ifdef PDFCRAFT_PUBLIC_OPENCV
+    auto target=folio_cv::view(f);
+    cv::inpaint(folio_cv::view(s),folio_cv::view(d),target,5.0,cv::INPAINT_TELEA);
+#else
     auto sm=folio_cv::external(&s,false,true,0,nullptr),dm=folio_cv::external(&d,false,true,0,nullptr);
     auto fm=folio_cv::external(&f,false,true,0,nullptr);
     ArrayView source{0x1010000,0,&sm,0,0},outside{0x1010000,0,&dm,0,0},dest{0x2010000,0,&fm,0,0};
     inpaint(source,outside,dest,5.0,1);
+#endif
     folio_page::denoisePaper(fixed,sw,sh);
     auto full=resizeBytes(fixed,sw,sh,w,h,3,1);
     for (int y=0;y<h;y++) for (int x=0;x<w;x++) {
@@ -124,10 +134,16 @@ Bytes remapped(Bytes& source,int channels,int w,int h,PageMap& map,bool replicat
     Bytes dest(source.size());
     auto a=header(w,h,8*(channels-1),source.data()),b=header(w,h,8*(channels-1),dest.data());
     auto xy=header(w,h,13,map.xy.data());
+#ifdef PDFCRAFT_PUBLIC_OPENCV
+    auto dst=folio_cv::view(b);
+    cv::remap(folio_cv::view(a),dst,folio_cv::view(xy),cv::noArray(),cv::INTER_LINEAR,
+              replicate ? cv::BORDER_REPLICATE : cv::BORDER_CONSTANT);
+#else
     auto s=folio_cv::external(&a,false,true,0,nullptr),d=folio_cv::external(&b,false,true,0,nullptr);
     auto m=folio_cv::external(&xy,false,true,0,nullptr);
     ArrayView in{0x1010000,0,&s,0,0},out{0x2010000,0,&d,0,0},field{0x1010000,0,&m,0,0};
     remap(in,out,field,noArray(),1,replicate?1:0,Scalar{});
+#endif
     return dest;
 }
 jobject clipped(JNIEnv* env,Bytes& color,Bytes& inside,int w,int h) {

@@ -14,7 +14,7 @@ final class BookDewarp {
         if (prepared == null) throw new IllegalStateException("Cannot allocate a book leaf");
         try {
             prepare(prepared, outsideMask);
-            float[] planes = PageField.predict(context.getAssets(), prepared, trueModel, 1);
+            float[] planes = PageField.predict(context, prepared, trueModel, 1);
             return transform(prepared, outsideMask, planes, fillBackground);
         } finally {
             prepared.recycle();

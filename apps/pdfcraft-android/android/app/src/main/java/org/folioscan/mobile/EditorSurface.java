@@ -716,7 +716,7 @@ final class EditorSurface {
   private void showUnfilteredCrop() {
     final int previewPixels = previewPixels(photo);
     final boolean magicPro = page.filter == 3;
-    String key = page.file + "|" + page.corners + "|" + page.turns + "|" + page.filter + "|" + page.curvedCrop + "|" + page.magicOptions + "|" + previewPixels;
+    String key = page.file + "|" + page.corners + "|" + page.turns + "|" + page.filter + "|" + page.curvedCrop + "|" + page.magicOptions + "|" + previewPixels + ScanModelAssets.renderRecipe(a);
     if (key.equals(compareKey) && compareBitmap != null) {
       photo.setImageBitmap(compareBitmap);
       return;
@@ -869,7 +869,7 @@ final class EditorSurface {
     base.turns = neutral.turns;
     base.magicOptions = neutral.magicOptions & ~MagicProOptions.fingerBit(0);
     Map<Integer, ImageView> missing = new LinkedHashMap<>();
-    String key = neutral.file + "|" + neutral.corners + "|" + neutral.turns + "|" + neutral.curvedCrop + "|" + neutral.magicOptions + "|";
+    String key = neutral.file + "|" + neutral.corners + "|" + neutral.turns + "|" + neutral.curvedCrop + "|" + neutral.magicOptions + ScanModelAssets.renderRecipe(a) + "|";
     for (int preset : ScanFilters.DISPLAY_ORDER) {
       FrameLayout tile = new FrameLayout(a);
       tile.setContentDescription(ScanCaption.label(a, Images.FILTERS[preset]));

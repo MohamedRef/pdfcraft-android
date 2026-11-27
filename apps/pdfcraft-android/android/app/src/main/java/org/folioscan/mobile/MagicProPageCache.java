@@ -82,8 +82,10 @@ final class MagicProPageCache {
         File source = new File(store.photos, page.file);
         if (!source.isFile()) throw new IOException("Missing source page");
         // Store gives each source JPEG its own immutable name. A crop edit selects a different master.
+        String packRecipe = ScanModelAssets.renderRecipe(store.context);
         String key = digest(VERSION + "|" + source.getName() + "|" + source.length() + "|" +
-                            source.lastModified() + "|" + page.corners + "|" + MagicProOptions.forFilter(3, page.magicOptions) + ScanFilters.portableRecipe(store.context, 3));
+                            source.lastModified() + "|" + page.corners + "|" + MagicProOptions.forFilter(3, page.magicOptions) + ScanFilters.portableRecipe(store.context, 3)
+                            + packRecipe);
         File trim = new File(keyDir, key + "-trim.jpg"), pro = new File(keyDir, key + "-pro.jpg");
         File wanted = enhanced ? pro : trim;
         IOException invalid = null;
@@ -91,9 +93,9 @@ final class MagicProPageCache {
             try {
                 if (!wanted.isFile()) {
                     float[] corners = Images.corners(page.corners == null ? Store.FULL : page.corners);
-                    prepare(store.context, corners, PageJpeg.describe(source), trim, pro, enhanced, page.magicOptions);
-                    if (enhanced && !LearnedCorners.available(store.context))
-                        ProMasterFacts.record(store.context, source, corners, trim, pro);
+                    ScanModelAssets.Route route = prepare(store.context, corners, PageJpeg.describe(source), trim, pro,
+                            enhanced, page.magicOptions, packRecipe);
+                    if (route != null) ProMasterFacts.record(store.context, source, corners, trim, pro, route);
                     prune(keyDir, trim, pro);
                 }
                 T out = reader.read(wanted);
@@ -111,17 +113,17 @@ final class MagicProPageCache {
         File directory = new File(context.getCacheDir(), "scan-page-masters");
         Files.createDirectories(directory.toPath());
         String key = digest(VERSION + "|" + source.getCanonicalPath() + "|" + source.length() + "|" + source.lastModified() + "|" + Arrays.toString(corners));
-        String treatment = ScanFilters.portableRecipe(context, preset);
+        String packRecipe = ScanModelAssets.renderRecipe(context);
+        String treatment = ScanFilters.portableRecipe(context, preset) + packRecipe;
         if (!treatment.isEmpty()) key = digest(key + treatment);
         File trim = new File(directory, key + "-trim.jpg");
         File result = new File(directory, key + "-" + preset + "-" + strength + "-" + brightness + "-" + contrast + "-" + detail + ".jpg");
         if (!result.isFile()) {
             if (preset == 3 && strength == 100) {
                 File master = new File(directory, key + "-3-100-0-0-100.jpg");
-                boolean newMaster = !master.isFile();
-                prepare(context, corners, PageJpeg.describe(context, source), trim, master, true, MagicProOptions.DEFAULT);
-                if (newMaster && !LearnedCorners.available(context))
-                    ProMasterFacts.record(context, source, corners, trim, master);
+                ScanModelAssets.Route route = prepare(context, corners, PageJpeg.describe(context, source), trim, master,
+                        true, MagicProOptions.DEFAULT, packRecipe);
+                if (route != null) ProMasterFacts.record(context, source, corners, trim, master, route);
                 if (!master.equals(result)) {
                     Bitmap decoded = decodeMaster(context, master);
                     try {
@@ -177,9 +179,11 @@ final class MagicProPageCache {
         return image;
     }
 
-    private static void prepare(android.content.Context context, float[] corners, PageJpeg header, File trim, File pro,
-                                boolean enhanced, int magicOptions) throws IOException {
-        boolean comparison = LearnedCorners.available(context);
+    private static ScanModelAssets.Route prepare(android.content.Context context, float[] corners, PageJpeg header,
+                                File trim, File pro, boolean enhanced, int magicOptions, String packRecipe) throws IOException {
+        checkPackRecipe(context, packRecipe);
+        ScanModelAssets.Route route = ScanModelAssets.route(context);
+        boolean comparison = route.getLearned();
         if (!trim.isFile()) {
             File temp = File.createTempFile("encode-", ".jpg", trim.getParentFile());
             try {
@@ -192,11 +196,12 @@ final class MagicProPageCache {
                         Files.write(temp.toPath(), FolioRust.encodeTrimJpeg(image, geometry));
                     } finally { image.recycle(); }
                 }
+                checkPackRecipe(context, packRecipe);
                 Files.move(temp.toPath(), trim.toPath(), StandardCopyOption.ATOMIC_MOVE,
                            StandardCopyOption.REPLACE_EXISTING);
             } finally { Files.deleteIfExists(temp.toPath()); }
         }
-        if (!enhanced || pro.isFile()) return;
+        if (!enhanced || pro.isFile()) return null;
         Bitmap decoded;
         try { decoded = decodeMaster(context, trim); }
         catch (IllegalStateException | IOException corrupt) {
@@ -205,14 +210,21 @@ final class MagicProPageCache {
         }
         Bitmap output = decoded;
         try {
-            output = comparison ? ProPipeline.magicPro(context.getAssets(), decoded, magicOptions)
+            output = comparison ? ProPipeline.magicPro(context, decoded, magicOptions)
                                 : ScanFilters.apply(decoded, 3, 0, 0, Store.NEUTRAL_DETAIL, null, magicOptions);
             long pixels = (long) output.getWidth() * output.getHeight();
+            checkPackRecipe(context, packRecipe);
             save(pro, output, pixels <= 2_000_000L ? 70 : 60);
+            return route;
         } finally {
             if (output != decoded) output.recycle();
             decoded.recycle();
         }
+    }
+
+    private static void checkPackRecipe(android.content.Context context, String expected) throws IOException {
+        if (!expected.equals(ScanModelAssets.renderRecipe(context)))
+            throw new IOException("Imported scanner pack changed during rendering");
     }
 
     private static void save(File target, Bitmap page, int quality) throws IOException {
