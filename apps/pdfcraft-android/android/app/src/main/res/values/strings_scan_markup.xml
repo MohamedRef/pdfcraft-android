@@ -39,4 +39,5 @@
     <string name="scan_markup_stamp_own">Your own words…</string>
     <string name="scan_markup_stamp_change">Change stamp</string>
     <string name="scan_markup_stamp_delete">Delete stamp</string>
+    <string name="scan_markup_remove_any_hint">Rub over any of your marks to take it away: pens, shapes, text, stamps or erasing.</string>
 </resources>
