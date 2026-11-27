@@ -27,7 +27,7 @@
     <string name="scan_caption_back_to_scanner">Back to Scanner</string>
     <string name="scan_caption_batch">Batch</string>
     <string name="scan_caption_batch_scan">Batch scan</string>
-    <string name="scan_caption_blue">Blue</string>
+    <string name="scan_caption_blue_pen">Blue pen</string>
     <string name="scan_caption_book">Book</string>
     <string name="scan_caption_book_page_boundaries_drag_a_handle_to_adjust">Book page boundaries. Drag a handle to adjust.</string>
     <string name="scan_caption_brightness">Brightness</string>
@@ -91,6 +91,7 @@
     <string name="scan_caption_enhance">"Enhance  "</string>
     <string name="scan_caption_enhance_alt">Enhance</string>
     <string name="scan_caption_enhance_mode">Enhance Mode</string>
+    <string name="scan_caption_erase_rectangle">Erase rectangle</string>
     <string name="scan_caption_erase_settings">Erase settings</string>
     <string name="scan_caption_export_pages_as_separate_pdfs">Export Pages as Separate PDFs</string>
     <string name="scan_caption_extract_number">Extract text from page %1$d</string>
@@ -270,6 +271,7 @@
     <string name="scan_caption_view_saved_text">View saved text</string>
     <string name="scan_caption_whiteboard">Whiteboard</string>
     <string name="scan_caption_whiteboard_saves_the_cropped_page_in_its_original_colors_offline">Whiteboard saves the cropped page in its original colors offline.</string>
+    <string name="scan_caption_whiteout">Whiteout</string>
     <string name="scan_caption_word">Word</string>
     <string name="scan_caption_zoom">Zoom</string>
     <string name="scan_caption_zoom_in">Zoom in</string>
