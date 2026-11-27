@@ -21,7 +21,8 @@ final class PdfScanDocument {
 
     private PdfScanDocument(OutputStream out,int pages) {
         output=out;
-        offsets=new long[3+3*pages];
+        // Catalog, page tree, three objects a page, then the document information.
+        offsets=new long[4+3*pages];
     }
     private void bytes(byte[] data) throws IOException {
         output.write(data); position+=data.length;
@@ -47,7 +48,7 @@ final class PdfScanDocument {
             if (offsets[i]>9_999_999_999L) throw new IOException("PDF exceeds the classic xref limit");
             text(String.format(Locale.ROOT,"%010d 00000 n \n",offsets[i]));
         }
-        text("trailer\n<< /Size "+offsets.length+" /Root 1 0 R >>\nstartxref\n"+start+"\n%%EOF\n");
+        text("trailer\n<< /Size "+offsets.length+" /Root 1 0 R /Info "+(offsets.length-1)+" 0 R >>\nstartxref\n"+start+"\n%%EOF\n");
     }
     private static final class Raster {
         final byte[] jpeg;
@@ -112,6 +113,8 @@ final class PdfScanDocument {
             pdf.stream(id+2,"/Type /XObject /Subtype /Image /Width "+page.width+" /Height "+page.height+
                     " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode",page.jpeg);
         }
+        // Names the draft the PDF was made from, so the viewer's Edit as scan reopens it (#877).
+        pdf.object(pdf.offsets.length-1,"<< /"+ScanArchive.LINK_KEY+" ("+ScanArchive.link(pages.get(0).doc)+") >>");
         pdf.finish();
         return rasterBytes;
     }

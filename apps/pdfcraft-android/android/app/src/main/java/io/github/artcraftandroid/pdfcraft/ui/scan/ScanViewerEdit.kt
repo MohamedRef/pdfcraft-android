@@ -9,17 +9,10 @@ import io.github.artcraftandroid.pdfcraft.ui.ScanSession
  * the desktop.
  */
 
-/** The custom document property (/Info) that names the kept scan a PDF was made from. */
-internal const val SCAN_LINK_KEY = "PdfCraftScan"
-
 /** A kept scan's id as [ScanRecentStore] makes it: `scan-<millis>-<n>`. Nothing else is taken from a file. */
 private val SCAN_ID = Regex("scan-[0-9]{1,19}-[0-9]{1,9}")
 
 internal fun scanLinkIdValid(id: String?): Boolean = id != null && SCAN_ID.matches(id)
-
-/** The kept scan [custom] (a PDF's custom properties, name to value) names; null for a PDF that is not one. */
-internal fun scanLinkId(custom: List<Pair<String, String>>): String? =
-    custom.firstOrNull { it.first == SCAN_LINK_KEY }?.second?.trim()?.takeIf(::scanLinkIdValid)
 
 /** Why a PDF's page cannot be edited as its scan; null when it can. */
 internal enum class ScanEditRefusal(val id: String) {
@@ -127,23 +120,6 @@ internal fun ScanReplacePlan.at(firstPage: Int): ScanReplacePlan {
         },
         inPlace, changed.map { it + d }, moved.map { it + d },
     )
-}
-
-/** The least share of the page one picture must cover to be edited as a scan. */
-internal const val SCAN_PICTURE_COVER = 0.9f
-
-/**
- * Whether a page whose pictures' boxes are [rects] (points: x0, y0, x1, y1) is one picture covering
- * the page ([width] × [height] points), so it can be edited as a scan: exactly one picture, over
- * at least [SCAN_PICTURE_COVER] of the page's area (the part inside the page).
- */
-internal fun scanPictureCovers(rects: List<FloatArray>, width: Float, height: Float): Boolean {
-    if (rects.size != 1 || width <= 0f || height <= 0f) return false
-    val r = rects[0]
-    if (r.size < 4) return false
-    val w = (minOf(maxOf(r[0], r[2]), width) - maxOf(minOf(r[0], r[2]), 0f)).coerceAtLeast(0f)
-    val h = (minOf(maxOf(r[1], r[3]), height) - maxOf(minOf(r[1], r[3]), 0f)).coerceAtLeast(0f)
-    return w * h >= SCAN_PICTURE_COVER * width * height
 }
 
 /** The comments to ask about before Done: those on [moved] pages ([commentPages] are each comment's page, from 1). */

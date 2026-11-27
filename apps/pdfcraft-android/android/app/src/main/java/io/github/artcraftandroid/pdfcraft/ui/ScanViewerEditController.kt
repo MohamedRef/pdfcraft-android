@@ -19,11 +19,9 @@ import io.github.artcraftandroid.pdfcraft.ui.scan.ScanReplacePlan
 import io.github.artcraftandroid.pdfcraft.ui.scan.ScanReplaceStep
 import io.github.artcraftandroid.pdfcraft.ui.scan.at
 import io.github.artcraftandroid.pdfcraft.ui.scan.scanApplyOrUndo
-import io.github.artcraftandroid.pdfcraft.ui.scan.scanPictureCovers
 import io.github.artcraftandroid.pdfcraft.ui.scan.scanCommentsOnMoved
 import io.github.artcraftandroid.pdfcraft.ui.scan.scanEditRefusal
 import io.github.artcraftandroid.pdfcraft.ui.scan.scanEditSignature
-import io.github.artcraftandroid.pdfcraft.ui.scan.scanLinkId
 import io.github.artcraftandroid.pdfcraft.ui.scan.scanReplaceDiag
 import io.github.artcraftandroid.pdfcraft.ui.scan.scanReplacePlan
 import io.github.artcraftandroid.pdfcraft.ui.scan.scanViewerEditDiag
