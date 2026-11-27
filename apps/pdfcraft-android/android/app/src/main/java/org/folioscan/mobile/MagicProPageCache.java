@@ -75,18 +75,56 @@ final class MagicProPageCache {
 
     private interface Reader<T> { T read(File file) throws IOException; }
 
-    private static synchronized <T> T fromMaster(Store store, Store.Page page, boolean enhanced,
-                                                Reader<T> reader) throws IOException {
+    /** This page's cached masters: {trim, pro}. The name changes with anything that changes them. */
+    private static File[] masters(Store store, Store.Page page) throws IOException {
         File keyDir = new File(store.context.getCacheDir(), "magic-pro");
-        Files.createDirectories(keyDir.toPath());
         File source = new File(store.photos, page.file);
         if (!source.isFile()) throw new IOException("Missing source page");
         // Store gives each source JPEG its own immutable name. A crop edit selects a different master.
-        String packRecipe = ScanModelAssets.renderRecipe(store.context);
         String key = digest(VERSION + "|" + source.getName() + "|" + source.length() + "|" +
                             source.lastModified() + "|" + page.corners + "|" + MagicProOptions.forFilter(3, page.magicOptions) + ScanFilters.portableRecipe(store.context, 3)
-                            + packRecipe);
-        File trim = new File(keyDir, key + "-trim.jpg"), pro = new File(keyDir, key + "-pro.jpg");
+                            + ScanModelAssets.renderRecipe(store.context));
+        return new File[] {new File(keyDir, key + "-trim.jpg"), new File(keyDir, key + "-pro.jpg")};
+    }
+
+    /** Whether this page's finished Magic Pro master is already on disk, so showing it is a decode. */
+    static boolean ready(Store store, Store.Page page) {
+        try {
+            return page.filter == 3 && useMaster(store, page) && masters(store, page)[1].isFile();
+        } catch (IOException | RuntimeException missing) {
+            return false;
+        }
+    }
+
+    /**
+     * A master already on disk is read without waiting for the lock (#849): masters are written
+     * to a temporary file and moved into place, so one that exists is whole. While a batch is being
+     * made, opening a finished page no longer waits behind the next page's 2 to 3 s master.
+     */
+    private static <T> T fromMaster(Store store, Store.Page page, boolean enhanced,
+                                    Reader<T> reader) throws IOException {
+        File[] files = masters(store, page);
+        File ready = enhanced ? files[1] : files[0];
+        if (ready.isFile()) {
+            try {
+                T out = reader.read(ready);
+                ready.setLastModified(System.currentTimeMillis());
+                return out;
+            } catch (IOException pruned) {
+                // made again below, under the lock
+            }
+        }
+        return fromMasterLocked(store, page, enhanced, reader);
+    }
+
+    private static synchronized <T> T fromMasterLocked(Store store, Store.Page page, boolean enhanced,
+                                                       Reader<T> reader) throws IOException {
+        File keyDir = new File(store.context.getCacheDir(), "magic-pro");
+        Files.createDirectories(keyDir.toPath());
+        File source = new File(store.photos, page.file);
+        String packRecipe = ScanModelAssets.renderRecipe(store.context);
+        File[] files = masters(store, page);
+        File trim = files[0], pro = files[1];
         File wanted = enhanced ? pro : trim;
         IOException invalid = null;
         for (int attempt = 0; attempt < 2; attempt++) {

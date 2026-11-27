@@ -1,5 +1,16 @@
 # Scanner: handover
 
+## Finished pages stay made (#849)
+
+The owner (0.0.52-beta, while an import was still being made) saw every page made again after opening one page and going back, and a finished page made again when opened. In the log, about 14 masters were made, then 12 again for the same page sizes, right after a `magic_pro_options` save. The second pass ran finger removal on every page; the first pass mostly did not. So the pages' options changed, and with them every `MagicProPageCache` key. Apply to All Pages is remembered ticked (#831), and Done or back copied the opened page's look onto every page that differed, even with nothing changed. `EditorSurface.leavePropagates` now copies an unchanged look only when the box was ticked on this visit (`allTickedHere`); a changed look still goes to all pages as before, and Batch Edit is unchanged.
+
+Also:
+- A master already on disk is read without the `MagicProPageCache` lock. Masters are moved into place whole, so an existing one is complete. Opening a finished page no longer waits behind the next page's 2 to 4 s build, and the editor skips its quick draft when `MagicProPageCache.ready` holds.
+- Grid pictures are kept on disk in `cacheDir/scan-tiles` (`TileCache`, 80 MB cap). The tile token now also carries crop, turns, curve and markup, so an edited page gets a new picture. Coming back to the grid shows finished pages at once and carries on with the rest, with the progress line.
+- The memory tile cache is sized from the heap (24 to 64 MB).
+
+Not yet run on a phone.
+
 ## The scanner follows dark mode (#844)
 
 The owner (0.0.51-beta) saw the scanner stay light while the app follows the phone's dark mode. `ScanTheme` reads Preferences ▸ Theme (the `theme` key in the `app` preferences: System, Light or Dark; System follows the phone's night mode). `ScanActivity.onCreate` switches to `PdfCraftScanThemeDark` when dark, so the window and the scanner's AlertDialogs are dark too. The document (grid) screen and the scanner settings take their text, screen, grid and bar colours from `a.theme` instead of fixed white and near-black. Page tiles keep a white background, since they are paper. The editor, crop, markup and camera screens were already dark and are unchanged. Not yet run on a phone.
@@ -13,7 +24,7 @@ Checked on:
 - page 04 with dim, uneven lighting simulated: the 0.0.51 search found the thumb but filled 0, the new one fills it, and Magic Pro then leaves clean white paper;
 - a test photo `a_bright_thumb_on_a_dim_unevenly_lit_photo_is_found_and_filled`: the 0.0.51 search fills 0, the new one fills 1, and a page without a finger stays byte for byte.
 
-On the owner's original photos of pages 04 and 05 (2026-11-27, kept outside the repository, straightened by hand), the 0.0.51 search found each thumb but filled neither; the new one fills both, and Magic Pro then leaves white paper where they were. Not yet run on a phone, where the crop is the app's own.
+On the owner's original photos of pages 04 and 05 (2026-11-27, kept outside the repository, straightened by hand), the 0.0.51 search found each thumb but filled neither; the new one fills both, and Magic Pro then leaves white paper where they were. On the owner's phone (0.0.52-beta, 2026-11-27) the fingers are removed.
 
 ## Several imported photos open the page grid (#840)
 
@@ -272,8 +283,9 @@ Sources include Burie et al., ICDAR 2015, and Nayef et al., CBDAR 2015. [SmartDo
 | #834 | Grid tiles show a straightened first picture at once and the made page when ready; one render per tile, failures logged | Done in code | #837 | A phone check by the owner |
 | #828 | Each Magic Pro master logs its stage times (`pro_master_stages`: trim, decode, look, save) and finger removal its ms; measurement only, speed fix waits for a phone log | Logging in code | #839 | A phone log from the new beta |
 | #840 | Importing several photos opens the page grid, makes every page in order with a spinner per tile and a progress line, then the user picks Crop, Filters or Batch Edit | Done in code | #841 | A phone check by the owner |
-| #842 | Fingers searched on an evened-out copy of the photo (paper left grey, skin allowed brighter than paper) and filled on the photo; 0.0.51 found none | Done in code | #843 | The owner's original photos of pages 04 and 05, then a phone check |
+| #842 | Fingers searched on an evened-out copy of the photo (paper left grey, skin allowed brighter than paper) and filled on the photo; 0.0.51 found none | Done, checked on the owner's phone (0.0.52, 2026-11-27) | #843 | Nothing |
 | #844 | Scanner document screen, settings and dialogs follow Preferences ▸ Theme and the phone's dark mode | Done in code | #845 | The owner's look on a phone in dark mode |
+| #849 | Leaving an unchanged page no longer copies its options to all pages; finished masters read without the lock; grid pictures kept on disk | Done in code | this PR | The owner opens a finished page during a batch and goes back |
 
 "Core done" means the code and its tests are merged and the issue's acceptance items that need
 the owner's phone or his test set are open. Each issue has a comment saying the same in detail.

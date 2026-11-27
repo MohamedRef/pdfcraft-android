@@ -28,6 +28,8 @@ final class EditorSurface {
   int screen;
   int channel = 0;
   boolean applyAll;
+  /** Apply to All Pages was ticked on this visit, so Done may copy an unchanged look (#849). */
+  boolean allTickedHere;
   boolean batchEdit;
   int cropTurns;
   int cropReturn = EDIT;
@@ -67,6 +69,7 @@ final class EditorSurface {
       cropReturn = state.getInt("cropReturn", EDIT);
       channel = state.getInt("channel");
       applyAll = state.getBoolean("applyAll", batchEdit);
+      allTickedHere = state.getBoolean("allTickedHere", false);
       snapshot = state.getIntArray("snapshot");
       snapshotCorners = state.getString("snapshotCorners", page.corners);
       snapshotInk = state.getString("snapshotInk", page.ink);
@@ -117,6 +120,7 @@ final class EditorSurface {
     b.putInt("cropReturn", cropReturn);
     b.putInt("channel", channel);
     b.putBoolean("applyAll",applyAll);
+    b.putBoolean("allTickedHere", allTickedHere);
     b.putBoolean("batchEdit", batchEdit);
     b.putIntArray("snapshot", snapshot);
     b.putString("snapshotCorners", snapshotCorners);
@@ -320,6 +324,7 @@ final class EditorSurface {
       all.setEnabled(!batchEdit);
       all.setOnCheckedChangeListener((v, checked) -> {
         applyAll = checked;
+        allTickedHere = checked;
         if (!batchEdit) ScanPreferences.applyFilterToAll(a, checked);
       });
       top.addView(all);
@@ -487,6 +492,15 @@ final class EditorSurface {
         || !Objects.equals(page.ocrLayout, snapshotOcrLayout);
   }
 
+  /**
+   * Leaving a page copies its look to the others only when this visit changed the look or ticked
+   * Apply to All Pages (#849). The box is remembered ticked, so opening one page and going back used
+   * to copy that page's options onto every page that differed, and every master was made again.
+   */
+  private boolean leavePropagates() {
+    return applyAll && allTickedHere && applyAllChanges();
+  }
+
   boolean applyAllChanges() {
     if (pages.size() < 2) return false;
     if (batchEdit && rotationDelta() != 0) return true;
@@ -579,7 +593,7 @@ final class EditorSurface {
       }
       if (a.embeddedScan()) {
         boolean changed = filterChanged();
-        boolean propagate = applyAll && applyAllChanges();
+        boolean propagate = leavePropagates();
         if (changed || propagate) storeEdit(applyAll, changed);
         snapshot = null;
         if (a.getIntent().getBooleanExtra(ScanActivity.EXTRA_INSERT, false)) {
@@ -673,7 +687,9 @@ final class EditorSurface {
         () -> {
           if (generation.get() != id) return;
           try {
-            if (needsFirstImage) {
+            // #849: a page whose Magic Pro master is already made opens straight on it (a decode),
+            // not on the unprocessed photo first, which looked like the page being made again
+            if (needsFirstImage && !(!adjusting && MagicProPageCache.ready(a.store, current))) {
               Bitmap first = draftPreview(current);
               if (first != null) a.handler.post(() -> {
                 if (generation.get() == id && !held && a.editor == this && !a.isDestroyed())
@@ -1097,7 +1113,7 @@ final class EditorSurface {
         tools,
         () -> {
           boolean changed = filterChanged();
-          boolean propagate = applyAll && applyAllChanges();
+          boolean propagate = leavePropagates();
           if (changed || propagate) storeEdit(applyAll, changed);
           snapshot = null;
           batchEdit = false;
