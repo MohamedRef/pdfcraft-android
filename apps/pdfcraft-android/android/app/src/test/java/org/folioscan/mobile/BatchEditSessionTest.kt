@@ -69,6 +69,35 @@ class BatchEditSessionTest {
     }
 
     @Test
+    fun applyFilterToAllStartsOnAndRemembersTheUsersChoice() {
+        val app = RuntimeEnvironment.getApplication()
+        assertEquals(true, ScanPreferences.applyFilterToAll(app))
+        ScanPreferences.applyFilterToAll(app, false)
+        assertEquals(false, ScanPreferences.applyFilterToAll(app))
+        ScanPreferences.applyFilterToAll(app, true)
+        assertEquals(true, ScanPreferences.applyFilterToAll(app))
+    }
+
+    @Test
+    fun applyingOneFilterToAllPagesKeepsEachPagesCropAndTurn() {
+        val app = RuntimeEnvironment.getApplication()
+        Store(app).use { store ->
+            val doc = store.append(0, "One look", listOf("a.jpg", "b.jpg", "c.jpg"))
+            val pages = store.pages(doc)
+            pages[2].turns = 1
+            pages[2].corners = "0.1,0.1,0.9,0.1,0.9,0.9,0.1,0.9"
+            store.edit(pages[2])
+            val chosen = store.pages(doc)[0]
+            chosen.filter = 5
+            store.edit(chosen, true, 0)
+            val after = store.pages(doc)
+            assertEquals(listOf(5, 5, 5), after.map { it.filter })
+            assertEquals(1, after[2].turns)
+            assertEquals("0.1,0.1,0.9,0.1,0.9,0.9,0.1,0.9", after[2].corners)
+        }
+    }
+
+    @Test
     fun onlyAClearHorizontalSwipeChangesPage() {
         val density = 2f
         assertEquals(1, CropView.swipeStep(-200f, 20f, density))

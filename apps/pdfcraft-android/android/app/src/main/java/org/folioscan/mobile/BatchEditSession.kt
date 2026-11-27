@@ -49,6 +49,11 @@ internal class BatchEditSession private constructor(
         }
 
         @JvmStatic
+        fun filterApplied(filter: Int, pages: Int) {
+            Diag.event(DiagArea.Scan, "batch_filter_applied", "filter" to filter, "pages" to pages)
+        }
+
+        @JvmStatic
         fun from(state: Bundle?): BatchEditSession? {
             if (state == null) return null
             val ids = state.getLongArray("id") ?: return null

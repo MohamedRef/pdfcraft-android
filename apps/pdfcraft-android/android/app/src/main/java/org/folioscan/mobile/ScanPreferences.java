@@ -37,6 +37,15 @@ final class ScanPreferences {
     return preferences(context).getBoolean("save_gallery", false);
   }
 
+  /** Enhance's Apply to All Pages (#825): on until the user turns it off, then remembered. */
+  static boolean applyFilterToAll(Context context) {
+    return preferences(context).getBoolean("apply_filter_to_all", true);
+  }
+
+  static void applyFilterToAll(Context context, boolean value) {
+    preferences(context).edit().putBoolean("apply_filter_to_all", value).apply();
+  }
+
   static void option(Context context, String key, boolean value) {
     preferences(context).edit().putBoolean(key, value).apply();
   }
