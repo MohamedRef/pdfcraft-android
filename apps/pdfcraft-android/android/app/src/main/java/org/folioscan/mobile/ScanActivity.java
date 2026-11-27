@@ -28,6 +28,8 @@ public final class ScanActivity extends Activity {
   public static final String ACTION_CAMERA = "pdfcraft.scan.CAMERA";
   public static final String ACTION_PHOTOS = "pdfcraft.scan.PHOTOS";
   static final int INK = 0xff202020;
+  /** Light or dark, as Preferences ▸ Theme and the phone's dark mode say (#844). */
+  ScanTheme theme;
   static final int CAMERA = 11, IMPORT = 12, EXPORT = 13, EXPORT_SOURCES = 14, OCR_MODEL = 15;
   private static final int IMPORT_CERTIFICATE = 16, IMPORT_WHITEBOARD = 17;
   private static final int SCAN_PACK = 18;
@@ -73,6 +75,8 @@ public final class ScanActivity extends Activity {
 
   @Override
   public void onCreate(Bundle b) {
+    theme = ScanTheme.of(this);
+    if (theme.dark) setTheme(R.style.PdfCraftScanThemeDark);
     super.onCreate(b);
     PageJpeg.configure(this);
     ScanFilters.initialize(this);
@@ -922,7 +926,7 @@ public final class ScanActivity extends Activity {
                 ? ScanActivity.this.getString(R.string.scan_caption_no_text_recognized_try_a_tighter_crop_a_different_ocr_language_or_another_filter)
                 : value,
             16,
-            INK,
+            theme.ink,
             false);
     tv.setTextIsSelectable(true);
     tv.setPadding(dp(18), dp(12), dp(18), dp(12));
