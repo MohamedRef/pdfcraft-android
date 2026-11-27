@@ -225,8 +225,8 @@ final class DocumentSurface {
   void batchEdit() {
     if (pages.size() < 2) return;
     a.active = pages.get(0).id;
-    a.nextEditor = EditorSurface.FILTER;
-    a.batchEditOnOpen = true;
+    a.batch = BatchEditSession.start(a.store, a.doc);
+    a.nextEditor = EditorSurface.CROP;
     a.draw();
   }
 

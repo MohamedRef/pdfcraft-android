@@ -20,6 +20,10 @@ final class CropView extends ImageView {
   private final Path outline = new Path();
   final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
   final float density;
+  /** Batch Edit (#824): a horizontal swipe away from the handles moves to the next (+1) or previous (-1) page. */
+  java.util.function.IntConsumer onSwipe;
+  private boolean swiping;
+  private float swipeX, swipeY;
 
   CropView(Context c, Bitmap b, float[] coords) {
     super(c);
@@ -136,7 +140,19 @@ final class CropView extends ImageView {
       }
       previousX = x;
       previousY = y;
-      return drag >= 0;
+      swiping = drag < 0 && onSwipe != null;
+      swipeX = x;
+      swipeY = y;
+      return drag >= 0 || swiping;
+    }
+    if (swiping) {
+      if (e.getAction() == MotionEvent.ACTION_UP) {
+        swiping = false;
+        int step = swipeStep(x - swipeX, y - swipeY, density);
+        if (step != 0) onSwipe.accept(step);
+        else performClick();
+      } else if (e.getAction() == MotionEvent.ACTION_CANCEL) swiping = false;
+      return true;
     }
     if (drag >= 0 && e.getAction() == MotionEvent.ACTION_MOVE) {
       float[] next = q.clone();
@@ -171,6 +187,12 @@ final class CropView extends ImageView {
       return true;
     }
     return false;
+  }
+
+  /** +1 for a leftward swipe, -1 for a rightward one, 0 when the move is short or mostly vertical. */
+  static int swipeStep(float dx, float dy, float density) {
+    if (Math.abs(dx) < 48 * density || Math.abs(dx) < 1.4f * Math.abs(dy)) return 0;
+    return dx < 0 ? 1 : -1;
   }
 
   protected void onDetachedFromWindow() {
