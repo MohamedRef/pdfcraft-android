@@ -34,4 +34,9 @@
     <string name="scan_markup_fill_paper">الورق المحيط</string>
     <string name="scan_markup_fill_colour">لون</string>
     <string name="scan_markup_fill_edge">تتبّع الحواف</string>
+    <!-- #860: stamps -->
+    <string name="scan_markup_stamp_date">تاريخ اليوم</string>
+    <string name="scan_markup_stamp_own">كلامك أنت…</string>
+    <string name="scan_markup_stamp_change">تغيير الختم</string>
+    <string name="scan_markup_stamp_delete">حذف الختم</string>
 </resources>
