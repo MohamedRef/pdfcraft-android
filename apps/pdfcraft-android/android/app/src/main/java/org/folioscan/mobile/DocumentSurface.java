@@ -252,8 +252,15 @@ final class DocumentSurface {
     LinearLayout cell = a.col();
     cell.setGravity(Gravity.CENTER);
     bar.addView(cell, new LinearLayout.LayoutParams(0, -1, 1));
-    TextView glyph = label(icon, 24, label.equals("Add") ? TEAL : INK);
-    cell.addView(glyph);
+    int tint = label.equals("Add") ? TEAL : INK;
+    String line = LineIcon.forGlyph(icon);
+    if (line != null) {
+      ImageView glyph = new ImageView(a);
+      glyph.setImageDrawable(new LineIcon(line, tint));
+      LinearLayout.LayoutParams area = new LinearLayout.LayoutParams(dp(24), dp(24));
+      area.bottomMargin = dp(3);
+      cell.addView(glyph, area);
+    } else cell.addView(label(icon, 24, tint));
     cell.addView(label(ScanCaption.label(a, label), 11, INK));
     cell.setFocusable(true);
     cell.setContentDescription(ScanCaption.label(a, label));

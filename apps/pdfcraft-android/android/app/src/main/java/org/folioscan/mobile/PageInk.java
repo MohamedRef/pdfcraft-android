@@ -128,7 +128,16 @@ final class PageInk {
                 dialog.dismiss();refresh.run();
             }catch(Exception e){a.error(e);}
         });
-        done.setTextColor(TEAL);header.addView(cancel);header.addView(title,new LinearLayout.LayoutParams(0,-1,1));header.addView(done);
+        done.setTextColor(TEAL);header.addView(cancel);header.addView(title,new LinearLayout.LayoutParams(0,-1,1));
+        // Undo and Redo sit at the top, next to Done, as in other editors (#829).
+        ImageButton undo=iconButton(a,"undo-2",a.getString(R.string.scan_caption_undo));
+        ImageButton redo=iconButton(a,"redo-2",a.getString(R.string.scan_caption_redo));
+        Runnable history=()->{enable(undo,!sheet.strokes.isEmpty());enable(redo,!sheet.redo.isEmpty());};
+        undo.setOnClickListener(v->{if(!sheet.strokes.isEmpty()){sheet.redo.add(sheet.strokes.remove(sheet.strokes.size()-1));sheet.invalidate();}history.run();});
+        redo.setOnClickListener(v->{if(!sheet.redo.isEmpty()){sheet.strokes.add(sheet.redo.remove(sheet.redo.size()-1));sheet.invalidate();}history.run();});
+        sheet.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL)v.post(history);return false;});
+        history.run();
+        header.addView(undo);header.addView(redo);header.addView(done);
         panel.addView(header);
         FrameLayout stage = new FrameLayout(a);
         panel.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -155,12 +164,22 @@ final class PageInk {
             tools.addView(button(a,a.getString(R.string.scan_caption_save_signature),()->sheet.saveSignature(a)));
             tools.addView(button(a,a.getString(R.string.scan_caption_insert_saved),()->sheet.chooseSignature(a)));
         }
-        tools.addView(button(a,a.getString(R.string.scan_caption_undo),()->{if(!sheet.strokes.isEmpty()){sheet.redo.add(sheet.strokes.remove(sheet.strokes.size()-1));sheet.invalidate();}}));
-        tools.addView(button(a,a.getString(R.string.scan_caption_redo),()->{if(!sheet.redo.isEmpty()){sheet.strokes.add(sheet.redo.remove(sheet.redo.size()-1));sheet.invalidate();}}));
         HorizontalScrollView scroll=new HorizontalScrollView(a);scroll.addView(tools);panel.addView(scroll);
         dialog.setContentView(panel);dialog.setOnDismissListener(ignored->{preview.recycle();sheet.matte.recycle();});dialog.show();
         Window win=dialog.getWindow();if(win!=null){win.setBackgroundDrawableResource(android.R.color.black);win.setLayout(-1,-1);}
     }
+    private static ImageButton iconButton(ScanActivity a,String icon,String description){
+        ImageButton b=new ImageButton(a,null,android.R.attr.borderlessButtonStyle);
+        b.setImageDrawable(new LineIcon(icon,WHITE));
+        int pad=Math.round(12*a.getResources().getDisplayMetrics().density);
+        b.setPadding(pad,pad,pad,pad);
+        b.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        b.setContentDescription(description);
+        int side=Math.round(48*a.getResources().getDisplayMetrics().density);
+        b.setLayoutParams(new LinearLayout.LayoutParams(side,side));
+        return b;
+    }
+    private static void enable(View v,boolean on){v.setEnabled(on);v.setAlpha(on?1f:.35f);}
     private static LinearLayout row(ScanActivity a){LinearLayout l=new LinearLayout(a);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
     private static Button button(ScanActivity a,String text,Runnable action){Button b=new Button(a,null,android.R.attr.borderlessButtonStyle);b.setText(text);b.setTextColor(WHITE);b.setAllCaps(false);b.setOnClickListener(v->action.run());return b;}
 

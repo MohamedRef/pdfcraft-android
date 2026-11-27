@@ -196,8 +196,9 @@ final class EditorSurface {
     item.setContentDescription(ScanCaption.label(a, caption));
     item.setFocusable(true);
     item.setOnClickListener(v -> r.run());
+    String line = LineIcon.forGlyph(icon);
     String drawn = null;
-    switch (caption) {
+    if (line == null) switch (caption) {
       case "Left": drawn = screen == CROP ? "Crop left" : "Rotate page"; break;
       case "Right": drawn = "Crop right"; break;
       case "All": case "Auto Detect": drawn = "Whole page"; break;
@@ -207,7 +208,13 @@ final class EditorSurface {
       case "Extract Text": drawn = "Extract selection"; break;
       case "Sign": drawn = "Sign page"; break;
     }
-    if (drawn == null) item.addView(label(icon, 23, light ? TEXT : WHITE),
+    if (line != null) {
+      ImageView symbol = new ImageView(a);
+      symbol.setImageDrawable(new LineIcon(line, light ? TEXT : 0xfff4f4f4));
+      LinearLayout.LayoutParams iconArea = new LinearLayout.LayoutParams(dp(24), dp(24));
+      iconArea.bottomMargin = dp(2);
+      item.addView(symbol, iconArea);
+    } else if (drawn == null) item.addView(label(icon, 23, light ? TEXT : WHITE),
         new LinearLayout.LayoutParams(-1, dp(26)));
     else {
       View symbol = new UiIcon(a, drawn, light ? TEXT : 0xfff4f4f4, false);
@@ -228,11 +235,23 @@ final class EditorSurface {
 
   TextView topButton(
       LinearLayout top, String icon, String description, Runnable click, boolean light) {
-    TextView t = label(icon, 26, light ? TEXT : WHITE);
+    TextView t = iconLabel(icon, 26, light ? TEXT : WHITE);
     t.setContentDescription(description);
     t.setFocusable(true);
     t.setOnClickListener(v -> click.run());
     top.addView(t, new LinearLayout.LayoutParams(dp(56), -1));
+    return t;
+  }
+
+  /** A label showing [glyph] as its Lucide line icon (#829) when there is one, else as text. */
+  TextView iconLabel(String glyph, int size, int color) {
+    String line = LineIcon.forGlyph(glyph);
+    TextView t = label(line == null ? glyph : "", size, color);
+    if (line != null) {
+      LineIcon drawable = new LineIcon(line, color);
+      drawable.setBounds(0, 0, dp(24), dp(24));
+      t.setCompoundDrawables(null, drawable, null, null);
+    }
     return t;
   }
 
@@ -241,8 +260,9 @@ final class EditorSurface {
     box.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
     box.setPadding(0, 0, dp(2), 0);
     FrameLayout b = new FrameLayout(a);
-    b.addView(new UiIcon(a, "Confirm page", WHITE, false),
-        new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+    ImageView check = new ImageView(a);
+    check.setImageDrawable(new LineIcon("check", WHITE));
+    b.addView(check, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
     b.setContentDescription(a.getString(R.string.scan_caption_finish));
     b.setFocusable(true);
     b.setBackground(a.bg(TEAL, 4));
@@ -884,14 +904,14 @@ final class EditorSurface {
   private void pageNavigation(java.util.function.IntConsumer go) {
     LinearLayout nav = line(DARK);
     layout.addView(nav, new LinearLayout.LayoutParams(-1, dp(43)));
-    TextView prev = label("‹", 28, WHITE);
+    TextView prev = iconLabel("‹", 28, WHITE);
     prev.setContentDescription(a.getString(R.string.scan_caption_previous_page));
     prev.setEnabled(index > 0);
     prev.setAlpha(index > 0 ? 1f : .3f);
     prev.setOnClickListener(v -> go.accept(index - 1));
     nav.addView(prev, new LinearLayout.LayoutParams(0, -1, 1));
     nav.addView(label((index + 1) + " / " + pages.size(), 15, WHITE), new LinearLayout.LayoutParams(dp(80), -1));
-    TextView next = label("›", 28, WHITE);
+    TextView next = iconLabel("›", 28, WHITE);
     next.setContentDescription(a.getString(R.string.scan_caption_next_page));
     next.setEnabled(index + 1 < pages.size());
     next.setAlpha(index + 1 < pages.size() ? 1f : .3f);
