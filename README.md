@@ -52,11 +52,11 @@
 
 ## Desktop engine parity and current release
 
-**Published Android APKs:** every signed ARM64 build is on [GitHub Releases](https://github.com/MohamedRef/pdfcraft-android/releases), with its `versionName (versionCode)` in the title and a `.sha256` sidecar next to the APK. At the time of writing the newest is [PdfCraft 0.0.24-beta (24012)](https://github.com/MohamedRef/pdfcraft-android/releases/tag/v0.0.24-beta), published November 11, 2026. Each release's notes (also in [`docs/releases`](docs/releases)) list its changes, its source commit and what was not verified on a device. Check that the package ID and permanent signing certificate match an installed build before upgrading.
+**Published Android APKs:** every signed ARM64 build is on [GitHub Releases](https://github.com/MohamedRef/pdfcraft-android/releases), with its `versionName (versionCode)` in the title and a `.sha256` sidecar next to the APK. The newest is always on the [latest release](https://github.com/MohamedRef/pdfcraft-android/releases/latest) page. Each release's notes (also in [`docs/releases`](docs/releases)) list its changes, its source commit and what was not verified on a device. Check that the package ID and permanent signing certificate match an installed build before upgrading.
 
 **Engine baseline:** this branch syncs the mobile Rust engine to [upstream PdfCraft v0.22.0](https://github.com/storytold/pdfcraft/releases/tag/v0.22.0). The [Android engine notes](docs/ANDROID_ENGINE_0.22.0_UPGRADE.md) record the shared dependencies and the mobile-specific parsing, rendering and saving behavior. Released APKs have their own engine baseline in the [release notes](docs/releases).
 
-**Document scanner:** the scanner is being rebuilt (tracking issue [#286](https://github.com/MohamedRef/pdfcraft-android/issues/286)). Where each part stands, what is left and how to continue is in the [scanner handover](docs/ANDROID_SCAN_HANDOVER.md); how to test it on a phone is in [scanner testing](docs/ANDROID_SCAN_TESTING.md). None of the new scanner has been verified on a device yet.
+**Document scanner:** since 0.0.48-beta (48012) the Scanner tab opens the rebuilt scanner (tracking issue [#286](https://github.com/MohamedRef/pdfcraft-android/issues/286)). Where each part stands, what is left and how to continue is in the [scanner handover](docs/ANDROID_SCAN_HANDOVER.md); how to test it on a phone is in [scanner testing](docs/ANDROID_SCAN_TESTING.md). Each release's notes say which scanner changes have not been tried on a device yet.
 
 | Area | Available source behavior | Remaining limitations |
 | --- | --- | --- |
@@ -233,13 +233,15 @@ PdfCraft for Android is in beta.
 | Digital signatures: sign with a digital ID (a .p12 / .pfx file, or one made in the app), check a document's signatures, trust signers | ✅ |
 | Edit PDF: edit text, add text and images, move, resize and turn pictures | ✅ · cropping a picture ⬜ |
 | Organize and crop pages | ✅ |
-| Compress, combine, set password, create PDF (images, text, office documents), scan | ✅ |
+| Compress, combine, set password, create PDF (images, text, office documents) | ✅ |
+| Document scanner: camera with live page tracking, crop with a magnifier, filters (Magic Pro, Magic Color, No Shadow, Eco and more), finger removal, Batch Edit and one filter for every page, a page grid for imported photos, an offline model pack you import | ✅ · still being improved 🚧; each release's notes list what has not been tried on a device |
 | Export to Word, RTF, Excel, PowerPoint, JPEG and PNG | ✅ · Word 97 ⬜ |
-| Recognize text | ✅ (the Latin alphabet without accents) |
+| Recognize text | ✅ · in documents: the Latin alphabet without accents · in the scanner: English built in, other languages (Arabic too) from a Tesseract `.traineddata` file you import, not yet tried on a device |
 | A customizable quick toolbar, upright and sideways layouts, light and dark themes | ✅ |
-| S Pen pressure-sensitive ink, editable eraser, hover and historical input | 🚧 merged into main, pending signed beta and device verification |
-| About-screen GitHub Releases update checker | ✅ source implemented; device installation/upgrade test not yet verified |
-| A mouse and a keyboard: the wheel scrolls and zooms, a drag selects text, shortcuts; zoom buttons on DeX and Chromebooks | ✅ · a tablet layout ⬜ |
+| S Pen pressure-sensitive ink, editable eraser, hover and historical input; pen profiles, shapes and the lasso | ✅ since 0.0.10-beta (10012) · pen feel on par with the best note apps 🚧 |
+| About › Check for updates: finds newer GitHub Releases, checks the APK's checksum and signing certificate, installs with your approval | ✅ · if the download in the app fails on your network, "Download in the browser instead" opens the same release (that file is installed by hand and not checked by the app) |
+| A mouse and a keyboard: the wheel scrolls and zooms, a drag selects text, shortcuts; zoom buttons on DeX and Chromebooks | ✅ |
+| Tablets: Pages, Contents and Bookmarks in a side panel beside the page | ✅ since 0.0.42-beta (42012) |
 | Extra Features in Preferences, off until you turn them on: the status bar in documents, the number of search results | ✅ |
 | Translations: all of the app's text is ready to translate ([how](#translating)) | ✅ · English and Arabic only: every string translated into Arabic. Other interface languages are not planned for now |
 | AI assistant, cloud storage, sharing for review | 🚫 PdfCraft is a local app |
