@@ -541,6 +541,7 @@
     <string name="viewer_zoom_out">Zoom out</string>
     <string name="viewer_search_count">%1$d of %2$d</string>
     <string name="viewer_search_show_all">Show all results</string>
+    <string name="viewer_search_pill_move">Move Previous and Next: drag</string>
     <string name="viewer_search_results_running">%1$d results so far…</string>
     <plurals name="viewer_search_results">
         <item quantity="one">%d result</item>

@@ -51,6 +51,12 @@ active, and reading aloud. English and Arabic at 320 and 360 dp, English also da
 
 Files: `app/build/screenshots/viewer/top_bar_<locale>_<width>_<theme>.png`.
 
+`app/src/test/java/io/github/artcraftandroid/pdfcraft/ui/viewer/SearchStepPillScreenshotsTest.kt`:
+Find with its floating Previous / Next pill at the bottom of the page, within thumb reach. English
+at 384 × 832 dp (light and dark) and 800 × 1280 dp (tablet), Arabic at 384 × 832 dp.
+
+Files: `app/build/screenshots/viewer/search_pill_<locale>_<size>_<theme>.png`.
+
 `app/src/test/java/io/github/artcraftandroid/pdfcraft/ui/viewer/ViewerScreenshotsTest.kt`: the
 viewer's rows of sub-tools with their captions (#526): Highlight's, Comment's (Stamp chosen) and
 Text's, at 320×640 dp in English (light and dark) and Arabic. Unlike the others, its check runs in every test run: no row may scroll
