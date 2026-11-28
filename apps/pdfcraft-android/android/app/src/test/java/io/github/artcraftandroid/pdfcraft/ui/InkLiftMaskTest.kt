@@ -1,0 +1,48 @@
+package io.github.artcraftandroid.pdfcraft.ui
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidPath
+import io.github.artcraftandroid.pdfcraft.ui.viewer.*
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class InkLiftMaskTest {
+    private fun mask(stroke: InkStroke, zoom: Float): IntArray {
+        val bmp = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.translate(100f, 100f)
+        canvas.scale(zoom, zoom)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; style = Paint.Style.FILL }
+        stroke.paths.runs(stroke).forEach { canvas.drawPath(it.path.asAndroidPath(), paint) }
+        return IntArray(256 * 256).also { bmp.getPixels(it, 0, 256, 0, 0, 256, 256) }
+    }
+
+    @Test fun shortMarksAndStationaryTouchesKeepTheirActualCachedMaskOnLift() {
+        for (style in listOf(InkStyle.Brush, InkStyle.Fountain)) for (distance in listOf(0f, .34f, .36f, .8f)) for (zoom in listOf(.65f, 3f)) {
+            val dynamics = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f, dpPerPt = zoom)
+            val s = InkStroke(0, InkAppearance(0xff000000.toInt(), 1f, 4f, null, style), varies = true, dynamics = dynamics, dpPerPt = zoom)
+            repeat(5) { i ->
+                val p = Offset(distance * i / 4f, 0f)
+                s.points.add(p)
+                s.scales.add(dynamics.next(p, i * 8L, if (i < 2) .3f else .7f))
+            }
+            val before = mask(s, zoom)
+            s.catchUp()
+            dynamics.finish(s.points, s.scales)
+            s.widthVersion++
+            val after = mask(s, zoom)
+            val different = before.indices.count { ((before[it] ushr 24) >= 128) != ((after[it] ushr 24) >= 128) }
+            assertTrue("$style distance=$distance zoom=$zoom changed pixels=$different", different <= 1)
+        }
+    }
+}

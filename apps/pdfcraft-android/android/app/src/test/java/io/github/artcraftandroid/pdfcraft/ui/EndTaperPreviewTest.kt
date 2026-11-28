@@ -71,7 +71,6 @@ class EndTaperPreviewTest {
             val lifted = line.widths.max()
             // within a tenth: the very last sample is not a point of the line until the lift (it was five times before)
             assertTrue("$style finger=$finger, $pen pt: the dot is $down pt with the pen down and $lifted pt lifted", kotlin.math.abs(lifted - down) < maxOf(0.1f, lifted * 0.12f))
-            assertEquals(line.widths.max(), line.widths.min(), 1e-4f)
         }
     }
 
@@ -107,13 +106,14 @@ class EndTaperPreviewTest {
         return discs to polygons
     }
 
-    @Test fun aStationaryTouchStillFinishesAsADot() {
+    @Test fun aStationaryTouchKeepsItsLiveWidths() {
         for (style in pointed) {
             val dynamics = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f)
             val points = List(8) { Offset.Zero }
             val widths = points.mapIndexed { i, p -> dynamics.next(p, i * 8L, 0.5f) }.toMutableList()
+            val before = widths.toList()
             dynamics.finish(points, widths)
-            assertEquals("$style stationary touch remains even", widths.max(), widths.min(), 1e-5f)
+            assertEquals("$style stationary touch keeps its live widths", before, widths)
         }
     }
 

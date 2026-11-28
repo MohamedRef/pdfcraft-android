@@ -206,13 +206,6 @@ internal const val PEN_REST_SPEED_DP_PER_S = 200f
 internal const val PEN_DOT_MIN = 0.5f
 
 /**
- * At lift, only a touch that stayed within this radius is treated as a stationary dot. A short
- * moving mark (for example an Arabic dot or a brief pen flick) keeps the pressure widths it showed
- * while the pen was down; treating every stroke shorter than the nib as a dot made it swell on lift.
- */
-internal const val PEN_DOT_STATIONARY_PT = 0.35f
-
-/**
  * Pressure made from speed (a finger) stays inside the middle of the pen's range, this far either
  * side of the middle: a finger that stops does not draw the pen's thickest line, and a fast one not
  * its thinnest.
@@ -513,9 +506,8 @@ internal class PenDynamics(
 
     /**
      * The stroke is lifted: its end is drawn out to a point ([inkEndTaper]) over at most a third
-     * of its length, and no more steeply than [PEN_MAX_TAPER_SLOPE] allows. A dot or a full stop
-     * (the pen moved less than one pen width) keeps the width it was drawn with instead, evened
-     * out, and is never a faint speck ([PEN_DOT_MIN]).
+     * of its length, and no more steeply than [PEN_MAX_TAPER_SLOPE] allows. A short mark keeps
+     * the widths it was drawn with, including a stationary touch.
      *
      * Every stroke shorter than its start taper used to be given its untapered widths here. With
      * tapers counted in pen widths that was most of handwriting with a thick pen: the line swelled
@@ -523,18 +515,7 @@ internal class PenDynamics(
      */
     fun finish(points: List<Offset>, scales: MutableList<Float>) {
         if (points.size != scales.size || points.isEmpty()) return
-        if (travelled < penWidthPt) {
-            // every sample has an untapered width; the line keeps only some of them as points (#609)
-            // The dot keeps the width it was drawn with while the pen was on it (#661), evened out,
-            // and only a touch too short to have filled it is brought up to [PEN_DOT_MIN].
-            // A moving stroke shorter than the nib is not a dot: preserving its sampled widths
-            // avoids turning a pointed start into a uniform blob when the pen lifts.
-            if (travelled <= PEN_DOT_STATIONARY_PT && d.taperStart > 0f && untapered.isNotEmpty()) {
-                val full = maxOf(scales.max(), untapered.max() * PEN_DOT_MIN)
-                for (i in scales.indices) scales[i] = full
-            }
-            return
-        }
+        if (travelled < penWidthPt) return
         if (d.taperEnd > 0f) inkEndTaper(points, scales, minOf(d.taperEnd * penWidthPt, travelled / 3f), PEN_MAX_TAPER_SLOPE * d.ovalGrow / penWidthPt)
     }
 
@@ -547,8 +528,7 @@ internal class PenDynamics(
      * lift. Only the last stretch is walked: the end taper's length, not the stroke.
      *
      * Null when there is nothing to change: a pen without a pointed end, or a stroke still a dot.
-     * A dot is evened out on lift at the width it was drawn with ([finish]); evening it while the pen is down would
-     * swell the start of every stroke and take it back a pen width later.
+     * Short marks keep their sampled widths on lift.
      */
     fun endPreview(points: List<Offset>, scales: List<Float>, pending: Triple<Offset, Float, Float>? = null, tip: Offset? = null): InkEndPreview? {
         if (points.isEmpty() || points.size != scales.size) return null
