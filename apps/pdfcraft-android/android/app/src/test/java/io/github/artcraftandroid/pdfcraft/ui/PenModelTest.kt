@@ -84,7 +84,7 @@ class PenModelTest {
     @Test fun fountainAndBrushAnswerPressureWithinBounds() {
         val fountain = spread(middle(widths(InkStyle.Fountain, lightToHard)))
         val brush = spread(middle(widths(InkStyle.Brush, lightToHard)))
-        assertTrue("fountain $fountain", fountain in 2f..3.5f)
+        assertTrue("fountain $fountain", fountain in 1.35f..1.8f)
         assertTrue("brush $brush", brush in 3.5f..8f)
         assertTrue(brush > fountain * 1.5f)
     }
@@ -109,7 +109,7 @@ class PenModelTest {
         }
         val d = quantile(middle(widths(InkStyle.Fountain, down)), 0.5f)!! * across(90f)
         val s = quantile(middle(widths(InkStyle.Fountain, side)), 0.5f)!! * across(0f)
-        assertTrue("down $d > side $s", d > s * 1.2f)
+        assertTrue("down $d > side $s", d > s * 1.1f)
         // the ballpoint's tip is round
         assertEquals(quantile(middle(widths(InkStyle.Ballpoint, down)), 0.5f)!!, quantile(middle(widths(InkStyle.Ballpoint, side)), 0.5f)!!, 0.01f)
     }
@@ -119,7 +119,7 @@ class PenModelTest {
             quantile(middle(widths(style, fastWord, PressureSource.Speed)), 0.5f)!! / quantile(middle(widths(style, slowWord, PressureSource.Speed)), 0.5f)!!
         val ball = ratio(InkStyle.Ballpoint)
         val fountain = ratio(InkStyle.Fountain)
-        assertTrue("fountain $fountain below ballpoint $ball", fountain < ball - 0.1f)
+        assertTrue("fountain $fountain below ballpoint $ball", fountain < ball - 0.05f)
         assertTrue(ball > 0.8f)
     }
 
@@ -251,7 +251,7 @@ class PenModelTest {
         // Fountain: the usual light and hard ends of the band stay within about twice each other
         fun width(p: Float) = PenDynamics(PenDials.default(InkStyle.Fountain).copy(dampingMs = 0f, taperStart = 0f, nib = 0f, speedThin = 0f), PressureSource.Pen, r, penWidth).next(Offset.Zero, 0L, p)
         assertTrue(width(0.15f) / width(0.07f) < 2.5f)
-        assertTrue(width(0.15f) > width(0.07f) * 1.2f)
+        assertTrue(width(0.15f) > width(0.07f) * 1.08f)
     }
 
     @Test fun aLighterOrHarderTouchThanUsualStillChangesTheLine() {

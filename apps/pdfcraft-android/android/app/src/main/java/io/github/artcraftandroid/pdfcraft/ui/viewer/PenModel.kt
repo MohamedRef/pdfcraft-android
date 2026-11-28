@@ -109,12 +109,10 @@ internal data class PenDials(
         fun default(style: InkStyle): PenDials = when (style) {
             // nearly constant: a ballpoint moves a little with pressure, nothing else
             InkStyle.Ballpoint -> PenDials(minScale = 0.85f, maxScale = 1f, smoothing = 0.4f)
-            // three times from lightest to hardest, a little thinner when fast, downstrokes thicker
-            // than sidestrokes, a pointed start and an end that stays the width already shown
-            // (#896) an oval nib a third as wide as long, held as a right hand holds a pen: up to
-            // the right, so a downstroke is thick and an upstroke to the right a hairline. The range
-            // is the old 0.5…1.5 over the square root of the oval, so the line keeps its weight.
-            InkStyle.Fountain -> PenDials(0.85f, 2.5f, speedThin = 0.15f, taperStart = 1.5f, taperEnd = 0f, dampingMs = 25f, smoothing = 0.5f, oval = 0.35f, ovalAngleDeg = -35f)
+            // A mildly oval nib keeps the fountain character without huge width changes at turns.
+            // The narrower pressure range and rescaled midpoint keep the average line weight close
+            // to the former .35 oval while responding to pressure and preserving the visible end.
+            InkStyle.Fountain -> PenDials(1.05f, 1.75f, speedThin = 0.15f, taperStart = 1.5f, taperEnd = 0f, dampingMs = 25f, smoothing = 0.5f, oval = 0.70f, ovalAngleDeg = -35f)
             // a flat nib held at 45° rising to the right (page y points down, so -45°): a stroke
             // along the nib is a fifth as wide as one across it, and the width turns with the
             // stroke at once (#678): little damping and a fast width change, since the width follows

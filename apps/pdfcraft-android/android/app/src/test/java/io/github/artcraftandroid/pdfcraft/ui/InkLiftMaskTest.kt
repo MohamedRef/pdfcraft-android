@@ -166,6 +166,18 @@ class InkLiftMaskTest {
         assertEquals(.7f, restored.smoothing, 0f)
     }
 
+    @Test fun customFountainTaperKeepsItsPreviewOnLift() {
+        val dials = PenDials.default(InkStyle.Fountain).copy(taperEnd = 2f)
+        val d = PenDynamics(dials, PressureSource.Pen, PressureRange(), 4f, dpPerPt = 3f)
+        val s = InkStroke(0, InkAppearance(0xff000000.toInt(), 1f, 4f, null, InkStyle.Fountain, nib = dials.inkNib), varies = true, dynamics = d, dpPerPt = 3f)
+        repeat(35) { i -> s.add(Offset(i.toFloat(), 0f), i * 14L, .3f + .4f * (i % 7) / 6f) }
+        val before = mask(s, 3f)
+        s.catchUp(); d.finish(s.points, s.scales); s.widthVersion++
+        val after = mask(s, 3f)
+        val changed = before.indices.count { ((before[it] ushr 24) >= 128) != ((after[it] ushr 24) >= 128) }
+        assertTrue("saved taper changed $changed pixels on lift", changed <= 3)
+    }
+
     @Test fun stationaryTouchTracksPressureAndDoesNotGrowOnLift() {
         for (style in listOf(InkStyle.Brush, InkStyle.Fountain)) {
             val d = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f)

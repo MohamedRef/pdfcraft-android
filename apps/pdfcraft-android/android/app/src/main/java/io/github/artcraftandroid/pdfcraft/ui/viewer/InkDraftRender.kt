@@ -431,7 +431,7 @@ internal class InkPathCache {
         // the widths the lift would give it and runs on to the pen. Those points are not final.
         // Keep a short, still-growing mark in one path. Splitting many nearly coincident
         // pressure samples between cached and live paths changes their raster edge on lift.
-        val shortLive = !stroke.lifted && own <= 128 && (line.last() - line.first()).getDistance() < stroke.appearance.width
+        val shortLive = !stroke.lifted && own <= 128 && (stroke.appearance.style == InkStyle.Fountain || (line.last() - line.first()).getDistance() < stroke.appearance.width)
         val settled = if (shortLive) 0 else end?.from ?: own
         val total = own + (end?.extra?.size ?: 0)
         val base = inkStylePointWidths(listOf(1f), stroke.appearance.width, stroke.appearance.style).first()
