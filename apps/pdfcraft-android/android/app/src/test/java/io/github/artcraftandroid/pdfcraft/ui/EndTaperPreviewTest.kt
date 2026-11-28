@@ -135,7 +135,7 @@ class EndTaperPreviewTest {
 
     @Test fun withoutThePreviewTheLiftDidChangeTheEnd() {
         // what the issue measured: the line drawn at its full width to the end, then tapered on lift
-        val line = PenSheet.draw(InkStyle.Fountain, PenSheet.strokes(false, 0.61f).getValue("word"), false, 1.5f, 0.61f, hand)
+        val line = PenSheet.draw(InkStyle.Fountain, PenSheet.strokes(false, 0.61f).getValue("word"), false, 1.5f, 0.61f, hand, dials = PenDials.default(InkStyle.Fountain).copy(taperEnd = 2f))
         assertTrue(line.live.last() - line.widths.last() > 0.3f)
         assertTrue(line.downWidths.last() < line.live.last() * 0.5f)
     }
@@ -143,10 +143,11 @@ class EndTaperPreviewTest {
     @Test fun onlyTheLastStretchIsWalked() {
         for (style in pointed) {
             val pen = 1.5f
-            val line = PenSheet.draw(style, PenSheet.strokes(false, 0.61f).getValue("word"), false, pen, 0.61f, hand)
+            val dials = PenDials.default(style).let { if (style == InkStyle.Fountain) it.copy(taperEnd = 2f) else it }
+            val line = PenSheet.draw(style, PenSheet.strokes(false, 0.61f).getValue("word"), false, pen, 0.61f, hand, dials = dials)
             // the points from downFrom on are the pointed end and at most one point before it
             val stretch = length(line.points.subList(line.downFrom, line.points.size))
-            val taper = PenDials.default(style).taperEnd * pen
+            val taper = dials.taperEnd * pen
             assertTrue("$style: ${line.points.size - line.downFrom} of ${line.points.size} points, $stretch pt", stretch < taper + 2f && line.downFrom > line.points.size * 3 / 4)
             // and before it the line drawn is the line as it stands
             assertEquals(line.live.subList(0, line.downFrom), line.downWidths.subList(0, line.downFrom))
@@ -161,7 +162,7 @@ class EndTaperPreviewTest {
         val scales = pts.mapIndexed { i, p -> ball.next(p, i * 4L, 0.11f) }
         assertNull(ball.endPreview(pts, scales))
         // a fountain pen that has moved less than its width is still a dot
-        val fountain = dyn(InkStyle.Fountain)
+        val fountain = PenDynamics(PenDials.default(InkStyle.Fountain).copy(taperEnd = 2f), PressureSource.Pen, hand, 2f)
         val dot = List(5) { Offset(it * 0.1f, 0f) }
         val dotScales = dot.mapIndexed { i, p -> fountain.next(p, i * 4L, 0.11f) }
         assertNull(fountain.endPreview(dot, dotScales))

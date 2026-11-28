@@ -110,11 +110,11 @@ internal data class PenDials(
             // nearly constant: a ballpoint moves a little with pressure, nothing else
             InkStyle.Ballpoint -> PenDials(minScale = 0.85f, maxScale = 1f, smoothing = 0.4f)
             // three times from lightest to hardest, a little thinner when fast, downstrokes thicker
-            // than sidestrokes, short pointed ends
+            // than sidestrokes, a pointed start and an end that stays the width already shown
             // (#896) an oval nib a third as wide as long, held as a right hand holds a pen: up to
             // the right, so a downstroke is thick and an upstroke to the right a hairline. The range
             // is the old 0.5…1.5 over the square root of the oval, so the line keeps its weight.
-            InkStyle.Fountain -> PenDials(0.85f, 2.5f, speedThin = 0.15f, taperStart = 1.5f, taperEnd = 2f, dampingMs = 25f, smoothing = 0.5f, oval = 0.35f, ovalAngleDeg = -35f)
+            InkStyle.Fountain -> PenDials(0.85f, 2.5f, speedThin = 0.15f, taperStart = 1.5f, taperEnd = 0f, dampingMs = 25f, smoothing = 0.5f, oval = 0.35f, ovalAngleDeg = -35f)
             // a flat nib held at 45° rising to the right (page y points down, so -45°): a stroke
             // along the nib is a fifth as wide as one across it, and the width turns with the
             // stroke at once (#678): little damping and a fast width change, since the width follows
@@ -537,12 +537,12 @@ internal class PenDynamics(
      * point yet) to [tip] (the pen, which smoothing keeps a little ahead), as it will after the
      * lift. Only the last stretch is walked: the end taper's length, not the stroke.
      *
-     * Null when there is nothing to change: a pen without a pointed end, or a stroke still a dot.
+     * Null when there is nothing to change; untapered ends still preview pending points at their own widths.
      * Short marks keep their sampled widths on lift.
      */
     fun endPreview(points: List<Offset>, scales: List<Float>, pending: Triple<Offset, Float, Float>? = null, tip: Offset? = null): InkEndPreview? {
         if (points.isEmpty() || points.size != scales.size) return null
-        if (!(d.taperEnd > 0f)) return if (turnsAtOnce) levelEnd(points, scales, pending, tip) else null
+        if (!(d.taperEnd > 0f)) return levelEnd(points, scales, pending, tip)
         val extra = ArrayList<Offset>(2)
         val extraScales = ArrayList<Float>(2)
         var end = points.last()
@@ -615,7 +615,7 @@ internal class PenDynamics(
      * was down; for the others, the sample's own ([next]).
      */
     fun liftScale(p: Offset, timeMs: Long, pressure: Float, tiltRad: Float = Float.NaN): Float =
-        if ((turnsAtOnce || travelled < penWidthPt) && lastOut.isFinite()) lastOut else next(p, timeMs, pressure, tiltRad)
+        if ((turnsAtOnce || d.taperEnd <= 0f || travelled < penWidthPt) && lastOut.isFinite()) lastOut else next(p, timeMs, pressure, tiltRad)
 
     /** Whether this stroke shows the paper through a grain ([PenDials.grain]). */
     val grain: Boolean get() = d.grain

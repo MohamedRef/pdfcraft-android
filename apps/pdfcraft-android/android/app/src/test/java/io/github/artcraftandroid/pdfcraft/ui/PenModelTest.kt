@@ -61,8 +61,8 @@ class PenModelTest {
     private val down = line(Offset(0f, 0f), Offset(0f, 80f), 60, 8L, 0.6f, 0.6f)
     private val side = line(Offset(0f, 0f), Offset(80f, 0f), 60, 8L, 0.6f, 0.6f)
 
-    private fun widths(style: InkStyle, stroke: List<S>, source: PressureSource = PressureSource.Pen, finish: Boolean = false): List<Float> {
-        val dyn = PenDynamics(PenDials.default(style), source, PressureRange(), penWidth)
+    private fun widths(style: InkStyle, stroke: List<S>, source: PressureSource = PressureSource.Pen, finish: Boolean = false, dials: PenDials = PenDials.default(style)): List<Float> {
+        val dyn = PenDynamics(dials, source, PressureRange(), penWidth)
         val scales = stroke.map { dyn.next(it.p, it.t, it.pressure) }.toMutableList()
         if (finish) dyn.finish(stroke.map { it.p }, scales)
         return inkStylePointWidths(scales, penWidth, style)
@@ -151,8 +151,9 @@ class PenModelTest {
     }
 
     @Test fun theEndTaperGoesSmoothlyToAPoint() {
-        val w = widths(InkStyle.Fountain, lightToHard, finish = true)
-        val untapered = widths(InkStyle.Fountain, lightToHard)
+        val tapered = PenDials.default(InkStyle.Fountain).copy(taperEnd = 2f)
+        val w = widths(InkStyle.Fountain, lightToHard, finish = true, dials = tapered)
+        val untapered = widths(InkStyle.Fountain, lightToHard, dials = tapered)
         // at the floor, or as near it as the steepest taper reaches over the last step
         assertEquals(untapered.last() * PEN_TAPER_FLOOR, w.last(), untapered.last() * 0.01f)
         // no jump where the taper begins: it starts gently and only ever narrows towards the end

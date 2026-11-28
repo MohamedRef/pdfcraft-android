@@ -135,6 +135,37 @@ class InkLiftMaskTest {
         }
     }
 
+    @Test fun fountainDoesNotThickenAnEarlierCrossSectionAsThePenMoves() {
+        val style = InkStyle.Fountain
+        val d = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f, dpPerPt = 3f)
+        val s = InkStroke(0, InkAppearance(0xff000000.toInt(), 1f, 4f, null, style, nib = PenDials.default(style).inkNib), varies = true, dynamics = d, dpPerPt = 3f)
+        val crossSections = mutableListOf<Int>()
+        repeat(28) { i ->
+            s.add(Offset(i.toFloat(), 0f), i * 14L, .5f)
+            if (i >= 19) {
+                val pixels = mask(s, 3f)
+                crossSections += (70..130).count { y -> (pixels[y * 256 + 145] ushr 24) >= 128 }
+            }
+        }
+        println("FOUNTAIN_CROSS_SECTION=$crossSections")
+        assertTrue("earlier ink changed thickness while moving: $crossSections", crossSections.max() - crossSections.min() <= 1)
+        val before = mask(s, 3f)
+        s.catchUp(); d.finish(s.points, s.scales); s.widthVersion++
+        val after = mask(s, 3f)
+        val changed = before.indices.count { ((before[it] ushr 24) >= 128) != ((after[it] ushr 24) >= 128) }
+        assertTrue("lifting changed $changed pixels", changed <= 3)
+    }
+
+    @Test fun upgradedFountainPreferencesKeepAStoredTaperButUseNewDefaultWhenAbsent() {
+        val prefs = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("ink-upgrade-test", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().putInt(PenTuning.MODEL_KEY, PenTuning.MODEL).commit()
+        assertEquals(0f, PenTuning(prefs).dials(InkStyle.Fountain).taperEnd, 0f)
+        prefs.edit().putFloat("fountain.taperEnd", 2f).putFloat("fountain.smoothing", .7f).commit()
+        val restored = PenTuning(prefs).dials(InkStyle.Fountain)
+        assertEquals(2f, restored.taperEnd, 0f)
+        assertEquals(.7f, restored.smoothing, 0f)
+    }
+
     @Test fun stationaryTouchTracksPressureAndDoesNotGrowOnLift() {
         for (style in listOf(InkStyle.Brush, InkStyle.Fountain)) {
             val d = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f)
