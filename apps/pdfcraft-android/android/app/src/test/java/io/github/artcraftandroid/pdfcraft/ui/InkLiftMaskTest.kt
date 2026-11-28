@@ -18,13 +18,13 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class InkLiftMaskTest {
-    private fun mask(stroke: InkStroke, zoom: Float): IntArray {
+    private fun mask(stroke: InkStroke, zoom: Float, fresh: Boolean = false): IntArray {
         val bmp = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         canvas.translate(100f, 100f)
         canvas.scale(zoom, zoom)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; style = Paint.Style.FILL }
-        stroke.paths.runs(stroke).forEach {
+        (if (fresh) InkPathCache() else stroke.paths).runs(stroke).forEach {
             canvas.save()
             it.nib?.let { nib -> canvas.rotate(nib.angleDeg); canvas.scale(1f, nib.roundness) }
             canvas.drawPath(it.path.asAndroidPath(), paint)
@@ -89,6 +89,28 @@ class InkLiftMaskTest {
         }
     }
 
+    @Test fun crossing128PointsDoesNotEraseExistingInk() {
+        val s = InkStroke(0, InkAppearance(0xff000000.toInt(), 1f, 4f, null, InkStyle.Brush), varies = true)
+        repeat(127) { i -> s.points.add(Offset(i * .002f, 0f)); s.scales.add(.6f + i * .001f) }
+        for (i in 127..128) {
+            val before = mask(s, 3f)
+            s.points.add(Offset(i * .002f, 0f)); s.scales.add(.6f + i * .001f)
+            val after = mask(s, 3f)
+            val removed = before.indices.count { (before[it] ushr 24) >= 128 && (after[it] ushr 24) < 128 }
+            assertTrue("point ${i + 1}: erased $removed pixels", removed <= 1)
+        }
+    }
+
+    @Test fun crossingNibWidthDoesNotEraseExistingInk() {
+        val s = InkStroke(0, InkAppearance(0xff000000.toInt(), 1f, 4f, null, InkStyle.Brush), varies = true)
+        for (x in listOf(0f, 2f, 3.99f)) { s.points.add(Offset(x, 0f)); s.scales.add(.8f) }
+        val before = mask(s, 3f)
+        s.points.add(Offset(4.01f, 0f)); s.scales.add(.8f)
+        val after = mask(s, 3f)
+        val removed = before.indices.count { (before[it] ushr 24) >= 128 && (after[it] ushr 24) < 128 }
+        assertTrue("crossing nib width erased $removed pixels", removed <= 1)
+    }
+
     @Test fun stationaryTouchTracksPressureAndDoesNotGrowOnLift() {
         for (style in listOf(InkStyle.Brush, InkStyle.Fountain)) {
             val d = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f)
@@ -140,9 +162,21 @@ class InkLiftMaskTest {
         s.add(Offset.Zero, 0L, .2f)
         s.add(Offset(1.1f, 0f), 8L, .2f)
         val before = s.scales.last()
+        val lowMask = mask(s, 3f)
         repeat(80) { s.add(Offset(1.1f, 0f), 10L + it * 4L, .9f) }
+        val heldMask = mask(s, 3f)
+        val freshHeldMask = mask(s, 3f, fresh = true)
+        assertEquals("cached and rebuilt live masks", 0, heldMask.indices.count { heldMask[it] != freshHeldMask[it] })
+        val lowPixels = lowMask.count { (it ushr 24) >= 128 }
+        val heldPixels = heldMask.count { (it ushr 24) >= 128 }
+        assertTrue("held pressure must visibly change the live mask: $lowPixels -> $heldPixels", heldPixels > lowPixels)
         s.catchUp()
         assertTrue("pressure after movement must change width", s.scales.last() > before)
+        d.finish(s.points, s.scales)
+        s.widthVersion++
+        val liftedMask = mask(s, 3f)
+        val changed = heldMask.indices.count { ((heldMask[it] ushr 24) >= 128) != ((liftedMask[it] ushr 24) >= 128) }
+        assertTrue("lifting after pressure changed $changed pixels", changed <= 3)
     }
 
     @Test fun exportActualShortStrokeFixtureForPdfRoundTrip() {

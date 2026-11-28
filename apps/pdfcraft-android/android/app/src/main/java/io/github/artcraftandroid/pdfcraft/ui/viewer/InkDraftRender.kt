@@ -429,7 +429,10 @@ internal class InkPathCache {
         val own = line.size
         // While the stroke is written its end is drawn to a point (#611): the last stretch has
         // the widths the lift would give it and runs on to the pen. Those points are not final.
-        val settled = end?.from ?: own
+        // Keep a short, still-growing mark in one path. Splitting many nearly coincident
+        // pressure samples between cached and live paths changes their raster edge on lift.
+        val shortLive = !stroke.lifted && own <= 128 && (line.last() - line.first()).getDistance() < stroke.appearance.width
+        val settled = if (shortLive) 0 else end?.from ?: own
         val total = own + (end?.extra?.size ?: 0)
         val base = inkStylePointWidths(listOf(1f), stroke.appearance.width, stroke.appearance.style).first()
         // an oval tip: the round tip's outline, built in the nib's space (#896)
@@ -437,14 +440,14 @@ internal class InkPathCache {
         fun page(i: Int) = if (i < own) line[i] else end!!.extra[i - own]
         fun point(i: Int) = if (nib == null) page(i) else nib.toNib(page(i))
         fun radius(i: Int): Float {
-            val scale = if (end != null && i >= settled) end.scales[i - settled] else stroke.scales[i]
+            val scale = if (end != null && i >= end.from) end.scales[i - end.from] else stroke.scales[i]
             return (base * (scale.takeIf { it.isFinite() && it > 0f }?.coerceIn(0.01f, PEN_MAX_SCALE) ?: 1f) / 2f).coerceIn(0.01f, 400f)
         }
         // a pencil: each segment at the step of its two points' mean density, as the engine's `pencil_content`
         fun segmentLevel(i: Int) = if (!pencil) 0 else
             PencilGrain.level((PencilGrain.saved(stroke.densities[i]) + PencilGrain.saved(stroke.densities[i + 1])) / 2.0)
         // Any change other than appending (lasso move, replaced points, new widths) rebuilds from scratch.
-        if (settledVersion != stroke.widthVersion || settledPencil != pencil) resetSettled()
+        if (settledVersion != stroke.widthVersion || settledPencil != pencil || shortLive && builder.segments > 0) resetSettled()
         settledVersion = stroke.widthVersion
         settledPencil = pencil
         if (settledFirst != line.first() || builder.discs > own || (builder.discs > 0 && settledLast != line[builder.discs - 1])) resetSettled()
