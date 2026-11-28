@@ -173,6 +173,7 @@ internal class InkStroke(
     /** Keeps a freehand line's points [INK_POINT_SPACING_DP] apart on the glass (#609); a shape keeps every point. */
     private var thinner = if (dynamics != null) inkPointThinner(dpPerPt, appearance.width * inkStyleWidthFactor(appearance.style)) else InkPointThinner(0f)
     private var lastTimeMs = 0L
+    val penTipTimeMs: Long get() = lastTimeMs
     private var lastPressure = 1f
     /** A touch stays a tap until a real MOVE leaves this radius on the glass. */
     private var tapOrigin: Offset? = null

@@ -39,6 +39,42 @@ internal object InkLatency {
     /** The stroke in progress, for the diagnostics log's line per stroke. */
     val stroke = StrokeTrace()
     val normal = LatencyStats { stroke.latency(ms = it) }
+    val tip = TipTrace()
+}
+
+/** Aggregate only: fixed buckets and counts; never stores coordinates or stroke contents. */
+internal class TipTrace {
+    private val age = IntArray(5)
+    private val delta = IntArray(5)
+    var frames = 0; private set
+    var predicted = 0; private set
+    var mismatched = 0; private set
+    var differentBase = 0; private set
+    var predictionPxTotal = 0L; private set
+    var afterUp = 0; private set
+    private fun bucket(value: Long): Int = when { value < 0 -> 0; value <= 8 -> 1; value <= 16 -> 2; value <= 32 -> 3; else -> 4 }
+    fun reset() { age.fill(0); delta.fill(0); frames = 0; predicted = 0; mismatched = 0; differentBase = 0; predictionPxTotal = 0; afterUp = 0 }
+    fun record(now: Long, tipTime: Long, logTime: Long, down: Boolean, hasPrediction: Boolean, baseIsRaw: Boolean, predictionPx: Float) {
+        frames++
+        age[bucket(now - tipTime)]++
+        delta[bucket(if (logTime < 0) -1 else logTime - tipTime)]++
+        if (!down) afterUp++
+        if (hasPrediction) {
+            predicted++
+            if (logTime != tipTime) mismatched++
+            if (!baseIsRaw) differentBase++
+            if (predictionPx.isFinite()) predictionPxTotal += predictionPx.coerceIn(0f, 1000f).toLong()
+        }
+    }
+    fun flush() {
+        if (frames == 0) return
+        io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Ink, "tip_trace",
+            "frames" to frames, "age_neg" to age[0], "age_0_8" to age[1], "age_9_16" to age[2], "age_17_32" to age[3], "age_33_plus" to age[4],
+            "delta_neg" to delta[0], "delta_0_8" to delta[1], "delta_9_16" to delta[2], "delta_17_32" to delta[3], "delta_33_plus" to delta[4],
+            "predicted" to predicted, "time_mismatch" to mismatched, "base_diff" to differentBase,
+            "prediction_px_total" to predictionPxTotal, "after_up" to afterUp)
+        reset()
+    }
 }
 
 /** One pen stroke, as the diagnostics log shows it (#128): no positions, only times and counts. */

@@ -1262,11 +1262,31 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             // about one frame from now, from its real speed. Drawn only, never saved; the next
             // real sample replaces it.
             current?.takeIf { it.shapeMode == InkShapeMode.Freehand && it.preview == null }?.let { s ->
-                val (last, tip, scale) = inkTailStart(s) ?: return@let
+                val diagnostic = s.stylus && s.appearance.style == InkStyle.Fountain && io.github.artcraftandroid.pdfcraft.engine.Diag.enabled()
+                val start = inkTailStart(s)
+                if (start == null) {
+                    if (diagnostic) {
+                        val down = StylusLog.pen.down
+                        InkLatency.tip.record(android.os.SystemClock.uptimeMillis(), s.penTipTimeMs, StylusLog.pen.latestTime(), down, false, true, 0f)
+                        if (!down) InkLatency.tip.flush()
+                    }
+                    return@let
+                }
+                val (last, tip, scale) = start
+                val screenLast = doc.viewer.pageToScreen(s.page, last.x, last.y)
+                val screenTip = tip?.let { doc.viewer.pageToScreen(s.page, it.x, it.y) }
+                val prediction = if (s.stylus) StylusLog.pen.predictedOffset(android.os.SystemClock.uptimeMillis()) else null
+                if (diagnostic) {
+                    val down = StylusLog.pen.down
+                    InkLatency.tip.record(android.os.SystemClock.uptimeMillis(), s.penTipTimeMs, StylusLog.pen.latestTime(), down,
+                        prediction != null, (tip ?: last) == s.penTip,
+                        prediction?.let { kotlin.math.hypot(it.first, it.second) } ?: 0f)
+                    if (!down) InkLatency.tip.flush()
+                }
                 val tail = inkTailPoints(
-                    doc.viewer.pageToScreen(s.page, last.x, last.y),
-                    tip?.let { doc.viewer.pageToScreen(s.page, it.x, it.y) },
-                    if (s.stylus) StylusLog.pen.predictedOffset(android.os.SystemClock.uptimeMillis()) else null,
+                    screenLast,
+                    screenTip,
+                    prediction,
                 )
                 if (tail.isEmpty()) return@let
                 val width = inkStylePointWidths(listOf(scale), s.appearance.width, s.appearance.style).first()
