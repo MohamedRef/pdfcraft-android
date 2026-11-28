@@ -111,6 +111,30 @@ class InkLiftMaskTest {
         assertTrue("crossing nib width erased $removed pixels", removed <= 1)
     }
 
+    @Test fun returningLoopUsesTheSameCachedAndFreshMask() {
+        for (style in listOf(InkStyle.Brush, InkStyle.Fountain)) for (zoom in listOf(.65f, 3f)) {
+            val d = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f, dpPerPt = zoom)
+            val s = InkStroke(0, InkAppearance(0xff000000.toInt(), 1f, 4f, null, style, nib = PenDials.default(style).inkNib), varies = true, dynamics = d, dpPerPt = zoom)
+            // A loop goes beyond the nib diameter and returns to the start, crossing the cache boundary.
+            repeat(81) { i ->
+                val theta = i * 2.0 * Math.PI / 80.0
+                val point = Offset((5.5 * kotlin.math.sin(theta)).toFloat(), (5.5 * (1.0 - kotlin.math.cos(theta))).toFloat())
+                s.add(point, i * 8L, (.35 + .25 * kotlin.math.sin(theta)).toFloat())
+                val cached = mask(s, zoom)
+                val rebuilt = mask(s, zoom, fresh = true)
+                val changed = cached.indices.count { ((cached[it] ushr 24) >= 128) != ((rebuilt[it] ushr 24) >= 128) }
+                assertTrue("$style zoom=$zoom sample=$i cached vs rebuilt changed $changed pixels", changed <= 1)
+            }
+            val before = mask(s, zoom)
+            s.catchUp()
+            if (!s.tapActive) d.finish(s.points, s.scales)
+            s.widthVersion++
+            val after = mask(s, zoom)
+            val changed = before.indices.count { ((before[it] ushr 24) >= 128) != ((after[it] ushr 24) >= 128) }
+            assertTrue("$style zoom=$zoom loop lift changed $changed pixels", changed <= 3)
+        }
+    }
+
     @Test fun stationaryTouchTracksPressureAndDoesNotGrowOnLift() {
         for (style in listOf(InkStyle.Brush, InkStyle.Fountain)) {
             val d = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f)

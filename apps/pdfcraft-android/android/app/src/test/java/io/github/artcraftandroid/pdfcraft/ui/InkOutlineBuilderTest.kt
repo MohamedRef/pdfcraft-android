@@ -239,6 +239,7 @@ class InkOutlineBuilderTest {
         assertTrue(lines >= 12)
         // far fewer discs: before, one at every point. Now at the ends and where the pen turns
         // within the line's own width (a pause, a wide brush)
+        println("INK_DISC_BUDGET discs=$discs points=$points maximum=${points / 8}")
         assertTrue("$discs discs for $points points", discs <= points / 8)
     }
 
