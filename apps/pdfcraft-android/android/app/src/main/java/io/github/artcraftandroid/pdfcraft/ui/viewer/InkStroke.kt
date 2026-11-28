@@ -183,6 +183,8 @@ internal class InkStroke(
     val tapPoint: Offset? get() = tapOrigin
     val tapSamples = mutableStateListOf<Offset>()
     val tapScales = mutableStateListOf<Float>()
+    val tapDrawPoints: List<Offset> get() = penTip?.takeIf { tapSamples.isNotEmpty() && it != tapSamples.last() }?.let { tapSamples.toList() + it } ?: tapSamples.toList()
+    val tapDrawScales: List<Float> get() = if (tapDrawPoints.size > tapScales.size) tapScales.toList() + tapWidth else tapScales.toList()
     private var transitionScale: Float? = null
     private var transitionPoint: Offset? = null
 
@@ -203,10 +205,13 @@ internal class InkStroke(
         if (tapOrigin == null && dynamics != null) tapOrigin = p
         else if (tapActive && tapOrigin?.let { (p - it).getDistance() * dpPerPt > 1f } == true) {
             tapActive = false
-            points.clear(); points.addAll(tapSamples)
-            scales.clear(); scales.addAll(tapScales)
-            transitionScale = tapScales.lastOrNull()
-            transitionPoint = tapSamples.lastOrNull()
+            val visiblePoints = tapDrawPoints
+            val visibleScales = tapDrawScales
+            points.clear(); points.addAll(visiblePoints)
+            scales.clear(); scales.addAll(visibleScales)
+            transitionScale = visibleScales.lastOrNull()
+            transitionPoint = visiblePoints.lastOrNull()
+            transitionPoint?.let { smoother?.resumeAt(it) }
             thinner = inkPointThinner(dpPerPt, appearance.width * inkStyleWidthFactor(appearance.style))
             transitionPoint?.let { thinner.seed(it, transitionScale ?: 1f) }
             tapSamples.clear(); tapScales.clear()
@@ -222,13 +227,20 @@ internal class InkStroke(
             val room = distance * PEN_MAX_TAPER_SLOPE / appearance.width.coerceAtLeast(.01f)
             rawScale.coerceIn(previous - room, previous + room)
         } ?: rawScale
-        if (transitionScale != null) { transitionScale = scale; transitionPoint = q }
+        if (transitionScale != null) {
+            transitionScale = if (kotlin.math.abs(scale - rawScale) < 1e-5f) null else scale
+            transitionPoint = if (transitionScale == null) null else q
+        }
         if (points.isEmpty() && dynamics?.tapScale != null) tapActive = true
         if (tapActive) {
             val previous = tapScales.lastOrNull()
-            val room = tapSamples.lastOrNull()?.let { (p - it).getDistance() * PEN_MAX_TAPER_SLOPE / appearance.width.coerceAtLeast(.01f) } ?: 0f
-            tapWidth = if (previous == null) dynamics?.tapScale ?: scale else rawScale.coerceIn(previous - room, previous + room)
-            if (tapSamples.lastOrNull() != p) { tapSamples.add(p); tapScales.add(tapWidth) }
+            val distance = tapSamples.lastOrNull()?.let { (q - it).getDistance() } ?: 0f
+            val room = distance * PEN_MAX_TAPER_SLOPE / appearance.width.coerceAtLeast(.01f)
+            tapWidth = if (previous == null || distance * dpPerPt < .03f) dynamics?.tapScale ?: scale else rawScale.coerceIn(previous - room, previous + room)
+            // Keep only a bounded set of points while the pen trembles within the tap radius.
+            if (previous == null || (distance * dpPerPt >= .03f && tapSamples.size < 256)) { tapSamples.add(q); tapScales.add(tapWidth) }
+            else if (tapSamples.size == 1) { tapScales[0] = tapWidth }
+            else { tapSamples[tapSamples.lastIndex] = q; tapScales[tapScales.lastIndex] = tapWidth }
             widthVersion++
         }
         val density = dynamics?.density ?: 1f
@@ -264,8 +276,10 @@ internal class InkStroke(
         lifted = true
         if (tapActive) {
             if (tapSamples.isEmpty()) return
-            points.clear(); points.addAll(tapSamples)
-            scales.clear(); scales.addAll(tapScales)
+            val visiblePoints = tapDrawPoints
+            val visibleScales = tapDrawScales
+            points.clear(); points.addAll(visiblePoints)
+            scales.clear(); scales.addAll(visibleScales)
             matchDensities()
             widthVersion++
             return

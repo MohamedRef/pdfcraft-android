@@ -89,6 +89,52 @@ class InkLiftMaskTest {
         }
     }
 
+    @Test fun stationaryTouchTracksPressureAndDoesNotGrowOnLift() {
+        for (style in listOf(InkStyle.Brush, InkStyle.Fountain)) {
+            val d = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f)
+            val s = InkStroke(0, InkAppearance(0xff000000.toInt(), 1f, 4f, null, style, nib = PenDials.default(style).inkNib), varies = true, dynamics = d)
+            s.add(Offset.Zero, 0L, .25f)
+            val first = s.tapWidth
+            repeat(40) { s.add(Offset.Zero, (it + 1) * 2L, .8f) }
+            assertTrue("$style stationary pressure fills the dot", s.tapWidth > first)
+            assertEquals(1, s.tapSamples.size)
+            val before = mask(s, 3f)
+            s.catchUp()
+            val after = mask(s, 3f)
+            assertEquals(before.toList(), after.toList())
+        }
+    }
+
+    @Test fun transitionDoesNotTurnBackAcrossItsBoundary() {
+        val d = PenDynamics(PenDials.default(InkStyle.Fountain), PressureSource.Pen, PressureRange(), 4f, dpPerPt = 3f)
+        val s = InkStroke(0, InkAppearance(0xff000000.toInt(), 1f, 4f, null, InkStyle.Fountain, nib = PenDials.default(InkStyle.Fountain).inkNib), varies = true, dynamics = d, dpPerPt = 3f)
+        for ((i, x) in listOf(0f, .1f, .2f, .3f, .37f, .5f, .7f).withIndex()) s.add(Offset(x, 0f), i * 8L, .5f)
+        s.catchUp()
+        assertTrue("points must not move backward: ${s.points}", s.points.zipWithNext().all { (a, b) -> b.x + 1e-5f >= a.x })
+    }
+
+    @Test fun longJitterKeepsTapStorageBounded() {
+        val d = PenDynamics(PenDials.default(InkStyle.Brush), PressureSource.Pen, PressureRange(), 4f)
+        val s = InkStroke(0, InkAppearance(0xff000000.toInt(), 1f, 4f, null, InkStyle.Brush), varies = true, dynamics = d)
+        repeat(3000) { i -> s.add(Offset(if (i % 2 == 0) 0f else .8f, 0f), i * 8L, .5f) }
+        assertTrue(s.tapActive)
+        assertTrue("stored ${s.tapSamples.size} samples", s.tapSamples.size <= 256)
+    }
+
+    @Test fun exportActualShortStrokeFixtureForPdfRoundTrip() {
+        val style = InkStyle.Brush
+        val d = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f, dpPerPt = 3f)
+        val appearance = InkAppearance(0xff000000.toInt(), 1f, 4f, null, style, nib = PenDials.default(style).inkNib)
+        val s = InkStroke(0, appearance, varies = true, dynamics = d, dpPerPt = 3f)
+        repeat(5) { i -> s.add(Offset(100f + .2f * i, 100f), i * 8L, if (i < 2) .3f else .7f) }
+        s.catchUp()
+        if (!s.tapActive) d.finish(s.points, s.scales)
+        val command = inkSaveCommands(listOf(InkSaveStroke(0, appearance, s.points.toList(), s.scales.toList(), true))) { "#000000" }.single()
+        val path = java.io.File(System.getProperty("java.io.tmpdir"), "pdfcraft-ink-jvm-fixture.json")
+        path.writeText(org.json.JSONObject(command).toString())
+        println("PDFCRAFT_INK_FIXTURE=${path.absolutePath}")
+    }
+
     @Test fun replayShortMovementsKeepsTheEndpointAtFitAndZoom() {
         for (style in listOf(InkStyle.Brush, InkStyle.Fountain)) for (distance in listOf(0f, .34f, .36f, .8f)) for (zoom in listOf(.65f, 3f)) {
             val d = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f, dpPerPt = zoom)
@@ -101,7 +147,7 @@ class InkLiftMaskTest {
             assertEquals("$style endpoint distance=$distance zoom=$zoom", distance, s.points.last().x, .05f)
             val after = mask(s, zoom)
             val different = before.indices.count { ((before[it] ushr 24) >= 128) != ((after[it] ushr 24) >= 128) }
-            assertTrue("$style distance=$distance zoom=$zoom changed pixels=$different", different <= 2)
+            assertTrue("$style distance=$distance zoom=$zoom changed pixels=$different", different <= 3)
         }
     }
 

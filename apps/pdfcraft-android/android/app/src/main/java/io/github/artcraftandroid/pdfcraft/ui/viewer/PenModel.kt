@@ -449,7 +449,7 @@ internal class PenDynamics(
             val alpha = 1f - exp(-maxOf(dtMs, 2f) / d.dampingMs)
             scale + (target - scale) * alpha
         }
-        untapered.add(scale)
+        untaperedScale = scale
         var out = scale
         // the start is pointed for a pen that moves off; one that rests there fills its dot (#661)
         if (d.taperStart > 0f) out *= taperFactor(maxOf(travelled / (d.taperStart * penWidth), restedMs / PEN_DOT_FILL_MS))
@@ -498,11 +498,11 @@ internal class PenDynamics(
     /** How long the pen has rested so far, in ms (see [PEN_REST_SPEED_DP_PER_S]). */
     private var restedMs = 0f
 
-    /** Each sample's width before the start taper, for [finish]. */
-    private val untapered = ArrayList<Float>()
+    /** Latest width before the start taper, for the live touch. */
+    private var untaperedScale = Float.NaN
 
     /** Width shown for a stationary touch, before it becomes a moving stroke. */
-    val tapScale: Float? get() = if (d.taperStart > 0f && untapered.isNotEmpty()) maxOf(lastOut, untapered.last() * PEN_DOT_MIN) else null
+    val tapScale: Float? get() = if (d.taperStart > 0f && untaperedScale.isFinite()) maxOf(lastOut, untaperedScale * PEN_DOT_MIN) else null
 
     /** The pen's width in points, never so small that a width could not be told from it. */
     private val penWidthPt = penWidth.takeIf { it.isFinite() && it > 0.01f } ?: 1f
@@ -704,6 +704,9 @@ internal class InkSmoother(amount: Float, dpPerPt: Float = 1f) {
     private var raw: Offset? = null
     private var velocity = Offset.Zero
     private var lastTime = 0L
+
+    /** Continue from a point already shown at the end of a touch. */
+    fun resumeAt(point: Offset) { raw = point; smoothed = point; velocity = Offset.Zero }
 
     /** The smoothed point for the pen at [p] (page points) at [timeMs]. */
     fun next(p: Offset, timeMs: Long): Offset {

@@ -462,10 +462,10 @@ internal class InkPathCache {
 
     fun runs(stroke: InkStroke): List<InkRunPath> {
         if (stroke.tapActive && !stroke.lifted) {
-            val points = stroke.tapSamples
+            val points = stroke.tapDrawPoints
             if (points.isEmpty()) return emptyList()
             val nib = stroke.appearance.nib
-            val widths = inkStylePointWidths(stroke.tapScales, stroke.appearance.width, stroke.appearance.style)
+            val widths = inkStylePointWidths(stroke.tapDrawScales, stroke.appearance.width, stroke.appearance.style)
             val sink = PathSink()
             InkOutlineBuilder().update(points.size, points.size, points.size, closed = true,
                 point = { nib?.toNib(points[it]) ?: points[it] },

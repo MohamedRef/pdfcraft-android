@@ -345,3 +345,22 @@ fn short_pressure_ink_keeps_its_render_after_reopen() {
     assert_eq!(before.rgba, after.rgba, "saved and reopened ink must render identically");
     let _ = std::fs::remove_file(out);
 }
+
+#[test]
+#[ignore = "requires the Kotlin InkLiftMaskTest fixture and PDFCRAFT_INK_FIXTURE"]
+fn kotlin_fixture_keeps_its_render_after_reopen() {
+    let path = std::env::var("PDFCRAFT_INK_FIXTURE").expect("set PDFCRAFT_INK_FIXTURE to the Kotlin test output");
+    let mut command: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let s = MobileSession::new();
+    let doc = s.open(blank_letter(), None).unwrap().id;
+    command["doc"] = json!(doc);
+    s.execute("comment_add".into(), command.to_string()).unwrap();
+    let before = s.render_page(doc, 0, 3.0, None).unwrap();
+    let out = std::env::temp_dir().join(format!("pdfcraft-kotlin-ink-{}.pdf", std::process::id()));
+    s.execute("doc_save".into(), json!({"doc":doc,"path":out}).to_string()).unwrap();
+    s.close(doc, true).unwrap();
+    let again = s.open(out.to_string_lossy().into_owned(), None).unwrap().id;
+    assert_eq!(s.comments(again).unwrap().len(), 1);
+    assert_eq!(before.rgba, s.render_page(again, 0, 3.0, None).unwrap().rgba);
+    let _ = std::fs::remove_file(out);
+}
