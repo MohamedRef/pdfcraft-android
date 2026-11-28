@@ -787,6 +787,9 @@ internal class InkPointThinner(spacingPt: Float, cornerPt: Float = 0f, scaleStep
     private var last: Offset? = null
     private var lastScale = Float.NaN
 
+    /** Continue thinning after an already recorded prefix without emitting it again. */
+    fun seed(point: Offset, scale: Float) { last = point; lastScale = scale; pending = null }
+
     /** The newest sample when it was not kept: its point, width scale and ink density. */
     var pending: Triple<Offset, Float, Float>? = null
         private set
