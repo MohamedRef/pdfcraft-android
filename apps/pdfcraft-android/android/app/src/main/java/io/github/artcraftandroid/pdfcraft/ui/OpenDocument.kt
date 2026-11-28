@@ -47,6 +47,8 @@ class OpenDocument(
 
     val viewer = ViewerState(info.pages.map { PageSize(it.width, it.height) })
     val controller = ViewerController()
+    /** Keep the screen on only while this document is the active reader. */
+    var keepAwake by mutableStateOf(false)
     val search = SearchState(engine, id, scope)
     val selection = TextSelectionState(engine, id, scope)
 

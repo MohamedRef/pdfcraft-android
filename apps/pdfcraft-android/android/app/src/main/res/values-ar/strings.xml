@@ -197,6 +197,7 @@
     <string name="home_author_title">اسمك في التعليقات</string>
     <string name="home_author_hint">اضغط لإدخال اسمك ليظهر في تعليقاتك</string>
     <string name="home_keep_screen_on">إبقاء الشاشة مضاءة</string>
+    <string name="document_keep_awake">إبقاء الجهاز مستيقظًا</string>
     <string name="home_keep_screen_on_body">تبقى الشاشة مضاءة أثناء القراءة لمدة تصل إلى ٣٠ دقيقة دون لمسها.</string>
     <string name="home_section_reading">القراءة</string>
     <string name="home_section_pen">القلم والتعليقات</string>

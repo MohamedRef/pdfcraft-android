@@ -314,15 +314,6 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
     /** A tool tried in Reading Mode, for the dialog that says it needs another view. */
     var readingModeBlocked by mutableStateOf<ViewerTool?>(null)
 
-    /** Keep the screen on while reading (Preferences; released after half an hour without a touch). */
-    var keepScreenOn by mutableStateOf(appPrefs.getBoolean("keepScreenOn", false))
-        internal set
-
-    fun updateKeepScreenOn(on: Boolean) {
-        keepScreenOn = on
-        appPrefs.edit().putBoolean("keepScreenOn", on).apply()
-    }
-
     /** The diagnostics number of the latest open (#105: lines name a number, never the file). */
     internal var diagDoc = 0
 

@@ -131,6 +131,9 @@ fun MoreSheet(vm: AppViewModel, doc: OpenDocument) {
             MoreHeading(stringResource(R.string.sheet_group_view))
             SheetRow(LucideIcons.Info, stringResource(R.string.file_details_title), { ctl.fileDetailsBack = ViewerSheet.More; ctl.sheet = ViewerSheet.FileDetails }, chevron = true)
             SheetRow(LucideIcons.Glasses, stringResource(R.string.sheet_view_settings), { ctl.sheet = ViewerSheet.ViewSettings }, chevron = true)
+            SheetRow(LucideIcons.Smartphone, stringResource(R.string.document_keep_awake), { vm.setDocumentAwake(doc, !doc.keepAwake) }) {
+                PdfSwitch(doc.keepAwake, { vm.setDocumentAwake(doc, it) })
+            }
             SheetRow(LucideIcons.Presentation, stringResource(R.string.sheet_present), { close(); vm.sharing.startPresenting(doc) })
             GroupDivider()
             // View changes how the document is seen; finding your way, Pages and another
