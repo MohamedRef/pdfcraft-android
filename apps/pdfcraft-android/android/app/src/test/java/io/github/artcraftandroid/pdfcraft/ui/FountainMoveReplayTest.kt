@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FountainMoveReplayTest {
+    private val recordedPath = listOf(.05f to .56f, .15f to .38f, .25f to .16f, .27f to .37f, .19f to .70f, .29f to .78f, .45f to .52f, .55f to .45f, .54f to .68f, .65f to .76f, .83f to .62f, .98f to .49f)
     private fun widths(taper: Float): List<Float> {
         val dials = PenDials.default(InkStyle.Fountain).copy(taperEnd = taper)
         val dynamics = PenDynamics(dials, PressureSource.Pen, PressureRange(), 4f)
@@ -36,7 +37,7 @@ class FountainMoveReplayTest {
     }
 
     @Test fun replayOfRecordedPressurePatternKeepsPastSamplesStable() {
-        val path = listOf(.05f to .56f, .15f to .38f, .25f to .16f, .27f to .37f, .19f to .70f, .29f to .78f, .45f to .52f, .55f to .45f, .54f to .68f, .65f to .76f, .83f to .62f, .98f to .49f)
+        val path = recordedPath
         val d = PenDynamics(PenDials.default(InkStyle.Fountain), PressureSource.Pen, PressureRange(), 4f)
         val points = mutableListOf(Offset(path[0].first * 250f, path[0].second * 135f))
         val widths = mutableListOf(d.next(points[0], 0L, .3f))
@@ -52,6 +53,36 @@ class FountainMoveReplayTest {
             val end = d.endPreview(points, widths)
             val rendered = if (end == null) widths else widths.subList(0, end.from) + end.scales
             assertEquals("previously shown widths changed at sample $i/$j", oldWidths, rendered.dropLast(1))
+        }
+    }
+
+    @Test fun measurePressureSpeedAndNibProjectionSeparately() {
+        val base = PenDials.default(InkStyle.Fountain)
+        fun distribution(dials: PenDials, varying: Boolean): List<Float> {
+            val d = PenDynamics(dials, PressureSource.Pen, PressureRange(), 3.5f)
+            val values = mutableListOf<Float>()
+            var previous = Offset(recordedPath[0].first * 250f, recordedPath[0].second * 135f)
+            d.next(previous, 0L, if (varying) .3f else .5f)
+            for (i in 1 until recordedPath.size) for (j in 1..4) {
+                val t = j / 4f
+                val p = Offset((recordedPath[i-1].first + t * (recordedPath[i].first - recordedPath[i-1].first)) * 250f,
+                    (recordedPath[i-1].second + t * (recordedPath[i].second - recordedPath[i-1].second)) * 135f)
+                val pressure = if (varying) .24f + .56f * kotlin.math.sin((i + t) * .51f).let { it * it } else .5f
+                val width = d.next(p, ((i - 1) * 4L + j) * 14L, pressure) * 3.5f
+                val nib = dials.inkNib
+                val dir = kotlin.math.atan2((p - previous).y, (p - previous).x)
+                val angle = dir - Math.toRadians((nib?.angleDeg ?: 0f).toDouble()).toFloat()
+                val across = if (nib == null) 1f else kotlin.math.sqrt(kotlin.math.sin(angle) * kotlin.math.sin(angle) + nib.roundness * nib.roundness * kotlin.math.cos(angle) * kotlin.math.cos(angle))
+                if (i >= 2) values += width * across
+                previous = p
+            }
+            val sorted = values.sorted()
+            return listOf(.1f, .5f, .9f).map { sorted[((sorted.size - 1) * it).toInt()] }
+        }
+        for (varying in listOf(false, true)) for ((name, dials) in listOf("default" to base, "no_speed" to base.copy(speedThin = 0f), "round" to base.copy(oval = 1f))) {
+            val percentiles = distribution(dials, varying)
+            println("FOUNTAIN_DISTRIBUTION pressure=${if (varying) "varying" else "fixed"} mode=$name p10_median_p90=$percentiles")
+            assertTrue(percentiles.all { it.isFinite() && it > 0f })
         }
     }
 }
