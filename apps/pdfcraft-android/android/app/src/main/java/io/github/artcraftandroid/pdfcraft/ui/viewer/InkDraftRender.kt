@@ -462,11 +462,16 @@ internal class InkPathCache {
 
     fun runs(stroke: InkStroke): List<InkRunPath> {
         if (stroke.tapActive && !stroke.lifted) {
-            val p = stroke.tapPoint ?: return emptyList()
+            val points = stroke.tapSamples
+            if (points.isEmpty()) return emptyList()
             val nib = stroke.appearance.nib
-            val center = nib?.toNib(p) ?: p
             val width = inkStylePointWidths(listOf(stroke.tapWidth), stroke.appearance.width, stroke.appearance.style).first()
-            val path = Path().apply { addInkDisc(center, (width / 2f).coerceIn(0.01f, 400f)) }
+            val sink = PathSink()
+            InkOutlineBuilder().update(points.size, points.size, points.size, closed = true,
+                point = { nib?.toNib(points[it]) ?: points[it] },
+                radius = { (width / 2f).coerceIn(0.01f, 400f) }, segmentLevel = { 0 }, loneLevel = { 0 },
+                settledSink = { sink }, liveSink = { sink })
+            val path = sink.path
             return listOf(InkRunPath(path, stroke.appearance.width, filled = true, nib = nib))
         }
         val outlined = inkPreviewIsPressureOutline(stroke.pressureSensitive, stroke.appearance.style, stroke.points.size, stroke.scales.size, stroke.preview != null)

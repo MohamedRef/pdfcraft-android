@@ -559,7 +559,8 @@ internal class PenDynamics(
                 extraScales += endScale
             }
         }
-        if (!beyond.isFinite() || total < penWidthPt) return null
+        if (!beyond.isFinite()) return null
+        if (total < penWidthPt) return levelEnd(points, scales, pending, tip)
         val length = minOf(d.taperEnd * penWidthPt, total / 3f)
         // back from the end to the first point the taper leaves as it is
         var from = points.lastIndex
@@ -607,7 +608,7 @@ internal class PenDynamics(
      * was down; for the others, the sample's own ([next]).
      */
     fun liftScale(p: Offset, timeMs: Long, pressure: Float, tiltRad: Float = Float.NaN): Float =
-        if (turnsAtOnce && lastOut.isFinite()) lastOut else next(p, timeMs, pressure, tiltRad)
+        if ((turnsAtOnce || travelled < penWidthPt) && lastOut.isFinite()) lastOut else next(p, timeMs, pressure, tiltRad)
 
     /** Whether this stroke shows the paper through a grain ([PenDials.grain]). */
     val grain: Boolean get() = d.grain

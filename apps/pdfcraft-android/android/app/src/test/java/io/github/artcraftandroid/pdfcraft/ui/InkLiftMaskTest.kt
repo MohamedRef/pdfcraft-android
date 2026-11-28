@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidPath
 import io.github.artcraftandroid.pdfcraft.ui.viewer.*
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,6 +25,18 @@ class InkLiftMaskTest {
         canvas.scale(zoom, zoom)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; style = Paint.Style.FILL }
         stroke.paths.runs(stroke).forEach { canvas.drawPath(it.path.asAndroidPath(), paint) }
+        if (!stroke.lifted) inkTailStart(stroke)?.let { (last, tip, scale) ->
+            val tail = inkTailPoints(last, tip, null)
+            if (tail.size >= 2) {
+                val tailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.BLACK
+                    style = Paint.Style.STROKE
+                    strokeCap = Paint.Cap.ROUND
+                    strokeWidth = inkStylePointWidths(listOf(scale), stroke.appearance.width, stroke.appearance.style).first()
+                }
+                canvas.drawLine(tail[0].x, tail[0].y, tail[1].x, tail[1].y, tailPaint)
+            }
+        }
         return IntArray(256 * 256).also { bmp.getPixels(it, 0, 256, 0, 0, 256, 256) }
     }
 
@@ -56,10 +69,31 @@ class InkLiftMaskTest {
             assertTrue(s.tapActive)
             s.add(Offset(.9f / zoom, 0f), 8L, .7f)
             assertTrue(s.tapActive)
+            val beforeMove = mask(s, zoom)
             s.add(Offset(1.1f / zoom, 0f), 16L, .7f)
             assertTrue(!s.tapActive)
+            val afterMove = mask(s, zoom)
+            val oldPixels = beforeMove.count { (it ushr 24) >= 128 }
+            val removed = beforeMove.indices.count { (beforeMove[it] ushr 24) >= 128 && (afterMove[it] ushr 24) < 128 }
+            assertTrue("zoom=$zoom: transition removed $removed of $oldPixels pixels", removed <= maxOf(1, oldPixels / 4))
             s.add(Offset.Zero, 24L, .7f)
             assertTrue("movement must not re-enter tap state", !s.tapActive)
+        }
+    }
+
+    @Test fun replayShortMovementsKeepsTheEndpointAtFitAndZoom() {
+        for (style in listOf(InkStyle.Brush, InkStyle.Fountain)) for (distance in listOf(0f, .34f, .36f, .8f)) for (zoom in listOf(.65f, 3f)) {
+            val d = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f, dpPerPt = zoom)
+            val s = InkStroke(0, InkAppearance(0xff000000.toInt(), 1f, 4f, null, style), varies = true, dynamics = d, dpPerPt = zoom)
+            repeat(5) { i -> s.add(Offset(distance * i / 4f, 0f), i * 8L, if (i < 2) .3f else .7f) }
+            val before = mask(s, zoom)
+            s.catchUp()
+            if (!s.tapActive) d.finish(s.points, s.scales)
+            s.widthVersion++
+            assertEquals("$style endpoint distance=$distance zoom=$zoom", distance, s.points.last().x, .05f)
+            val after = mask(s, zoom)
+            val different = before.indices.count { ((before[it] ushr 24) >= 128) != ((after[it] ushr 24) >= 128) }
+            assertTrue("$style distance=$distance zoom=$zoom changed pixels=$different", different <= 2)
         }
     }
 

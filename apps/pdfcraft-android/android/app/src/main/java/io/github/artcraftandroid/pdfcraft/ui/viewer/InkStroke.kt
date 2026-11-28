@@ -181,6 +181,7 @@ internal class InkStroke(
     var tapWidth by mutableFloatStateOf(0f)
         private set
     val tapPoint: Offset? get() = tapOrigin
+    val tapSamples = mutableStateListOf<Offset>()
 
     /**
      * Where the pen is now, in page points: smoothing keeps the line's last point a little behind
@@ -204,7 +205,11 @@ internal class InkStroke(
         // the pen model sees every sample; the line keeps a point every so often
         val scale = dynamics?.next(q, timeMs, pressure, tiltAt(timeMs)) ?: 1f
         if (points.isEmpty() && dynamics?.tapScale != null) tapActive = true
-        if (tapActive) { tapWidth = dynamics?.tapScale ?: scale; widthVersion++ }
+        if (tapActive) {
+            tapWidth = dynamics?.tapScale ?: scale
+            if (tapSamples.lastOrNull() != p) tapSamples.add(p)
+            widthVersion++
+        }
         val density = dynamics?.density ?: 1f
         dynamics?.stats?.let { it.given++ }
         thinner.add(q, scale, density, ::addPoint)
@@ -237,9 +242,9 @@ internal class InkStroke(
     fun catchUp() {
         lifted = true
         if (tapActive) {
-            val point = tapOrigin ?: return
-            points.clear(); points.add(point)
-            scales.clear(); scales.add(tapWidth)
+            if (tapSamples.isEmpty()) return
+            points.clear(); points.addAll(tapSamples)
+            scales.clear(); repeat(points.size) { scales.add(tapWidth) }
             matchDensities()
             widthVersion++
             return
