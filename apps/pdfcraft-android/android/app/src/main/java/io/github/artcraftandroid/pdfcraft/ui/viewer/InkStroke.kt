@@ -174,6 +174,13 @@ internal class InkStroke(
     private val thinner = if (dynamics != null) inkPointThinner(dpPerPt, appearance.width * inkStyleWidthFactor(appearance.style)) else InkPointThinner(0f)
     private var lastTimeMs = 0L
     private var lastPressure = 1f
+    /** A touch stays a tap until a real MOVE leaves this radius on the glass. */
+    private var tapOrigin: Offset? = null
+    var tapActive by mutableStateOf(false)
+        private set
+    var tapWidth by mutableFloatStateOf(0f)
+        private set
+    val tapPoint: Offset? get() = tapOrigin
 
     /**
      * Where the pen is now, in page points: smoothing keeps the line's last point a little behind
@@ -189,11 +196,15 @@ internal class InkStroke(
 
     /** Adds a sample: [p] in page points at [timeMs] with the pen's [pressure]. */
     fun add(p: Offset, timeMs: Long, pressure: Float) {
+        if (tapOrigin == null && dynamics != null) tapOrigin = p
+        else if (tapActive && tapOrigin?.let { (p - it).getDistance() * dpPerPt > 1f } == true) tapActive = false
         val q = smoother?.next(p, timeMs) ?: p
         lastTimeMs = timeMs
         lastPressure = pressure
         // the pen model sees every sample; the line keeps a point every so often
         val scale = dynamics?.next(q, timeMs, pressure, tiltAt(timeMs)) ?: 1f
+        if (points.isEmpty() && dynamics?.tapScale != null) tapActive = true
+        if (tapActive) { tapWidth = dynamics?.tapScale ?: scale; widthVersion++ }
         val density = dynamics?.density ?: 1f
         dynamics?.stats?.let { it.given++ }
         thinner.add(q, scale, density, ::addPoint)
@@ -225,6 +236,14 @@ internal class InkStroke(
     /** On lift: a smoothed line that stopped short of the pen is taken to where the pen left the page. */
     fun catchUp() {
         lifted = true
+        if (tapActive) {
+            val point = tapOrigin ?: return
+            points.clear(); points.add(point)
+            scales.clear(); scales.add(tapWidth)
+            matchDensities()
+            widthVersion++
+            return
+        }
         // the last sample, when thinning had not made it a point yet
         thinner.flush()?.let { (q, scale, density) -> addPoint(q, scale, density) }
         val end = smoother?.end() ?: return
@@ -312,7 +331,7 @@ internal fun finishInkStroke(s: InkStroke, tuning: PenTuning, trial: Boolean = f
     val d = s.dynamics ?: return
     val measures = inkStrokeMeasuresPressure(s.stylus, s.appearance.style, trial)
     s.catchUp()
-    if (s.pressureSensitive) {
+    if (s.pressureSensitive && !s.tapActive) {
         d.finish(s.points, s.scales)
         s.widthVersion++
     }
@@ -337,6 +356,7 @@ internal fun inkStrokeMeasuresPressure(stylus: Boolean, style: InkStyle, trial: 
  * the pen, as thin as the point; any other line's tail runs from its last point to the pen.
  */
 internal fun inkTailStart(s: InkStroke): Triple<Offset, Offset?, Float>? {
+    if (s.tapActive) return null
     val last = s.points.lastOrNull() ?: return null
     val end = s.endPreview() ?: return Triple(last, s.penTip, s.scales.lastOrNull() ?: 1f)
     return Triple(end.extra.lastOrNull() ?: last, null, end.scales.lastOrNull() ?: 1f)

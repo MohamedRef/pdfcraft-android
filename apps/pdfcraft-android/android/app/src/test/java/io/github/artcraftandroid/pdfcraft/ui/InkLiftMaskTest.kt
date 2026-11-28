@@ -48,6 +48,21 @@ class InkLiftMaskTest {
         }
     }
 
+    @Test fun tapBecomesStrokeOnMoveInScreenSpace() {
+        for (zoom in listOf(.65f, 3f)) {
+            val d = PenDynamics(PenDials.default(InkStyle.Brush), PressureSource.Pen, PressureRange(), 4f, dpPerPt = zoom)
+            val s = InkStroke(0, InkAppearance(0xff000000.toInt(), 1f, 4f, null, InkStyle.Brush), varies = true, dynamics = d, dpPerPt = zoom)
+            s.add(Offset.Zero, 0L, .5f)
+            assertTrue(s.tapActive)
+            s.add(Offset(.9f / zoom, 0f), 8L, .7f)
+            assertTrue(s.tapActive)
+            s.add(Offset(1.1f / zoom, 0f), 16L, .7f)
+            assertTrue(!s.tapActive)
+            s.add(Offset.Zero, 24L, .7f)
+            assertTrue("movement must not re-enter tap state", !s.tapActive)
+        }
+    }
+
     @Test fun shortMarksAndStationaryTouchesKeepTheirActualCachedMaskOnLift() {
         for (style in listOf(InkStyle.Brush, InkStyle.Fountain)) for (distance in listOf(0f, .34f, .36f, .8f)) for (zoom in listOf(.65f, 3f)) {
             val dynamics = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f, dpPerPt = zoom)

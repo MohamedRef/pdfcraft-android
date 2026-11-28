@@ -452,7 +452,7 @@ internal class PenDynamics(
         untapered.add(scale)
         var out = scale
         // the start is pointed for a pen that moves off; one that rests there fills its dot (#661)
-        if (d.taperStart > 0f) out *= maxOf(PEN_DOT_MIN, taperFactor(maxOf(travelled / (d.taperStart * penWidth), restedMs / PEN_DOT_FILL_MS)))
+        if (d.taperStart > 0f) out *= taperFactor(maxOf(travelled / (d.taperStart * penWidth), restedMs / PEN_DOT_FILL_MS))
         // however the width came about, it leaves the last one only as far as the pen has moved
         if (lastOut.isFinite()) {
             val creepPt = PEN_STILL_CREEP_DP_PER_S * maxOf(dtMs, 0f) / 1000f / dpPerPt
@@ -500,6 +500,9 @@ internal class PenDynamics(
 
     /** Each sample's width before the start taper, for [finish]. */
     private val untapered = ArrayList<Float>()
+
+    /** Width shown for a stationary touch, before it becomes a moving stroke. */
+    val tapScale: Float? get() = if (d.taperStart > 0f && untapered.isNotEmpty()) maxOf(lastOut, untapered.last() * PEN_DOT_MIN) else null
 
     /** The pen's width in points, never so small that a width could not be told from it. */
     private val penWidthPt = penWidth.takeIf { it.isFinite() && it > 0.01f } ?: 1f

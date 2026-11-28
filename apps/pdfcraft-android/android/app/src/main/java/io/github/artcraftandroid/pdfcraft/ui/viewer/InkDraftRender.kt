@@ -461,6 +461,14 @@ internal class InkPathCache {
     }
 
     fun runs(stroke: InkStroke): List<InkRunPath> {
+        if (stroke.tapActive && !stroke.lifted) {
+            val p = stroke.tapPoint ?: return emptyList()
+            val nib = stroke.appearance.nib
+            val center = nib?.toNib(p) ?: p
+            val width = inkStylePointWidths(listOf(stroke.tapWidth), stroke.appearance.width, stroke.appearance.style).first()
+            val path = Path().apply { addInkDisc(center, (width / 2f).coerceIn(0.01f, 400f)) }
+            return listOf(InkRunPath(path, stroke.appearance.width, filled = true, nib = nib))
+        }
         val outlined = inkPreviewIsPressureOutline(stroke.pressureSensitive, stroke.appearance.style, stroke.points.size, stroke.scales.size, stroke.preview != null)
         val pencil = outlined && stroke.densities.size == stroke.points.size
         // the pointed end of a line still being written (#611); a pencil has none

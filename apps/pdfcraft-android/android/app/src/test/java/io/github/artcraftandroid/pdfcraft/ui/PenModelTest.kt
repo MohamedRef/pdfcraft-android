@@ -176,7 +176,7 @@ class PenModelTest {
             val lifted = widths(InkStyle.Brush, rest(ms), finish = true)
             assertTrue("a ${ms} ms dot is ${down.max()} of $brushAtSevenTenths while the pen is down", down.max() > brushAtSevenTenths * (if (ms >= 60) 0.95f else 0.7f))
             assertEquals("the lift changes a ${ms} ms dot", down.max(), lifted.max(), 1e-3f)
-            assertEquals("a lifted dot has one width", lifted.max(), lifted.min(), 1e-4f)
+            assertEquals("short raw widths are retained on lift", down, lifted)
         }
     }
 
@@ -184,8 +184,8 @@ class PenModelTest {
         // a touch too short to have filled its dot: half the width its pressure asked for, not a fifth
         val dot = listOf(S(Offset(5f, 5f), 0L, 0.7f), S(Offset(5.2f, 5f), 8L, 0.7f))
         val w = widths(InkStyle.Brush, dot, finish = true)
-        assertTrue("dot ${w.first()} vs $brushAtSevenTenths", w.first() >= brushAtSevenTenths * PEN_DOT_MIN - 1e-3f)
-        assertEquals(w.first(), w.last(), 1e-4f)
+        assertEquals(widths(InkStyle.Brush, dot), w)
+        // The visible dot's minimum is applied by InkStroke's tap preview, not the raw samples.
     }
 
     @Test fun aPenThatMovesOffAtOnceStillStartsPointed() {

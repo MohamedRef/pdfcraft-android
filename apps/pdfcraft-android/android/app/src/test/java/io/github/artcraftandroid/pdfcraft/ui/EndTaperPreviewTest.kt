@@ -119,9 +119,9 @@ class EndTaperPreviewTest {
 
     @Test fun shortMovingStrokeKeepsItsProfileInTheEditableSaveCommand() {
         for (style in pointed) {
-            val dynamics = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f)
+            val dynamics = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f, dpPerPt = 3f)
             val appearance = InkAppearance(0xff000000.toInt(), 1f, 4f, "test", style)
-            val stroke = InkStroke(0, appearance, varies = true, dynamics = dynamics, stylus = true)
+            val stroke = InkStroke(0, appearance, varies = true, dynamics = dynamics, stylus = true, dpPerPt = 3f)
             List(5) { Offset(it * 0.2f, 0f) }.forEachIndexed { i, p -> stroke.add(p, i * 8L, 0.5f) }
             stroke.catchUp()
             dynamics.finish(stroke.points, stroke.scales)
