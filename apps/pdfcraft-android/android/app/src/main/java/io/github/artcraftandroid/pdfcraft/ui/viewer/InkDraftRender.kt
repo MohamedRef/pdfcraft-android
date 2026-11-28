@@ -276,7 +276,7 @@ private fun Path.addInkPolygon(q: List<Offset>) {
 
 /** Whether a draft stroke saves as one pressure outline (see `inkSaveCommands`), so its preview should too. */
 internal fun inkPreviewIsPressureOutline(pressureSensitive: Boolean, style: InkStyle, points: Int, pressures: Int, shapePreview: Boolean): Boolean =
-    pressureSensitive && style != InkStyle.Highlighter && !shapePreview && points >= 2 && pressures == points
+    pressureSensitive && style != InkStyle.Highlighter && !shapePreview && points >= 1 && pressures == points
 
 /** One segment of [inkSmoothSegments] over points given by index ([at], 0…[last]), without a list of them all. */
 internal fun inkSmoothSegment(at: (Int) -> Offset, i: Int, last: Int): InkCubic {

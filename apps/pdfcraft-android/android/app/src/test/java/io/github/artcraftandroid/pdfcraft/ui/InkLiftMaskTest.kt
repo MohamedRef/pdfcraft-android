@@ -27,6 +27,27 @@ class InkLiftMaskTest {
         return IntArray(256 * 256).also { bmp.getPixels(it, 0, 256, 0, 0, 256, 256) }
     }
 
+    @Test fun singleSampleTapIsVisibleBeforeAndAfterLift() {
+        for (style in listOf(InkStyle.Brush, InkStyle.Fountain)) for (zoom in listOf(.65f, 3f)) {
+            val d = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f, dpPerPt = zoom)
+            val s = InkStroke(0, InkAppearance(0xff000000.toInt(), 1f, 4f, null, style), varies = true, dynamics = d, dpPerPt = zoom)
+            s.add(Offset.Zero, 0L, .5f)
+            val before = mask(s, zoom)
+            assertTrue("$style single sample visible at zoom $zoom", before.any { (it ushr 24) > 0 })
+            s.catchUp()
+            d.finish(s.points, s.scales)
+            s.widthVersion++
+            val savedPoints = persistedInkTapPoints(s.points.toList())
+            if (savedPoints.size == 2 && s.points.size == 1) {
+                s.points.add(savedPoints.last())
+                s.scales.add(s.scales.first())
+            }
+            val after = mask(s, zoom)
+            val different = before.indices.count { ((before[it] ushr 24) >= 128) != ((after[it] ushr 24) >= 128) }
+            assertTrue("$style tap changed pixels=$different zoom=$zoom", different <= 1)
+        }
+    }
+
     @Test fun shortMarksAndStationaryTouchesKeepTheirActualCachedMaskOnLift() {
         for (style in listOf(InkStyle.Brush, InkStyle.Fountain)) for (distance in listOf(0f, .34f, .36f, .8f)) for (zoom in listOf(.65f, 3f)) {
             val dynamics = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f, dpPerPt = zoom)

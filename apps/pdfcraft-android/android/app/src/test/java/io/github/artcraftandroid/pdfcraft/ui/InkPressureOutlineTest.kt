@@ -141,7 +141,7 @@ class InkPressureOutlineTest {
         assertFalse(inkPreviewIsPressureOutline(false, InkStyle.Fountain, 5, 5, shapePreview = false))
         assertFalse(inkPreviewIsPressureOutline(true, InkStyle.Highlighter, 5, 5, shapePreview = false))
         assertFalse(inkPreviewIsPressureOutline(true, InkStyle.Ballpoint, 5, 5, shapePreview = true))
-        assertFalse(inkPreviewIsPressureOutline(true, InkStyle.Ballpoint, 1, 1, shapePreview = false))
+        assertTrue(inkPreviewIsPressureOutline(true, InkStyle.Ballpoint, 1, 1, shapePreview = false))
         assertFalse(inkPreviewIsPressureOutline(true, InkStyle.Ballpoint, 5, 4, shapePreview = false))
     }
 }
