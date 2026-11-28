@@ -20,6 +20,13 @@ import org.junit.Test
  * gentle line, a sharp turn back, a point given twice) and are rounded to three decimals.
  */
 class InkPressureOutlineTest {
+    @Test fun aSteepRadiusChangeDoesNotJoinAsASharedRibbon() {
+        val points = listOf(Offset.Zero, Offset(.01f, 0f))
+        val radii = listOf(.1f, 1f)
+        val segment = inkSegment({ points[it] }, { radii[it] }, 0, 1)
+        assertTrue(segment.quads.filterNotNull().isNotEmpty())
+        assertTrue(segment.quads.filterNotNull().none { it.shared })
+    }
     private val points = listOf(Offset(10f, 10f), Offset(20f, 14f), Offset(32f, 12f), Offset(40f, 25f), Offset(41f, 40f), Offset(41.2f, 39f), Offset(41.2f, 39f), Offset(43f, 30f))
     private val radii = pressureInkRadii(listOf(1f, 2f, 3f, 1.5f, 0.8f, 1.2f, 1.2f, 2f))
 

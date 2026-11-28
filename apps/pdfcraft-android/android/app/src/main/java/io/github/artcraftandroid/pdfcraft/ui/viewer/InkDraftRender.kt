@@ -233,7 +233,7 @@ internal fun inkSegment(point: (Int) -> Offset, radius: (Int) -> Float, i: Int, 
         val dy = at.y - prev.y
         val l = kotlin.math.hypot(dx, dy)
         quads += if (l < 1e-6f) null else {
-            val across = if (prevEdges != null && edges != null) {
+            val across = if (prevEdges != null && edges != null && kotlin.math.abs(r - prevR) < l) {
                 listOf(prev + prevEdges.first, prev + prevEdges.second, at + edges.second, at + edges.first).takeIf(::inkConvex)
             } else null
             val nx = -dy / l
@@ -356,6 +356,9 @@ internal class InkOutlineBuilder {
             sink(pointLevel(i)).disc(point(i), radius(i))
             touched++
         }
+        fun containedByNext(i: Int, s: InkSegment, nextWillDraw: Boolean): Boolean =
+            nextWillDraw && !s.endShared && pointLevel(i) == pointLevel(i + 1) &&
+                (point(i + 1) - point(i)).getDistance() + radius(i) <= radius(i + 1)
         // A segment is final when the two points after it are the line's own and the widths its
         // edges depend on are settled: its two points' and, for the edge at its end, the next one's.
         val finalSegments = if (closed) last else minOf(own - 2, settled - 2).coerceAtLeast(0)
@@ -363,7 +366,8 @@ internal class InkOutlineBuilder {
             val i = segments
             val s = segment(i)
             val level = segmentLevel(i)
-            if (i == 0 || !endShared || !s.startShared || segmentLevel(i - 1) != level) disc(i, settledSink)
+            if ((i == 0 || !endShared || !s.startShared || segmentLevel(i - 1) != level) &&
+                !containedByNext(i, s, i + 1 < finalSegments || closed && i + 1 == last)) disc(i, settledSink)
             s.emit(settledSink(level))
             endShared = s.endShared
             segments++
@@ -379,7 +383,8 @@ internal class InkOutlineBuilder {
         for (i in segments until last) {
             val s = segment(i)
             val level = segmentLevel(i)
-            if (!shared || !s.startShared || (i > 0 && segmentLevel(i - 1) != level)) disc(i, liveSink)
+            if ((!shared || !s.startShared || (i > 0 && segmentLevel(i - 1) != level)) &&
+                !containedByNext(i, s, true)) disc(i, liveSink)
             s.emit(liveSink(level))
             shared = s.endShared
         }
