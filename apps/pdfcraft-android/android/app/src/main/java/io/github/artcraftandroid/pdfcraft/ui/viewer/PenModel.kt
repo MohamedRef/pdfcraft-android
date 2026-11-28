@@ -112,7 +112,7 @@ internal data class PenDials(
             // A mildly oval nib keeps the fountain character without huge width changes at turns.
             // The narrower pressure range and rescaled midpoint keep the average line weight close
             // to the former .35 oval while responding to pressure and preserving the visible end.
-            InkStyle.Fountain -> PenDials(1.05f, 1.75f, speedThin = 0.15f, taperStart = 1.5f, taperEnd = 0f, dampingMs = 25f, smoothing = 0.5f, oval = 0.70f, ovalAngleDeg = -35f)
+            InkStyle.Fountain -> PenDials(1.05f, 1.70f, speedThin = 0.15f, taperStart = 1.5f, taperEnd = 0f, dampingMs = 25f, smoothing = 0.5f, oval = 0.70f, ovalAngleDeg = -35f)
             // a flat nib held at 45° rising to the right (page y points down, so -45°): a stroke
             // along the nib is a fifth as wide as one across it, and the width turns with the
             // stroke at once (#678): little damping and a fast width change, since the width follows
