@@ -217,6 +217,7 @@ internal class InkStroke(
             tapSamples.clear(); tapScales.clear()
             widthVersion++
         }
+        val elapsedMs = (timeMs - lastTimeMs).coerceAtLeast(0L)
         val q = smoother?.next(p, timeMs) ?: p
         lastTimeMs = timeMs
         lastPressure = pressure
@@ -224,7 +225,7 @@ internal class InkStroke(
         val rawScale = dynamics?.next(q, timeMs, pressure, tiltAt(timeMs)) ?: 1f
         val scale = transitionScale?.let { previous ->
             val distance = transitionPoint?.let { (q - it).getDistance() } ?: 0f
-            val room = distance * PEN_MAX_TAPER_SLOPE / appearance.width.coerceAtLeast(.01f)
+            val room = dynamics?.transitionRoom(distance, elapsedMs) ?: 0f
             rawScale.coerceIn(previous - room, previous + room)
         } ?: rawScale
         if (transitionScale != null) {
@@ -233,12 +234,15 @@ internal class InkStroke(
         }
         if (points.isEmpty() && dynamics?.tapScale != null) tapActive = true
         if (tapActive) {
-            val previous = tapScales.lastOrNull()
-            val distance = tapSamples.lastOrNull()?.let { (q - it).getDistance() } ?: 0f
+            val lastDistance = tapSamples.lastOrNull()?.let { (q - it).getDistance() } ?: 0f
+            val replacing = tapSamples.size >= 2 && (tapSamples.size >= 256 || lastDistance * dpPerPt < .03f)
+            val anchor = if (replacing) tapSamples.lastIndex - 1 else tapSamples.lastIndex
+            val previous = tapScales.getOrNull(anchor)
+            val distance = tapSamples.getOrNull(anchor)?.let { (q - it).getDistance() } ?: 0f
             val room = distance * PEN_MAX_TAPER_SLOPE / appearance.width.coerceAtLeast(.01f)
-            tapWidth = if (previous == null || distance * dpPerPt < .03f) dynamics?.tapScale ?: scale else rawScale.coerceIn(previous - room, previous + room)
+            tapWidth = if (previous == null || tapSamples.size == 1 && lastDistance * dpPerPt < .03f) dynamics?.tapScale ?: scale else (dynamics?.tapScale ?: rawScale).coerceIn(previous - room, previous + room)
             // Keep only a bounded set of points while the pen trembles within the tap radius.
-            if (previous == null || (distance * dpPerPt >= .03f && tapSamples.size < 256)) { tapSamples.add(q); tapScales.add(tapWidth) }
+            if (previous == null || (lastDistance * dpPerPt >= .03f && tapSamples.size < 256)) { tapSamples.add(q); tapScales.add(tapWidth) }
             else if (tapSamples.size == 1) { tapScales[0] = tapWidth }
             else { tapSamples[tapSamples.lastIndex] = q; tapScales[tapScales.lastIndex] = tapWidth }
             widthVersion++

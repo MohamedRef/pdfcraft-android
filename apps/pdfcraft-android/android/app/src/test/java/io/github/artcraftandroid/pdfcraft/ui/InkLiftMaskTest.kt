@@ -119,6 +119,30 @@ class InkLiftMaskTest {
         repeat(3000) { i -> s.add(Offset(if (i % 2 == 0) 0f else .8f, 0f), i * 8L, .5f) }
         assertTrue(s.tapActive)
         assertTrue("stored ${s.tapSamples.size} samples", s.tapSamples.size <= 256)
+        repeat(1000) { i -> s.add(Offset(if (i % 2 == 0) .8f else 0f, 0f), (3000L + i) * 8L, if (i % 2 == 0) .9f else .2f) }
+        val a = s.tapSamples.lastIndex - 1
+        val distance = (s.tapSamples[a + 1] - s.tapSamples[a]).getDistance()
+        val delta = kotlin.math.abs(s.tapScales[a + 1] - s.tapScales[a])
+        assertTrue("last join changed $delta across $distance", delta <= distance / 4f + 1e-5f)
+        val before = mask(s, 3f)
+        val expectedEnd = s.penTip!!
+        s.catchUp()
+        assertEquals(Offset.Zero, s.points.first())
+        assertEquals(expectedEnd, s.points.last())
+        val after = mask(s, 3f)
+        val different = before.indices.count { ((before[it] ushr 24) >= 128) != ((after[it] ushr 24) >= 128) }
+        assertTrue("long jitter changed $different pixels on lift", different <= 3)
+    }
+
+    @Test fun heldPressureAfterMovingStillChangesTheWidth() {
+        val d = PenDynamics(PenDials.default(InkStyle.Brush), PressureSource.Pen, PressureRange(), 4f)
+        val s = InkStroke(0, InkAppearance(0xff000000.toInt(), 1f, 4f, null, InkStyle.Brush), varies = true, dynamics = d)
+        s.add(Offset.Zero, 0L, .2f)
+        s.add(Offset(1.1f, 0f), 8L, .2f)
+        val before = s.scales.last()
+        repeat(80) { s.add(Offset(1.1f, 0f), 10L + it * 4L, .9f) }
+        s.catchUp()
+        assertTrue("pressure after movement must change width", s.scales.last() > before)
     }
 
     @Test fun exportActualShortStrokeFixtureForPdfRoundTrip() {

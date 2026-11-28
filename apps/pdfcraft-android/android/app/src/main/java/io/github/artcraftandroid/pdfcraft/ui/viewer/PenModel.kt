@@ -504,6 +504,13 @@ internal class PenDynamics(
     /** Width shown for a stationary touch, before it becomes a moving stroke. */
     val tapScale: Float? get() = if (d.taperStart > 0f && untaperedScale.isFinite()) maxOf(lastOut, untaperedScale * PEN_DOT_MIN) else null
 
+    /** Allow a held pen to respond to pressure while the initial width joins the raw stroke. */
+    fun transitionRoom(distance: Float, dtMs: Long): Float {
+        val creep = PEN_STILL_CREEP_DP_PER_S * dtMs.coerceAtLeast(0L) / 1000f / dpPerPt
+        val slope = if (d.taperStart > 0f && travelled < d.taperStart * penWidthPt) maxOf(PEN_MAX_TAPER_SLOPE, d.widthSlope) else d.widthSlope
+        return slope * (distance + creep) * d.ovalGrow / penWidthPt
+    }
+
     /** The pen's width in points, never so small that a width could not be told from it. */
     private val penWidthPt = penWidth.takeIf { it.isFinite() && it > 0.01f } ?: 1f
 
