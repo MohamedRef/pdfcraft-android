@@ -58,6 +58,10 @@ internal data class InkPathKey(
     val version: Int = 0,
     /** Where the line drawn ends while it is written: the pen, beyond the last point (#611). */
     val end: Offset? = null,
+    /** The predicted taper depends on the pending width as well as its endpoint. */
+    val endFrom: Int? = null,
+    val endExtra: List<Offset>? = null,
+    val endScales: List<Float>? = null,
 )
 
 internal fun inkPathKey(points: List<Offset>, preview: List<Offset>?, pressures: Int, pressureSensitive: Boolean, width: Float, version: Int = 0): InkPathKey {
@@ -462,7 +466,7 @@ internal class InkPathCache {
         // the pointed end of a line still being written (#611); a pencil has none
         val end = if (outlined && !pencil) stroke.endPreview() else null
         val k = inkPathKey(stroke.points, stroke.preview, stroke.scales.size, stroke.pressureSensitive, stroke.appearance.width, stroke.widthVersion)
-            .copy(end = end?.extra?.lastOrNull())
+            .copy(end = end?.extra?.lastOrNull(), endFrom = end?.from, endExtra = end?.extra, endScales = end?.scales)
         if (k == key) return runs
         if (outlined) {
             runs = outline(stroke, end, pencil)

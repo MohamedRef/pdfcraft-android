@@ -206,6 +206,13 @@ internal const val PEN_REST_SPEED_DP_PER_S = 200f
 internal const val PEN_DOT_MIN = 0.5f
 
 /**
+ * At lift, only a touch that stayed within this radius is treated as a stationary dot. A short
+ * moving mark (for example an Arabic dot or a brief pen flick) keeps the pressure widths it showed
+ * while the pen was down; treating every stroke shorter than the nib as a dot made it swell on lift.
+ */
+internal const val PEN_DOT_STATIONARY_PT = 0.35f
+
+/**
  * Pressure made from speed (a finger) stays inside the middle of the pen's range, this far either
  * side of the middle: a finger that stops does not draw the pen's thickest line, and a fast one not
  * its thinnest.
@@ -520,7 +527,9 @@ internal class PenDynamics(
             // every sample has an untapered width; the line keeps only some of them as points (#609)
             // The dot keeps the width it was drawn with while the pen was on it (#661), evened out,
             // and only a touch too short to have filled it is brought up to [PEN_DOT_MIN].
-            if (d.taperStart > 0f && untapered.isNotEmpty()) {
+            // A moving stroke shorter than the nib is not a dot: preserving its sampled widths
+            // avoids turning a pointed start into a uniform blob when the pen lifts.
+            if (travelled <= PEN_DOT_STATIONARY_PT && d.taperStart > 0f && untapered.isNotEmpty()) {
                 val full = maxOf(scales.max(), untapered.max() * PEN_DOT_MIN)
                 for (i in scales.indices) scales[i] = full
             }

@@ -1,6 +1,7 @@
 package io.github.artcraftandroid.pdfcraft.ui
 
 import androidx.compose.ui.geometry.Offset
+import io.github.artcraftandroid.pdfcraft.ui.viewer.InkEndPreview
 import io.github.artcraftandroid.pdfcraft.ui.viewer.inkNeedsLayer
 import io.github.artcraftandroid.pdfcraft.ui.viewer.inkPathKey
 import io.github.artcraftandroid.pdfcraft.ui.viewer.inkSmoothSegments
@@ -53,6 +54,17 @@ class InkDraftRenderTest {
         assertNotEquals(base, inkPathKey(a.map { it + Offset(4f, 0f) }, null, 2, true, 3f))
         assertNotEquals(base, inkPathKey(a, listOf(Offset(0f, 0f), Offset(9f, 9f)), 2, true, 3f))
         assertNotEquals(base, inkPathKey(a, null, 2, false, 3f))
+    }
+
+    @Test fun cacheKeyChangesWhenThePredictedEndWidthChangesAtTheSamePosition() {
+        val points = listOf(Offset(0f, 0f), Offset(1f, 0f))
+        val base = inkPathKey(points, null, 2, true, 4f)
+        fun key(end: InkEndPreview) = base.copy(
+            end = end.extra.lastOrNull(), endFrom = end.from, endExtra = end.extra, endScales = end.scales,
+        )
+        val first = key(InkEndPreview(1, listOf(Offset(2f, 0f)), listOf(0.5f, 0.2f)))
+        val changedWidth = key(InkEndPreview(1, listOf(Offset(2f, 0f)), listOf(0.8f, 0.2f)))
+        assertNotEquals(first, changedWidth)
     }
 
     @Test fun onlyTranslucentMultiRunStrokesUseALayer() {

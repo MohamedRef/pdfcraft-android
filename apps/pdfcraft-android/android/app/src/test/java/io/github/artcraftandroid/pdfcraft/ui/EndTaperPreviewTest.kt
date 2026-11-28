@@ -2,10 +2,18 @@ package io.github.artcraftandroid.pdfcraft.ui
 
 import androidx.compose.ui.geometry.Offset
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkStyle
+import io.github.artcraftandroid.pdfcraft.ui.viewer.InkAppearance
+import io.github.artcraftandroid.pdfcraft.ui.viewer.InkSaveStroke
+import io.github.artcraftandroid.pdfcraft.ui.viewer.InkStroke
+import io.github.artcraftandroid.pdfcraft.ui.viewer.InkOutlineBuilder
+import io.github.artcraftandroid.pdfcraft.ui.viewer.InkOutlineSink
 import io.github.artcraftandroid.pdfcraft.ui.viewer.PenDials
 import io.github.artcraftandroid.pdfcraft.ui.viewer.PenDynamics
 import io.github.artcraftandroid.pdfcraft.ui.viewer.PressureRange
 import io.github.artcraftandroid.pdfcraft.ui.viewer.PressureSource
+import io.github.artcraftandroid.pdfcraft.ui.viewer.inkSaveCommands
+import io.github.artcraftandroid.pdfcraft.ui.viewer.inkStylePointWidths
+import io.github.artcraftandroid.pdfcraft.ui.viewer.pressureInkRadii
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -64,6 +72,64 @@ class EndTaperPreviewTest {
             // within a tenth: the very last sample is not a point of the line until the lift (it was five times before)
             assertTrue("$style finger=$finger, $pen pt: the dot is $down pt with the pen down and $lifted pt lifted", kotlin.math.abs(lifted - down) < maxOf(0.1f, lifted * 0.12f))
             assertEquals(line.widths.max(), line.widths.min(), 1e-4f)
+        }
+    }
+
+    @Test fun shortMovingMarksKeepTheirLivePressureWidthsOnLift() {
+        // Regression reported from the original dynamics: five samples, 0.2 pt / 8 ms,
+        // 4 pt nib, pressure 0.5. The 0.8 pt movement is short, but it is not a stationary dot.
+        for (style in pointed) {
+            val dynamics = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f)
+            val points = List(5) { Offset(it * 0.2f, 0f) }
+            val widths = points.mapIndexed { i, p -> dynamics.next(p, i * 8L, 0.5f) }.toMutableList()
+            val live = widths.toList()
+            val liveOutline = outline(points, live, style)
+            dynamics.finish(points, widths)
+            assertEquals("$style short moving mark must retain its preview widths", live, widths)
+            assertTrue("$style short moving mark should retain a tapered profile", widths.first() < widths.last())
+            assertEquals("$style live and committed outline geometry", liveOutline, outline(points, widths, style))
+        }
+    }
+
+    private fun outline(points: List<Offset>, scales: List<Float>, style: InkStyle): Pair<List<Pair<Offset, Float>>, List<List<Offset>>> {
+        val widths = pressureInkRadii(inkStylePointWidths(scales, 4f, style))
+        val discs = ArrayList<Pair<Offset, Float>>()
+        val polygons = ArrayList<List<Offset>>()
+        val sink = object : InkOutlineSink {
+            override fun disc(center: Offset, radius: Float) { discs += center to radius }
+            override fun polygon(corners: List<Offset>) { polygons += corners }
+        }
+        InkOutlineBuilder().update(
+            points.size, points.size, points.size, closed = true,
+            point = { points[it] }, radius = { widths[it] }, segmentLevel = { 0 }, loneLevel = { 0 },
+            settledSink = { sink }, liveSink = { sink },
+        )
+        return discs to polygons
+    }
+
+    @Test fun aStationaryTouchStillFinishesAsADot() {
+        for (style in pointed) {
+            val dynamics = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f)
+            val points = List(8) { Offset.Zero }
+            val widths = points.mapIndexed { i, p -> dynamics.next(p, i * 8L, 0.5f) }.toMutableList()
+            dynamics.finish(points, widths)
+            assertEquals("$style stationary touch remains even", widths.max(), widths.min(), 1e-5f)
+        }
+    }
+
+    @Test fun shortMovingStrokeKeepsItsProfileInTheEditableSaveCommand() {
+        for (style in pointed) {
+            val dynamics = PenDynamics(PenDials.default(style), PressureSource.Pen, PressureRange(), 4f)
+            val appearance = InkAppearance(0xff000000.toInt(), 1f, 4f, "test", style)
+            val stroke = InkStroke(0, appearance, varies = true, dynamics = dynamics, stylus = true)
+            List(5) { Offset(it * 0.2f, 0f) }.forEachIndexed { i, p -> stroke.add(p, i * 8L, 0.5f) }
+            stroke.catchUp()
+            dynamics.finish(stroke.points, stroke.scales)
+            assertTrue("$style live-to-finished stroke should retain varying widths", stroke.scales.first() < stroke.scales.last())
+            val saved = InkSaveStroke(0, appearance, stroke.points.toList(), stroke.scales.toList(), pressureSensitive = true)
+            val command = inkSaveCommands(listOf(saved)) { "#000000" }.single()
+            val storedWidths = (command["widths"] as List<List<Double>>).single()
+            assertEquals("$style editable annotation stores the finished profile", stroke.scales.map { (it * 4f).toDouble() }, storedWidths)
         }
     }
 
