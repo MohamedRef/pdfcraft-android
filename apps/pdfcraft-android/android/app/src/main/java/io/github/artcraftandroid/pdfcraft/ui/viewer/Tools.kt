@@ -1279,7 +1279,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 if (diagnostic) {
                     val down = StylusLog.pen.down
                     InkLatency.tip.record(android.os.SystemClock.uptimeMillis(), s.penTipTimeMs, StylusLog.pen.latestTime(), down,
-                        prediction != null, (tip ?: last) == s.penTip,
+                        prediction != null && (prediction.first != 0f || prediction.second != 0f), (tip ?: last) == s.penTip,
                         prediction?.let { kotlin.math.hypot(it.first, it.second) } ?: 0f)
                     if (!down) InkLatency.tip.flush()
                 }
