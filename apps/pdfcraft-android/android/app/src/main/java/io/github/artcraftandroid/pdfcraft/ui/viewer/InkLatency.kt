@@ -182,6 +182,8 @@ internal class StrokeTrace {
 internal class PendingInput {
     @Volatile var at: Long = 0L
 
+    fun clear() { at = 0L }
+
     /** A draw shows it now: records its latency once. */
     fun drawn(now: Long, stats: LatencyStats) {
         val t = at

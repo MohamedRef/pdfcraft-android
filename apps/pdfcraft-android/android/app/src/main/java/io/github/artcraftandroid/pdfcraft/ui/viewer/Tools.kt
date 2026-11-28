@@ -855,6 +855,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 if (fingers == 2) vm.undo(doc) else if (fingers == 3) vm.redo(doc)
             }) else null,
             onDown = { p, pressure, isStylus ->
+                pendingInput.clear()
                 if (doc.controller.inkEyedropper) {
                     doc.controller.inkEyedropper = false
                     val at = doc.viewer.screenToPage(p) ?: return@toolGestures
@@ -940,7 +941,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     // Straighten lines (#569): the highlighter is shown as the straight line it will be
                     if (inkStraightened(s, prefs.highlighterStraight)) s.preview = listOf(s.points.first(), s.points.last())
                     // the newest pen sample a draw has not shown yet (#128)
-                    pendingInput.at = if (s.stylus) penTracker.timeMs else 0L
+                    pendingInput.at = if (s.stylus) inkSampleTimeMs else 0L
                     return@toolGestures
                 }
                 val at = doc.viewer.screenToPage(p, nearest = true) ?: return@toolGestures
@@ -955,6 +956,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 }
             },
             onUp = { p, _ ->
+                pendingInput.clear()
                 if (doc.controller.lassoMode) {
                     finishLasso(p)
                     return@toolGestures
@@ -1114,6 +1116,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 }
             },
             onCancel = {
+                pendingInput.clear()
                 if (doc.controller.lassoMode) {
                     // a handle let go of by a cancel changes nothing (#689)
                     endTransform()
