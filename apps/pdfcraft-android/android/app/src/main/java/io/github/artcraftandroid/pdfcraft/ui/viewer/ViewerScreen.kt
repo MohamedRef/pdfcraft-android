@@ -568,7 +568,6 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                         val fa = vm.editor.fieldActions
                         if (fa != null) FieldTopBar(fa) else ViewerTopBar(
                             toolActive = ctl.tool != ViewerTool.None,
-                            doneIsCheck = ctl.tool != ViewerTool.Comment,
                             // while drawing, the strokes not yet added have their own undo and redo
                             canUndo = doc.localUndo?.canUndo?.invoke() ?: (doc.info.undo != null),
                             canRedo = doc.localUndo?.canRedo?.invoke() ?: (doc.info.redo != null),

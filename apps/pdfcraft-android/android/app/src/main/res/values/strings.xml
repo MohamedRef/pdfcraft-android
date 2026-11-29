@@ -2778,6 +2778,7 @@
     <string name="error_engine_render">This page couldn\'t be drawn.</string>
     <string name="error_engine_no_document">This document is no longer open.</string>
     <string name="error_engine_internal">An internal error stopped this action. If the document looks wrong, close it and open it again.</string>
+    <string name="viewer_hand_tool">Hand tool: return to scrolling</string>
     <string name="viewer_dock_left">Dock left</string>
     <string name="viewer_dock_right">Dock right</string>
     <string name="viewer_dock_top">Dock top</string>

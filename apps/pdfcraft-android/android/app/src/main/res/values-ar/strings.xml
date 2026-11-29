@@ -2414,6 +2414,7 @@
     <string name="print_binding_right">التجليد من اليمين</string>
     <string name="print_comments">طباعة التعليقات</string>
     <string name="print_explain">ستختار في الشاشة التالية الطابعة وعدد النسخ والورق.</string>
+    <string name="viewer_hand_tool">أداة اليد للعودة إلى التمرير</string>
     <string name="viewer_dock_left">تثبيت على اليسار</string>
     <string name="viewer_dock_right">تثبيت على اليمين</string>
     <string name="viewer_dock_top">تثبيت في الأعلى</string>

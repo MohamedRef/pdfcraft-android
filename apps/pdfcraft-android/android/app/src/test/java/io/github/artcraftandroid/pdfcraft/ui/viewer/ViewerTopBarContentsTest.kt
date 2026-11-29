@@ -42,7 +42,7 @@ class ViewerTopBarContentsTest {
         rule.setContent {
             PdfcraftTheme(ThemeChoice.Light) {
                 ViewerTopBar(
-                    toolActive = toolActive, doneIsCheck = true, canUndo = false, canRedo = false,
+                    toolActive = toolActive, canUndo = false, canRedo = false,
                     onBack = {}, onUndo = {}, onRedo = {}, readingAloud = false, onReadAloud = {},
                     onSearch = {}, onShare = {}, onMore = {}, moreOpen = false, docName = name,
                     onContents = { opened++ }, showShare = topBarHoldsShare(widthDp),
@@ -58,13 +58,13 @@ class ViewerTopBarContentsTest {
     }
 
     @Test @Config(qualifiers = "en-w360dp-h800dp-xhdpi")
-    fun activeBadgeFollowsTheToolAndGoesAwayWhenDone() {
+    fun handToolReturnsToBrowsingAndClearsTheActiveBadge() {
         val tool = mutableStateOf(QuickTool.Draw)
         val active = mutableStateOf(true)
         rule.setContent {
             PdfcraftTheme(ThemeChoice.Light) {
                 ViewerTopBar(
-                    toolActive = active.value, doneIsCheck = true, canUndo = false, canRedo = false,
+                    toolActive = active.value, canUndo = false, canRedo = false,
                     onBack = { active.value = false }, onUndo = {}, onRedo = {}, readingAloud = false,
                     onReadAloud = {}, onSearch = {}, onShare = {}, onMore = {}, moreOpen = false,
                     docName = name, activeTool = tool.value.takeIf { active.value },
@@ -77,9 +77,11 @@ class ViewerTopBarContentsTest {
         rule.runOnIdle { tool.value = QuickTool.FillSign }
         draw.assertDoesNotExist()
         fillSign.assertIsSelected()
-        rule.onNodeWithContentDescription(rule.activity.getString(io.github.artcraftandroid.pdfcraft.R.string.common_done))
+        rule.onNodeWithContentDescription(rule.activity.getString(io.github.artcraftandroid.pdfcraft.R.string.viewer_hand_tool))
             .performClick()
         fillSign.assertDoesNotExist()
+        rule.onNodeWithContentDescription(rule.activity.getString(io.github.artcraftandroid.pdfcraft.R.string.viewer_hand_tool))
+            .assertDoesNotExist()
         rule.onNodeWithText(name).assertExists()
     }
 

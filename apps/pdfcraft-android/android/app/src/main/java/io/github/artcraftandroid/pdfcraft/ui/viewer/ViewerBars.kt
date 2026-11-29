@@ -90,7 +90,7 @@ private val TopBarBackWidth = 52.dp
  * The top bar in plain viewing: back, the document's name with its save state under it (#525),
  * then Undo, Contents (#647), Find, Share and More. On a window too narrow to hold them all
  * beside the name, Share's place goes to Contents and Share is in More ([showShare]). Read aloud starts from More tools, the bottom bar or the
- * selection menu; while it reads, a divider and its switch (to stop it) follow Back. With a tool active the back arrow becomes a check mark (Done), the switch goes, and Undo
+ * selection menu; while it reads, a divider and its switch (to stop it) follow Back. With a tool active the back arrow becomes the hand tool, the switch goes, and Undo
  * and Redo take fixed slots, disabled while there is nothing to undo or redo.
  *
  * Every button keeps its 46 dp; the name has the rest (#706): no padding around it beyond its
@@ -100,7 +100,6 @@ private val TopBarBackWidth = 52.dp
 @Composable
 fun ViewerTopBar(
     toolActive: Boolean,
-    doneIsCheck: Boolean,
     canUndo: Boolean,
     canRedo: Boolean,
     onBack: () -> Unit,
@@ -138,8 +137,8 @@ fun ViewerTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(TopBarBackWidth), contentAlignment = Alignment.Center) {
-            if (toolActive && doneIsCheck) {
-                BarIcon(LucideIcons.Check, stringResource(R.string.common_done), onBack, tint = c.toolAccent)
+            if (toolActive) {
+                BarIcon(LucideIcons.Hand, stringResource(R.string.viewer_hand_tool), onBack)
             } else {
                 BarIcon(LucideIcons.ArrowLeft, stringResource(R.string.common_back), onBack, iconSize = 27.dp)
             }
