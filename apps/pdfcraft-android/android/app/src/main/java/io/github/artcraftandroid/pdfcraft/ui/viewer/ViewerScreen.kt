@@ -165,11 +165,15 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
     }
     val dockMode = dockPrefs.dockEnabled(config.smallestScreenWidthDp) && ctl.tool == ViewerTool.None
     var dockScrolling by remember(doc) { mutableStateOf(false) }
+    // A touch that brings back the dock hidden by scrolling must not also hide the bars when it
+    // turns out to be a tap: it is spent on showing the dock.
+    var dockRevealTap by remember(doc) { mutableStateOf(false) }
     LaunchedEffect(doc, dockMode) {
         dockScrolling = false
         if (dockMode) snapshotFlow { Offset(doc.viewer.scrollX, doc.viewer.scrollY) }.drop(1).collectLatest {
             dockScrolling = true
-            delay(420)
+            dockRevealTap = false
+            delay(DOCK_SCROLL_SETTLE_MS)
             dockScrolling = false
         }
     }
@@ -364,9 +368,20 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             }
                             // a page of a saved scan shows alone, with Edit (#513)
                             at != null && ctl.tool == ViewerTool.None && vm.viewerScanEdit.tapPage(doc, at.page) -> Unit
+                            // the touch that brought the dock back is not a second tap to hide it
+                            dockRevealTap -> dockRevealTap = false
                             else -> ctl.toggleBars()
                         }
                     }
+                }
+            },
+            // the dock comes back the moment a tap lifts, not after the scroll settles and the
+            // double tap wait ends (#909)
+            onTapUp = {
+                dockRevealTap = false
+                if (dockMode && dockScrolling && ctl.barsVisible) {
+                    dockScrolling = false
+                    dockRevealTap = true
                 }
             },
             // a double tap zooms with the bars out of the way, as the reference's does
@@ -651,7 +666,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         AnimatedVisibility(
             visible = dockMode && ctl.barsVisible && !dockScrolling && !ctl.searching && !vm.settings.readingMode &&
                 !ctl.presenting && !ctl.pagesOpen && vm.sharing.readAloud == null && vm.editor.fieldActions == null,
-            enter = fadeIn(tween(PdfMotion.BARS_MS)),
+            enter = fadeIn(tween(DOCK_IN_MS)),
             exit = fadeOut(tween(PdfMotion.BARS_MS)),
             modifier = Modifier.fillMaxSize().then(cutoutSides)
                 .padding(start = 8.dp, end = 8.dp, top = with(density) { doc.viewer.padTop.toDp() } + 8.dp,
