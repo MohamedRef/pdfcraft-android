@@ -66,7 +66,12 @@ fun AdaptiveViewer(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Uni
     )
     val ctl = doc.controller
     // Present is the page alone: no strip or panel beside it on a tablet (#742)
-    val shown = if (vm.tabs.splitWith == null && !vm.settings.readingMode && !ctl.pagesOpen && !ctl.presenting) place else ContentsPlace.Sheet
+    val dockEnabled = vm.settings.quickToolbar.dockEnabled(configuration.smallestScreenWidthDp)
+    val shown = when {
+        vm.tabs.splitWith != null || vm.settings.readingMode || ctl.pagesOpen || ctl.presenting -> ContentsPlace.Sheet
+        dockEnabled && place != ContentsPlace.Sheet -> ContentsPlace.Overlay
+        else -> place
+    }
     // the top bar's Contents button opens the panel where there is one, the sheet where there is not (#647, #659)
     SideEffect {
         ctl.contentsPlace = shown
@@ -79,7 +84,7 @@ fun AdaptiveViewer(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Uni
         // Keep ViewerScreen at one composition call site across breakpoint changes. Moving it
         // between compact/expanded branches discards remembered uncommitted ink and tool state.
         Row(Modifier.fillMaxSize()) {
-            if (shown != ContentsPlace.Sheet) {
+            if (!dockEnabled && shown != ContentsPlace.Sheet) {
                 if (shown == ContentsPlace.Docked && ctl.panelOpen) {
                     SidePanel(vm, doc, onCollapse = { ctl.panelOpen = false }, onChosen = null)
                 } else {
@@ -105,7 +110,7 @@ fun AdaptiveViewer(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Uni
                 enter = slideInHorizontally { fromStart * it },
                 exit = slideOutHorizontally { fromStart * it },
             ) {
-                SidePanel(vm, doc, onCollapse = closeOverlay, onChosen = closeOverlay)
+                SidePanel(vm, doc, onCollapse = closeOverlay, onChosen = closeOverlay, showPages = !dockEnabled)
             }
         }
     }
@@ -149,11 +154,18 @@ internal val SidePanelContentsWidth = 300.dp
  * reading; choosing an entry goes to its page and leaves the panel as it is.
  */
 @Composable
-private fun SidePanel(vm: AppViewModel, doc: OpenDocument, onCollapse: () -> Unit, onChosen: (() -> Unit)?) {
+private fun SidePanel(
+    vm: AppViewModel,
+    doc: OpenDocument,
+    onCollapse: () -> Unit,
+    onChosen: (() -> Unit)?,
+    showPages: Boolean = true,
+) {
     val c = pdfColors
     val ctl = doc.controller
     val current = doc.viewer.currentPage.coerceIn(0, doc.pageCount - 1)
-    val tab = ctl.contentsTab ?: ContentsTab.Pages
+    val tabs = if (showPages) listOf(ContentsTab.Pages, ContentsTab.Contents, ContentsTab.Bookmarks) else listOf(ContentsTab.Contents, ContentsTab.Bookmarks)
+    val tab = ctl.contentsTab?.takeIf { it in tabs } ?: tabs.first()
     val go: (Int, Float?) -> Unit = { page, top ->
         ctl.rememberJump(doc.viewer)
         doc.viewer.goToPage(page, top)
@@ -180,7 +192,7 @@ private fun SidePanel(vm: AppViewModel, doc: OpenDocument, onCollapse: () -> Uni
                 onClick = onCollapse,
             )
         }
-        ContentsTabs(listOf(ContentsTab.Pages, ContentsTab.Contents, ContentsTab.Bookmarks), tab, icons = true) { ctl.contentsTab = it }
+        ContentsTabs(tabs, tab, icons = true) { ctl.contentsTab = it }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
         Column(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {

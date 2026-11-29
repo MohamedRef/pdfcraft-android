@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsTopHeight
@@ -36,7 +35,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -62,12 +60,13 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -85,7 +84,15 @@ import io.github.artcraftandroid.pdfcraft.ui.SheetHost
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+
+private val warmReadingFilter = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+    1f, 0f, 0f, 0f, 0f,
+    0f, .94f, 0f, 0f, 0f,
+    0f, 0f, .82f, 0f, 0f,
+    0f, 0f, 0f, 1f, 0f,
+)))
 
 /**
  * The document viewer: the pages, the top bar and the bottom quick toolbar (a tap on the page
@@ -100,6 +107,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
     val density = LocalDensity.current
     val view = LocalView.current
     val context = LocalContext.current
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
 
     // The system bars go with the viewer's bars.
     val statusBar = vm.settings.statusBarInDocuments
@@ -135,9 +143,19 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
     val topPx = with(density) { TopBarHeight.toPx() }
     // the quick toolbar grows with a large font setting: the page area leaves room for that too
     var quickExtraPx by remember { mutableIntStateOf(0) }
-    val railVisible = vm.settings.quickToolbar.railMode && ctl.tool == ViewerTool.None
+    val dockPrefs = vm.settings.quickToolbar
+    val dockMode = dockPrefs.dockEnabled(config.smallestScreenWidthDp) && ctl.tool == ViewerTool.None
+    var dockScrolling by remember(doc) { mutableStateOf(false) }
+    LaunchedEffect(doc, dockMode) {
+        dockScrolling = false
+        if (dockMode) snapshotFlow { Offset(doc.viewer.scrollX, doc.viewer.scrollY) }.drop(1).collectLatest {
+            dockScrolling = true
+            delay(420)
+            dockScrolling = false
+        }
+    }
     val bottomPx = with(density) {
-        if (railVisible) 0f else if (ctl.tool == ViewerTool.None) QuickBarHeight.toPx() + quickExtraPx else if (ctl.tool == ViewerTool.Draw) DrawToolbarHeight.toPx() else BottomBarHeight.toPx()
+        if (dockMode) 0f else if (ctl.tool == ViewerTool.None) QuickBarHeight.toPx() + quickExtraPx else if (ctl.tool == ViewerTool.Draw) DrawToolbarHeight.toPx() else BottomBarHeight.toPx()
     }
     // keyed on the document too: one opened over another (Create, Combine) has a fresh page view
     // the tab strip under the top bar whenever a document is open (#138), searching too
@@ -246,9 +264,14 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
 
     val search = doc.search
     val selection = doc.selection
+    val startSearch: () -> Unit = {
+        selection.clear()
+        ctl.searching = true
+        ctl.sheet = ViewerSheet.None
+    }
+    val shareDocument: () -> Unit = { selection.clear(); ctl.sheet = ViewerSheet.Share }
     // on a desktop, zoom buttons at the bottom right: with the bars, or for a moment when the mouse
     // comes near the corner or the wheel zooms, as the reference has them
-    val config = androidx.compose.ui.platform.LocalConfiguration.current
     val desktop = remember(config) { isDesktop(context, config) }
     val zoomButtons = remember(doc) { ZoomButtonsState(scope) }
     // links drawn over handwriting get a small badge, so linked notes can be told apart (#334)
@@ -264,9 +287,13 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         }
     }
 
+    // The display tint also covers scanned pages. The PDF and its rendered assets are untouched.
+    val warmTint = if (ctl.readingColors == ReadingColors.WarmFilter) Modifier.graphicsLayer {
+        colorFilter = warmReadingFilter
+    } else Modifier
     // a magnifier over the text while a selection handle is dragged, as the reference shows one
     Box(
-        Modifier.fillMaxSize().background(c.desk).magnifier(
+        Modifier.fillMaxSize().then(warmTint).background(c.desk).magnifier(
             sourceCenter = { selection.magnifierAt ?: Offset.Unspecified },
             magnifierCenter = { selection.magnifierAt?.let { it - Offset(0f, with(density) { 56.dp.toPx() }) } ?: Offset.Unspecified },
             zoom = 1.25f,
@@ -536,12 +563,8 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             readingAloud = vm.sharing.readAloud != null,
                             onReadAloud = { vm.sharing.readAloud?.stop() ?: vm.sharing.startReadAloud(doc) },
                             // Reading Mode has no search, as the reference's bar shows
-                            onSearch = if (vm.settings.readingMode) null else ({
-                                selection.clear()
-                                ctl.searching = true
-                                ctl.sheet = ViewerSheet.None
-                            }),
-                            onShare = { selection.clear(); ctl.sheet = ViewerSheet.Share },
+                            onSearch = if (vm.settings.readingMode || dockMode) null else startSearch,
+                            onShare = if (dockMode && !vm.settings.readingMode && vm.sharing.readAloud == null) null else shareDocument,
                             onMore = { ctl.sheet = if (ctl.sheet == ViewerSheet.More) ViewerSheet.None else ViewerSheet.More },
                             moreOpen = ctl.sheet == ViewerSheet.More,
                             title = if (ctl.tool == ViewerTool.Edit) stringResource(R.string.common_tool_edit_pdf) else null,
@@ -552,7 +575,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             docName = doc.title,
                             onDocName = { selection.clear(); ctl.fileDetailsBack = ViewerSheet.None; ctl.sheet = ViewerSheet.FileDetails },
                             // Reading Mode keeps its bare bar, as it has no search
-                            onContents = if (vm.settings.readingMode) null else ({
+                            onContents = if (vm.settings.readingMode || dockMode) null else ({
                                 selection.clear()
                                 toggleContentsFromButton(doc)
                             }),
@@ -565,63 +588,6 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
               }
             }
         }
-        // Drag a dedicated handle; snap to nearest edge, remember its vertical position.
-        // No drag listener is attached to tool buttons or the PDF canvas.
-        var railDragX by remember(doc) { mutableFloatStateOf(0f) }
-        var railDragY by remember(doc) { mutableFloatStateOf(0f) }
-        // the page area's width, not the screen's: split view (#139) gives the viewer part of it
-        val viewportWidthPx = doc.viewer.viewW.takeIf { it > 0f } ?: with(density) { config.screenWidthDp.dp.toPx() }
-        val railWidthPx = with(density) { 58.dp.toPx() }
-        val maxRailShiftPx = with(density) {
-            ((config.screenHeightDp.dp.toPx() - doc.viewer.padTop -
-                navPx - 400.dp.toPx()) / 2f).coerceAtLeast(0f)
-        }
-        val prefsRail = vm.settings.quickToolbar
-        val storedYpx = with(density) { prefsRail.railYOffsetDp.dp.toPx() }
-        val railXpx = (
-            if (prefsRail.railRight) viewportWidthPx - railWidthPx else 0f
-        ) + railDragX
-        val clampedXpx = railXpx.coerceIn(0f, (viewportWidthPx - railWidthPx).coerceAtLeast(0f))
-        val clampedYpx = (storedYpx + railDragY).coerceIn(-maxRailShiftPx, maxRailShiftPx)
-        // Optional Xodo-like dock: same saved shortcuts, accessible on left or right.
-        // The normal bottom sub-toolbar remains available for active tools.
-        AnimatedVisibility(
-            visible = railVisible && ctl.barsVisible && !ctl.searching && !vm.settings.readingMode &&
-                vm.sharing.readAloud == null && vm.editor.fieldActions == null,
-            // Physical sides, not start/end: the rail's side follows the writing hand, which does
-            // not change with an Arabic (right-to-left) interface (#156). Drags are physical too.
-            modifier = Modifier.align(if (prefsRail.railRight) androidx.compose.ui.AbsoluteAlignment.CenterRight else androidx.compose.ui.AbsoluteAlignment.CenterLeft)
-                .absoluteOffset {
-                    val initialX = if (prefsRail.railRight) viewportWidthPx - railWidthPx else 0f
-                    IntOffset((clampedXpx - initialX).roundToInt(), clampedYpx.roundToInt())
-                }
-                .padding(
-                    top = with(density) { doc.viewer.padTop.toDp() },
-                    bottom = with(density) { navPx.toDp() + 8.dp },
-                ).then(cutoutSides).palmGuardedTaps(ctl, vm.settings.toolPrefs),
-        ) {
-            VerticalQuickToolbar(
-                tools = vm.settings.quickToolbar.bar,
-                onTool = { vm.runQuickTool(doc, it) },
-                onMoreTools = { ctl.sheet = if (ctl.sheet == ViewerSheet.MoreTools) ViewerSheet.None else ViewerSheet.MoreTools },
-                moreToolsOpen = ctl.sheet == ViewerSheet.MoreTools,
-                onHandleMove = { dx, dy ->
-                    railDragX += dx
-                    railDragY += dy
-                },
-                onHandleRelease = {
-                    prefsRail.updateRailRight(clampedXpx + railWidthPx / 2f > viewportWidthPx / 2f)
-                    prefsRail.updateRailYOffsetDp(with(density) { clampedYpx.toDp().value })
-                    railDragX = 0f
-                    railDragY = 0f
-                },
-                onHandleCancel = {
-                    railDragX = 0f
-                    railDragY = 0f
-                },
-            )
-        }
-
         // the Read Aloud player takes the bottom bar's place
         // while typing on the page, the bar (with its formatting) rides above the keyboard
         if (vm.sharing.readAloud == null && vm.editor.fieldActions == null) Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter).then(if (vm.editor.editing != null) Modifier.imePadding() else Modifier)) {
@@ -634,7 +600,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                 ReadOnlyNotice(onSaveCopy = { vm.sharing.saveCopyAs(doc) }, onClose = { doc.readOnlyNoticeClosed = true })
             }
             AnimatedVisibility(
-                ctl.barsVisible && !ctl.searching && !vm.settings.readingMode && (!railVisible || ctl.tool != ViewerTool.None),
+                ctl.barsVisible && !ctl.searching && !vm.settings.readingMode && !dockMode,
                 enter = slideInVertically(tween(PdfMotion.BARS_MS)) { it } + fadeIn(tween(PdfMotion.BARS_MS)),
                 exit = slideOutVertically(tween(PdfMotion.BARS_MS)) { it } + fadeOut(tween(PdfMotion.BARS_MS)),
             ) {
@@ -660,6 +626,31 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
             }
             // the navigation bar's band stays solid while the bars show (also while searching)
             if (ctl.barsVisible) Box(Modifier.fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars).background(c.navBand))
+        }
+
+        AnimatedVisibility(
+            visible = dockMode && ctl.barsVisible && !dockScrolling && !ctl.searching && !vm.settings.readingMode &&
+                !ctl.presenting && !ctl.pagesOpen && vm.sharing.readAloud == null && vm.editor.fieldActions == null,
+            enter = fadeIn(tween(PdfMotion.BARS_MS)),
+            exit = fadeOut(tween(PdfMotion.BARS_MS)),
+            modifier = Modifier.fillMaxSize().then(cutoutSides)
+                .padding(start = 8.dp, end = 8.dp, top = with(density) { doc.viewer.padTop.toDp() } + 8.dp,
+                    bottom = with(density) { navPx.toDp() } + 8.dp)
+                .palmGuardedTaps(ctl, vm.settings.toolPrefs),
+        ) {
+            ViewerDock(
+                edge = dockPrefs.dockEdge,
+                onEdge = dockPrefs::updateDockEdge,
+                tools = dockPrefs.bar,
+                onTool = { vm.runQuickTool(doc, it) },
+                onContents = { selection.clear(); openContents(doc, "strip", ContentsTab.Contents) },
+                onBookmarks = { selection.clear(); openContents(doc, "strip", ContentsTab.Bookmarks) },
+                onShare = shareDocument,
+                onSearch = startSearch,
+                onReadingColors = { ctl.sheet = ViewerSheet.ViewSettings },
+                onMoreTools = { ctl.sheet = if (ctl.sheet == ViewerSheet.MoreTools) ViewerSheet.None else ViewerSheet.MoreTools },
+                moreToolsOpen = ctl.sheet == ViewerSheet.MoreTools,
+            )
         }
 
         // The active tool's sheets, over everything.

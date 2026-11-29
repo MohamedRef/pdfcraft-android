@@ -196,30 +196,31 @@ fun toolbarSlots(widthDp: Int): Int = when {
 class QuickToolbarPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("quick_toolbar", Context.MODE_PRIVATE)
 
-    /** Optional Xodo-style vertical rail; legacy bottom arrangement stays the default. */
-    var railMode by mutableStateOf(prefs.getBoolean("railMode", false))
-        private set
-    var railRight by mutableStateOf(prefs.getBoolean("railRight", false))
+    private val legacyRailEnabled = prefs.getBoolean("railMode", false)
+    private var dockOverride by mutableStateOf(prefs.getBoolean("dockMode", false).takeIf { prefs.contains("dockMode") })
+
+    internal var dockEdge by mutableStateOf(
+        ViewerDockEdge.entries.firstOrNull { it.name == prefs.getString("dockEdge", null) }
+            ?: if (prefs.getBoolean("railRight", false)) ViewerDockEdge.Right else ViewerDockEdge.Left,
+    )
         private set
 
-    /** Center-relative vertical position in dp; clamped again at each viewport size. */
-    var railYOffsetDp by mutableStateOf(prefs.getFloat("railYOffsetDp", 0f).takeIf { it.isFinite() }?.coerceIn(-400f, 400f) ?: 0f)
-        private set
+    fun dockEnabled(smallestWidthDp: Int): Boolean = dockOverride ?: (legacyRailEnabled || smallestWidthDp >= 600)
 
-    fun updateRailYOffsetDp(value: Float) {
-        if (!value.isFinite()) return
-        railYOffsetDp = value.coerceIn(-400f, 400f)
-        prefs.edit().putFloat("railYOffsetDp", railYOffsetDp).apply()
+    fun updateDockEnabled(enabled: Boolean) {
+        dockOverride = enabled
+        prefs.edit().putBoolean("dockMode", enabled).apply()
     }
 
-    fun updateRailMode(enabled: Boolean) {
-        railMode = enabled
-        prefs.edit().putBoolean("railMode", enabled).apply()
+    internal fun updateDockEdge(edge: ViewerDockEdge) {
+        dockEdge = edge
+        prefs.edit().putString("dockEdge", edge.name).apply()
     }
 
-    fun updateRailRight(enabled: Boolean) {
-        railRight = enabled
-        prefs.edit().putBoolean("railRight", enabled).apply()
+    internal fun updateDockForWritingHand(leftHanded: Boolean) {
+        if (prefs.contains("dockEdge")) return
+        dockEdge = if (leftHanded) ViewerDockEdge.Right else ViewerDockEdge.Left
+        prefs.edit().putBoolean("railRight", leftHanded).apply()
     }
 
     var bar by mutableStateOf(read("bar") ?: QuickTool.DEFAULT_BAR)

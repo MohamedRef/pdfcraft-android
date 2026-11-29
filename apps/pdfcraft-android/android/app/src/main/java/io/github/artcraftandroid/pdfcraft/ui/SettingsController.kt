@@ -258,7 +258,7 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
 
     /** Draw [doc]'s pages in [colors] (a view setting in the engine; the file doesn't change). */
     fun setReadingColors(doc: OpenDocument, colors: io.github.artcraftandroid.pdfcraft.ui.viewer.ReadingColors) {
-        appPrefs.edit().putString("readingColors", colors.engineMode).apply()
+        appPrefs.edit().putString("readingColors", colors.prefKey).apply()
         if (colors != io.github.artcraftandroid.pdfcraft.ui.viewer.ReadingColors.Off && doc.controller.nightMode) {
             doc.controller.nightMode = false
             appPrefs.edit().putBoolean("nightMode", false).apply()
@@ -296,7 +296,7 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
         if (doc.info.preparing) return
         vm.viewModelScope.launch {
             val ok = runCatching {
-                io.github.artcraftandroid.pdfcraft.engine.Diag.measure(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "reading_colors", "doc" to doc.diagNumber, "colors" to colors) { eng.tool("view_reading_colors", mapOf("doc" to doc.id, "mode" to colors.engineMode)) }
+                io.github.artcraftandroid.pdfcraft.engine.Diag.measure(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "reading_colors", "doc" to doc.diagNumber, "colors" to colors) { eng.tool("view_reading_colors", mapOf("doc" to doc.id) + colors.engineOptions()) }
             }.onFailure { io.github.artcraftandroid.pdfcraft.engine.Diag.failure(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "reading_colors", it) }.isSuccess
             if (!ok) return@launch
             doc.controller.readingColors = colors
