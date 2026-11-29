@@ -171,9 +171,23 @@ internal class InkStroke(
     /** Takes the tremor out of a freehand stroke's points ([PenDials.smoothing]). */
     private val smoother = dynamics?.let { InkSmoother(it.smoothing, dpPerPt) }
     /** Keeps a freehand line's points [INK_POINT_SPACING_DP] apart on the glass (#609); a shape keeps every point. */
-    private val thinner = if (dynamics != null) inkPointThinner(dpPerPt, appearance.width * inkStyleWidthFactor(appearance.style)) else InkPointThinner(0f)
+    private var thinner = if (dynamics != null) inkPointThinner(dpPerPt, appearance.width * inkStyleWidthFactor(appearance.style)) else InkPointThinner(0f)
     private var lastTimeMs = 0L
+    val penTipTimeMs: Long get() = lastTimeMs
     private var lastPressure = 1f
+    /** A touch stays a tap until a real MOVE leaves this radius on the glass. */
+    private var tapOrigin: Offset? = null
+    var tapActive by mutableStateOf(false)
+        private set
+    var tapWidth by mutableFloatStateOf(0f)
+        private set
+    val tapPoint: Offset? get() = tapOrigin
+    val tapSamples = mutableStateListOf<Offset>()
+    val tapScales = mutableStateListOf<Float>()
+    val tapDrawPoints: List<Offset> get() = penTip?.takeIf { tapSamples.isNotEmpty() && it != tapSamples.last() }?.let { tapSamples.toList() + it } ?: tapSamples.toList()
+    val tapDrawScales: List<Float> get() = if (tapDrawPoints.size > tapScales.size) tapScales.toList() + tapWidth else tapScales.toList()
+    private var transitionScale: Float? = null
+    private var transitionPoint: Offset? = null
 
     /**
      * Where the pen is now, in page points: smoothing keeps the line's last point a little behind
@@ -189,11 +203,51 @@ internal class InkStroke(
 
     /** Adds a sample: [p] in page points at [timeMs] with the pen's [pressure]. */
     fun add(p: Offset, timeMs: Long, pressure: Float) {
+        if (tapOrigin == null && dynamics != null) tapOrigin = p
+        else if (tapActive && tapOrigin?.let { (p - it).getDistance() * dpPerPt > 1f } == true) {
+            tapActive = false
+            val visiblePoints = tapDrawPoints
+            val visibleScales = tapDrawScales
+            points.clear(); points.addAll(visiblePoints)
+            scales.clear(); scales.addAll(visibleScales)
+            transitionScale = visibleScales.lastOrNull()
+            transitionPoint = visiblePoints.lastOrNull()
+            transitionPoint?.let { smoother?.resumeAt(it) }
+            thinner = inkPointThinner(dpPerPt, appearance.width * inkStyleWidthFactor(appearance.style))
+            transitionPoint?.let { thinner.seed(it, transitionScale ?: 1f) }
+            tapSamples.clear(); tapScales.clear()
+            widthVersion++
+        }
+        val elapsedMs = (timeMs - lastTimeMs).coerceAtLeast(0L)
         val q = smoother?.next(p, timeMs) ?: p
         lastTimeMs = timeMs
         lastPressure = pressure
         // the pen model sees every sample; the line keeps a point every so often
-        val scale = dynamics?.next(q, timeMs, pressure, tiltAt(timeMs)) ?: 1f
+        val rawScale = dynamics?.next(q, timeMs, pressure, tiltAt(timeMs)) ?: 1f
+        val scale = transitionScale?.let { previous ->
+            val distance = transitionPoint?.let { (q - it).getDistance() } ?: 0f
+            val room = dynamics?.transitionRoom(distance, elapsedMs) ?: 0f
+            rawScale.coerceIn(previous - room, previous + room)
+        } ?: rawScale
+        if (transitionScale != null) {
+            transitionScale = if (kotlin.math.abs(scale - rawScale) < 1e-5f) null else scale
+            transitionPoint = if (transitionScale == null) null else q
+        }
+        if (points.isEmpty() && dynamics?.tapScale != null) tapActive = true
+        if (tapActive) {
+            val lastDistance = tapSamples.lastOrNull()?.let { (q - it).getDistance() } ?: 0f
+            val replacing = tapSamples.size >= 2 && (tapSamples.size >= 256 || lastDistance * dpPerPt < .03f)
+            val anchor = if (replacing) tapSamples.lastIndex - 1 else tapSamples.lastIndex
+            val previous = tapScales.getOrNull(anchor)
+            val distance = tapSamples.getOrNull(anchor)?.let { (q - it).getDistance() } ?: 0f
+            val room = distance * PEN_MAX_TAPER_SLOPE / appearance.width.coerceAtLeast(.01f)
+            tapWidth = if (previous == null || tapSamples.size == 1 && lastDistance * dpPerPt < .03f) dynamics?.tapScale ?: scale else (dynamics?.tapScale ?: rawScale).coerceIn(previous - room, previous + room)
+            // Keep only a bounded set of points while the pen trembles within the tap radius.
+            if (previous == null || (lastDistance * dpPerPt >= .03f && tapSamples.size < 256)) { tapSamples.add(q); tapScales.add(tapWidth) }
+            else if (tapSamples.size == 1) { tapScales[0] = tapWidth }
+            else { tapSamples[tapSamples.lastIndex] = q; tapScales[tapScales.lastIndex] = tapWidth }
+            widthVersion++
+        }
         val density = dynamics?.density ?: 1f
         dynamics?.stats?.let { it.given++ }
         thinner.add(q, scale, density, ::addPoint)
@@ -225,10 +279,20 @@ internal class InkStroke(
     /** On lift: a smoothed line that stopped short of the pen is taken to where the pen left the page. */
     fun catchUp() {
         lifted = true
+        if (tapActive) {
+            if (tapSamples.isEmpty()) return
+            val visiblePoints = tapDrawPoints
+            val visibleScales = tapDrawScales
+            points.clear(); points.addAll(visiblePoints)
+            scales.clear(); scales.addAll(visibleScales)
+            matchDensities()
+            widthVersion++
+            return
+        }
         // the last sample, when thinning had not made it a point yet
         thinner.flush()?.let { (q, scale, density) -> addPoint(q, scale, density) }
         val end = smoother?.end() ?: return
-        val scale = dynamics?.liftScale(end, lastTimeMs, lastPressure, tiltAt(lastTimeMs)) ?: 1f
+        val scale = transitionScale ?: dynamics?.liftScale(end, lastTimeMs, lastPressure, tiltAt(lastTimeMs)) ?: 1f
         addPoint(end, scale, dynamics?.density ?: 1f)
     }
 
@@ -312,7 +376,7 @@ internal fun finishInkStroke(s: InkStroke, tuning: PenTuning, trial: Boolean = f
     val d = s.dynamics ?: return
     val measures = inkStrokeMeasuresPressure(s.stylus, s.appearance.style, trial)
     s.catchUp()
-    if (s.pressureSensitive) {
+    if (s.pressureSensitive && !s.tapActive) {
         d.finish(s.points, s.scales)
         s.widthVersion++
     }
@@ -337,6 +401,7 @@ internal fun inkStrokeMeasuresPressure(stylus: Boolean, style: InkStyle, trial: 
  * the pen, as thin as the point; any other line's tail runs from its last point to the pen.
  */
 internal fun inkTailStart(s: InkStroke): Triple<Offset, Offset?, Float>? {
+    if (s.tapActive) return null
     val last = s.points.lastOrNull() ?: return null
     val end = s.endPreview() ?: return Triple(last, s.penTip, s.scales.lastOrNull() ?: 1f)
     return Triple(end.extra.lastOrNull() ?: last, null, end.scales.lastOrNull() ?: 1f)

@@ -109,12 +109,10 @@ internal data class PenDials(
         fun default(style: InkStyle): PenDials = when (style) {
             // nearly constant: a ballpoint moves a little with pressure, nothing else
             InkStyle.Ballpoint -> PenDials(minScale = 0.85f, maxScale = 1f, smoothing = 0.4f)
-            // three times from lightest to hardest, a little thinner when fast, downstrokes thicker
-            // than sidestrokes, short pointed ends
-            // (#896) an oval nib a third as wide as long, held as a right hand holds a pen: up to
-            // the right, so a downstroke is thick and an upstroke to the right a hairline. The range
-            // is the old 0.5…1.5 over the square root of the oval, so the line keeps its weight.
-            InkStyle.Fountain -> PenDials(0.85f, 2.5f, speedThin = 0.15f, taperStart = 1.5f, taperEnd = 2f, dampingMs = 25f, smoothing = 0.5f, oval = 0.35f, ovalAngleDeg = -35f)
+            // A mildly oval nib keeps the fountain character without huge width changes at turns.
+            // The narrower pressure range and rescaled midpoint keep the average line weight close
+            // to the former .35 oval while responding to pressure and preserving the visible end.
+            InkStyle.Fountain -> PenDials(1.05f, 1.70f, speedThin = 0.15f, taperStart = 1.5f, taperEnd = 0f, dampingMs = 25f, smoothing = 0.5f, oval = 0.70f, ovalAngleDeg = -35f)
             // a flat nib held at 45° rising to the right (page y points down, so -45°): a stroke
             // along the nib is a fifth as wide as one across it, and the width turns with the
             // stroke at once (#678): little damping and a fast width change, since the width follows
@@ -449,7 +447,7 @@ internal class PenDynamics(
             val alpha = 1f - exp(-maxOf(dtMs, 2f) / d.dampingMs)
             scale + (target - scale) * alpha
         }
-        untapered.add(scale)
+        untaperedScale = scale
         var out = scale
         // the start is pointed for a pen that moves off; one that rests there fills its dot (#661)
         if (d.taperStart > 0f) out *= taperFactor(maxOf(travelled / (d.taperStart * penWidth), restedMs / PEN_DOT_FILL_MS))
@@ -498,17 +496,26 @@ internal class PenDynamics(
     /** How long the pen has rested so far, in ms (see [PEN_REST_SPEED_DP_PER_S]). */
     private var restedMs = 0f
 
-    /** Each sample's width before the start taper, for [finish]. */
-    private val untapered = ArrayList<Float>()
+    /** Latest width before the start taper, for the live touch. */
+    private var untaperedScale = Float.NaN
+
+    /** Width shown for a stationary touch, before it becomes a moving stroke. */
+    val tapScale: Float? get() = if (d.taperStart > 0f && untaperedScale.isFinite()) maxOf(lastOut, untaperedScale * PEN_DOT_MIN) else null
+
+    /** Allow a held pen to respond to pressure while the initial width joins the raw stroke. */
+    fun transitionRoom(distance: Float, dtMs: Long): Float {
+        val creep = PEN_STILL_CREEP_DP_PER_S * dtMs.coerceAtLeast(0L) / 1000f / dpPerPt
+        val slope = if (d.taperStart > 0f && travelled < d.taperStart * penWidthPt) maxOf(PEN_MAX_TAPER_SLOPE, d.widthSlope) else d.widthSlope
+        return slope * (distance + creep) * d.ovalGrow / penWidthPt
+    }
 
     /** The pen's width in points, never so small that a width could not be told from it. */
     private val penWidthPt = penWidth.takeIf { it.isFinite() && it > 0.01f } ?: 1f
 
     /**
      * The stroke is lifted: its end is drawn out to a point ([inkEndTaper]) over at most a third
-     * of its length, and no more steeply than [PEN_MAX_TAPER_SLOPE] allows. A dot or a full stop
-     * (the pen moved less than one pen width) keeps the width it was drawn with instead, evened
-     * out, and is never a faint speck ([PEN_DOT_MIN]).
+     * of its length, and no more steeply than [PEN_MAX_TAPER_SLOPE] allows. A short mark keeps
+     * the widths it was drawn with, including a stationary touch.
      *
      * Every stroke shorter than its start taper used to be given its untapered widths here. With
      * tapers counted in pen widths that was most of handwriting with a thick pen: the line swelled
@@ -516,16 +523,7 @@ internal class PenDynamics(
      */
     fun finish(points: List<Offset>, scales: MutableList<Float>) {
         if (points.size != scales.size || points.isEmpty()) return
-        if (travelled < penWidthPt) {
-            // every sample has an untapered width; the line keeps only some of them as points (#609)
-            // The dot keeps the width it was drawn with while the pen was on it (#661), evened out,
-            // and only a touch too short to have filled it is brought up to [PEN_DOT_MIN].
-            if (d.taperStart > 0f && untapered.isNotEmpty()) {
-                val full = maxOf(scales.max(), untapered.max() * PEN_DOT_MIN)
-                for (i in scales.indices) scales[i] = full
-            }
-            return
-        }
+        if (travelled < penWidthPt) return
         if (d.taperEnd > 0f) inkEndTaper(points, scales, minOf(d.taperEnd * penWidthPt, travelled / 3f), PEN_MAX_TAPER_SLOPE * d.ovalGrow / penWidthPt)
     }
 
@@ -537,13 +535,12 @@ internal class PenDynamics(
      * point yet) to [tip] (the pen, which smoothing keeps a little ahead), as it will after the
      * lift. Only the last stretch is walked: the end taper's length, not the stroke.
      *
-     * Null when there is nothing to change: a pen without a pointed end, or a stroke still a dot.
-     * A dot is evened out on lift at the width it was drawn with ([finish]); evening it while the pen is down would
-     * swell the start of every stroke and take it back a pen width later.
+     * Null when there is nothing to change; untapered ends still preview pending points at their own widths.
+     * Short marks keep their sampled widths on lift.
      */
     fun endPreview(points: List<Offset>, scales: List<Float>, pending: Triple<Offset, Float, Float>? = null, tip: Offset? = null): InkEndPreview? {
         if (points.isEmpty() || points.size != scales.size) return null
-        if (!(d.taperEnd > 0f)) return if (turnsAtOnce) levelEnd(points, scales, pending, tip) else null
+        if (!(d.taperEnd > 0f)) return levelEnd(points, scales, pending, tip)
         val extra = ArrayList<Offset>(2)
         val extraScales = ArrayList<Float>(2)
         var end = points.last()
@@ -567,7 +564,8 @@ internal class PenDynamics(
                 extraScales += endScale
             }
         }
-        if (!beyond.isFinite() || total < penWidthPt) return null
+        if (!beyond.isFinite()) return null
+        if (total < penWidthPt) return levelEnd(points, scales, pending, tip)
         val length = minOf(d.taperEnd * penWidthPt, total / 3f)
         // back from the end to the first point the taper leaves as it is
         var from = points.lastIndex
@@ -615,7 +613,7 @@ internal class PenDynamics(
      * was down; for the others, the sample's own ([next]).
      */
     fun liftScale(p: Offset, timeMs: Long, pressure: Float, tiltRad: Float = Float.NaN): Float =
-        if (turnsAtOnce && lastOut.isFinite()) lastOut else next(p, timeMs, pressure, tiltRad)
+        if ((turnsAtOnce || d.taperEnd <= 0f || travelled < penWidthPt) && lastOut.isFinite()) lastOut else next(p, timeMs, pressure, tiltRad)
 
     /** Whether this stroke shows the paper through a grain ([PenDials.grain]). */
     val grain: Boolean get() = d.grain
@@ -712,6 +710,9 @@ internal class InkSmoother(amount: Float, dpPerPt: Float = 1f) {
     private var velocity = Offset.Zero
     private var lastTime = 0L
 
+    /** Continue from a point already shown at the end of a touch. */
+    fun resumeAt(point: Offset) { raw = point; smoothed = point; velocity = Offset.Zero }
+
     /** The smoothed point for the pen at [p] (page points) at [timeMs]. */
     fun next(p: Offset, timeMs: Long): Offset {
         val prev = smoothed
@@ -793,6 +794,9 @@ internal class InkPointThinner(spacingPt: Float, cornerPt: Float = 0f, scaleStep
     private val scaleStep = scaleStep.takeIf { it.isFinite() && it > 0f } ?: Float.POSITIVE_INFINITY
     private var last: Offset? = null
     private var lastScale = Float.NaN
+
+    /** Continue thinning after an already recorded prefix without emitting it again. */
+    fun seed(point: Offset, scale: Float) { last = point; lastScale = scale; pending = null }
 
     /** The newest sample when it was not kept: its point, width scale and ink density. */
     var pending: Triple<Offset, Float, Float>? = null

@@ -57,3 +57,7 @@ Owner policy (2026-11-06): work in batches of three PRs. Each PR must pass `Merg
 After a batch is merged, dispatch `android-update.yml` on `main` once to run tests, build the permanent-key signed ARM64 APK, verify certificate/package/manifest, hash and publish the release. No APK smoke packaging per PR and no signed build on ordinary main pushes. Do not skip failed tests. APK/device checks are release gates, not PR evidence.
 
 If branch protection is configured, require `Merge gate (Rust and Android)` and `Conventional title`; retire the legacy `Merge gate (Rust, Android, ABI APKs)` requirement. At policy change, GitHub reported main was not branch-protected. Production signing checks remain required and may never be bypassed.
+
+### Owner-authorized signing identity change, 2026-11-28
+
+The first APK with the new certificate requires a fresh installation. Back up existing app data before uninstalling an older build. Set `PDFCRAFT_CERT_SHA256` to `373976ad691fee59ffb7c7b149f6e0f5d654b79361157a05d8b3b48c0eec8704` together with the replacement PKCS12 secrets. Verify the APK with `apksigner verify --print-certs` before distributing it. Historical release fingerprints describe their original APKs.

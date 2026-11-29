@@ -6,7 +6,7 @@ import re
 import sys
 
 # Public SHA256 fingerprint of the existing PdfCraft owner PKCS12 certificate.
-EXPECTED = "0cb9f18f2e41e2cf0b0f1866b409adff798c1d83dfe6325d03fbb0b13ee051c1"
+EXPECTED = "373976ad691fee59ffb7c7b149f6e0f5d654b79361157a05d8b3b48c0eec8704"
 
 
 def normalize(text: str) -> str:

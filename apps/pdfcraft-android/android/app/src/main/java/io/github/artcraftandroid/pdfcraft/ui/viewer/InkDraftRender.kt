@@ -58,6 +58,10 @@ internal data class InkPathKey(
     val version: Int = 0,
     /** Where the line drawn ends while it is written: the pen, beyond the last point (#611). */
     val end: Offset? = null,
+    /** The predicted taper depends on the pending width as well as its endpoint. */
+    val endFrom: Int? = null,
+    val endExtra: List<Offset>? = null,
+    val endScales: List<Float>? = null,
 )
 
 internal fun inkPathKey(points: List<Offset>, preview: List<Offset>?, pressures: Int, pressureSensitive: Boolean, width: Float, version: Int = 0): InkPathKey {
@@ -229,7 +233,7 @@ internal fun inkSegment(point: (Int) -> Offset, radius: (Int) -> Float, i: Int, 
         val dy = at.y - prev.y
         val l = kotlin.math.hypot(dx, dy)
         quads += if (l < 1e-6f) null else {
-            val across = if (prevEdges != null && edges != null) {
+            val across = if (prevEdges != null && edges != null && kotlin.math.abs(r - prevR) < l) {
                 listOf(prev + prevEdges.first, prev + prevEdges.second, at + edges.second, at + edges.first).takeIf(::inkConvex)
             } else null
             val nx = -dy / l
@@ -272,7 +276,7 @@ private fun Path.addInkPolygon(q: List<Offset>) {
 
 /** Whether a draft stroke saves as one pressure outline (see `inkSaveCommands`), so its preview should too. */
 internal fun inkPreviewIsPressureOutline(pressureSensitive: Boolean, style: InkStyle, points: Int, pressures: Int, shapePreview: Boolean): Boolean =
-    pressureSensitive && style != InkStyle.Highlighter && !shapePreview && points >= 2 && pressures == points
+    pressureSensitive && style != InkStyle.Highlighter && !shapePreview && points >= 1 && pressures == points
 
 /** One segment of [inkSmoothSegments] over points given by index ([at], 0…[last]), without a list of them all. */
 internal fun inkSmoothSegment(at: (Int) -> Offset, i: Int, last: Int): InkCubic {
@@ -352,6 +356,9 @@ internal class InkOutlineBuilder {
             sink(pointLevel(i)).disc(point(i), radius(i))
             touched++
         }
+        fun containedByNext(i: Int, s: InkSegment, nextWillDraw: Boolean): Boolean =
+            nextWillDraw && !s.endShared && pointLevel(i) == pointLevel(i + 1) &&
+                (point(i + 1) - point(i)).getDistance() + radius(i) <= radius(i + 1)
         // A segment is final when the two points after it are the line's own and the widths its
         // edges depend on are settled: its two points' and, for the edge at its end, the next one's.
         val finalSegments = if (closed) last else minOf(own - 2, settled - 2).coerceAtLeast(0)
@@ -359,7 +366,8 @@ internal class InkOutlineBuilder {
             val i = segments
             val s = segment(i)
             val level = segmentLevel(i)
-            if (i == 0 || !endShared || !s.startShared || segmentLevel(i - 1) != level) disc(i, settledSink)
+            if ((i == 0 || !endShared || !s.startShared || segmentLevel(i - 1) != level) &&
+                !containedByNext(i, s, i + 1 < finalSegments || closed && i + 1 == last)) disc(i, settledSink)
             s.emit(settledSink(level))
             endShared = s.endShared
             segments++
@@ -375,7 +383,8 @@ internal class InkOutlineBuilder {
         for (i in segments until last) {
             val s = segment(i)
             val level = segmentLevel(i)
-            if (!shared || !s.startShared || (i > 0 && segmentLevel(i - 1) != level)) disc(i, liveSink)
+            if ((!shared || !s.startShared || (i > 0 && segmentLevel(i - 1) != level)) &&
+                !containedByNext(i, s, true)) disc(i, liveSink)
             s.emit(liveSink(level))
             shared = s.endShared
         }
@@ -420,7 +429,10 @@ internal class InkPathCache {
         val own = line.size
         // While the stroke is written its end is drawn to a point (#611): the last stretch has
         // the widths the lift would give it and runs on to the pen. Those points are not final.
-        val settled = end?.from ?: own
+        // Keep a short, still-growing mark in one path. Splitting many nearly coincident
+        // pressure samples between cached and live paths changes their raster edge on lift.
+        val shortLive = !stroke.lifted && own <= 128 && (stroke.appearance.style == InkStyle.Fountain || (line.last() - line.first()).getDistance() < stroke.appearance.width)
+        val settled = if (shortLive) 0 else end?.from ?: own
         val total = own + (end?.extra?.size ?: 0)
         val base = inkStylePointWidths(listOf(1f), stroke.appearance.width, stroke.appearance.style).first()
         // an oval tip: the round tip's outline, built in the nib's space (#896)
@@ -428,14 +440,14 @@ internal class InkPathCache {
         fun page(i: Int) = if (i < own) line[i] else end!!.extra[i - own]
         fun point(i: Int) = if (nib == null) page(i) else nib.toNib(page(i))
         fun radius(i: Int): Float {
-            val scale = if (end != null && i >= settled) end.scales[i - settled] else stroke.scales[i]
+            val scale = if (end != null && i >= end.from) end.scales[i - end.from] else stroke.scales[i]
             return (base * (scale.takeIf { it.isFinite() && it > 0f }?.coerceIn(0.01f, PEN_MAX_SCALE) ?: 1f) / 2f).coerceIn(0.01f, 400f)
         }
         // a pencil: each segment at the step of its two points' mean density, as the engine's `pencil_content`
         fun segmentLevel(i: Int) = if (!pencil) 0 else
             PencilGrain.level((PencilGrain.saved(stroke.densities[i]) + PencilGrain.saved(stroke.densities[i + 1])) / 2.0)
         // Any change other than appending (lasso move, replaced points, new widths) rebuilds from scratch.
-        if (settledVersion != stroke.widthVersion || settledPencil != pencil) resetSettled()
+        if (settledVersion != stroke.widthVersion || settledPencil != pencil || shortLive && builder.segments > 0) resetSettled()
         settledVersion = stroke.widthVersion
         settledPencil = pencil
         if (settledFirst != line.first() || builder.discs > own || (builder.discs > 0 && settledLast != line[builder.discs - 1])) resetSettled()
@@ -457,12 +469,25 @@ internal class InkPathCache {
     }
 
     fun runs(stroke: InkStroke): List<InkRunPath> {
+        if (stroke.tapActive && !stroke.lifted) {
+            val points = stroke.tapDrawPoints
+            if (points.isEmpty()) return emptyList()
+            val nib = stroke.appearance.nib
+            val widths = inkStylePointWidths(stroke.tapDrawScales, stroke.appearance.width, stroke.appearance.style)
+            val sink = PathSink()
+            InkOutlineBuilder().update(points.size, points.size, points.size, closed = true,
+                point = { nib?.toNib(points[it]) ?: points[it] },
+                radius = { (widths[it] / 2f).coerceIn(0.01f, 400f) }, segmentLevel = { 0 }, loneLevel = { 0 },
+                settledSink = { sink }, liveSink = { sink })
+            val path = sink.path
+            return listOf(InkRunPath(path, stroke.appearance.width, filled = true, nib = nib))
+        }
         val outlined = inkPreviewIsPressureOutline(stroke.pressureSensitive, stroke.appearance.style, stroke.points.size, stroke.scales.size, stroke.preview != null)
         val pencil = outlined && stroke.densities.size == stroke.points.size
         // the pointed end of a line still being written (#611); a pencil has none
         val end = if (outlined && !pencil) stroke.endPreview() else null
         val k = inkPathKey(stroke.points, stroke.preview, stroke.scales.size, stroke.pressureSensitive, stroke.appearance.width, stroke.widthVersion)
-            .copy(end = end?.extra?.lastOrNull())
+            .copy(end = end?.extra?.lastOrNull(), endFrom = end?.from, endExtra = end?.extra, endScales = end?.scales)
         if (k == key) return runs
         if (outlined) {
             runs = outline(stroke, end, pencil)

@@ -33,7 +33,7 @@ class OvalNibTest {
 
     @Test
     fun the_fountain_pen_and_the_brush_have_an_oval_tip_and_the_others_a_round_one() {
-        assertEquals(InkNib(-35f, 0.35f), PenDials.default(InkStyle.Fountain).inkNib)
+        assertEquals(InkNib(-35f, 0.70f), PenDials.default(InkStyle.Fountain).inkNib)
         assertEquals(InkNib(-30f, 0.45f), PenDials.default(InkStyle.Brush).inkNib)
         for (style in listOf(InkStyle.Ballpoint, InkStyle.Calligraphy, InkStyle.Pencil, InkStyle.Highlighter)) {
             assertNull(style.name, PenDials.default(style).inkNib)
@@ -43,11 +43,11 @@ class OvalNibTest {
     }
 
     @Test
-    fun the_new_widths_keep_the_old_weight_of_the_line() {
-        // the long axis grows by 1 / sqrt(oval), so long times short stays the old round area
+    fun the_default_oval_tips_have_the_expected_round_equivalent_width_ranges() {
+        // The equal-area diameter accounts for each nib shape. The fountain has a tighter range than the brush.
         val f = PenDials.default(InkStyle.Fountain)
-        assertEquals(1.5f, f.maxScale * kotlin.math.sqrt(f.oval), 0.03f)
-        assertEquals(0.5f, f.minScale * kotlin.math.sqrt(f.oval), 0.01f)
+        assertEquals(1.42f, f.maxScale * kotlin.math.sqrt(f.oval), 0.01f)
+        assertEquals(0.88f, f.minScale * kotlin.math.sqrt(f.oval), 0.01f)
         val b = PenDials.default(InkStyle.Brush)
         assertEquals(2.4f, b.maxScale * kotlin.math.sqrt(b.oval), 0.03f)
         assertEquals(0.3f, b.minScale * kotlin.math.sqrt(b.oval), 0.01f)

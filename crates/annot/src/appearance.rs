@@ -1536,7 +1536,7 @@ pub(crate) fn ink_samples(pts: &[(f64, f64)], radii: &[f64]) -> (Vec<InkSample>,
         });
         let (nx, ny) = (-dy / len, dx / len);
         let square = [(a.at.0 + nx * a.r, a.at.1 + ny * a.r), (a.at.0 - nx * a.r, a.at.1 - ny * a.r), (b.at.0 - nx * b.r, b.at.1 - ny * b.r), (b.at.0 + nx * b.r, b.at.1 + ny * b.r)];
-        let across = across.filter(convex_ccw);
+        let across = across.filter(|q| (b.r - a.r).abs() < len && convex_ccw(q));
         quads.push(InkQuad { seg: b.seg, corners: across.unwrap_or(square), shared: across.is_some(), from });
     }
     (samples, quads)
@@ -1572,6 +1572,12 @@ pub(crate) fn ink_pieces(pts: &[(f64, f64)], radii: &[f64], level: &dyn Fn(usize
             (false, true) => level(samples[1].seg),
             (false, false) => lone,
         };
+        // Only eliminate a disc when a later emitted disc at the same grain level contains it.
+        // Popping a chain keeps its final, largest disc, including across multiple neighbours.
+        while let Some((at, radius, prior_step)) = pieces.discs.last() {
+            if *prior_step != step || (s.at.0 - at.0).hypot(s.at.1 - at.1) + radius > s.r { break; }
+            pieces.discs.pop();
+        }
         pieces.discs.push((s.at, s.r, step));
     }
     // one side of a ribbon out, the other side back
@@ -2117,4 +2123,20 @@ fn draw_icon(context: &AppearanceContext<'_>, name: &str, fallback: Rgb, mut dra
     };
     drawing.content.push_str(&content);
     Some(form([0.0, 0.0, NOTE_SIZE, NOTE_SIZE], drawing.content.as_bytes(), drawing.resources))
+}
+
+#[cfg(test)]
+mod ink_containment_tests {
+    use super::{ink_pieces, ink_samples};
+
+    #[test]
+    fn steep_contained_discs_keep_the_large_disc() {
+        let points = [(0.0, 0.0), (0.01, 0.0), (0.02, 0.0)];
+        let radii = [0.1, 0.5, 1.0];
+        let (_, quads) = ink_samples(&points, &radii);
+        assert!(quads.iter().all(|q| !q.shared));
+        let pieces = ink_pieces(&points, &radii, &|_| 0, 0);
+        assert!(pieces.discs.iter().any(|(at, r, level)| *at == points[2] && *r == 1.0 && *level == 0));
+        assert!(pieces.discs.len() < points.len());
+    }
 }

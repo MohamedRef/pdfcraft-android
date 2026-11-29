@@ -250,6 +250,7 @@
     <string name="home_author_title">Your name on comments</string>
     <string name="home_author_hint">Tap to enter your name, to show on your comments</string>
     <string name="home_keep_screen_on">Keep the screen on</string>
+    <string name="document_keep_awake">Keep device awake</string>
     <string name="home_keep_screen_on_body">Keeps the screen on while you read, for up to 30 minutes without a touch.</string>
     <string name="home_section_reading">Reading</string>
     <string name="home_section_pen">Pen and annotations</string>

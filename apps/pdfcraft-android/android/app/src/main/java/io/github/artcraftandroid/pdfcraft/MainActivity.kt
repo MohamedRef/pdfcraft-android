@@ -33,9 +33,9 @@ import io.github.artcraftandroid.pdfcraft.ui.PdfcraftTheme
 import io.github.artcraftandroid.pdfcraft.ui.XFDF_MIME
 import java.io.File
 import java.io.FileOutputStream
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
 import io.github.artcraftandroid.pdfcraft.ui.onBatesFilesPicked
 
 class MainActivity : ComponentActivity() {
@@ -269,17 +269,13 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             for (u in vm.study.notificationRequests) if (android.os.Build.VERSION.SDK_INT >= 33) launchSafely { notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
         }
-        // keep the screen on while reading, if asked, until half an hour without a touch
+        // The active document controls this window; switching tabs takes effect immediately.
         lifecycleScope.launch {
-            while (true) {
-                val on = vm.settings.keepScreenOn && vm.document != null && System.currentTimeMillis() - lastTouch < 30L * 60 * 1000
+            androidx.compose.runtime.snapshotFlow { vm.document?.keepAwake == true }.collect { on ->
                 if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                delay(5_000)
             }
         }
     }
-
-    private var lastTouch = System.currentTimeMillis()
 
     // a keyboard (or desktop mode): keys the viewer takes when no text field has them
     // Ctrl+Tab switches tabs (#138) before Compose takes Tab to move focus
@@ -308,7 +304,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onUserInteraction() {
         super.onUserInteraction()
-        lastTouch = System.currentTimeMillis()
         vm.study.studyActivity()
     }
 

@@ -36,4 +36,16 @@ class InkLatencyTest {
         p.drawn(120, stats)          // a redraw without new input
         assertEquals(LatencySummary(1, 14, 14), stats.summary())
     }
+
+    @Test fun pendingSampleFromPreviousStrokeCannotContaminateNextStroke() {
+        val stats = LatencyStats(); val p = PendingInput()
+        p.at = 100 // first stroke moves but lifts before a frame is drawn
+        p.clear() // UP
+        p.clear() // new DOWN after a long pause
+        p.drawn(950, stats)
+        assertNull(stats.summary())
+        p.at = 960 // accepted sample in the new stroke
+        p.drawn(968, stats)
+        assertEquals(LatencySummary(1, 8, 8), stats.summary())
+    }
 }
