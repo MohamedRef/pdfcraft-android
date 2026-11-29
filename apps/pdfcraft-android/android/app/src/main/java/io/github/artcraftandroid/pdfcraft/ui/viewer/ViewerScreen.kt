@@ -144,6 +144,25 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
     // the quick toolbar grows with a large font setting: the page area leaves room for that too
     var quickExtraPx by remember { mutableIntStateOf(0) }
     val dockPrefs = vm.settings.quickToolbar
+    val activeTool = when (ctl.tool) {
+        ViewerTool.None -> null
+        ViewerTool.Comment -> QuickTool.Comment
+        ViewerTool.Markup -> QuickTool.Highlight
+        ViewerTool.Draw -> QuickTool.Draw
+        ViewerTool.Text -> QuickTool.Text
+        ViewerTool.FillSign -> QuickTool.FillSign
+        ViewerTool.Edit -> QuickTool.Edit
+        ViewerTool.Measure -> QuickTool.Measure
+    }
+    val sheetTool = when (ctl.sheet) {
+        ViewerSheet.NoteMargin -> QuickTool.NoteMargin
+        ViewerSheet.ScanEnhance -> QuickTool.ScanEnhance
+        ViewerSheet.Redact -> QuickTool.Redact
+        ViewerSheet.Accessibility -> QuickTool.Accessibility
+        ViewerSheet.OcrConfidence -> QuickTool.OcrReview
+        ViewerSheet.Compare -> QuickTool.Compare
+        else -> null
+    }
     val dockMode = dockPrefs.dockEnabled(config.smallestScreenWidthDp) && ctl.tool == ViewerTool.None
     var dockScrolling by remember(doc) { mutableStateOf(false) }
     LaunchedEffect(doc, dockMode) {
@@ -549,7 +568,6 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                         val fa = vm.editor.fieldActions
                         if (fa != null) FieldTopBar(fa) else ViewerTopBar(
                             toolActive = ctl.tool != ViewerTool.None,
-                            doneIsCheck = ctl.tool != ViewerTool.Comment,
                             // while drawing, the strokes not yet added have their own undo and redo
                             canUndo = doc.localUndo?.canUndo?.invoke() ?: (doc.info.undo != null),
                             canRedo = doc.localUndo?.canRedo?.invoke() ?: (doc.info.redo != null),
@@ -567,7 +585,8 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             onShare = if (dockMode && !vm.settings.readingMode && vm.sharing.readAloud == null) null else shareDocument,
                             onMore = { ctl.sheet = if (ctl.sheet == ViewerSheet.More) ViewerSheet.None else ViewerSheet.More },
                             moreOpen = ctl.sheet == ViewerSheet.More,
-                            title = if (ctl.tool == ViewerTool.Edit) stringResource(R.string.common_tool_edit_pdf) else null,
+                            activeTool = activeTool,
+                            activeMarkup = ctl.markup.takeIf { ctl.tool == ViewerTool.Markup },
                             undoLabel = if (doc.localUndo != null) stringResource(R.string.viewer_undo_drawing) else doc.info.undoLabel,
                             redoLabel = if (doc.localUndo != null) stringResource(R.string.viewer_undo_drawing) else doc.info.redoLabel,
                             saveState = saveState(doc),
@@ -618,6 +637,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                                 QuickChip(stringResource(R.string.common_tool_organize), QuickTool.Organize.icon, ToolHues.organize) { vm.runQuickTool(doc, QuickTool.Organize) },
                             ),
                             onExtraHeight = { quickExtraPx = it },
+                            selectedTool = sheetTool,
                         )
                     } else {
                         ToolSubToolbar(vm, doc)
@@ -650,6 +670,10 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                 onReadingColors = { ctl.sheet = ViewerSheet.ViewSettings },
                 onMoreTools = { ctl.sheet = if (ctl.sheet == ViewerSheet.MoreTools) ViewerSheet.None else ViewerSheet.MoreTools },
                 moreToolsOpen = ctl.sheet == ViewerSheet.MoreTools,
+                contentsTab = if (ctl.overlayOpen || ctl.sheet == ViewerSheet.Bookmarks) ctl.contentsTab else null,
+                sharing = ctl.sheet == ViewerSheet.Share,
+                readingColorsOpen = ctl.sheet == ViewerSheet.ViewSettings,
+                selectedTool = sheetTool,
             )
         }
 

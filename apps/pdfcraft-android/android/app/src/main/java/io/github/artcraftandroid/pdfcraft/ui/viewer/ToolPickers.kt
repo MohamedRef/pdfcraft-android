@@ -146,6 +146,22 @@ internal fun switchAnnotateTool(vm: AppViewModel, doc: OpenDocument, markup: Tex
     MarkupDiag.toolSwitch(doc, from, annotateToolName(ctl.tool, ctl.markup, ctl.eraserMode, ctl.lassoMode))
 }
 
+internal val TextMarkup.toolIcon
+    get() = when (this) {
+        TextMarkup.Highlight -> LucideIcons.Highlighter
+        TextMarkup.Underline -> LucideIcons.Underline
+        TextMarkup.Strikethrough -> LucideIcons.Strikethrough
+        TextMarkup.Squiggly -> io.github.artcraftandroid.pdfcraft.ui.PdfIcons.SquigglyUnderline
+    }
+
+internal val TextMarkup.toolTitle
+    get() = when (this) {
+        TextMarkup.Highlight -> R.string.common_tool_highlight
+        TextMarkup.Underline -> R.string.common_tool_underline
+        TextMarkup.Strikethrough -> R.string.toolbar_strikethrough
+        TextMarkup.Squiggly -> R.string.toolbar_squiggly
+    }
+
 /**
  * Highlight's row: the four text markups, each with its caption (#526), then the first [quick]
  * colours of [MARKUP_QUICK_COLORS] one tap away (#650) and the colour button, which opens all
@@ -164,10 +180,15 @@ internal fun MarkupSubTools(
         if (onPen != null) SubTool(LucideIcons.PenLine, stringResource(R.string.common_tool_draw), false, onPen, caption = stringResource(R.string.common_tool_draw))
         if (onEraser != null) SubTool(LucideIcons.Eraser, stringResource(R.string.toolbar_eraser), false, onEraser, caption = stringResource(R.string.ink_toolbar_eraser))
         if (onPen != null || onEraser != null) SubDivider()
-        SubTool(LucideIcons.Highlighter, stringResource(R.string.common_tool_highlight), markup == TextMarkup.Highlight, { onMarkup(TextMarkup.Highlight) }, caption = stringResource(R.string.tool_caption_highlight))
-        SubTool(LucideIcons.Underline, stringResource(R.string.common_tool_underline), markup == TextMarkup.Underline, { onMarkup(TextMarkup.Underline) }, caption = stringResource(R.string.tool_caption_underline))
-        SubTool(LucideIcons.Strikethrough, stringResource(R.string.toolbar_strikethrough), markup == TextMarkup.Strikethrough, { onMarkup(TextMarkup.Strikethrough) }, caption = stringResource(R.string.tool_caption_strike))
-        SubTool(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.SquigglyUnderline, stringResource(R.string.toolbar_squiggly), markup == TextMarkup.Squiggly, { onMarkup(TextMarkup.Squiggly) }, caption = stringResource(R.string.tool_caption_squiggly))
+        for (kind in TextMarkup.entries) {
+            val caption = when (kind) {
+                TextMarkup.Highlight -> R.string.tool_caption_highlight
+                TextMarkup.Underline -> R.string.tool_caption_underline
+                TextMarkup.Strikethrough -> R.string.tool_caption_strike
+                TextMarkup.Squiggly -> R.string.tool_caption_squiggly
+            }
+            SubTool(kind.toolIcon, stringResource(kind.toolTitle), markup == kind, { onMarkup(kind) }, caption = stringResource(caption))
+        }
         SubDivider()
         for (argb in MARKUP_QUICK_COLORS.take(quick)) {
             val quickColor = Color(argb)

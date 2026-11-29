@@ -1,11 +1,14 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -39,7 +42,7 @@ class ViewerTopBarContentsTest {
         rule.setContent {
             PdfcraftTheme(ThemeChoice.Light) {
                 ViewerTopBar(
-                    toolActive = toolActive, doneIsCheck = true, canUndo = false, canRedo = false,
+                    toolActive = toolActive, canUndo = false, canRedo = false,
                     onBack = {}, onUndo = {}, onRedo = {}, readingAloud = false, onReadAloud = {},
                     onSearch = {}, onShare = {}, onMore = {}, moreOpen = false, docName = name,
                     onContents = { opened++ }, showShare = topBarHoldsShare(widthDp),
@@ -52,6 +55,34 @@ class ViewerTopBarContentsTest {
     private fun Rect.dp(): Rect {
         val d = rule.density.density
         return Rect(left / d, top / d, right / d, bottom / d)
+    }
+
+    @Test @Config(qualifiers = "en-w360dp-h800dp-xhdpi")
+    fun handToolReturnsToBrowsingAndClearsTheActiveBadge() {
+        val tool = mutableStateOf(QuickTool.Draw)
+        val active = mutableStateOf(true)
+        rule.setContent {
+            PdfcraftTheme(ThemeChoice.Light) {
+                ViewerTopBar(
+                    toolActive = active.value, canUndo = false, canRedo = false,
+                    onBack = { active.value = false }, onUndo = {}, onRedo = {}, readingAloud = false,
+                    onReadAloud = {}, onSearch = {}, onShare = {}, onMore = {}, moreOpen = false,
+                    docName = name, activeTool = tool.value.takeIf { active.value },
+                )
+            }
+        }
+        val draw = rule.onNodeWithText(rule.activity.getString(QuickTool.Draw.title))
+        val fillSign = rule.onNodeWithText(rule.activity.getString(QuickTool.FillSign.title))
+        draw.assertIsSelected()
+        rule.runOnIdle { tool.value = QuickTool.FillSign }
+        draw.assertDoesNotExist()
+        fillSign.assertIsSelected()
+        rule.onNodeWithContentDescription(rule.activity.getString(io.github.artcraftandroid.pdfcraft.R.string.viewer_hand_tool))
+            .performClick()
+        fillSign.assertDoesNotExist()
+        rule.onNodeWithContentDescription(rule.activity.getString(io.github.artcraftandroid.pdfcraft.R.string.viewer_hand_tool))
+            .assertDoesNotExist()
+        rule.onNodeWithText(name).assertExists()
     }
 
     @Test @Config(qualifiers = "en-w384dp-h832dp-xhdpi")

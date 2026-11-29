@@ -520,8 +520,7 @@ private fun DrawToolbarButton(
     val tint = if (active) c.toolAccent else c.label
     Column(
         Modifier.width(width).height(54.dp)
-            .background(if (active) c.pressed else Color.Transparent, shape)
-            .then(if (active) Modifier.border(1.dp, c.toolAccent.copy(alpha = 0.5f), shape) else Modifier)
+            .viewerToolSelection(active, shape)
             .clickable(role = role, onClickLabel = onClickLabel, onClick = onClick)
             .semantics {
                 contentDescription = label

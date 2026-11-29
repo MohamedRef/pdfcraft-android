@@ -51,7 +51,7 @@ class SaveButtonTest {
         rule.setContent {
             PdfcraftTheme(ThemeChoice.Light) {
                 ViewerTopBar(
-                    toolActive = false, doneIsCheck = true, canUndo = true, canRedo = false,
+                    toolActive = false, canUndo = true, canRedo = false,
                     onBack = {}, onUndo = {}, onRedo = {}, readingAloud = false, onReadAloud = {},
                     onSearch = {}, onShare = {}, onMore = {}, moreOpen = false,
                     saveState = state, onSaveState = { taps++ }, docName = "PdfCraft sample",
