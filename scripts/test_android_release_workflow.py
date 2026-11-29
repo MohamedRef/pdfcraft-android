@@ -88,7 +88,7 @@ class WorkflowGateTests(unittest.TestCase):
             "dump badging",
             'test "$build" = "$expected_build"',
             "scripts/verify_android_release_notes.py",
-            'release_title="PdfCraft $release_label · $version ($build)"',
+            'release_title="PdfCraft $release_label"',
             '--title "$release_title"',
             "needs: [repo-checks, rust-tests, rust-scan, rust-checks, android-tests]",
         ):

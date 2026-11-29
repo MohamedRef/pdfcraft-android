@@ -473,7 +473,7 @@ jobs:
             echo "::error::pdfcraft.releaseLabel must use YYYY.MM.sequence"
             exit 1
           fi
-          release_title="PdfCraft $release_label · $version ($build)"
+          release_title="PdfCraft $release_label"
           # Tag creation is deliberately last: a failed notes/signing gate leaves no release tag.
           gh api "repos/$GH_REPO/git/refs" -X POST -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
           args=()
