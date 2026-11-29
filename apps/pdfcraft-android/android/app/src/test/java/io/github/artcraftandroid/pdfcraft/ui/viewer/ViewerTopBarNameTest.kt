@@ -41,7 +41,7 @@ class ViewerTopBarNameTest {
         rule.setContent {
             PdfcraftTheme(ThemeChoice.Light) {
                 ViewerTopBar(
-                    toolActive = false, doneIsCheck = true, canUndo = true, canRedo = false,
+                    toolActive = false, canUndo = true, canRedo = false,
                     onBack = {}, onUndo = {}, onRedo = {}, readingAloud = false, onReadAloud = {},
                     onSearch = {}, onShare = {}, onMore = {}, moreOpen = false, docName = name, saveState = state,
                     onContents = {}, showShare = topBarHoldsShare(widthDp),

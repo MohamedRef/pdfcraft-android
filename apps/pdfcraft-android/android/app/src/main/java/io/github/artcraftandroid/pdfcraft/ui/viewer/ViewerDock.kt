@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -91,6 +92,10 @@ internal fun ViewerDock(
     onMoreTools: () -> Unit,
     moreToolsOpen: Boolean,
     modifier: Modifier = Modifier,
+    contentsTab: ContentsTab? = null,
+    sharing: Boolean = false,
+    readingColorsOpen: Boolean = false,
+    selectedTool: QuickTool? = null,
 ) {
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     val host = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -117,11 +122,11 @@ internal fun ViewerDock(
             )
         }
         val buttons: @Composable () -> Unit = {
-            DockButton(LucideIcons.List, R.string.sheet_tab_contents, onContents)
-            DockButton(LucideIcons.Bookmark, R.string.sheet_tab_bookmarks, onBookmarks)
-            for (tool in tools.distinct()) DockButton(tool.icon, tool.title, { onTool(tool) })
-            DockButton(LucideIcons.Share2, R.string.common_share, onShare)
-            DockButton(LucideIcons.Glasses, R.string.sheet_view_settings, onReadingColors)
+            DockButton(LucideIcons.List, R.string.sheet_tab_contents, onContents, contentsTab == ContentsTab.Contents)
+            DockButton(LucideIcons.Bookmark, R.string.sheet_tab_bookmarks, onBookmarks, contentsTab == ContentsTab.Bookmarks)
+            for (tool in tools.distinct()) DockButton(tool.icon, tool.title, { onTool(tool) }, tool == selectedTool)
+            DockButton(LucideIcons.Share2, R.string.common_share, onShare, sharing)
+            DockButton(LucideIcons.Glasses, R.string.sheet_view_settings, onReadingColors, readingColorsOpen)
             DockButton(LucideIcons.LayoutGrid, R.string.common_tool_more_tools, onMoreTools, moreToolsOpen)
         }
         if (edge.vertical) {
@@ -233,11 +238,14 @@ private fun DockButton(
     Box(
         modifier.size(48.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) colors.pressed else colors.surface)
+            .viewerToolSelection(selected, RoundedCornerShape(8.dp))
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
+            .semantics {
+                contentDescription = label
+                this.selected = selected
+            },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = colors.icon, modifier = Modifier.size(23.dp))
+        Icon(icon, contentDescription = null, tint = if (selected) colors.toolAccent else colors.icon, modifier = Modifier.size(23.dp))
     }
 }

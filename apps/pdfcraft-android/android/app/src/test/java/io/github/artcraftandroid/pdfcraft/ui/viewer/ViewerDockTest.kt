@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -86,6 +88,29 @@ class ViewerDockTest {
             swipe(center, center + Offset(right - from.center.x, 0f), durationMillis = 500)
         }
         rule.runOnIdle { assertEquals(ViewerDockEdge.Right, edge) }
+    }
+
+    @Test fun highlightsOnlyTheOpenNavigationTab() {
+        var tab by mutableStateOf<ContentsTab?>(null)
+        rule.setContent {
+            PdfcraftTheme(ThemeChoice.Dark) {
+                ViewerDock(
+                    edge = ViewerDockEdge.Left, onEdge = {}, tools = QuickTool.DEFAULT_BAR, onTool = {},
+                    onContents = { tab = ContentsTab.Contents }, onBookmarks = { tab = ContentsTab.Bookmarks },
+                    onShare = {}, onSearch = {}, onReadingColors = {}, onMoreTools = {},
+                    moreToolsOpen = false, contentsTab = tab,
+                )
+            }
+        }
+        val contents = rule.onNodeWithContentDescription(rule.activity.getString(R.string.sheet_tab_contents))
+        val bookmarks = rule.onNodeWithContentDescription(rule.activity.getString(R.string.sheet_tab_bookmarks))
+        contents.assertIsNotSelected().performClick()
+        contents.assertIsSelected()
+        bookmarks.assertIsNotSelected().performClick()
+        bookmarks.assertIsSelected()
+        contents.assertIsNotSelected()
+        rule.runOnIdle { tab = null }
+        bookmarks.assertIsNotSelected()
     }
 
     @Test fun readingPalettesUseRendererColorsAndWarmTintStaysWithTheViewer() {

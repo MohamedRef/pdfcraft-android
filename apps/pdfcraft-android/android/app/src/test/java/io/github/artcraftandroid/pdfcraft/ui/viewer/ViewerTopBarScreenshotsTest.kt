@@ -58,7 +58,7 @@ class ViewerTopBarScreenshotsTest {
         readingAloud: Boolean = false,
         canUndo: Boolean = false,
     ) = ViewerTopBar(
-        toolActive = toolActive, doneIsCheck = true, canUndo = canUndo, canRedo = false,
+        toolActive = toolActive, canUndo = canUndo, canRedo = false,
         onBack = {}, onUndo = {}, onRedo = {}, readingAloud = readingAloud, onReadAloud = {},
         onSearch = {}, onShare = {}, onMore = {}, moreOpen = false,
         saveState = state, docName = name,

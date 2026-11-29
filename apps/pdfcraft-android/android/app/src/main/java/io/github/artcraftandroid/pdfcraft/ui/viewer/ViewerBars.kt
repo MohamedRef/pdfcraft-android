@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,7 +90,7 @@ private val TopBarBackWidth = 52.dp
  * The top bar in plain viewing: back, the document's name with its save state under it (#525),
  * then Undo, Contents (#647), Find, Share and More. On a window too narrow to hold them all
  * beside the name, Share's place goes to Contents and Share is in More ([showShare]). Read aloud starts from More tools, the bottom bar or the
- * selection menu; while it reads, a divider and its switch (to stop it) follow Back. With a tool active the back arrow becomes a check mark (Done), the switch goes, and Undo
+ * selection menu; while it reads, a divider and its switch (to stop it) follow Back. With a tool active the back arrow becomes the hand tool, the switch goes, and Undo
  * and Redo take fixed slots, disabled while there is nothing to undo or redo.
  *
  * Every button keeps its 46 dp; the name has the rest (#706): no padding around it beyond its
@@ -99,7 +100,6 @@ private val TopBarBackWidth = 52.dp
 @Composable
 fun ViewerTopBar(
     toolActive: Boolean,
-    doneIsCheck: Boolean,
     canUndo: Boolean,
     canRedo: Boolean,
     onBack: () -> Unit,
@@ -111,8 +111,8 @@ fun ViewerTopBar(
     onShare: (() -> Unit)?,
     onMore: () -> Unit,
     moreOpen: Boolean,
-    /** A tool with its own title (Edit PDF): Done, the title and Undo only. */
-    title: String? = null,
+    activeTool: QuickTool? = null,
+    activeMarkup: TextMarkup? = null,
     /** What Undo and Redo would take back or bring back, for their menu. */
     undoLabel: String? = null,
     redoLabel: String? = null,
@@ -137,15 +137,14 @@ fun ViewerTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(TopBarBackWidth), contentAlignment = Alignment.Center) {
-            if (toolActive && doneIsCheck) {
-                BarIcon(LucideIcons.Check, stringResource(R.string.common_done), onBack, tint = c.toolAccent)
+            if (toolActive) {
+                BarIcon(LucideIcons.Hand, stringResource(R.string.viewer_hand_tool), onBack)
             } else {
                 BarIcon(LucideIcons.ArrowLeft, stringResource(R.string.common_back), onBack, iconSize = 27.dp)
             }
         }
-        if (title != null) {
-            Spacer(Modifier.width(6.dp))
-            Text(title, color = c.label, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        if (activeTool == QuickTool.Edit) {
+            Box(Modifier.weight(1f)) { ActiveToolBadge(activeTool) }
             UndoMenuButton(canUndo, canRedo, onUndo, onRedo, undoLabel, redoLabel)
             Spacer(Modifier.width(10.dp))
             return@Row
@@ -159,7 +158,8 @@ fun ViewerTopBar(
         }
         // no padding of its own (#706): the name's tap area keeps 4 dp from Back and from Undo
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (!toolActive) DocNameAndState(docName, onDocName, saveState.takeIf { !readingAloud }, onSaveState)
+            if (toolActive) activeTool?.let { ActiveToolBadge(it, activeMarkup) }
+            else DocNameAndState(docName, onDocName, saveState.takeIf { !readingAloud }, onSaveState)
         }
         // while reading aloud the bar holds only back and the switch, as the reference's
         if (readingAloud && !toolActive) {
@@ -183,6 +183,32 @@ fun ViewerTopBar(
         BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.common_more_options), onMore, selected = moreOpen)
         // More's dots sit 27 dp from the edge, as Back's arrow 26 dp from the other (#706: was 10 dp)
         Spacer(Modifier.width(4.dp))
+    }
+}
+
+@Composable
+internal fun Modifier.viewerToolSelection(active: Boolean, shape: RoundedCornerShape): Modifier {
+    val tint = pdfColors.toolAccent
+    return if (active) background(tint.copy(alpha = 0.14f), shape)
+        .border(1.dp, tint, shape) else this
+}
+
+@Composable
+private fun ActiveToolBadge(tool: QuickTool, markup: TextMarkup? = null) {
+    val tint = pdfColors.toolAccent
+    Row(
+        Modifier.padding(end = 4.dp)
+            .viewerToolSelection(true, RoundedCornerShape(8.dp))
+            .semantics(mergeDescendants = true) { selected = true }
+            .padding(horizontal = 7.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(markup?.toolIcon ?: tool.icon, null, tint = tint, modifier = Modifier.size(16.dp))
+        Text(
+            stringResource(markup?.toolTitle ?: tool.title), color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp,
+        )
     }
 }
 
@@ -360,15 +386,17 @@ fun SearchBar(
 private fun QuickItem(icon: ImageVector, label: String, onClick: () -> Unit, subTools: Boolean = false, selected: Boolean = false, width: Dp) {
     val c = pdfColors
     Column(
-        Modifier.width(width).heightIn(min = BottomBarHeight).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }
-            .padding(horizontal = 2.dp, vertical = 5.dp),
+        Modifier.width(width).heightIn(min = BottomBarHeight).clickable(role = Role.Button, onClick = onClick).semantics {
+            contentDescription = label
+            this.selected = selected
+        }.padding(horizontal = 2.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(44.dp).offset(y = 2.5.dp).background(if (selected) c.divider else Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
+            Modifier.size(44.dp).offset(y = 2.5.dp).viewerToolSelection(selected, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, tint = c.icon, modifier = Modifier.size(24.dp))
+            Icon(icon, null, tint = if (selected) c.toolAccent else c.icon, modifier = Modifier.size(24.dp))
             if (subTools) {
                 // the small corner triangle: this tool has a row of sub-tools
                 val tint = c.cornerMark
@@ -382,7 +410,7 @@ private fun QuickItem(icon: ImageVector, label: String, onClick: () -> Unit, sub
         // tighter letters its width; lines close together, so a wrapped label stays one block, and
         // a word too wide for its slot (a very large font setting) shrinks rather than splits
         io.github.artcraftandroid.pdfcraft.ui.WordWrapLabel(
-            label, c.label, size = 10.5.sp, lineHeight = 13.sp, letterSpacing = (-0.5).sp,
+            label, if (selected) c.toolAccent else c.label, size = 10.5.sp, lineHeight = 13.sp, letterSpacing = (-0.5).sp,
             modifier = Modifier.padding(top = 2.5.dp),
         )
     }
@@ -423,6 +451,7 @@ fun QuickToolbar(
     chips: List<QuickChip> = emptyList(),
     /** How much taller than usual the tools' row is (a large font setting), in pixels. */
     onExtraHeight: (Int) -> Unit = {},
+    selectedTool: QuickTool? = null,
 ) {
     val c = pdfColors
     var open by remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -465,7 +494,7 @@ fun QuickToolbar(
                     .onSizeChanged { onExtraHeight((it.height - usual).coerceAtLeast(0)) },
                 horizontalArrangement = Arrangement.Center,
             ) {
-                for (t in shown) QuickItem(t.icon, stringResource(t.label), { onTool(t) }, subTools = t.subTools, width = itemW)
+                for (t in shown) QuickItem(t.icon, stringResource(t.label), { onTool(t) }, subTools = t.subTools, selected = t == selectedTool, width = itemW)
                 QuickItem(LucideIcons.LayoutGrid, stringResource(R.string.common_tool_more_tools), onMoreTools, selected = moreToolsOpen, width = itemW)
             }
         }
@@ -552,7 +581,7 @@ private fun CaptionedSubButton(icon: ImageVector, description: String, caption: 
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
     androidx.compose.foundation.layout.Column(
         Modifier.widthIn(min = 54.dp).height(54.dp)
-            .background(if (selected) c.pressed else androidx.compose.ui.graphics.Color.Transparent, shape)
+            .viewerToolSelection(selected, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription = description
@@ -577,9 +606,14 @@ private fun CaptionedSubButton(icon: ImageVector, description: String, caption: 
 fun SubTextField(description: String, selected: Boolean, onClick: () -> Unit) {
     val tint = if (selected) pdfColors.toolAccent else pdfColors.icon
     Box(
-        Modifier.width(62.dp).height(54.dp).slideToWhenChosen(selected).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description },
+        Modifier.width(62.dp).height(54.dp).slideToWhenChosen(selected).clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = description
+                this.selected = selected
+            },
         contentAlignment = Alignment.Center,
     ) {
+        if (selected) Box(Modifier.size(42.dp).viewerToolSelection(true, RoundedCornerShape(12.dp)))
         Box(
             Modifier.size(22.dp).drawBehind {
                 val w = 1.5.dp.toPx()
@@ -598,9 +632,16 @@ fun SubTextField(description: String, selected: Boolean, onClick: () -> Unit) {
 fun SubDot(description: String, selected: Boolean, onClick: () -> Unit) {
     val tint = if (selected) pdfColors.toolAccent else pdfColors.icon
     Box(
-        Modifier.width(62.dp).height(54.dp).slideToWhenChosen(selected).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description },
+        Modifier.width(62.dp).height(54.dp).slideToWhenChosen(selected).clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = description
+                this.selected = selected
+            },
         contentAlignment = Alignment.Center,
-    ) { Box(Modifier.size(8.dp).background(tint, androidx.compose.foundation.shape.CircleShape)) }
+    ) {
+        if (selected) Box(Modifier.size(42.dp).viewerToolSelection(true, RoundedCornerShape(12.dp)))
+        Box(Modifier.size(8.dp).background(tint, androidx.compose.foundation.shape.CircleShape))
+    }
 }
 
 /** A sub-toolbar property (line thickness, text size): narrower than a tool, beside its colour; shaded while its picker is open. */
@@ -625,7 +666,7 @@ private fun SubButton(icon: ImageVector, description: String, selected: Boolean,
     ) {
         if (selected) Box(
             Modifier.requiredSize(42.dp)
-                .background(c.pressed, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                .viewerToolSelection(true, RoundedCornerShape(12.dp)),
         )
         Icon(icon, null, tint = if (enabled) tint else tint.copy(alpha = 0.38f), modifier = Modifier.size(24.dp))
     }
