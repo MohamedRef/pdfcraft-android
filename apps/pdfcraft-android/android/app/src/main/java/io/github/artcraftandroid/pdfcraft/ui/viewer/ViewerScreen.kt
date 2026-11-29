@@ -375,9 +375,9 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                     }
                 }
             },
-            // the dock comes back the moment a finger touches the page, not after the scroll settles
-            // and the double tap wait ends
-            onPress = {
+            // the dock comes back the moment a tap lifts, not after the scroll settles and the
+            // double tap wait ends (#909)
+            onTapUp = {
                 dockRevealTap = false
                 if (dockMode && dockScrolling && ctl.barsVisible) {
                     dockScrolling = false

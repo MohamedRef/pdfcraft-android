@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
@@ -85,8 +86,11 @@ fun PageCanvas(
     onTap: (Offset, PagePoint?) -> Unit = { _, _ -> },
     onLongPress: (Offset, PagePoint?) -> Unit = { _, _ -> },
     onDoubleTap: () -> Unit = {},
-    /** A finger or pen went down on the pages, before it is known to be a tap, a drag or a double tap. */
-    onPress: () -> Unit = {},
+    /**
+     * A finger or pen lifted after a short touch that did not move: called at once, before [onTap],
+     * which waits to rule out a double tap. Not called for drags, pinches or long presses.
+     */
+    onTapUp: () -> Unit = {},
     onGestureStart: () -> Unit = {},
     /** A drag with the mouse's main button: from and to, on the page it began on (text selection). */
     onMouseSelect: ((PagePoint, PagePoint) -> Unit)? = null,
@@ -109,6 +113,7 @@ fun PageCanvas(
     val mouseHover by rememberUpdatedState(onMouseHover)
     val wheelZoom by rememberUpdatedState(onWheelZoom)
     val secondaryClick by rememberUpdatedState(onSecondaryClick)
+    val tapUp by rememberUpdatedState(onTapUp)
 
     // keep the renderers working on what is in view
     LaunchedEffect(state, images, generations) {
@@ -138,8 +143,28 @@ fun PageCanvas(
                     },
                     onTap = { p -> onTap(p, state.screenToPage(p)) },
                     onLongPress = { p -> onLongPress(p, state.screenToPage(p)) },
-                    onPress = { flinger[0]?.cancel(); onPress() },
+                    onPress = { flinger[0]?.cancel() },
                 )
+            }
+            // a quick lift that did not move, seen without waiting for the double tap timeout and
+            // without taking the touch from the gestures above (#909)
+            .pointerInput(state, gesturesEnabled) {
+                if (!gesturesEnabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val slop = viewConfiguration.touchSlop
+                    val limit = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.size > 1) break
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if ((change.position - down.position).getDistance() > slop) break
+                        if (!change.pressed) {
+                            if (change.uptimeMillis <= limit) tapUp()
+                            break
+                        }
+                    }
+                }
             }
             // a mouse wheel scrolls, a single page turning at its edge, and with Ctrl zooms about
             // the pointer, as the reference's viewer does
