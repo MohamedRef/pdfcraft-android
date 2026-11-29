@@ -249,3 +249,9 @@ private fun DockButton(
         Icon(icon, contentDescription = null, tint = if (selected) colors.toolAccent else colors.icon, modifier = Modifier.size(23.dp))
     }
 }
+
+/** How long the page must rest after a scroll or fling before the dock shows again (#909). */
+internal const val DOCK_SCROLL_SETTLE_MS = 200L
+
+/** The dock fades in this fast: it is wanted at once, unlike the slower fade away (#909). */
+internal const val DOCK_IN_MS = 120
