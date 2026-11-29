@@ -88,10 +88,19 @@ class WorkflowGateTests(unittest.TestCase):
             "dump badging",
             'test "$build" = "$expected_build"',
             "scripts/verify_android_release_notes.py",
-            '--title "PdfCraft $version ($build)"',
+            'release_title="PdfCraft $release_label"',
+            '--title "$release_title"',
             "needs: [repo-checks, rust-tests, rust-scan, rust-checks, android-tests]",
         ):
             self.assertIn(gate, text)
+
+    def test_calendar_title_preserves_the_updaters_tag_and_apk(self):
+        import re
+        props = pathlib.Path("apps/pdfcraft-android/android/gradle.properties").read_text()
+        self.assertRegex(props, re.compile(r"^pdfcraft\.releaseLabel=[0-9]{4}\.(0[1-9]|1[0-2])\.[1-9][0-9]*$", re.MULTILINE))
+        text = (WORKFLOWS / "android-update.yml").read_text()
+        self.assertIn('tag="v$version"', text)
+        self.assertIn('apk="dist/pdfcraft-android-$version.apk"', text)
 
     def test_no_workflow_runs_on_pushed_tags(self):
         import re
