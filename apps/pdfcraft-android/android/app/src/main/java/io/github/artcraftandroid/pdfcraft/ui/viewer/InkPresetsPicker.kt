@@ -212,8 +212,8 @@ internal fun InkPresetsPicker(vm: AppViewModel, onApplied: () -> Unit) {
         Text(stringResource(R.string.hand_title), color = c.text, fontSize = 14.sp)
         OptionChips(listOf(false, true), prefs.leftHanded, { left ->
             prefs.updateLeftHanded(left)
-            // The quick rail moves away from the writing hand; it can still be dragged anywhere.
-            vm.settings.quickToolbar.updateRailRight(left)
+            // Suggest the edge away from the writing hand until the reader picks an edge.
+            vm.settings.quickToolbar.updateDockForWritingHand(left)
         }) { stringResource(if (it) R.string.hand_left else R.string.hand_right) }
         Row(
             Modifier.fillMaxWidth().toggleable(value = prefs.palmGuard, role = Role.Switch) { prefs.updatePalmGuard(it) }
@@ -238,7 +238,7 @@ internal fun InkPresetsPicker(vm: AppViewModel, onApplied: () -> Unit) {
             TextButton(onClick = { calibrating = true }) { Text(stringResource(R.string.palm_guard_calibrate), color = c.accent) }
             if (calibrating) PalmGuardCalibration(prefs) {
                 calibrating = false
-                vm.settings.quickToolbar.updateRailRight(prefs.leftHanded)
+                vm.settings.quickToolbar.updateDockForWritingHand(prefs.leftHanded)
             }
         }
         // S Pen side button (#144): what holding it while writing does, and what a click while

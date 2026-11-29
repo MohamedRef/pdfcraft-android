@@ -305,6 +305,9 @@ private fun ReadingColorsPicker(current: ReadingColors, enabled: Boolean, onPick
             val label = stringResource(
                 when (rc) {
                     ReadingColors.Off -> R.string.sheet_reading_colors_off
+                    ReadingColors.WarmFilter -> R.string.sheet_reading_colors_warm
+                    ReadingColors.Sepia -> R.string.sheet_reading_colors_sepia
+                    ReadingColors.SoftDark -> R.string.sheet_reading_colors_soft_dark
                     ReadingColors.BlackOnWhite -> R.string.sheet_reading_colors_black_on_white
                     ReadingColors.WhiteOnBlack -> R.string.sheet_reading_colors_white_on_black
                     ReadingColors.YellowOnBlack -> R.string.sheet_reading_colors_yellow_on_black
@@ -633,19 +636,13 @@ fun MoreToolsSheet(vm: AppViewModel, doc: OpenDocument) {
         }
         SheetTitle(stringResource(R.string.common_tool_more_tools))
         val placement = vm.settings.quickToolbar
+        val dockEnabled = placement.dockEnabled(androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(stringResource(R.string.toolbar_vertical_mode), color = pdfColors.text, modifier = Modifier.weight(1f))
-            PdfSwitch(placement.railMode, onChange = { placement.updateRailMode(it) })
-        }
-        if (placement.railMode) Row(
-            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.toolbar_vertical_right), color = pdfColors.text, modifier = Modifier.weight(1f))
-            PdfSwitch(placement.railRight, onChange = { placement.updateRailRight(it) })
+            PdfSwitch(dockEnabled, onChange = placement::updateDockEnabled)
         }
         val slots = toolbarSlots(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)
         val prefs = vm.settings.quickToolbar

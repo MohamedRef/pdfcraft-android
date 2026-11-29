@@ -1255,10 +1255,10 @@
     <string name="scan_enhance_busy">جارٍ تحسين الصفحات الممسوحة المحددة…</string>
     <string name="scan_enhance_finished">حُسّنت %1$d صفحة ممسوحة ضوئيًا</string>
     <string name="scan_enhance_no_changes">لم تتغيّر أي صور ممسوحة مؤهلة.</string>
-    <string name="toolbar_vertical_mode">شريط أدوات عمودي</string>
+    <string name="toolbar_vertical_mode">شريط أدوات عارض قابل للنقل</string>
     <string name="toolbar_vertical_right">تثبيت على اليمين</string>
     <string name="toolbar_vertical_more">أدوات أخرى</string>
-    <string name="toolbar_drag_handle">اسحب لنقل شريط الأدوات. أفلته ليلتصق بأقرب جانب.</string>
+    <string name="toolbar_drag_handle">اسحب لنقل شريط الأدوات أو اضغط لاختيار جهة التثبيت</string>
     <string name="updater_title">تحديثات التطبيق</string>
     <string name="updater_description">نزّل التحديثات من إصدارات GitHub المنشورة. يمكن استئناف التنزيلات المتقطعة.</string>
     <string name="updater_no_updates">لديك أحدث إصدار.</string>
@@ -2414,4 +2414,11 @@
     <string name="print_binding_right">التجليد من اليمين</string>
     <string name="print_comments">طباعة التعليقات</string>
     <string name="print_explain">ستختار في الشاشة التالية الطابعة وعدد النسخ والورق.</string>
+    <string name="viewer_dock_left">تثبيت على اليسار</string>
+    <string name="viewer_dock_right">تثبيت على اليمين</string>
+    <string name="viewer_dock_top">تثبيت في الأعلى</string>
+    <string name="viewer_dock_bottom">تثبيت في الأسفل</string>
+    <string name="sheet_reading_colors_warm">الوضع الدافئ</string>
+    <string name="sheet_reading_colors_sepia">بني فاتح</string>
+    <string name="sheet_reading_colors_soft_dark">رمادي داكن</string>
 </resources>

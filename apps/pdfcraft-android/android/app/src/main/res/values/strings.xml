@@ -1775,10 +1775,10 @@
     <string name="scan_enhance_finished">Enhanced %1$d scanned pages</string>
     <string name="scan_enhance_no_changes">No eligible scanned images were changed.</string>
     <!-- Translator note: Vertical toolbar: docking the drawing toolbar on the left or right side of the screen. -->
-    <string name="toolbar_vertical_mode">Vertical toolbar</string>
+    <string name="toolbar_vertical_mode">Movable viewer toolbar</string>
     <string name="toolbar_vertical_right">Dock on the right</string>
     <string name="toolbar_vertical_more">More tools</string>
-    <string name="toolbar_drag_handle">Drag to move toolbar. Release to snap to the nearest side.</string>
+    <string name="toolbar_drag_handle">Drag to move the viewer toolbar, or tap to choose an edge</string>
     <!-- Translator note: App updates: checking for, downloading and installing new versions of the app. Installing always asks for the user's approval. -->
     <string name="updater_title">App updates</string>
     <string name="updater_description">Download updates from published GitHub Releases. Interrupted downloads can resume.</string>
@@ -2778,4 +2778,11 @@
     <string name="error_engine_render">This page couldn\'t be drawn.</string>
     <string name="error_engine_no_document">This document is no longer open.</string>
     <string name="error_engine_internal">An internal error stopped this action. If the document looks wrong, close it and open it again.</string>
+    <string name="viewer_dock_left">Dock left</string>
+    <string name="viewer_dock_right">Dock right</string>
+    <string name="viewer_dock_top">Dock top</string>
+    <string name="viewer_dock_bottom">Dock bottom</string>
+    <string name="sheet_reading_colors_warm">Warm screen</string>
+    <string name="sheet_reading_colors_sepia">Sepia</string>
+    <string name="sheet_reading_colors_soft_dark">Dark gray</string>
 </resources>

@@ -108,7 +108,7 @@ fun ViewerTopBar(
     readingAloud: Boolean,
     onReadAloud: () -> Unit,
     onSearch: (() -> Unit)?,
-    onShare: () -> Unit,
+    onShare: (() -> Unit)?,
     onMore: () -> Unit,
     moreOpen: Boolean,
     /** A tool with its own title (Edit PDF): Done, the title and Undo only. */
@@ -179,7 +179,7 @@ fun ViewerTopBar(
             BarIcon(LucideIcons.List, stringResource(R.string.sheet_bookmarks_contents), onContents, modifier = Modifier.testTag(TOP_BAR_CONTENTS_TAG), selected = contentsOpen)
         }
         if (onSearch != null) BarIcon(LucideIcons.Search, stringResource(R.string.viewer_find_in_document), onSearch)
-        if (showShare || onContents == null) BarIcon(LucideIcons.Share2, stringResource(R.string.common_share), onShare)
+        if (onShare != null && (showShare || onContents == null)) BarIcon(LucideIcons.Share2, stringResource(R.string.common_share), onShare)
         BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.common_more_options), onMore, selected = moreOpen)
         // More's dots sit 27 dp from the edge, as Back's arrow 26 dp from the other (#706: was 10 dp)
         Spacer(Modifier.width(4.dp))
