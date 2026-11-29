@@ -23,6 +23,8 @@ internal class PenSampleLog(private val capacity: Int = 256) {
     var down = false
         private set
 
+    @Synchronized fun latestTime(): Long = samples.lastOrNull()?.time ?: -1L
+
     @Synchronized
     fun add(sample: PenSample) {
         if (!(sample.x.isFinite() && sample.y.isFinite())) return
@@ -122,6 +124,7 @@ internal object StylusLog {
         } ?: return recordFinger(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (Diag.enabled()) InkLatency.tip.reset()
                 pen.setDown(true)
                 tiltRad = Float.NaN
                 tiltMin = Float.NaN
@@ -171,6 +174,7 @@ internal object StylusLog {
 
     /** One line per stroke in the diagnostics log (#128): counts, rate and app-side latency. */
     private fun strokeEnded(time: Long, cancelled: Boolean) {
+        if (Diag.enabled()) InkLatency.tip.flush()
         val t = InkLatency.stroke.up(time, cancelled)?.takeIf { it.pointer != "finger" || it.draws > 0 || it.normal != null }
         val mode = PenDiag.takePenMode()
         val ink = PenDiag.takeInkStroke()

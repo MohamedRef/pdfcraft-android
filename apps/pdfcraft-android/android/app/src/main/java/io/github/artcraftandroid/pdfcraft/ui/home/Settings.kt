@@ -341,7 +341,6 @@ private fun RootPage(vm: AppViewModel, open: (SettingsPage) -> Unit) {
 @Composable
 private fun ReadingPage(vm: AppViewModel) = Group {
     val s = vm.settings
-    SettingsSwitch(stringResource(R.string.home_keep_screen_on), s.keepScreenOn, { s.updateKeepScreenOn(it) }, stringResource(R.string.home_keep_screen_on_body))
     SettingsSwitch(stringResource(R.string.home_status_bar_in_documents), s.statusBarInDocuments, { s.updateStatusBarInDocuments(it) }, stringResource(R.string.home_status_bar_in_documents_body))
     SettingsSwitch(stringResource(R.string.compact_previews), s.compactPreviews, { s.updateCompactPreviews(it) }, stringResource(R.string.compact_previews_body))
 }

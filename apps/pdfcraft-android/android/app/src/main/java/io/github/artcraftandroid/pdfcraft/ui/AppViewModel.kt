@@ -98,6 +98,12 @@ private const val IMAGE_SHOT_STATE = "image_shot"
  * what must outlive Android closing the app in the background (the scan in progress).
  */
 class AppViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
+    private val documentAwakePreferences = DocumentAwakePreferences(app)
+
+    fun setDocumentAwake(doc: OpenDocument, enabled: Boolean) {
+        doc.keepAwake = enabled
+        documentAwakePreferences.set(doc.source?.toString(), enabled)
+    }
     internal val application = app as PdfcraftApplication
     val files = DocumentFiles(app)
     val recents = RecentFiles(File(app.filesDir, "recent.json"))
@@ -531,6 +537,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             val images = PageImages(eng, info.id, viewModelScope, imageBudget, openedAt = openStartedAt, compact = settings.compactPreviews)
             val source = uri.takeIf { it.scheme == "content" || it.scheme == "file" }
             val doc = OpenDocument(info.id, info, source, file, images, password, eng, viewModelScope)
+            doc.keepAwake = documentAwakePreferences.get(source?.toString())
             doc.fromOtherApp = fromOtherApp
             doc.diagNumber = settings.diagDoc
             doc.lent = lent?.let { io.github.artcraftandroid.pdfcraft.engine.LentState(it.dev, it.ino, it.size) }

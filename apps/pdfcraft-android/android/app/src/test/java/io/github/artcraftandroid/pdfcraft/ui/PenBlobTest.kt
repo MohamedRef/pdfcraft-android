@@ -101,12 +101,13 @@ class PenBlobTest {
         assertEquals(line.live.subList(0, untouched), line.widths.subList(0, untouched))
     }
 
-    @Test fun aDotIsEvenAndNotASpeck() {
+    @Test fun aHeldDotKeepsItsLiveWidthsAndFillsIn() {
         for (style in listOf(InkStyle.Fountain, InkStyle.Brush)) {
             val dot = PenSheet.strokes(false, 0.61f).getValue("dot")
-            val w = PenSheet.draw(style, dot, false, 2f, 0.61f, hand).widths
-            assertEquals(w.min(), w.max(), 1e-5f)
-            assertTrue("$style dot ${w[0]} pt", w[0] >= 2f * PenDials.default(style).minScale)
+            val line = PenSheet.draw(style, dot, false, 2f, 0.61f, hand)
+            assertEquals("lifting the pen must preserve the held mark", line.live, line.widths)
+            val widest = line.widths.max()
+            assertTrue("$style dot $widest pt", widest >= 2f * PenDials.default(style).minScale)
         }
     }
 

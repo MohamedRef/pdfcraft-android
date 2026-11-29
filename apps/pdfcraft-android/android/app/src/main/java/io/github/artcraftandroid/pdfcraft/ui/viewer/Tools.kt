@@ -855,6 +855,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 if (fingers == 2) vm.undo(doc) else if (fingers == 3) vm.redo(doc)
             }) else null,
             onDown = { p, pressure, isStylus ->
+                pendingInput.clear()
                 if (doc.controller.inkEyedropper) {
                     doc.controller.inkEyedropper = false
                     val at = doc.viewer.screenToPage(p) ?: return@toolGestures
@@ -940,7 +941,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     // Straighten lines (#569): the highlighter is shown as the straight line it will be
                     if (inkStraightened(s, prefs.highlighterStraight)) s.preview = listOf(s.points.first(), s.points.last())
                     // the newest pen sample a draw has not shown yet (#128)
-                    pendingInput.at = if (s.stylus) penTracker.timeMs else 0L
+                    pendingInput.at = if (s.stylus) inkSampleTimeMs else 0L
                     return@toolGestures
                 }
                 val at = doc.viewer.screenToPage(p, nearest = true) ?: return@toolGestures
@@ -955,6 +956,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 }
             },
             onUp = { p, _ ->
+                pendingInput.clear()
                 if (doc.controller.lassoMode) {
                     finishLasso(p)
                     return@toolGestures
@@ -1114,6 +1116,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 }
             },
             onCancel = {
+                pendingInput.clear()
                 if (doc.controller.lassoMode) {
                     // a handle let go of by a cancel changes nothing (#689)
                     endTransform()
@@ -1262,11 +1265,31 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             // about one frame from now, from its real speed. Drawn only, never saved; the next
             // real sample replaces it.
             current?.takeIf { it.shapeMode == InkShapeMode.Freehand && it.preview == null }?.let { s ->
-                val (last, tip, scale) = inkTailStart(s) ?: return@let
+                val diagnostic = s.stylus && s.appearance.style == InkStyle.Fountain && io.github.artcraftandroid.pdfcraft.engine.Diag.enabled()
+                val start = inkTailStart(s)
+                if (start == null) {
+                    if (diagnostic) {
+                        val down = StylusLog.pen.down
+                        InkLatency.tip.record(android.os.SystemClock.uptimeMillis(), s.penTipTimeMs, StylusLog.pen.latestTime(), down, false, true, 0f)
+                        if (!down) InkLatency.tip.flush()
+                    }
+                    return@let
+                }
+                val (last, tip, scale) = start
+                val screenLast = doc.viewer.pageToScreen(s.page, last.x, last.y)
+                val screenTip = tip?.let { doc.viewer.pageToScreen(s.page, it.x, it.y) }
+                val prediction = if (s.stylus) StylusLog.pen.predictedOffset(android.os.SystemClock.uptimeMillis()) else null
+                if (diagnostic) {
+                    val down = StylusLog.pen.down
+                    InkLatency.tip.record(android.os.SystemClock.uptimeMillis(), s.penTipTimeMs, StylusLog.pen.latestTime(), down,
+                        prediction != null && (prediction.first != 0f || prediction.second != 0f), (tip ?: last) == s.penTip,
+                        prediction?.let { kotlin.math.hypot(it.first, it.second) } ?: 0f)
+                    if (!down) InkLatency.tip.flush()
+                }
                 val tail = inkTailPoints(
-                    doc.viewer.pageToScreen(s.page, last.x, last.y),
-                    tip?.let { doc.viewer.pageToScreen(s.page, it.x, it.y) },
-                    if (s.stylus) StylusLog.pen.predictedOffset(android.os.SystemClock.uptimeMillis()) else null,
+                    screenLast,
+                    screenTip,
+                    prediction,
                 )
                 if (tail.isEmpty()) return@let
                 val width = inkStylePointWidths(listOf(scale), s.appearance.width, s.appearance.style).first()
