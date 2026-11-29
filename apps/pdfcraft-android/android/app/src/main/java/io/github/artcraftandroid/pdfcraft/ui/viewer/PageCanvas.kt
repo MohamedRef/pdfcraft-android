@@ -85,6 +85,8 @@ fun PageCanvas(
     onTap: (Offset, PagePoint?) -> Unit = { _, _ -> },
     onLongPress: (Offset, PagePoint?) -> Unit = { _, _ -> },
     onDoubleTap: () -> Unit = {},
+    /** A finger or pen went down on the pages, before it is known to be a tap, a drag or a double tap. */
+    onPress: () -> Unit = {},
     onGestureStart: () -> Unit = {},
     /** A drag with the mouse's main button: from and to, on the page it began on (text selection). */
     onMouseSelect: ((PagePoint, PagePoint) -> Unit)? = null,
@@ -136,7 +138,7 @@ fun PageCanvas(
                     },
                     onTap = { p -> onTap(p, state.screenToPage(p)) },
                     onLongPress = { p -> onLongPress(p, state.screenToPage(p)) },
-                    onPress = { flinger[0]?.cancel() },
+                    onPress = { flinger[0]?.cancel(); onPress() },
                 )
             }
             // a mouse wheel scrolls, a single page turning at its edge, and with Ctrl zooms about
