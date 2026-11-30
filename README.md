@@ -227,7 +227,7 @@ PdfCraft for Android is in beta.
 |---|---|
 | Open PDFs from files, other apps and Recent; Starred, On device, Files and Search; rename the open file from its name; save a file shared from a chat app to Downloads | ✅ |
 | Reading: continuous and single page, Reading Mode, Night Mode, find, text selection, links, bookmarks and contents, attachments | ✅ |
-| Contents from headings: by text style, or Suggest headings from the document's tags or text size, run only when you ask | ✅ · Suggest headings since 2026.11.32 (2026110322), Levels menu and open-a-heading-and-come-back since 2026.11.33 (2026110332), folding tree since 2026.11.34 (2026110342), not yet tried on a device |
+| Contents from headings: by text style, or Suggest headings from the document's tags or text size, run only when you ask | ✅ · Suggest headings since 2026.11.32 (2026110322), Levels menu and open-a-heading-and-come-back since 2026.11.33 (2026110332), folding tree since 2026.11.34 (2026110342), per-heading level and heading flash on jump since 2026.11.35 (2026110352), not yet tried on a device |
 | Read aloud with the phone's voice, the words marked as they're read, and a full player | ✅ |
 | Comments: notes, voice comments, highlight, underline, strikethrough, drawing (snap to shape), text; the Comment List and threads | ✅ |
 | Forms, and Fill & Sign: text, marks and a drawn or imported signature; form JavaScript (calculations, field checks, buttons) | ✅ |
