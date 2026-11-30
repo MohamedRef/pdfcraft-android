@@ -251,7 +251,8 @@ impl Automation {
             .map_err(failed)?;
         // A save that adds or removes encryption, or must not keep the old revision (Sanitize,
         // redaction), is rewritten in full even when an incremental save was asked for.
-        let incremental = !full && bytes.starts_with(&self.doc(a)?.saved_bytes());
+        // without reading what both map from the same file (Android adaptation, #595)
+        let incremental = !full && pdfcraft_cos::starts_with(&bytes, &self.doc(a)?.saved_bytes());
         // the bytes are the session's own save of the document as shown (#595)
         let mut out = self.publish_save_traced(id, &target, bytes, incremental, write, true, &trace)?;
         if recording {
