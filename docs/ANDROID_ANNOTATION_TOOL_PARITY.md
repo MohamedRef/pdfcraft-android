@@ -20,7 +20,10 @@ Added deterministic unit tests for reversed drags, closed shapes, page clamps, i
 
 **Unverified without a real device:** Samsung S Pen palm rejection, hover/button, physical pressure, moving toolbar, zoom rotation, PDF reload, exported shape visual parity, accessibility and landscape/DeX. No claims about measured latency improvement.
 
-## Next isolated PRs
+## Status (0.0.62-beta (62012))
+Items 1 to 3 below have shipped: the freehand highlighter, the Ballpoint, Fountain, Calligraphy, Pencil and Brush pens (fountain and brush with oval tips, the brush following the pen's lean), the adjustable and Erase only highlighter eraser, and the lasso. 0.0.62-beta added per-pen Tip and an all-pen Steady lines setting ([#925](https://github.com/MohamedRef/pdfcraft-android/pull/925)) and keeps new ink on screen after leaving Draw ([#922](https://github.com/MohamedRef/pdfcraft-android/pull/922)). See [pen styles](ANDROID_PEN_STYLES.md). Pen feel on a real S Pen is still being judged against Samsung Notes, GoodNotes and Xodo.
+
+## Next isolated PRs (original list)
 1. Freehand marker/highlighter (not text selection), configurable translucent ink, appearance preserved across preview/commit/reload.
 2. Distinct pen personalities, such as ballpoint/pencil/fountain/brush, requiring native rendering/style persistence review.
 3. Adjustable object/stroke eraser, lasso resize/copy and saved-annotation selection, requiring engine support, separate from draft-only selection.

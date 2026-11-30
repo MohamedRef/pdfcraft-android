@@ -54,16 +54,16 @@
 
 **Published Android APKs:** every signed ARM64 build is on [GitHub Releases](https://github.com/MohamedRef/pdfcraft-android/releases), with its `versionName (versionCode)` in the title and a `.sha256` sidecar next to the APK. The newest is always on the [latest release](https://github.com/MohamedRef/pdfcraft-android/releases/latest) page. Each release's notes (also in [`docs/releases`](docs/releases)) list its changes, its source commit and what was not verified on a device. Check that the package ID and permanent signing certificate match an installed build before upgrading.
 
-**Engine baseline:** this branch syncs the mobile Rust engine to [upstream PdfCraft v0.22.0](https://github.com/storytold/pdfcraft/releases/tag/v0.22.0). The [Android engine notes](docs/ANDROID_ENGINE_0.22.0_UPGRADE.md) record the shared dependencies and the mobile-specific parsing, rendering and saving behavior. Released APKs have their own engine baseline in the [release notes](docs/releases).
+**Engine baseline:** this branch syncs the mobile Rust engine to [upstream PdfCraft v0.23.0](https://github.com/storytold/pdfcraft/releases/tag/v0.23.0) (since 0.0.62-beta (62012), [#927](https://github.com/MohamedRef/pdfcraft-android/pull/927)). The [Android engine notes](docs/ANDROID_ENGINE_0.23.0_UPGRADE.md) record the shared dependencies and the mobile-specific parsing, rendering and saving behavior. Released APKs have their own engine baseline in the [release notes](docs/releases).
 
 **Document scanner:** since 0.0.48-beta (48012) the Scanner tab opens the rebuilt scanner (tracking issue [#286](https://github.com/MohamedRef/pdfcraft-android/issues/286)). Where each part stands, what is left and how to continue is in the [scanner handover](docs/ANDROID_SCAN_HANDOVER.md); how to test it on a phone is in [scanner testing](docs/ANDROID_SCAN_TESTING.md). Each release's notes say which scanner changes have not been tried on a device yet.
 
 | Area | Available source behavior | Remaining limitations |
 | --- | --- | --- |
-| S Pen / annotations | Pressure-aware PDF ink; five pen profiles, drawing shapes, draft lasso and native Ink eraser | On-device handwriting latency, palm rejection, exported appearance and edit/reopen parity need physical Samsung checks |
+| S Pen / annotations | Pressure-aware PDF ink; pen profiles with oval tips for the fountain pen and brush (the brush follows the pen's lean), per-pen Tip and an all-pen Steady lines setting, drawing shapes, draft lasso, native Ink eraser with an Erase only highlighter switch | On-device handwriting latency, palm rejection, exported appearance and edit/reopen parity need physical Samsung checks |
 | Update installation | About → Check for updates shows structured release notes and can resume bytes from a persistent private partial APK | Installer confirmation is required; downloading does not continue after force-stop; signing identity must match |
-| Bookmarks and PDF editing | Embedded outline import/export/copy, text and scan operations, Bates numbering and OCR review in current development source | Native command availability does not guarantee all content/provider cases or desktop UI equivalence |
-| Large PDF opening | Diagnostic stage timings available | A same-file, device-measured improvement versus Xodo has **not** been established |
+| Bookmarks and PDF editing | Embedded outline import/export/copy, contents from heading styles plus Suggest headings (v0.23.0 engine, run by hand only), text and scan operations, Bates numbering and OCR review in current development source | Native command availability does not guarantee all content/provider cases or desktop UI equivalence |
+| Large PDF opening and saving | Diagnostic stage timings available; faster drawing of pages with CMYK soft masks ([#918](https://github.com/MohamedRef/pdfcraft-android/pull/918)) and about 1.3 s less work per save of a large linked book on a computer ([#926](https://github.com/MohamedRef/pdfcraft-android/pull/926)) | A same-file, device-measured improvement versus Xodo has **not** been established; each save still rewrites the whole working file ([#595](https://github.com/MohamedRef/pdfcraft-android/issues/595)) |
 
 Release batches must use `versionName (actual Android versionCode)`, retain the existing signing identity, pass all required CI checks, and publish a checksum alongside the owner-signed APK. Do not confuse the upstream desktop/F-Droid APK with this fork's Android updates.
 
@@ -225,8 +225,9 @@ PdfCraft for Android is in beta.
 
 | Area | Status |
 |---|---|
-| Open PDFs from files, other apps and Recent; Starred, On device, Files and Search | ✅ |
+| Open PDFs from files, other apps and Recent; Starred, On device, Files and Search; rename the open file from its name; save a file shared from a chat app to Downloads | ✅ |
 | Reading: continuous and single page, Reading Mode, Night Mode, find, text selection, links, bookmarks and contents, attachments | ✅ |
+| Contents from headings: by text style, or Suggest headings from the document's tags or text size, run only when you ask | ✅ · Suggest headings since 0.0.62-beta (62012), not yet tried on a device |
 | Read aloud with the phone's voice, the words marked as they're read, and a full player | ✅ |
 | Comments: notes, voice comments, highlight, underline, strikethrough, drawing (snap to shape), text; the Comment List and threads | ✅ |
 | Forms, and Fill & Sign: text, marks and a drawn or imported signature; form JavaScript (calculations, field checks, buttons) | ✅ |
@@ -234,11 +235,11 @@ PdfCraft for Android is in beta.
 | Edit PDF: edit text, add text and images, move, resize and turn pictures | ✅ · cropping a picture ⬜ |
 | Organize and crop pages | ✅ |
 | Compress, combine, set password, create PDF (images, text, office documents) | ✅ |
-| Document scanner: camera with live page tracking, crop with a magnifier, filters (Magic Pro, Magic Color, No Shadow, Eco and more), finger removal, Batch Edit and one filter for every page, a page grid for imported photos, an offline model pack you import | ✅ · still being improved 🚧; each release's notes list what has not been tried on a device |
+| Document scanner: camera with live page tracking, crop with a magnifier, filters (Magic Pro, Magic Color, No Shadow, Eco and more), finger removal, Batch Edit and one filter for every page, a page grid for imported photos, an offline model pack you import; Markup with pens, highlighter, text, stamps, shapes, smudge, Remove marks, zoom and erase fills (Continue lines and patterns behind a testing switch) | ✅ · still being improved 🚧; each release's notes list what has not been tried on a device |
 | Export to Word, RTF, Excel, PowerPoint, JPEG and PNG | ✅ · Word 97 ⬜ |
 | Recognize text | ✅ · in documents: the Latin alphabet without accents · in the scanner: English built in, other languages (Arabic too) from a Tesseract `.traineddata` file you import, not yet tried on a device |
 | A customizable quick toolbar, upright and sideways layouts, light and dark themes | ✅ |
-| S Pen pressure-sensitive ink, editable eraser, hover and historical input; pen profiles, shapes and the lasso | ✅ since 0.0.10-beta (10012) · pen feel on par with the best note apps 🚧 |
+| S Pen pressure-sensitive ink, editable eraser (also highlighter only), hover and historical input; pen profiles with oval fountain and brush tips, Tip and Steady lines settings, shapes and the lasso | ✅ since 0.0.10-beta (10012) · pen feel on par with the best note apps 🚧 |
 | About › Check for updates: finds newer GitHub Releases, checks the APK's checksum and signing certificate, installs with your approval | ✅ · if the download in the app fails on your network, "Download in the browser instead" opens the same release (that file is installed by hand and not checked by the app) |
 | A mouse and a keyboard: the wheel scrolls and zooms, a drag selects text, shortcuts; zoom buttons on DeX and Chromebooks | ✅ |
 | Tablets: Pages, Contents and Bookmarks in a side panel beside the page | ✅ since 0.0.42-beta (42012) |
