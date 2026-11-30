@@ -115,7 +115,7 @@ class HoldToRepeatTest {
                         canUndo = left > 0, canRedo = undone > 0,
                         onUndo = { if (left > 0) { left--; undone++ } },
                         onRedo = { if (undone > 0) { undone--; left++ } },
-                        undoLabel = "Add drawing", redoLabel = "Add drawing",
+                        undoLabel = "Add drawing", redoLabel = "Add drawing", ready = { true },
                     )
                 }
             }

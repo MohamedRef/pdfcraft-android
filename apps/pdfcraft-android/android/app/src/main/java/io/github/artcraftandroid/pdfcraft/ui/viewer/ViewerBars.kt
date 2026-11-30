@@ -241,7 +241,7 @@ fun UndoMenuButton(
     onRedo: () -> Unit,
     undoLabel: String? = null,
     redoLabel: String? = null,
-    ready: () -> Boolean = { true },
+    ready: () -> Boolean,
 ) {
     val c = pdfColors
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
