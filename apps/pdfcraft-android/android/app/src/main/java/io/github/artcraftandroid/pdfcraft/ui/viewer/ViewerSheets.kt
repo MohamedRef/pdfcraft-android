@@ -105,8 +105,16 @@ fun MoreSheet(vm: AppViewModel, doc: OpenDocument) {
         }
     }
     PdfSheet(onDismiss = ::close, maxHeightFraction = fraction, topReserve = top) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        // a tap on the name and date turns the name into a field right here (#912)
+        var renaming by remember(doc) { mutableStateOf(false) }
+        if (renaming) InlineRename(vm, doc, onClose = { renaming = false }, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 14.dp))
+        else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                    .clickable(onClickLabel = stringResource(R.string.rename_open_action), role = androidx.compose.ui.semantics.Role.Button) {
+                        if (vm.renameBlocked(doc) == null) renaming = true else { close(); ctl.renaming = true }
+                    },
+            ) {
                 Text(doc.title, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -89,4 +89,25 @@ class LibraryTest {
         index.wipe()
         assertEquals(0, index.sizeBytes())
     }
+
+    // #912: a renamed file keeps its collections, tags and category
+    @Test
+    fun aRenamedFileKeepsItsPlaceInTheLibrary() = withDir { dir ->
+        val lib = Library(File(dir, "library.json"))
+        lib.addCollection("Exams", null, id = "ex")
+        lib.addItem("file:///s/Download/100.pdf", "100.pdf", 1L, collection = "ex")
+        lib.setItem("file:///s/Download/100.pdf") { it.copy(tags = setOf("math"), category = "study", path = "/storage/emulated/0/Download/100.pdf") }
+        lib.moveItem("file:///s/Download/100.pdf", "file:///s/Download/Plan.pdf", "100.pdf", "Plan.pdf")
+        val d = lib.load()
+        assertNull(d.item("file:///s/Download/100.pdf"))
+        val moved = d.item("file:///s/Download/Plan.pdf")!!
+        assertEquals("Plan.pdf", moved.name)
+        assertEquals(setOf("ex"), moved.collections)
+        assertEquals(setOf("math"), moved.tags)
+        assertEquals("study", moved.category)
+        assertEquals("/storage/emulated/0/Download/Plan.pdf", moved.path)
+        // a MediaStore file keeps its address: only the name changes
+        lib.moveItem("file:///s/Download/Plan.pdf", "file:///s/Download/Plan.pdf", "Plan.pdf", "Plan 2.pdf")
+        assertEquals("Plan 2.pdf", lib.load().item("file:///s/Download/Plan.pdf")!!.name)
+    }
 }

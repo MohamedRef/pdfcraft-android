@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Renaming the open file from the top bar, the ⋮ sheet and File details (#912). -->
+<resources>
+    <string name="msg_renamed">Renamed to %1$s.</string>
+    <string name="msg_rename_not_allowed">PdfCraft isn\'t allowed to rename this file. Rename it in your file manager, or open it from My Files.</string>
+    <string name="rename_open_no_file">This document isn\'t a file yet. Save a copy to give it a name.</string>
+    <string name="rename_open_only_in_app">This file came from a chat or mail app and is only kept in PdfCraft. Save it to Downloads, then rename it there.</string>
+    <string name="rename_open_read_only">PdfCraft can only read this file, so it can\'t rename it. Save a copy under a new name instead.</string>
+    <string name="rename_open_save_first">The changes couldn\'t be saved, so the file wasn\'t renamed.</string>
+    <string name="rename_open_hint">Double-tap the name to rename the file</string>
+    <string name="rename_open_action">Rename file</string>
+    <string name="rename_open_reopens">The document closes and opens again with its new name.</string>
+    <string name="properties_not_set">Not set in this file</string>
+    <string name="file_details_edit_value">Edit</string>
+</resources>

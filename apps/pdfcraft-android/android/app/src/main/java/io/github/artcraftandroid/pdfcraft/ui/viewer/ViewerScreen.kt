@@ -608,6 +608,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             onSaveState = { vm.saveNow(doc) },
                             docName = doc.title,
                             onDocName = { selection.clear(); ctl.fileDetailsBack = ViewerSheet.None; ctl.sheet = ViewerSheet.FileDetails },
+                            onDocRename = { selection.clear(); ctl.sheet = ViewerSheet.None; ctl.renaming = true },
                             // Reading Mode keeps its bare bar, as it has no search
                             onContents = if (vm.settings.readingMode || dockMode) null else ({
                                 selection.clear()
@@ -749,6 +750,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
             }
         }
         if (ctl.sheet == ViewerSheet.Comments) CommentListScreen(vm, doc)
+        if (ctl.renaming) RenameOpenDialog(vm, doc) { ctl.renaming = false }
         vm.docTools.attachPrompt?.takeIf { it.doc === doc }?.let { AttachDialog(vm, it) }
         if (vm.docTools.flattenPrompt === doc) FlattenDialog(vm, doc)
         vm.tools.redact.findings?.let { RedactionAuditDialog(vm, doc, it) }

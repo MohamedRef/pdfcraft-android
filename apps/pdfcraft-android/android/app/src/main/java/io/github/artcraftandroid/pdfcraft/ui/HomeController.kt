@@ -22,6 +22,8 @@ import io.github.artcraftandroid.pdfcraft.ui.viewer.ReadAloud
 import io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerTool
 import io.github.artcraftandroid.pdfcraft.engine.DocumentFiles
 import io.github.artcraftandroid.pdfcraft.engine.RecentFile
+import io.github.artcraftandroid.pdfcraft.engine.Diag
+import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 
 class HomeController internal constructor(private val vm: AppViewModel) {
     private val app: Application get() = vm.getApplication()
@@ -317,40 +319,76 @@ class HomeController internal constructor(private val vm: AppViewModel) {
 
     fun renameFile(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow, newName: String) {
         vm.viewModelScope.launch {
-            val name = DocumentFiles.safeName(newName.trim())
-            val u = Uri.parse(row.key)
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    when {
-                        u.scheme == "file" -> {
-                            val f = File(requireNotNull(u.path))
-                            val target = File(f.parentFile, name)
-                            require(!target.exists()) { text(R.string.msg_rename_exists, name) }
-                            require(f.renameTo(target)) { text(R.string.msg_rename_failed) }
-                            vm.recents.remove(setOf(row.key))
-                            vm.recents.touch(RecentFile(Uri.fromFile(target).toString(), name, System.currentTimeMillis(), 0, target.length()))
-                            vm.settings.bookmarkStore.move(row.key, Uri.fromFile(target).toString())
-                        }
-                        // what the tools saved to Downloads: MediaStore entries keep their address when renamed
-                        u.authority == android.provider.MediaStore.AUTHORITY -> {
-                            val values = android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name) }
-                            require(app.contentResolver.update(u, values, null, null) > 0) { text(R.string.msg_rename_not_here) }
-                            vm.recents.update(row.key) { it.copy(name = name) }
-                        }
-                        else -> {
-                            val renamed = android.provider.DocumentsContract.renameDocument(app.contentResolver, u, name)
-                                ?: error(text(R.string.msg_rename_not_here))
-                            vm.recents.remove(setOf(row.key))
-                            vm.recents.touch(RecentFile(renamed.toString(), name, System.currentTimeMillis(), 0, vm.files.size(renamed) ?: 0))
-                            vm.settings.bookmarkStore.move(row.key, renamed.toString())
-                        }
-                    }
-                }
-            }
-            ok.onFailure { vm.fail(it.userMessage) }
+            runCatching { renameSource(Uri.parse(row.key), row.name, newName) }.onFailure { vm.fail(it.userMessage) }
             vm.refreshRecents()
             scanLocal(force = true)
         }
+    }
+
+    /**
+     * Rename the file at [uri], now named [oldName], to [newName] (".pdf" added when missing), and
+     * return where it is now (#912). Home's file sheet and the viewer both rename through this:
+     * the Recent entry keeps its page, spot, zoom, layout and star, and the bookmarks and the
+     * library item (collections, tags, category) go with the file. A document open in the viewer
+     * is closed before and opened again after ([AppViewModel.renameOpen]). Throws with the
+     * person's words when the file can't be renamed.
+     */
+    internal suspend fun renameSource(uri: Uri, oldName: String, newName: String): Uri {
+        val name = DocumentFiles.safeName(newName.trim())
+        if (name == oldName) return uri
+        val key = uri.toString()
+        val moved = withContext(Dispatchers.IO) {
+            val target: Uri = when {
+                uri.scheme == "file" -> {
+                    val f = File(requireNotNull(uri.path))
+                    val target = File(f.parentFile, name)
+                    // a different case of the same name is the same file on most phones' storage
+                    require(!target.exists() || name.equals(f.name, ignoreCase = true)) { text(R.string.msg_rename_exists, name) }
+                    require(f.renameTo(target)) { text(R.string.msg_rename_failed) }
+                    Uri.fromFile(target)
+                }
+                // Downloads and other shared-storage entries: they keep their address when renamed
+                uri.authority == android.provider.MediaStore.AUTHORITY -> {
+                    val values = android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name) }
+                    val changed = try {
+                        app.contentResolver.update(uri, values, null, null)
+                    } catch (e: SecurityException) {
+                        throw IllegalStateException(text(R.string.msg_rename_not_allowed), e)
+                    } catch (e: IllegalStateException) {
+                        // MediaProvider refuses a name another file in that folder has
+                        throw IllegalStateException(text(R.string.msg_rename_exists, name), e)
+                    }
+                    require(changed > 0) { text(R.string.msg_rename_not_here) }
+                    uri
+                }
+                else -> {
+                    val renamed = try {
+                        android.provider.DocumentsContract.renameDocument(app.contentResolver, uri, name)
+                    } catch (e: SecurityException) {
+                        throw IllegalStateException(text(R.string.msg_rename_not_allowed), e)
+                    } catch (e: UnsupportedOperationException) {
+                        throw IllegalStateException(text(R.string.msg_rename_not_here), e)
+                    }
+                    renamed ?: error(text(R.string.msg_rename_not_here))
+                }
+            }
+            val now = target.toString()
+            val old = vm.recents.list().firstOrNull { it.uri == key }
+            if (now == key) {
+                vm.recents.update(key) { it.copy(name = name) }
+            } else {
+                vm.recents.remove(setOf(key))
+                val size = vm.files.size(target) ?: old?.size ?: 0L
+                vm.recents.touch(old?.copy(uri = now, name = name, opened = System.currentTimeMillis(), size = size)
+                    ?: RecentFile(now, name, System.currentTimeMillis(), 0, size))
+                vm.settings.bookmarkStore.move(key, now)
+            }
+            vm.study.library.moveItem(key, now, oldName, name)
+            target
+        }
+        Diag.event(DiagArea.App, "file_renamed", "scheme" to uri.scheme, "provider" to vm.files.providerKind(uri), "address_changed" to (moved != uri))
+        vm.study.refreshLibrary()
+        return moved
     }
 
     fun duplicateFile(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow) {
