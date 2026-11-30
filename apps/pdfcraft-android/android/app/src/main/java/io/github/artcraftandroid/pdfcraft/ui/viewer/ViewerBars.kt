@@ -130,6 +130,8 @@ fun ViewerTopBar(
     contentsOpen: Boolean = false,
     /** False where the bar has no room for Share beside Contents: Share is then a row of More. */
     showShare: Boolean = true,
+    /** Whether the last Undo or Redo is done, so a held button may repeat (#931). */
+    undoReady: () -> Boolean = { true },
 ) {
     val c = pdfColors
     Row(
@@ -172,8 +174,9 @@ fun ViewerTopBar(
         // Fixed slots: Undo and Redo are always there, disabled when there is nothing to take
         // back, so Search, Share and More never slide under the finger (#189).
         if (toolActive) {
-            BarIcon(LucideIcons.Undo2, stringResource(R.string.common_undo), onUndo, enabled = canUndo)
-            BarIcon(LucideIcons.Redo2, stringResource(R.string.common_redo), onRedo, enabled = canRedo)
+            // held, they keep going until there is nothing left, then dim (#931)
+            BarIcon(LucideIcons.Undo2, stringResource(R.string.common_undo), onUndo, enabled = canUndo, repeatWhenReady = undoReady)
+            BarIcon(LucideIcons.Redo2, stringResource(R.string.common_redo), onRedo, enabled = canRedo, repeatWhenReady = undoReady)
         } else {
             UndoMenuButton(canUndo, canRedo, onUndo, onRedo, undoLabel, redoLabel)
         }
@@ -233,11 +236,13 @@ fun UndoMenuButton(canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRed
             ).semantics { contentDescription = undo },
             contentAlignment = Alignment.Center,
         ) {
-            val tint = if (canUndo || canRedo) c.icon else c.icon.copy(alpha = 0.38f)
-            Icon(LucideIcons.Undo2, null, tint = tint, modifier = Modifier.size(24.dp))
+            // the arrow dims when nothing is left to undo (#931); the corner mark stays while Redo is left
+            val dim = c.icon.copy(alpha = 0.38f)
+            Icon(LucideIcons.Undo2, null, tint = if (canUndo) c.icon else dim, modifier = Modifier.size(24.dp))
+            val markTint = if (canUndo || canRedo) c.icon else dim
             Box(Modifier.size(6.dp).offset(x = 12.dp, y = 10.dp).drawBehind {
                 val p = Path().apply { moveTo(size.width, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close() }
-                drawPath(p, tint)
+                drawPath(p, markTint)
             })
         }
         androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.menu) {
@@ -739,11 +744,21 @@ internal fun saveState(edited: Boolean, saving: Boolean, dirty: Boolean, notWrit
     else -> SaveState.Unsaved
 }
 
-/** [doc]'s save state, the same on the top bar and in ⋮ (#190). */
-internal fun saveState(doc: io.github.artcraftandroid.pdfcraft.ui.OpenDocument): SaveState? = saveState(
-    edited = doc.info.undo != null || doc.wroteOriginal, saving = doc.saving, dirty = doc.info.dirty,
-    notWrittenBack = doc.notWrittenBack, writable = doc.writable, hasSource = doc.source != null,
-)
+/**
+ * [doc]'s save state, the same on the top bar and in ⋮ (#190). Ink the engine does not have yet
+ * (drafts, and strokes being handed over, which takes seconds on a large book) is unsaved too,
+ * so the mark shows with the first stroke, not when Draw is left (#930).
+ */
+internal fun saveState(doc: io.github.artcraftandroid.pdfcraft.ui.OpenDocument): SaveState? {
+    val inkPending = inkNotInEngine(doc.ink.strokes.size, doc.ink.saving.size)
+    return saveState(
+        edited = doc.info.undo != null || doc.wroteOriginal || inkPending, saving = doc.saving, dirty = doc.info.dirty || inkPending,
+        notWrittenBack = doc.notWrittenBack, writable = doc.writable, hasSource = doc.source != null,
+    )
+}
+
+/** Whether Draw holds ink the engine does not have yet: [drafts] drawn, or [handingOver] to it (#930). */
+internal fun inkNotInEngine(drafts: Int, handingOver: Int): Boolean = drafts > 0 || handingOver > 0
 
 /** Unsaved changes and Kept in PdfCraft are buttons (#190): Save, or Save a copy when the original can't be written. */
 internal fun saveStateTappable(state: SaveState): Boolean = state == SaveState.Unsaved || state == SaveState.KeptInApp

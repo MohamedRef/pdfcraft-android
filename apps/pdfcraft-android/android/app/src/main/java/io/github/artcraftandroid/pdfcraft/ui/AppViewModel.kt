@@ -1235,6 +1235,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             sharing.saveCopyAs(doc)
             return
         }
+        // the drafts count as unsaved (#930): hand them to the engine so this save has them; save() waits for them (#597)
+        if (doc.controller.tool == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerTool.Draw) doc.commitTool?.invoke()
         viewModelScope.launch {
             openMutex.withLock {
                 if (document === doc && readOnlyPrompt == null && !resolvingReadOnly && save(doc, trigger = trigger)) tell(text(R.string.save_state_saved))

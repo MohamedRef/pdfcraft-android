@@ -89,7 +89,71 @@ import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.pdfcraft.R
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.material3.minimumInteractiveComponentSize
+
+/** Held this long, a repeating button starts repeating (#931). */
+internal const val HOLD_REPEAT_START_MS = 400L
+/** The first gap between repeats; each next one is shorter, down to [HOLD_REPEAT_FASTEST_MS]. */
+internal const val HOLD_REPEAT_FIRST_GAP_MS = 180L
+internal const val HOLD_REPEAT_FASTEST_MS = 60L
+
+/** The gap before repeat number [n] (0 = the first repeat after the start), getting faster as the button stays held. */
+internal fun holdRepeatGap(n: Int): Long =
+    (HOLD_REPEAT_FIRST_GAP_MS * Math.pow(0.85, n.toDouble())).toLong().coerceAtLeast(HOLD_REPEAT_FASTEST_MS)
+
+/**
+ * A button that acts once when pressed and, held, again and again (#931): after
+ * [HOLD_REPEAT_START_MS], each repeat waits until [ready] (the previous step is done) and stops
+ * when the button is no longer [enabled] (nothing is left) or the finger lifts. TalkBack and a
+ * keyboard get a single click.
+ */
+internal fun Modifier.repeatWhileHeld(enabled: Boolean, ready: () -> Boolean, onHeld: (Boolean) -> Unit, onClick: () -> Unit): Modifier = composed {
+    val enabledNow = androidx.compose.runtime.rememberUpdatedState(enabled)
+    val readyNow = androidx.compose.runtime.rememberUpdatedState(ready)
+    val clickNow = androidx.compose.runtime.rememberUpdatedState(onClick)
+    val heldNow = androidx.compose.runtime.rememberUpdatedState(onHeld)
+    this
+        .semantics {
+            role = Role.Button
+            if (!enabled) disabled()
+            onClick { if (enabledNow.value) clickNow.value(); enabledNow.value }
+        }
+        .pointerInput(Unit) {
+            kotlinx.coroutines.coroutineScope {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    if (!enabledNow.value) return@awaitEachGesture
+                    down.consume()
+                    heldNow.value(true)
+                    clickNow.value()
+                    val repeating = launch {
+                        kotlinx.coroutines.delay(HOLD_REPEAT_START_MS)
+                        var n = 0
+                        while (true) {
+                            // the step before (an engine undo) must be done, and the bar must show its result
+                            while (!readyNow.value()) kotlinx.coroutines.delay(16)
+                            kotlinx.coroutines.delay(holdRepeatGap(n++))
+                            if (!readyNow.value()) continue
+                            if (!enabledNow.value) break
+                            clickNow.value()
+                        }
+                    }
+                    try {
+                        waitForUpOrCancellation()
+                    } finally {
+                        repeating.cancel()
+                        heldNow.value(false)
+                    }
+                }
+            }
+        }
+}
 
 /** Motion for sheets: in rising from below, out dropping away. */
 object PdfMotion {
@@ -110,7 +174,13 @@ fun BarIcon(
     enabled: Boolean = true,
     size: Dp = 46.dp,
     iconSize: Dp = 24.dp,
+    /**
+     * Non-null: holding the button repeats [onClick] until it is let go or becomes disabled (#931),
+     * each repeat once this says the previous one is done.
+     */
+    repeatWhenReady: (() -> Boolean)? = null,
 ) {
+    var held by remember { mutableStateOf(false) }
     Box(
         modifier
             // a button drawn smaller than the bars' 46 dp still gets a 48 dp target (#124); the bars'
@@ -118,8 +188,11 @@ fun BarIcon(
             .then(if (size < 46.dp) Modifier.minimumInteractiveComponentSize() else Modifier)
             .size(size)
             .clip(RoundedCornerShape(6.dp))
-            .background(if (selected) pdfColors.pressed else Color.Transparent)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .background(if (selected || held) pdfColors.pressed else Color.Transparent)
+            .then(
+                if (repeatWhenReady == null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                else Modifier.repeatWhileHeld(enabled, repeatWhenReady, onHeld = { held = it }, onClick = onClick)
+            )
             .semantics {
                 contentDescription = description
                 // Toggles and the active tool are announced as selected, not only shown by the background.
