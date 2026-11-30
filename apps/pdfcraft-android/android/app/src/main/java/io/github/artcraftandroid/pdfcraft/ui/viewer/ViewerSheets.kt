@@ -126,6 +126,9 @@ fun MoreSheet(vm: AppViewModel, doc: OpenDocument) {
                     )
                 }
             }
+            // Share up here at every width, where the owner looks for it (#916); on a narrow window the
+            // top bar gives its place to Contents (#647)
+            BarIcon(LucideIcons.Share2, stringResource(R.string.common_share), { ctl.sheet = ViewerSheet.Share }, size = 40.dp)
             // the shortcut to Print, the same as its row below (#526)
             BarIcon(LucideIcons.Printer, stringResource(R.string.sheet_print), { close(); vm.docTools.openPrintOptions(doc) }, size = 40.dp)
             BarIcon(LucideIcons.Star, stringResource(if (starred) R.string.sheet_remove_star else R.string.sheet_add_star), { vm.settings.toggleStar(doc) },
@@ -184,10 +187,7 @@ fun MoreSheet(vm: AppViewModel, doc: OpenDocument) {
             MoreHeading(stringResource(R.string.sheet_group_file))
             // the document's category, one tap here (#560)
             doc.source?.let { src -> io.github.artcraftandroid.pdfcraft.ui.home.CategoryChooser(vm, src.toString(), doc.info.name, "viewer_sheet") }
-            // on a narrow window the top bar gives Share's place to Contents (#647): Share is here
-            if (!topBarHoldsShare(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)) {
-                SheetRow(LucideIcons.Share2, stringResource(R.string.common_share), { ctl.sheet = ViewerSheet.Share })
-            }
+            // Share is in the heading, beside Print and Star, at every width (#916)
             SaveRows(
                 saveState(doc), onSave = { close(); vm.saveNow(doc, trigger = "save_menu") }, onSaveCopy = { close(); vm.sharing.saveCopyAs(doc) },
                 onSaveDownloads = if (doc.onlyInApp) ({ close(); vm.sharing.saveToDownloads(doc) }) else null,
