@@ -109,6 +109,17 @@ internal object StylusLog {
     @Volatile var tiltRad = Float.NaN
         private set
 
+    /**
+     * The pen's lean from upright and the way it points (radians, Android's AXIS_ORIENTATION: 0 up
+     * the screen, π/2 to the right) when it came down (#893): a brush's oval tip is laid along it
+     * for the stroke. NaN when the pen does not report it; a finger never does.
+     */
+    @Volatile var downLeanRad = Float.NaN
+        private set
+    @Volatile var downPointingRad = Float.NaN
+        private set
+    @Volatile private var pointingReported: Boolean? = null
+
     private fun tilt(rad: Float) {
         tiltRad = rad
         if (!rad.isFinite()) return
@@ -130,6 +141,9 @@ internal object StylusLog {
                 tiltMin = Float.NaN
                 tiltMax = Float.NaN
                 tiltReported = runCatching { event.device?.getMotionRange(MotionEvent.AXIS_TILT, event.source) != null }.getOrNull()
+                pointingReported = runCatching { event.device?.getMotionRange(MotionEvent.AXIS_ORIENTATION, event.source) != null }.getOrNull()
+                downLeanRad = if (tiltReported == true) event.getAxisValue(MotionEvent.AXIS_TILT, index) else Float.NaN
+                downPointingRad = if (tiltReported == true && pointingReported == true) event.getAxisValue(MotionEvent.AXIS_ORIENTATION, index) else Float.NaN
                 InkLatency.stroke.down(event.eventTime, event.getToolType(index) == MotionEvent.TOOL_TYPE_ERASER, Diag.enabled())
             }
             MotionEvent.ACTION_MOVE -> InkLatency.stroke.move(event.historySize + 1)
@@ -165,6 +179,9 @@ internal object StylusLog {
                 tiltMin = Float.NaN
                 tiltMax = Float.NaN
                 tiltReported = null
+                pointingReported = null
+                downLeanRad = Float.NaN
+                downPointingRad = Float.NaN
                 InkLatency.stroke.down(event.eventTime, eraser = false, active = Diag.enabled(), pointer = "finger")
             }
             MotionEvent.ACTION_MOVE -> if (event.pointerCount == 1) InkLatency.stroke.move(event.historySize + 1)
@@ -187,7 +204,7 @@ internal object StylusLog {
             "frame_p50_ms" to t.frameGap?.medianMs, "frame_p95_ms" to t.frameGap?.p95Ms, "frame_max_ms" to t.frameGapMaxMs,
             "draw_p50_us" to t.drawUs?.medianMs, "draw_p95_us" to t.drawUs?.p95Ms, "draw_max_us" to t.drawMaxUs,
             "recompositions" to t.recompositions,
-            *inkStrokeFields(ink, tiltMin, tiltMax, tiltReported),
+            *inkStrokeFields(ink, tiltMin, tiltMax, tiltReported, pointingReported),
         )
         // the palm guard's ignored touches around this stroke (#156)
         PenDiag.flushPalm()
@@ -198,13 +215,14 @@ internal object StylusLog {
  * The pen model's numbers for one ink stroke's `stroke` line (#569), numbers and fixed words only:
  * nothing when the gesture drew no ink. Tilt is in degrees; NaN tilt (never reported) is left out.
  */
-internal fun inkStrokeFields(ink: PenStrokeStats?, tiltMin: Float, tiltMax: Float, tiltReported: Boolean?): Array<Pair<String, Any?>> {
+internal fun inkStrokeFields(ink: PenStrokeStats?, tiltMin: Float, tiltMax: Float, tiltReported: Boolean?, pointingReported: Boolean? = null): Array<Pair<String, Any?>> {
     if (ink == null) return emptyArray()
     val p = ink.pressures.toList()
     val v = ink.speeds.toList()
     val w = ink.widths.toList()
     return arrayOf(
         "style" to ink.style.key, "pressure_source" to ink.source.key, "pressure_setting" to ink.pressureSetting,
+        "tip_setting" to ink.tipSetting, "stabilisation_setting" to ink.stabilisationSetting,
         "pressure_min" to p.minOrNull(), "pressure_p10" to quantile(p, 0.1f), "pressure_median" to quantile(p, 0.5f),
         "pressure_p90" to quantile(p, 0.9f), "pressure_max" to p.maxOrNull(),
         "raw_pressure_p10" to quantile(ink.raw.toList(), 0.1f), "raw_pressure_p90" to quantile(ink.raw.toList(), 0.9f),
@@ -213,6 +231,10 @@ internal fun inkStrokeFields(ink: PenStrokeStats?, tiltMin: Float, tiltMax: Floa
         "tilt_min" to tiltMin.takeIf { it.isFinite() }?.let { kotlin.math.round(it).toInt() },
         "tilt_max" to tiltMax.takeIf { it.isFinite() }?.let { kotlin.math.round(it).toInt() },
         "tilt_reported" to tiltReported,
+        // the way the pen pointed as it came down, and the oval tip the stroke got from it (#893)
+        "pointing_reported" to pointingReported,
+        "pointing_deg" to ink.pointingDeg?.let { kotlin.math.round(it).toInt() },
+        "nib_angle" to ink.dials.inkNib?.angleDeg?.let { kotlin.math.round(it).toInt() }, "nib_oval" to ink.dials.inkNib?.roundness,
         "width_min" to w.minOrNull(), "width_median" to quantile(w, 0.5f), "width_max" to w.maxOrNull(),
         // a pencil's ink density shows the paper through its grain: the opacity it looks like
         "opacity_min" to ink.opacity * (ink.densities.toList().minOrNull() ?: 1f), "opacity_max" to ink.opacity * (ink.densities.toList().maxOrNull() ?: 1f),

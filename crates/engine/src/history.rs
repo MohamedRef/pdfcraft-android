@@ -151,6 +151,48 @@ pub(crate) struct Editor {
     pub(crate) field_appearances: pdfcraft_forms::FieldAppearanceCache,
     /// The text blocks last computed for one page, reused while the document is unchanged.
     pub(crate) text_blocks: TextBlocksCache,
+    /// A signed file that opening appended revisions to (an XFA form's layout, the values from
+    /// its data, its open scripts): the file as it was read, which the signatures are validated
+    /// against until the user changes something or saves (#2759).
+    pub(crate) as_opened: Option<AsOpened>,
+    /// Android adaptation (#595): the document state last found to hold no typed password.
+    pub(crate) password_free: PasswordFree,
+}
+
+/// The file as read, before opening appended PdfCraft's own revisions to it.
+#[derive(Clone)]
+pub(crate) struct AsOpened {
+    pub(crate) cos: pdfcraft_cos::Document,
+    pub(crate) bytes: pdfcraft_cos::PdfBytes,
+}
+
+/// The document state ([`pdfcraft_cos::ReadState`]) last found to hold no typed password, in a
+/// form field or in XFA data (Android adaptation, #595). Finding that out reads every annotation
+/// of every page, as a widget may be a field the form's `/Fields` leaves out: on the owner's
+/// 869-page book with 28,000 links, a save did it twice, for the same state, once to write the
+/// file without passwords and once to carry them over to the saved document. The state changes
+/// with every edit and save, so a stale answer never matches.
+#[derive(Default)]
+pub(crate) struct PasswordFree(std::sync::Mutex<Option<pdfcraft_cos::ReadState>>);
+
+impl PasswordFree {
+    /// Whether `cos` is the state last noted as holding no typed password.
+    pub(crate) fn known(&self, cos: &pdfcraft_cos::Document) -> bool {
+        self.0.lock().ok().is_some_and(|s| s.as_ref().is_some_and(|s| s.matches(cos)))
+    }
+
+    /// `cos` holds no typed password.
+    pub(crate) fn note(&self, cos: &pdfcraft_cos::Document) {
+        if let Ok(mut s) = self.0.lock() {
+            *s = Some(cos.read_state());
+        }
+    }
+}
+
+impl Clone for PasswordFree {
+    fn clone(&self) -> Self {
+        Self(std::sync::Mutex::new(self.0.lock().ok().and_then(|s| s.clone())))
+    }
 }
 
 /// One page's text blocks ([`pdfcraft_edit::text_blocks`]) and the document state they were read

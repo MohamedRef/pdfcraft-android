@@ -52,6 +52,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -352,6 +353,14 @@ private fun PenPage(vm: AppViewModel) = Group {
     var authorDialog by remember { mutableStateOf(false) }
     SettingsSwitch(stringResource(R.string.toolbar_stylus_only), prefs.stylusOnly, { prefs.updateStylusOnly(it) }, stringResource(R.string.ink_pen_only_explanation))
     SettingsSwitch(stringResource(R.string.toolbar_snap_to_shape), prefs.snapToShape, { prefs.updateSnapToShape(it) })
+    // how much hand tremor every pen's line loses (#569); the middle is each pen as it comes
+    val steady = stringResource(R.string.ink_stabilisation_percent, Math.round(prefs.penStabilisation * 100f))
+    Text(stringResource(R.string.ink_stabilisation), color = pdfColors.text, fontSize = 15.sp, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp))
+    Text(stringResource(R.string.ink_stabilisation_explanation), color = pdfColors.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp))
+    androidx.compose.material3.Slider(
+        value = prefs.penStabilisation, onValueChange = { prefs.updatePenStabilisation(it) }, valueRange = 0f..1f, steps = 19,
+        modifier = Modifier.padding(horizontal = 20.dp).semantics { contentDescription = steady },
+    )
     SettingsRow(stringResource(R.string.home_author_title), { authorDialog = true }, summary = prefs.author.ifBlank { stringResource(R.string.home_author_hint) })
     if (authorDialog) {
         var name by remember { mutableStateOf(prefs.author) }

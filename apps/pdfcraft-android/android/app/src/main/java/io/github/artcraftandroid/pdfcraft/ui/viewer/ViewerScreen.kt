@@ -269,11 +269,17 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
             jumpChipVisible = false
         }
     }
-    BackHandler(enabled = jumpChipVisible && ctl.jumpsVersion >= 0 && ctl.jumps.canGoBack) {
+    // none of the viewer's Back handlers act while the Pages screen covers it (#923)
+    val pagesCover = viewerBackStandsDown(ctl.pagesOpen)
+    BackHandler(enabled = !pagesCover && jumpChipVisible && ctl.jumpsVersion >= 0 && ctl.jumps.canGoBack) {
+        logBack("jump", doc)
         ctl.jumpBack(doc.viewer)
     }
     // Back ends a presentation before anything else
-    BackHandler(enabled = ctl.presenting) { vm.sharing.stopPresenting(doc) }
+    BackHandler(enabled = !pagesCover && ctl.presenting) {
+        logBack("present", doc)
+        vm.sharing.stopPresenting(doc)
+    }
 
     // The hint a tool shows when it starts.
     var hint by remember { mutableStateOf<String?>(null) }
@@ -302,7 +308,8 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
     LaunchedEffect(ctl.barsVisible) { if (!ctl.barsVisible) zoomButtons.hide() }
     val canvasLook = CanvasLook(background = c.desk, pageShadow = c.pageEdge, invert = ctl.nightMode)
 
-    BackHandler(enabled = ctl.searching || ctl.tool != ViewerTool.None || selection.selection != null) {
+    BackHandler(enabled = !pagesCover && (ctl.searching || ctl.tool != ViewerTool.None || selection.selection != null)) {
+        logBack("tool", doc, "tool" to ctl.tool.name.lowercase(), "searching" to ctl.searching, "selection" to (selection.selection != null))
         when {
             selection.selection != null -> selection.clear()
             ctl.searching -> closeSearch(doc)
@@ -440,6 +447,8 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         // Tape and quiz (#143): what covers the pages, for TalkBack, and their bars.
         if (!vm.settings.readingMode) StudyLayer(vm, doc)
 
+        // Ink the pages do not show yet, whatever the tool (#921).
+        InkDraftsLayer(vm, doc)
         // The active tool takes the touches over the pages.
         ToolLayer(vm, doc)
         if (ctl.tool == ViewerTool.Edit) EditOverlay(vm, doc)

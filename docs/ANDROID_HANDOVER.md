@@ -11,6 +11,12 @@
 
 # PdfCraft Android - development handover
 
+## ENGINE v0.23.0 — 2026-11-30
+
+- The Rust engine moves from upstream v0.22.0 to v0.23.0, with every craft-libs dependency on upstream's single revision. Method, conflicts, new adaptations and the old-vs-new page text comparison: [`ANDROID_ENGINE_0.23.0_UPGRADE.md`](ANDROID_ENGINE_0.23.0_UPGRADE.md). Owner chose the full sync on 2026-11-30.
+- The renderer and the PDF writer are unchanged upstream, so this brings no open, render or save speed change. The suggested-outline engine code arrives unused; the owner wants it later as an improvement of the manual "Bookmarks from text styles" action, in its own PR, never automatic.
+- Not yet run on a phone. Before calling it good: open timings on the large test book, search and text selection, S Pen ink and eraser, SAF write-back, install-over.
+
 ## ENGINE v0.21.1 — 2026-11-12
 
 - The Rust engine moves from upstream v0.20.0 to v0.21.1 (v0.21.0 included). Method, conflicts, new adaptations and tools: [`ANDROID_ENGINE_0.21.1_UPGRADE.md`](ANDROID_ENGINE_0.21.1_UPGRADE.md). Owner chose to ship it in the next release.

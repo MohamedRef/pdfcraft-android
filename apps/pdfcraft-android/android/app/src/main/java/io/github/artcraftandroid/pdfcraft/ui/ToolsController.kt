@@ -199,6 +199,37 @@ class ToolsController internal constructor(private val vm: AppViewModel) {
         vm.tell(text(R.string.text_styles_created))
     }
 
+    /**
+     * Add the suggested headings the reader kept ([TextStylesSheet]'s Suggest headings), nested as
+     * they were suggested, after the existing bookmarks. One undo step; never run on its own.
+     */
+    internal fun addSuggestedBookmarks(
+        doc: OpenDocument,
+        generation: ULong,
+        chosen: List<io.github.artcraftandroid.pdfcraft.engine.SuggestedHeading>,
+    ) = vm.job(text(R.string.text_styles_creating)) { eng ->
+        if (chosen.isEmpty() || vm.document !== doc || doc.info.generation != generation || !doc.writable ||
+            doc.info.signed || doc.info.readOnlyReason != null || !doc.info.allowsCopying || !doc.info.allowsAssembly) {
+            vm.fail(text(R.string.text_styles_unavailable))
+            return@job
+        }
+        val args = mapOf(
+            "doc" to doc.id, "replace" to false,
+            "bookmarks" to io.github.artcraftandroid.pdfcraft.engine.suggestedBookmarkTree(chosen),
+        )
+        eng.command {
+            // As createStyleBookmarks: check and edit in one native command, so a double tap or
+            // another edit in between cannot add a second copy from the same stale suggestion.
+            val current = document(doc.id)
+            require(current.generation == generation && !current.signed && current.readOnlyReason == null &&
+                current.allowsCopying && current.allowsAssembly) { text(R.string.text_styles_unavailable) }
+            execute("bookmark_import", Engine.toJson(args).toString())
+        }
+        vm.refresh(doc)
+        if (vm.document === doc) doc.controller.sheet = io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerSheet.Bookmarks
+        vm.tell(text(R.string.text_styles_created))
+    }
+
     /** Ask Android SAF to pick JSON for the currently displayed PDF, not for private bookmarks. */
     val bookmarkJsonPicks = Channel<Unit>(Channel.CONFLATED)
     private var bookmarkJsonTarget: OpenDocument? = null

@@ -124,3 +124,13 @@ internal fun stylesLine(stage: String, done: Int, total: Int): JobLine? = when {
     stage == "reading" -> JobLine(R.string.text_styles_loading_page, listOf(minOf(done + 1, total), total))
     else -> null
 }
+
+/**
+ * The line for one step of `bookmark_suggest`, Suggest headings: `reading`, page [done] of
+ * [total] read for the headings.
+ */
+internal fun suggestLine(stage: String, done: Int, total: Int): JobLine? = when {
+    total <= 0 -> null
+    stage == "reading" -> JobLine(R.string.text_styles_suggesting_page, listOf(minOf(done + 1, total), total))
+    else -> null
+}

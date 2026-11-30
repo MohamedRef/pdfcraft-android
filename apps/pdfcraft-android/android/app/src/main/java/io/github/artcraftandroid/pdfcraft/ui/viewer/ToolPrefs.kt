@@ -75,6 +75,30 @@ class ToolPrefs(context: Context) {
 
     internal fun penPressure(style: InkStyle): Float = penPressures.getValue(style).floatValue
 
+    /** Each pen's Tip setting (#569): round ends at 0, the pen's own in the middle, pointed at 1. */
+    private val penTips = InkStyle.entries.associateWith {
+        mutableFloatStateOf(penPressureSetting(runCatching { prefs.getFloat(penTipKey(it), PEN_TIP_DEFAULT) }.getOrDefault(PEN_TIP_DEFAULT)))
+    }
+
+    internal fun penTip(style: InkStyle): Float = penTips.getValue(style).floatValue
+
+    internal fun updatePenTip(style: InkStyle, v: Float) {
+        val safe = penPressureSetting(v)
+        penTips.getValue(style).floatValue = safe
+        prefs.edit().putFloat(penTipKey(style), safe).apply()
+    }
+
+    /** The Stabilisation setting for every pen (#569): how much hand tremor is taken out of the line. */
+    var penStabilisation by mutableFloatStateOf(
+        penPressureSetting(runCatching { prefs.getFloat(PEN_STABILISATION_KEY, PEN_STABILISATION_DEFAULT) }.getOrDefault(PEN_STABILISATION_DEFAULT)),
+    )
+        private set
+
+    internal fun updatePenStabilisation(v: Float) {
+        penStabilisation = penPressureSetting(v)
+        prefs.edit().putFloat(PEN_STABILISATION_KEY, penStabilisation).apply()
+    }
+
     /** Each pen's line, solid, dashed or dotted (#682); the marker is always solid. */
     private val penPatterns = InkStyle.entries.associateWith {
         mutableStateOf(InkPattern.fromKey(runCatching { prefs.getString(penPatternKey(it), null) }.getOrNull()))

@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.core.ToolJob
 import io.github.artcraftandroid.pdfcraft.engine.PdfTextStyle
+import io.github.artcraftandroid.pdfcraft.engine.SuggestedHeading
+import io.github.artcraftandroid.pdfcraft.engine.suggestedHeadings
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.JOB_WATCH_MS
 import io.github.artcraftandroid.pdfcraft.ui.JobLine
@@ -37,11 +39,16 @@ import io.github.artcraftandroid.pdfcraft.ui.PdfSheet
 import io.github.artcraftandroid.pdfcraft.ui.SheetBackHeader
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import io.github.artcraftandroid.pdfcraft.ui.stylesLine
+import io.github.artcraftandroid.pdfcraft.ui.suggestLine
+import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Deliberately opt-in: text_styles can read the first 5,000 pages. No work on PDF opening. */
+/**
+ * Deliberately opt-in: text_styles and bookmark_suggest can read the first 5,000 pages. No work on
+ * PDF opening; each runs only when its button is tapped, and adds nothing until the reader confirms.
+ */
 @Composable
 internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
     val scope = rememberCoroutineScope()
@@ -57,6 +64,12 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
     var line by remember(doc.id) { mutableStateOf<JobLine?>(null) }
     var stopAsked by remember(doc.id) { mutableStateOf(false) }
     var stopped by remember(doc.id, generation) { mutableStateOf(false) }
+    // Suggest headings (upstream 0.23's suggested outline): the headings found, flattened with
+    // their depth, and which of them the reader keeps (all, at first).
+    var suggestion by remember(doc.id, generation) { mutableStateOf<List<SuggestedHeading>?>(null) }
+    var kept by remember(doc.id, generation) { mutableStateOf<Set<Int>>(emptySet()) }
+    var suggestedPart by remember(doc.id, generation) { mutableStateOf<Pair<Int, Int>?>(null) }
+    var runningTool by remember(doc.id) { mutableStateOf("text_styles") }
     DisposableEffect(doc.id) { onDispose { running?.cancel() } }
     // Changing generation invalidates the list and selection above. A running analysis also
     // compares its captured generation before publishing or enabling an edit.
@@ -70,21 +83,28 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
         Text(stringResource(R.string.text_styles_scope), color = pdfColors.textSecondary,
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
-        TextButton(enabled = canAnalyze && !loading, onClick = {
+        Text(stringResource(R.string.text_styles_suggest_hint), color = pdfColors.textSecondary,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+        // Both run only when tapped (the owner's rule: never on opening, it can load the device),
+        // with the page being read, and Cancel.
+        fun run(tool: String, lineOf: (String, Int, Int) -> JobLine?, publish: (JSONObject) -> Unit) {
             scope.launch {
                 loading = true
                 failed = false
                 stopped = false
                 stopAsked = false
                 styles = null
+                suggestion = null
                 selected = emptyList()
+                kept = emptySet()
                 loadedGeneration = null
+                runningTool = tool
                 val job = ToolJob()
                 running = job
                 val watching = launch {
                     while (true) {
                         val p = job.progress()
-                        if (p.steps > 0uL) line = stylesLine(p.stage, p.done.toInt(), p.total.toInt())
+                        if (p.steps > 0uL) line = lineOf(p.stage, p.done.toInt(), p.total.toInt())
                         delay(JOB_WATCH_MS)
                     }
                 }
@@ -92,16 +112,10 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
                 var outcome = "failed"
                 try {
                     val engine = checkNotNull(vm.engine)
-                    val result = engine.tool("text_styles", mapOf("doc" to doc.id), job)
+                    val result = engine.tool(tool, mapOf("doc" to doc.id), job)
                     outcome = "finished"
                     check(vm.document === doc && doc.info.generation == generation)
-                    val rows = result.getJSONArray("styles")
-                    // The pinned native engine already returns at most 200 styles.
-                    styles = (0 until rows.length()).map { i ->
-                        val row = rows.getJSONObject(i)
-                        PdfTextStyle(row.getString("font"), row.getDouble("size"), row.getBoolean("bold"),
-                            row.getBoolean("italic"), row.getInt("lines"), row.getInt("pages"), row.getString("sample"))
-                    }
+                    publish(result)
                     loadedGeneration = generation
                 } catch (e: CancellationException) {
                     if (outcome != "finished") outcome = "stopped"
@@ -116,14 +130,37 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
                 } finally {
                     watching.cancel()
                     val p = job.progress()
-                    vm.jobEnd("text_styles", doc, outcome, started, doc.info.fileSize.toLong(), doc.pageCount,
+                    vm.jobEnd(tool, doc, outcome, started, doc.info.fileSize.toLong(), doc.pageCount,
                         p.stage, p.done.toInt(), p.total.toInt(), p.percent.toInt())
                     running = null
                     line = null
                     loading = false
                 }
             }
-        }) { Text(stringResource(R.string.text_styles_scan)) }
+        }
+        Column {
+            TextButton(enabled = canAnalyze && !loading, onClick = {
+                run("text_styles", ::stylesLine) { result ->
+                    val rows = result.getJSONArray("styles")
+                    // The pinned native engine already returns at most 200 styles.
+                    styles = (0 until rows.length()).map { i ->
+                        val row = rows.getJSONObject(i)
+                        PdfTextStyle(row.getString("font"), row.getDouble("size"), row.getBoolean("bold"),
+                            row.getBoolean("italic"), row.getInt("lines"), row.getInt("pages"), row.getString("sample"))
+                    }
+                }
+            }) { Text(stringResource(R.string.text_styles_scan)) }
+            TextButton(enabled = canAnalyze && !loading, onClick = {
+                run("bookmark_suggest", ::suggestLine) { result ->
+                    val found = suggestedHeadings(result)
+                    suggestion = found
+                    kept = found.indices.toSet()
+                    val read = result.optInt("pages_read", 0)
+                    val pages = result.optInt("pages", 0)
+                    suggestedPart = if (result.optBoolean("truncated", false) && read in 1 until pages) read to pages else null
+                }
+            }) { Text(stringResource(R.string.text_styles_suggest)) }
+        }
         if (!canAnalyze || !canEdit) {
             Text(stringResource(R.string.text_styles_unavailable), color = pdfColors.textSecondary,
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
@@ -132,7 +169,8 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
             when {
                 loading -> item {
                     Column(Modifier.padding(18.dp)) {
-                        Text(line?.let { stringResource(it.res, *it.args.toTypedArray()) } ?: stringResource(R.string.text_styles_loading))
+                        Text(line?.let { stringResource(it.res, *it.args.toTypedArray()) }
+                            ?: stringResource(if (runningTool == "bookmark_suggest") R.string.text_styles_suggesting else R.string.text_styles_loading))
                         val job = running
                         if (job != null) {
                             TextButton(enabled = !stopAsked, onClick = { stopAsked = true; job.cancel() }) {
@@ -141,8 +179,39 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
                         }
                     }
                 }
-                stopped -> item { Text(stringResource(R.string.text_styles_stopped), modifier = Modifier.padding(18.dp)) }
-                failed -> item { Text(stringResource(R.string.text_styles_failed), modifier = Modifier.padding(18.dp)) }
+                stopped -> item {
+                    Text(stringResource(if (runningTool == "bookmark_suggest") R.string.text_styles_suggest_stopped else R.string.text_styles_stopped),
+                        modifier = Modifier.padding(18.dp))
+                }
+                failed -> item {
+                    Text(stringResource(if (runningTool == "bookmark_suggest") R.string.text_styles_suggest_failed else R.string.text_styles_failed),
+                        modifier = Modifier.padding(18.dp))
+                }
+                suggestion?.isEmpty() == true -> item { Text(stringResource(R.string.text_styles_suggest_empty), modifier = Modifier.padding(18.dp)) }
+                suggestion != null -> {
+                    suggestedPart?.let { (read, pages) ->
+                        item {
+                            Text(stringResource(R.string.text_styles_suggest_truncated, read, pages), color = pdfColors.textSecondary,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+                        }
+                    }
+                    itemsIndexed(suggestion.orEmpty()) { index, heading ->
+                        val on = index in kept
+                        Row(Modifier.fillMaxWidth().toggleable(value = on, enabled = canEdit, role = Role.Checkbox) {
+                            kept = if (on) kept - index else kept + index
+                        }.padding(start = (12 + 16 * minOf(heading.depth, 6)).dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = on, onCheckedChange = null, enabled = canEdit)
+                            Text(heading.title.take(256).ifBlank { "…" }, color = pdfColors.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (heading.depth == 0) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f).padding(start = 8.dp))
+                            heading.page?.let {
+                                Text(stringResource(R.string.text_styles_heading_page, it), color = pdfColors.textSecondary,
+                                    modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
+                    }
+                }
                 styles?.isEmpty() == true -> item { Text(stringResource(R.string.text_styles_empty), modifier = Modifier.padding(18.dp)) }
                 else -> {
                     itemsIndexed(styles.orEmpty()) { index, style ->
@@ -165,9 +234,16 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
                 }
             }
         }
-        TextButton(enabled = canEdit && !loading && vm.tools.busy == null && selected.isNotEmpty() && loadedGeneration == generation, onClick = {
-            val chosen = styles ?: return@TextButton
-            vm.tools.createStyleBookmarks(doc, generation, selected.map { chosen[it] })
-        }) { Text(stringResource(R.string.text_styles_create)) }
+        val found = suggestion
+        if (found != null) {
+            TextButton(enabled = canEdit && !loading && vm.tools.busy == null && kept.isNotEmpty() && loadedGeneration == generation, onClick = {
+                vm.tools.addSuggestedBookmarks(doc, generation, found.filterIndexed { i, _ -> i in kept })
+            }) { Text(stringResource(R.string.text_styles_add_headings, kept.size)) }
+        } else {
+            TextButton(enabled = canEdit && !loading && vm.tools.busy == null && selected.isNotEmpty() && loadedGeneration == generation, onClick = {
+                val chosen = styles ?: return@TextButton
+                vm.tools.createStyleBookmarks(doc, generation, selected.map { chosen[it] })
+            }) { Text(stringResource(R.string.text_styles_create)) }
+        }
     }
 }

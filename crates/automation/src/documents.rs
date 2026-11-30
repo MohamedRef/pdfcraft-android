@@ -155,6 +155,7 @@ impl Automation {
             })
             .map_err(failed)?;
         let id = trace.measure("native_commit", || self.session.commit_open(prepared));
+        let errors = self.session.take_js_errors(id);
         let doc = self.session.get(id).ok_or_else(|| failed("the document vanished"))?;
         let mut out = trace.measure("native_summary", || summary(doc));
         if let Some(destination) = destination {
@@ -162,6 +163,10 @@ impl Automation {
             out["destination_applied"] = json!(applied);
             out["destination"] = destination;
             out["warning"] = json!(warning);
+        }
+        // warnings lists the errors of the form's scripts that ran on open, including the messages that the scripts were stopped or turned off.
+        if !errors.is_empty() {
+            out["warnings"] = json!(errors);
         }
         if recording {
             out["open_timings"] = json!(trace.snapshot().iter().map(|s| json!({"stage": s.name, "duration_ms": s.duration_ms})).collect::<Vec<_>>());
@@ -251,7 +256,15 @@ impl Automation {
             .map_err(failed)?;
         // A save that adds or removes encryption, or must not keep the old revision (Sanitize,
         // redaction), is rewritten in full even when an incremental save was asked for.
-        let incremental = !full && bytes.starts_with(&self.doc(a)?.saved_bytes());
+        // without reading what both map from the same file (Android adaptation, #595)
+        let incremental = !full && pdfcraft_cos::starts_with(&bytes, &self.doc(a)?.saved_bytes());
+        // A file that can't be replaced in place (read-only, extended attributes it can't keep, a
+        // folder that refuses the new file) stays as it was, and so does the unsaved edit: say how
+        // to keep the work, as 0.22.0 did before the writer moved into the framework.
+        let write = |path: &Path, bytes: &[u8]| match write(path, bytes) {
+            Err(ToolError::Failed(m)) if same_file => Err(failed(format!("{m}; save a copy with Save As (doc_save with a new path)"))),
+            other => other,
+        };
         // the bytes are the session's own save of the document as shown (#595)
         let mut out = self.publish_save_traced(id, &target, bytes, incremental, write, true, &trace)?;
         if recording {
@@ -732,11 +745,16 @@ impl Automation {
 
     /// The document's summary after an edit, with what it stored as typed but drew with `?`.
     fn applied(&mut self, a: &Args) -> Result<Value> {
+        let id = self.doc(a)?.id;
+        let errors = self.session.take_js_errors(id);
         let doc = self.doc(a)?;
         let mut out = summary(doc);
         // Text the edit stored as typed but drew with `?` (its font can't draw it): said, not silent.
-        if !doc.edit_notices.is_empty() {
-            out["warnings"] = json!(doc.edit_notices.iter().map(ToString::to_string).collect::<Vec<_>>());
+        let mut warnings: Vec<String> = doc.edit_notices.iter().map(ToString::to_string).collect();
+        // The errors of the scripts the edit ran follow the notices, including the messages that a form's scripts were stopped or turned off.
+        warnings.extend(errors);
+        if !warnings.is_empty() {
+            out["warnings"] = json!(warnings);
         }
         Ok(out)
     }
@@ -814,7 +832,13 @@ impl Automation {
                     scale: a.opt_num("scale")?.unwrap_or(d.scale).clamp(0.01, 1.0),
                     font_size: a.opt_num("font_size")?.unwrap_or(0.0),
                     color: color("color", d.color)?,
-                    opacity: a.opt_num("opacity")?.unwrap_or(d.opacity),
+                    opacity: match a.opt_num("opacity")? {
+                        Some(o) if !(0.0..=1.0).contains(&o) => {
+                            return Err(ToolError::InvalidArgs(format!("opacity must be between 0 and 1, got {o}")));
+                        }
+                        Some(o) => o,
+                        None => d.opacity,
+                    },
                     rotation: a.opt_num("rotation")?.unwrap_or(d.rotation),
                     behind: a.opt_bool("behind")?.unwrap_or(false),
                     offset: [
@@ -828,7 +852,13 @@ impl Automation {
                 pages,
                 settings: Background {
                     color: color("color", [1.0; 3])?,
-                    opacity: a.opt_num("opacity")?.unwrap_or(1.0),
+                    opacity: match a.opt_num("opacity")? {
+                        Some(o) if !(0.0..=1.0).contains(&o) => {
+                            return Err(ToolError::InvalidArgs(format!("opacity must be between 0 and 1, got {o}")));
+                        }
+                        Some(o) => o,
+                        None => 1.0,
+                    },
                     scale: a.opt_num("scale")?.unwrap_or(1.0).clamp(0.01, 1.0),
                     replace_backdrop: a.opt_bool("replace_backdrop")?.unwrap_or(true),
                     ..Background::default()

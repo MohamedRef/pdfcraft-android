@@ -30,7 +30,7 @@ impl TextStyle {
 }
 
 /// How far apart two sizes may be and still be one style.
-const SIZE_TOLERANCE: f64 = 0.25;
+pub(crate) const SIZE_TOLERANCE: f64 = 0.25;
 
 /// A style and how much text is set in it.
 #[derive(Clone, Debug, PartialEq)]
@@ -49,29 +49,41 @@ pub const MAX_PAGES: usize = 5000;
 /// The most bookmarks made at once.
 pub const MAX_BOOKMARKS: usize = 10_000;
 /// The longest bookmark title kept, in characters (a heading run on into a paragraph).
-const MAX_TITLE_CHARS: usize = 300;
+pub(crate) const MAX_TITLE_CHARS: usize = 300;
 /// The longest sample shown for a style.
 const SAMPLE_CHARS: usize = 60;
 /// The most styles listed, the largest first.
 const MAX_STYLES: usize = 200;
 
 /// One line of text in reading order.
-struct Line {
-    page: usize,
-    text: String,
-    style: TextStyle,
+#[derive(Clone)]
+pub(crate) struct Line {
+    pub(crate) page: usize,
+    pub(crate) text: String,
+    pub(crate) style: TextStyle,
     /// Top, bottom, left and right of its box as displayed (after the page's `/Rotate`, y up), so
     /// reading order and the join of a heading's lines are right on a turned page. Only
     /// differences between these values are used: they are offset from points on the page.
-    top: f64,
-    bottom: f64,
-    left: f64,
-    right: f64,
+    pub(crate) top: f64,
+    pub(crate) bottom: f64,
+    pub(crate) left: f64,
+    pub(crate) right: f64,
     /// The `/XYZ` position `[left, top]` (user space) that puts the top of the line as displayed
     /// at the top of the window. The box edge displayed on top depends on the rotation: the top
     /// edge, the left edge (90), the bottom edge (180) or the right edge (270). On a page turned
     /// a quarter it is a user-space x, so it is `left`, and `top` stays unspecified.
-    anchor: [Option<f64>; 2],
+    pub(crate) anchor: [Option<f64>; 2],
+}
+
+impl Line {
+    /// Whether this line goes on with a heading whose last line is `above`: on the same page, on
+    /// the next row down, close below it and under it. A line on the same row (two headings side
+    /// by side), or in another column, starts a heading of its own.
+    pub(crate) fn continues(&self, above: &Line) -> bool {
+        let size = self.style.size;
+        let under = self.left < above.right && above.left < self.right;
+        self.page == above.page && self.top < above.top - size * 0.5 && above.bottom - self.top < size * 0.6 && under
+    }
 }
 
 /// A box in user space `[x0, y0, x1, y1]` on a page turned `rotation` degrees clockwise → its
@@ -97,7 +109,13 @@ fn without_subset_tag(name: &str) -> &str {
 /// The text lines of page `page` (0-based) in reading order. Text that is only whitespace, or
 /// whose size can't be read, is left out; a page whose text can't be read has none.
 fn page_lines(doc: &Document, page: usize, rotation: i64) -> Vec<Line> {
-    let Ok(found) = pdfcraft_edit::text_lines(doc, page) else { return Vec::new() };
+    read_page_lines(doc, page, rotation).unwrap_or_default()
+}
+
+/// [`page_lines`], or `None` when the page's text can't be read (its content past the page's
+/// decode allowance, say).
+fn read_page_lines(doc: &Document, page: usize, rotation: i64) -> Option<Vec<Line>> {
+    let found = pdfcraft_edit::text_lines(doc, page).ok()?;
     let mut on_page: Vec<Line> = found
         .into_iter()
         .filter_map(|l| {
@@ -128,7 +146,40 @@ fn page_lines(doc: &Document, page: usize, rotation: i64) -> Vec<Line> {
     // Down the page; along each row from the left. Boxes of one row differ by a fraction
     // of a point, so rows are compared at a tenth of a point.
     on_page.sort_by(|a, b| (b.top * 10.0).round().total_cmp(&(a.top * 10.0).round()).then(a.left.total_cmp(&b.left)));
-    on_page
+    Some(on_page)
+}
+
+/// The text lines of `doc`'s first [`MAX_PAGES`] pages, each page's in reading order. Text that
+/// is only whitespace, or whose size can't be read, is left out.
+#[allow(dead_code)]
+pub(crate) fn lines(doc: &Document) -> Vec<Line> {
+    read_lines(doc).0
+}
+
+/// [`lines`], and how many pages' text was read: a page whose text can't be read (its content
+/// past the page's decode allowance, say) is skipped and not counted.
+pub(crate) fn read_lines(doc: &Document) -> (Vec<Line>, usize) {
+    read_lines_watched(doc, |_, _| true).unwrap_or_default()
+}
+
+/// Android adaptation (suggested bookmarks): [`read_lines`] page by page, so a long book can say
+/// how far it is and stop. `step(done, pages)` is told before each page is read; when it says
+/// `false` the reading stops and this gives `None`. [`read_lines`] is this never stopped.
+pub(crate) fn read_lines_watched(doc: &Document, mut step: impl FnMut(usize, usize) -> bool) -> Option<(Vec<Line>, usize)> {
+    let pages = pdfcraft_organize::page_count(doc).unwrap_or(0).min(MAX_PAGES);
+    let rotations = pdfcraft_organize::page_rotations(doc).unwrap_or_default();
+    let mut out = Vec::new();
+    let mut read = 0usize;
+    for page in 0..pages {
+        if !step(page, pages) {
+            return None;
+        }
+        let rotation = rotations.get(page).copied().unwrap_or(0);
+        let Some(on_page) = read_page_lines(doc, page, rotation) else { continue };
+        read = read.saturating_add(1);
+        out.extend(on_page);
+    }
+    Some((out, read))
 }
 
 /// The styles `doc`'s text is set in, the largest size first (then the most used): headings
@@ -216,9 +267,8 @@ pub fn headings_watched(doc: &Document, levels: &[TextStyle], mut step: impl FnM
     let rotations = pdfcraft_organize::page_rotations(doc).unwrap_or_default();
     let pages = rotations.len().min(MAX_PAGES);
     let mut entries: Vec<OutlineEntry> = Vec::new();
-    // The heading the previous line belonged to: its level, and the top, bottom, left and right
-    // of its last line.
-    let mut open: Option<(usize, f64, f64, f64, f64)> = None;
+    // The heading the previous line belonged to: its level and its last line.
+    let mut open: Option<(usize, Line)> = None;
     'pages: for (page, rotation) in rotations.into_iter().take(pages).enumerate() {
         if !step(page, pages) {
             return None;
@@ -228,14 +278,7 @@ pub fn headings_watched(doc: &Document, levels: &[TextStyle], mut step: impl FnM
                 open = None;
                 continue;
             };
-            // A heading goes on to the next row down, close below its last line and under it. A
-            // line on the same row (two headings side by side), or in another column, is a
-            // heading of its own.
-            let continues = open.is_some_and(|(l, top, bottom, left, right)| {
-                let size = line.style.size;
-                let under = line.left < right && left < line.right;
-                l == level && line.top < top - size * 0.5 && bottom - line.top < size * 0.6 && under
-            }) && entries.last().is_some_and(|e| e.page == line.page);
+            let continues = open.as_ref().is_some_and(|(l, above)| *l == level && line.continues(above));
             if continues {
                 if let Some(e) = entries.last_mut()
                     && e.title.chars().count() < MAX_TITLE_CHARS
@@ -260,7 +303,7 @@ pub fn headings_watched(doc: &Document, levels: &[TextStyle], mut step: impl FnM
                     top: line.anchor[1],
                 });
             }
-            open = Some((level, line.top, line.bottom, line.left, line.right));
+            open = Some((level, line));
         }
     }
     Some(entries)

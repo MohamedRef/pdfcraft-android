@@ -94,7 +94,11 @@ fun AppRoot(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () -> 
     }
     // Back in the viewer closes the document (saving it) and returns to Home
     // (with other tabs open it goes Home and keeps them, #138)
-    androidx.activity.compose.BackHandler(enabled = doc != null && vm.tools.toolScreen == null) {
+    // the Pages screen over the viewer takes Back itself (#923)
+    androidx.activity.compose.BackHandler(
+        enabled = doc != null && vm.tools.toolScreen == null && !io.github.artcraftandroid.pdfcraft.ui.viewer.viewerBackStandsDown(doc.controller.pagesOpen),
+    ) {
+        io.github.artcraftandroid.pdfcraft.ui.viewer.logBack("document", doc)
         if (onViewerBack != null) onViewerBack() else vm.tabs.back()
     }
     // sideways, the camera cutout and the navigation bar sit at the sides: content stays between

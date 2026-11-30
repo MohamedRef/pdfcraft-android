@@ -1570,6 +1570,16 @@
     <string name="text_styles_creating">Creating PDF contents…</string>
     <string name="text_styles_created">Heading bookmarks added. This change can be undone.</string>
     <string name="text_styles_unavailable">Cannot create contents: the PDF changed, is closed, signed, read-only, or restricts copying or document assembly. Use an editable copy and analyze again.</string>
+    <string name="text_styles_suggest_hint">Or tap Suggest headings: untick any you don\'t want, and the rest go after the existing bookmarks.</string>
+    <string name="text_styles_suggest">Suggest headings</string>
+    <string name="text_styles_suggesting">Finding headings…</string>
+    <string name="text_styles_suggesting_page">Finding headings: page %1$d of %2$d…</string>
+    <string name="text_styles_suggest_stopped">Stopped. Nothing was added.</string>
+    <string name="text_styles_suggest_failed">Could not suggest headings. The document may restrict copying, or it changed meanwhile. Try again.</string>
+    <string name="text_styles_suggest_empty">No headings found. The text may all be in one style: analyze text styles and pick them instead.</string>
+    <string name="text_styles_suggest_truncated">Only the first %1$d of %2$d pages were read, so later headings are not listed.</string>
+    <string name="text_styles_heading_page">Page %1$d</string>
+    <string name="text_styles_add_headings">Add selected headings (%1$d)</string>
     <!-- Translator note: Page backgrounds: backgrounds painted by the PDF itself (white fills or page-sized images) that can be shown, hidden or removed. -->
     <string name="backdrops_title">Page backgrounds</string>
     <string name="backdrops_explanation">Shows backgrounds painted by the PDF itself. A white fill or a page-sized image can hide an added background. Nothing in the PDF changes.</string>
@@ -1619,6 +1629,12 @@
     <string name="ink_pattern_dashed">Dashed</string>
     <string name="ink_pattern_dotted">Dotted</string>
     <string name="ink_pressure_percent">Pressure %1$d%%</string>
+    <string name="ink_tip">Tip</string>
+    <string name="ink_tip_explanation">How the line starts and ends. At 0% the ends are round; at 100% they are drawn out to a point.</string>
+    <string name="ink_tip_percent">Tip %1$d%%</string>
+    <string name="ink_stabilisation">Steady lines</string>
+    <string name="ink_stabilisation_explanation">How much hand shake is taken out of every pen\'s line. 50% is each pen as it comes; more is steadier but the line trails the pen a little.</string>
+    <string name="ink_stabilisation_percent">Steady lines %1$d%%</string>
     <string name="pen_lab_title">Pen lab</string>
     <string name="pen_lab_summary">Tune how each pen answers pressure and speed</string>
     <string name="pen_lab_body">Each change applies to the pen at once, on the page too. Write on the strip to try it.</string>
@@ -1637,6 +1653,7 @@
     <string name="pen_lab_nib_angle">Nib angle (°)</string>
     <string name="pen_lab_oval">Oval tip (1 = round)</string>
     <string name="pen_lab_oval_angle">Oval tip angle (°)</string>
+    <string name="pen_lab_tilt_nib">Oval tip lies the way the pen leans</string>
     <string name="pen_lab_width_slope">Width change per pt</string>
     <string name="pen_lab_taper_start">Pointed start (pen widths)</string>
     <string name="pen_lab_taper_end">Pointed end (pen widths)</string>
