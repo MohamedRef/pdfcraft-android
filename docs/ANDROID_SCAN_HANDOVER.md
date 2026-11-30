@@ -2,7 +2,7 @@
 
 ## Rename by double-tapping the title (#912)
 
-The document title in the editor (Edit and Adjust) and on the page grid renames on a double tap (`TitleRename.java`); a single tap only shows a short hint, so a stray touch never opens the name box. With TalkBack on, TalkBack's own double tap renames. Not tried on a phone yet.
+The document title in the editor (Edit and Adjust) and on the page grid renames on a double tap (`TitleRename.java`); a single tap only shows a short hint, so a stray touch never opens the name box. Any click that is not a touch renames at once: TalkBack's double tap, a keyboard's Enter, Switch Access and Voice Access (#959). Robolectric `TitleRenameTest` covers a click, a single tap and a double tap. Not tried on a phone yet, nor with a keyboard or Switch Access.
 
 ## Markup Remove marks (#864)
 
