@@ -788,7 +788,8 @@ public final class CameraActivity extends Activity {
     private void setCaptureControls(CaptureRequest.Builder b){
         Rect crop = zoomRegion();
         if (crop != null && maximumZoom() > 1f) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
-        boolean available=Boolean.TRUE.equals(info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
+        // a late callback after the camera closed or switched may find no info: no flash then (#965)
+        boolean available=info!=null&&Boolean.TRUE.equals(info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
         b.set(CaptureRequest.CONTROL_AE_MODE,available&&illumination==1?CaptureRequest.CONTROL_AE_MODE_ON_AUTO_FLASH:CaptureRequest.CONTROL_AE_MODE_ON);
         if(available)b.set(CaptureRequest.FLASH_MODE,illumination==2?CaptureRequest.FLASH_MODE_TORCH:CaptureRequest.FLASH_MODE_OFF);
     }
