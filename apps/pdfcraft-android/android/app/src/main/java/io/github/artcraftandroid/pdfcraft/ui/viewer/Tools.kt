@@ -307,7 +307,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     PenDiag.draftsSaved(taken.size, taken.sumOf { it.points.size }, groups.sumOf { it.size }, applied, android.os.SystemClock.uptimeMillis() - savedAt)
                     // the engine took the first [applied] groups: a dashed line is one group of many strokes (#682)
                     val savedStrokes = strokeGroups.take(applied).sumOf { it.size }
-                    val kept = drafts.settle(taken, savedStrokes)
+                    val kept = drafts.settle(taken, savedStrokes, { doc.pageGenerations.of(it) }, android.os.SystemClock.uptimeMillis())
                     // in the engine now, but not in the file until the next save (#680)
                     doc.inkJournal?.committed(taken.take(savedStrokes))
                     steps.finished(groups.take(applied).sumOf { it.size })
@@ -1200,6 +1200,8 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 val erased = le.region.page
                 drawWholeStrokeErase(le, doc.viewer.pageToScreen(erased, 0f, 0f), doc.viewer.pixelsPerPoint(erased), if (doc.controller.nightMode) nightInvertFilter else null)
             }
+            // Strokes the engine has stay drawn until their page is drawn with them (#921).
+            for (l in drafts.landing) for (s in l.strokes) drawDraft(doc, s)
             // Strokes being saved stay drawn until the document has them, under the newer drafts.
             val all = drafts.saving + strokes
             // Finished drafts are shown from their picture when it stands for exactly what is on

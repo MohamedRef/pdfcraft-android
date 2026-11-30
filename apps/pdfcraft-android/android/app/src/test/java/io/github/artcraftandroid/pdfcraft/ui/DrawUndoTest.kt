@@ -82,6 +82,43 @@ class DrawUndoTest {
         assertTrue(d.saving.isEmpty() && d.strokes.isEmpty() && d.edits.isEmpty())
     }
 
+    /** #921: ink the engine took stays drawn until its page is drawn with it, never longer than the cap. */
+    @Test fun acceptedDraftsStayShownUntilTheirPageIsDrawn() {
+        val d = InkDrafts()
+        val a = stroke()
+        val b = InkStroke(3, InkAppearance(0xFF000000.toInt(), 1f, 2f, null))
+        d.strokes.addAll(listOf(a, b))
+        val taken = d.takeForSaving()
+        assertEquals(listOf(a, b), d.shown())
+        // page 0 now at generation 7, page 3 at 9
+        assertEquals(0, d.settle(taken, applied = 2, landedGen = { if (it == 0) 7L else 9L }, now = 1_000L))
+        assertEquals(listOf(a, b), d.shown())
+        // only page 0 drawn anew: both stay, one landing is one save
+        d.landed({ if (it == 0) 7L else 8L }, now = 1_100L)
+        assertEquals(listOf(a, b), d.shown())
+        d.landed({ if (it == 0) 7L else 9L }, now = 1_200L)
+        assertTrue(d.shown().isEmpty())
+    }
+
+    @Test fun landedInkIsLetGoAfterTheCapWhenItsPageIsNotDrawn() {
+        val d = InkDrafts()
+        d.strokes.add(stroke())
+        d.settle(d.takeForSaving(), applied = 1, landedGen = { 5L }, now = 0L)
+        d.landed({ 4L }, now = 4_999L)
+        assertEquals(1, d.landing.size)
+        d.landed({ 4L }, now = 5_001L)
+        assertTrue(d.landing.isEmpty())
+    }
+
+    @Test fun refusedDraftsDoNotLand() {
+        val d = InkDrafts()
+        val a = stroke()
+        d.strokes.add(a)
+        assertEquals(1, d.settle(d.takeForSaving(), applied = 0, landedGen = { 5L }, now = 0L))
+        assertTrue(d.landing.isEmpty())
+        assertEquals(listOf(a), d.shown())
+    }
+
     /** #78: rotate, enter Draw, draw and save a stroke, Undo twice. */
     @Test fun undoNamesAnEditMadeBeforeDraw() {
         val s = DrawUndoSteps()
