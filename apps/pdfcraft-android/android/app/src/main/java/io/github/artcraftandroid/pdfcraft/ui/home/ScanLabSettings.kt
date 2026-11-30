@@ -72,6 +72,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
 
     SettingsHeader(stringResource(R.string.scan_lab_group_looks))
     Sw(R.string.scan_lab_remove_fingers, o.removeFingers) { lab.update(o.copy(removeFingers = it)) }
+    // Markup's eraser: continue lines and patterns, patch by patch (#506)
+    Sw(R.string.scan_lab_markup_patch, o.markupPatch) { lab.update(o.copy(markupPatch = it)) }
 
     SettingsHeader(stringResource(R.string.scan_lab_group_camera))
     Sw(R.string.scan_lab_capture_card, o.captureCard) { lab.update(o.copy(captureCard = it)) }

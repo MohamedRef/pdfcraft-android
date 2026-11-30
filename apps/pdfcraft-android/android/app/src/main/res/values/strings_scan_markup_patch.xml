@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Markup's eraser: the patch fill, continuing lines and patterns into what is rubbed (#506) -->
+<resources>
+    <string name="scan_markup_fill_patch">Continue lines and patterns</string>
+    <string name="scan_lab_markup_patch">Markup eraser: offer Continue lines and patterns</string>
+</resources>

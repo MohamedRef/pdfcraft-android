@@ -276,7 +276,7 @@ pub struct ScanMarkup {
 /// One stroke (#495).
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ScanStroke {
-    /// "erase", "erase_colour", "erase_edge", "pen", "highlighter" or "smudge" (#859); anything else is left out.
+    /// "erase", "erase_colour", "erase_edge", "erase_patch" (#506), "pen", "highlighter" or "smudge" (#859); anything else is left out.
     pub tool: String,
     /// 0xRRGGBB (not used by the eraser's paper and edge fills).
     pub colour: u32,
@@ -313,6 +313,8 @@ pub struct ScanMarkupApplied {
     pub erase_colour: u32,
     /// Of those, the ones that carried the colours at their edge inward (#503).
     pub erase_edge: u32,
+    /// Of those, the ones that continued lines and texture patch by patch (#506).
+    pub erase_patch: u32,
     pub text: u32,
     /// Marks left out: a highlighter on a black-and-white page, or a broken text mask.
     pub skipped: u32,
@@ -329,6 +331,7 @@ impl From<pdfcraft_scan::markup::Applied> for ScanMarkupApplied {
             erase: a.erase,
             erase_colour: a.erase_colour,
             erase_edge: a.erase_edge,
+            erase_patch: a.erase_patch,
             text: a.text,
             skipped: a.skipped,
             erased_share: a.erased_share,
@@ -354,6 +357,7 @@ pub(crate) fn markup_of(markup: &ScanMarkup) -> pdfcraft_scan::markup::Markup {
                     "erase" => Tool::Erase,
                     "erase_colour" => Tool::EraseColour,
                     "erase_edge" => Tool::EraseEdge,
+                    "erase_patch" => Tool::ErasePatch,
                     "pen" => Tool::Pen,
                     "highlighter" => Tool::Highlighter,
                     "smudge" => Tool::Smudge,
