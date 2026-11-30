@@ -693,8 +693,8 @@ public final class CameraActivity extends Activity {
     }
     private int rotation(){return getWindowManager().getDefaultDisplay().getRotation()*90;}
     private int jpegRotation(){
-        Integer sensor=info.get(CameraCharacteristics.SENSOR_ORIENTATION);
-        boolean front=Objects.equals(info.get(CameraCharacteristics.LENS_FACING),CameraCharacteristics.LENS_FACING_FRONT);
+        Integer sensor=info==null?null:info.get(CameraCharacteristics.SENSOR_ORIENTATION);
+        boolean front=info!=null&&Objects.equals(info.get(CameraCharacteristics.LENS_FACING),CameraCharacteristics.LENS_FACING_FRONT);
         return ((sensor==null?90:sensor)+(front?rotation():-rotation())+360)%360;
     }
     private void transform(){
@@ -715,7 +715,7 @@ public final class CameraActivity extends Activity {
         preview.setTransform(m);
     }
     private boolean hasAf(int mode){
-        int[] modes=info.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
+        int[] modes=info==null?null:info.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
         if(modes!=null)for(int v:modes)if(v==mode)return true;return false;
     }
     private float maximumZoom() {
@@ -788,7 +788,9 @@ public final class CameraActivity extends Activity {
     private void setCaptureControls(CaptureRequest.Builder b){
         Rect crop = zoomRegion();
         if (crop != null && maximumZoom() > 1f) b.set(CaptureRequest.SCALER_CROP_REGION, crop);
-        boolean available=Boolean.TRUE.equals(info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
+        // info is null until the first camera open has read it (or when that open failed): no flash then;
+        // hasAf, jpegRotation and sensorRotation treat it the same way (#965)
+        boolean available=info!=null&&Boolean.TRUE.equals(info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
         b.set(CaptureRequest.CONTROL_AE_MODE,available&&illumination==1?CaptureRequest.CONTROL_AE_MODE_ON_AUTO_FLASH:CaptureRequest.CONTROL_AE_MODE_ON);
         if(available)b.set(CaptureRequest.FLASH_MODE,illumination==2?CaptureRequest.FLASH_MODE_TORCH:CaptureRequest.FLASH_MODE_OFF);
     }
@@ -1222,7 +1224,7 @@ public final class CameraActivity extends Activity {
     }
 
     private int sensorRotation() {
-        Integer sensor=info.get(CameraCharacteristics.SENSOR_ORIENTATION);
+        Integer sensor=info==null?null:info.get(CameraCharacteristics.SENSOR_ORIENTATION);
         return sensor==null?90:sensor;
     }
 
