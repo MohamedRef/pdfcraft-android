@@ -164,6 +164,12 @@ class ViewerController {
     /** The Go to page dialog. */
     var goToPage by mutableStateOf(false)
 
+    /**
+     * Suggest headings' list while the reader looks at one of its headings in the PDF (#935): the
+     * "Back to suggested headings" chip reopens it as it was. Null when there is none to go back to.
+     */
+    internal var headingsReview by mutableStateOf<HeadingsReview?>(null)
+
     /** Where jumps (link, bookmark, contents, Go to page) came from, for Back and the "‹ Page N" chip. */
     val jumps = JumpHistory()
 

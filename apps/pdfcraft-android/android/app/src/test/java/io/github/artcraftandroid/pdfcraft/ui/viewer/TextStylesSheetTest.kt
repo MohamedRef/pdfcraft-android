@@ -20,4 +20,15 @@ class TextStylesSheetTest {
         assertTrue("Cancel stops it too", source.contains("job.cancel()"))
         assertTrue("its time, pages and size are logged", source.contains("vm.jobEnd(tool, doc"))
     }
+
+    /** #935: a heading opens its page, and the chip brings the list back as it was. */
+    @Test
+    fun aHeadingOpensItsPageAndTheListComesBackAsItWas() {
+        assertTrue("the list is kept with its ticks, level and scroll", source.contains(
+            "doc.controller.headingsReview = HeadingsReview(generation, found, kept, levelsChosen, suggestedPart,"))
+        assertTrue("the jump can be undone with the page chip too", source.contains("doc.controller.rememberJump(doc.viewer)"))
+        assertTrue("the list scrolls back", source.contains("rememberLazyListState(restored?.firstItem ?: 0, restored?.firstItemOffset ?: 0)"))
+        assertTrue("only for the same document version", source.contains("restored?.takeIf { it.generation == generation }"))
+        assertTrue("the chip reopens the sheet", source.contains("{ ctl.sheet = ViewerSheet.TextStyles }"))
+    }
 }
