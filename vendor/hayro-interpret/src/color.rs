@@ -1761,6 +1761,14 @@ impl Color {
         }
     }
 
+    /// PdfCraft patch (107, #236): this colour, as a plate paints it (see [`Self::for_plate`]),
+    /// leaves the film white: a film of no ink, or fully transparent.
+    pub(crate) fn is_blank_film(&self) -> bool {
+        self.opacity <= 0.0
+            || (matches!(self.color_space.0.as_ref(), ColorSpaceType::DeviceGray)
+                && self.components.first().is_some_and(|gray| *gray >= 1.0))
+    }
+
     /// PdfCraft patch (35): the gray film of `tint` on a plate (see [`Plate`]).
     pub(crate) fn film(tint: f32, opacity: f32) -> Self {
         Self::new(
@@ -2297,6 +2305,18 @@ impl ColorSpace {
     /// PdfCraft patch (35): this space drawn as `plate` (for images and shadings, whose
     /// colours are converted sample by sample), converting process colour through its
     /// `simulation` (patch 36).
+    pub(crate) fn never_tints(&self, ink: &Ink) -> bool {
+        // PdfCraft patch (107, #236): whether no colour of this space puts any of `ink` on a
+        // plate, whatever the simulation: gray is black ink only (`k = 1 − gray`, ISO 32000-2
+        // §10.4.2.2; DeviceGray is never simulated), so it leaves cyan, magenta and yellow
+        // blank, as does an Indexed space over it. Every other space may tint any ink.
+        match self.0.as_ref() {
+            ColorSpaceType::DeviceGray => matches!(ink, Ink::Cyan | Ink::Magenta | Ink::Yellow),
+            ColorSpaceType::Indexed(i) => i.base.never_tints(ink),
+            _ => false,
+        }
+    }
+
     pub(crate) fn plate(&self, plate: &Plate) -> Self {
         Self(Arc::new(ColorSpaceType::Plate(PlateSpace {
             inner: self.clone(),

@@ -2,6 +2,7 @@
 
 mod cid_cff_unusable_font_dict;
 mod cid_fallback_query;
+mod cmyk_mask_blank_plates;
 mod euro_width;
 mod fill_stroke_knockout;
 mod indexed_lookup;

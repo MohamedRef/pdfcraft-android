@@ -561,6 +561,16 @@ pub(crate) struct ImageXObject<'a> {
 }
 
 impl<'a> ImageXObject<'a> {
+    /// PdfCraft patch (107, #236): this image, drawn on its plate (see `for_plate`), puts no
+    /// ink there: its colour space never tints the plate's ink. An image whose colour space
+    /// comes from its data (JPEG, JPEG 2000) might.
+    pub(crate) fn leaves_plate_blank(&self) -> bool {
+        match (&self.plate, &self.color_space) {
+            (Some(plate), Some(cs)) if !self.is_mask => cs.never_tints(&plate.ink),
+            _ => false,
+        }
+    }
+
     /// PdfCraft patch (35): the image drawn on `plate`. Not cached (the cache holds colour
     /// decodes), and without a transfer function (see `get_paint`).
     fn for_plate(&self, plate: &Plate) -> Self {
