@@ -159,6 +159,7 @@ internal fun PenLabSettings(vm: AppViewModel) {
     Dial(R.string.pen_lab_nib_angle, d.nibAngleDeg, -90f..90f, 0) { d.copy(nibAngleDeg = it) }
     Dial(R.string.pen_lab_oval, d.oval, PEN_MIN_OVAL..1f, 2) { d.copy(oval = it) }
     Dial(R.string.pen_lab_oval_angle, d.ovalAngleDeg, -90f..90f, 0) { d.copy(ovalAngleDeg = it) }
+    Dial(R.string.pen_lab_tilt_nib, d.tiltNib, 0f..1f, 2) { d.copy(tiltNib = it) }
     Dial(R.string.pen_lab_width_slope, d.widthSlope, 0.1f..4f, 1) { d.copy(widthSlope = it) }
     Dial(R.string.pen_lab_taper_start, d.taperStart, 0f..10f, 1) { d.copy(taperStart = it) }
     Dial(R.string.pen_lab_taper_end, d.taperEnd, 0f..10f, 1) { d.copy(taperEnd = it) }
