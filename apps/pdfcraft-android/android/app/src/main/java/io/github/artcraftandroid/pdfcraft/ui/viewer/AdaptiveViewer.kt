@@ -166,9 +166,10 @@ private fun SidePanel(
     val current = doc.viewer.currentPage.coerceIn(0, doc.pageCount - 1)
     val tabs = if (showPages) listOf(ContentsTab.Pages, ContentsTab.Contents, ContentsTab.Bookmarks) else listOf(ContentsTab.Contents, ContentsTab.Bookmarks)
     val tab = ctl.contentsTab?.takeIf { it in tabs } ?: tabs.first()
-    val go: (Int, Float?) -> Unit = { page, top ->
+    val go: (Int, Float?, String?) -> Unit = { page, top, title ->
         ctl.rememberJump(doc.viewer)
-        doc.viewer.goToPage(page, top)
+        // the heading's words flash once they are found on the page (#948)
+        vm.goToHeading(doc, page, title, top)
         // over the page, the panel goes once an entry is chosen; docked, it stays (#659)
         onChosen?.invoke()
     }
@@ -198,7 +199,7 @@ private fun SidePanel(
             when (tab) {
                 ContentsTab.Pages -> PanelPages(doc, current, Modifier.weight(1f).fillMaxWidth(), onChosen)
                 ContentsTab.Contents -> ContentsTabBody(vm, doc, outlineOf(vm, doc), Modifier.weight(1f), go)
-                ContentsTab.Bookmarks -> BookmarksTabBody(vm, doc, Modifier.weight(1f)) { go(it, null) }
+                ContentsTab.Bookmarks -> BookmarksTabBody(vm, doc, Modifier.weight(1f)) { go(it, null, null) }
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))

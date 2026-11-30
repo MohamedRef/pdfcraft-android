@@ -37,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +47,9 @@ import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.core.ToolJob
 import io.github.artcraftandroid.pdfcraft.engine.PdfTextStyle
 import io.github.artcraftandroid.pdfcraft.engine.SuggestedHeading
+import io.github.artcraftandroid.pdfcraft.engine.headingDepthChoices
 import io.github.artcraftandroid.pdfcraft.engine.headingLevels
+import io.github.artcraftandroid.pdfcraft.engine.withHeadingDepth
 import io.github.artcraftandroid.pdfcraft.engine.headingsUpToLevel
 import io.github.artcraftandroid.pdfcraft.engine.suggestedHeadings
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
@@ -114,6 +118,8 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
     // The list folds like the contents' tree (#940, the same OutlineTree rules): the headings in
     // [expanded] show what is under them. All are open when a suggestion arrives.
     var expanded by remember(doc.id, generation) { mutableStateOf(back?.expanded ?: emptySet()) }
+    // The heading whose level menu is open (#947), -1 for none.
+    var levelMenuFor by remember(doc.id, generation) { mutableStateOf(-1) }
     var runningTool by remember(doc.id) { mutableStateOf("text_styles") }
     DisposableEffect(doc.id) { onDispose { running?.cancel() } }
     // Changing generation invalidates the list and selection above. A running analysis also
@@ -311,7 +317,7 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
                                 doc.controller.headingsReview = HeadingsReview(generation, found, kept, levelsChosen, suggestedPart,
                                     listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, expanded)
                                 doc.controller.rememberJump(doc.viewer)
-                                doc.viewer.goToPage((page - 1).coerceIn(0, doc.pageCount - 1))
+                                vm.goToHeading(doc, (page - 1).coerceIn(0, doc.pageCount - 1), heading.title, null)
                                 doc.controller.sheet = ViewerSheet.None
                             }.padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(heading.title.take(256).ifBlank { "…" }, color = pdfColors.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -320,6 +326,35 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
                                 heading.page?.let {
                                     Text(stringResource(R.string.text_styles_heading_page, it), color = pdfColors.accent,
                                         modifier = Modifier.padding(start = 8.dp))
+                                }
+                            }
+                            // The heading's level, to move it up or down before adding (#947): what
+                            // is under it moves with it, so the tree keeps its shape.
+                            Box {
+                                val change = stringResource(R.string.text_styles_change_level, heading.title.take(256), heading.depth + 1)
+                                TextButton(enabled = canEdit, onClick = { levelMenuFor = index },
+                                    modifier = Modifier.semantics { contentDescription = change }) {
+                                    Text(stringResource(R.string.text_styles_heading_level_short, heading.depth + 1) + " ▾", maxLines = 1)
+                                }
+                                DropdownMenu(expanded = levelMenuFor == index, onDismissRequest = { levelMenuFor = -1 }) {
+                                    for (d in headingDepthChoices(found, index)) {
+                                        DropdownMenuItem(text = {
+                                            Text(stringResource(R.string.text_styles_level, d + 1),
+                                                fontWeight = if (d == heading.depth) FontWeight.Bold else FontWeight.Normal)
+                                        }, onClick = {
+                                            levelMenuFor = -1
+                                            val moved = withHeadingDepth(found, index, d)
+                                            if (moved !== found) {
+                                                suggestion = moved
+                                                // a chosen level no longer matches the ticks once levels move
+                                                if (levelsChosen > 0) levelsChosen = -1
+                                                // keep the moved heading and what is under it in sight
+                                                val depthsNow = moved.map { it.depth }
+                                                expanded = expanded + outlineAncestors(depthsNow, index) +
+                                                    (if (outlineHasChildren(depthsNow, index)) setOf(index) else emptySet())
+                                            }
+                                        })
+                                    }
                                 }
                             }
                         }
