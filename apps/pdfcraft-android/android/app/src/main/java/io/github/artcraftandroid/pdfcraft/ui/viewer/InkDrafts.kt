@@ -65,6 +65,18 @@ internal class InkDrafts {
     val undone = mutableStateListOf<DraftInkEdit>()
     /** Strokes handed to the engine and not yet accepted: still drawn, no longer editable. */
     val saving = mutableStateListOf<InkStroke>()
+    /**
+     * Strokes the engine has, still drawn until their page is drawn with them (#921): without
+     * this the page shown is the older one without the ink, and the ink vanishes until it renders.
+     */
+    val landing = mutableStateListOf<InkLanding>()
+
+    /** Lets go of the landed strokes whose page [drawnGen] is drawn at least at their generation, or older than [maxMs]. */
+    fun landed(drawnGen: (page: Int) -> Long, now: Long, maxMs: Long = LANDING_MAX_MS): Boolean =
+        landing.removeAll { l -> now - l.at > maxMs || l.gens.all { (page, gen) -> drawnGen(page) >= gen } }
+
+    /** Every draft on screen, in paint order: landed strokes, then those being saved, then drafts. */
+    fun shown(): List<InkStroke> = landing.flatMap { it.strokes } + saving + strokes
 
     /** Hand every draft over for saving; the caller passes them to [settle] when the engine is done. */
     fun takeForSaving(): List<InkStroke> {
@@ -81,8 +93,11 @@ internal class InkDrafts {
      * go back to the drafts, before anything drawn since and undoable again, never dropped.
      * Returns how many were kept.
      */
-    fun settle(taken: List<InkStroke>, applied: Int): Int {
+    fun settle(taken: List<InkStroke>, applied: Int, landedGen: (page: Int) -> Long = { Long.MIN_VALUE }, now: Long = 0L): Int {
         saving.removeAll(taken.toSet())
+        val took = taken.take(applied.coerceIn(0, taken.size))
+        // the page shown still is the one without them until it is drawn again (#921)
+        if (took.isNotEmpty()) landing.add(InkLanding(took, took.map { it.page }.distinct().associateWith(landedGen), now))
         val kept = taken.drop(applied.coerceIn(0, taken.size))
         if (kept.isEmpty()) return 0
         strokes.addAll(0, kept)
@@ -90,6 +105,12 @@ internal class InkDrafts {
         return kept.size
     }
 }
+
+/** Strokes the engine took, with the generation each page has with them, from [at] (uptime ms). */
+internal class InkLanding(val strokes: List<InkStroke>, val gens: Map<Int, Long>, val at: Long)
+
+/** At the latest this long after the engine took them, landed strokes stop being drawn: a page off screen is not drawn. */
+internal const val LANDING_MAX_MS = 5_000L
 
 /**
  * Which of the document's undo steps the current Draw session made (#78). Draw's Undo takes back
