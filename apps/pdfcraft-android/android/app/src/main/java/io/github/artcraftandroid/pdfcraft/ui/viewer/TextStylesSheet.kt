@@ -204,6 +204,36 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
             Text(stringResource(R.string.text_styles_unavailable), color = pdfColors.textSecondary,
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
         }
+        // The Levels menu sits above the list, not in it (#933): it must stay in sight however
+        // far the reader has scrolled, and after coming back from a heading (#935).
+        val shownSuggestion = suggestion?.takeIf { !loading && !stopped && !failed && it.isNotEmpty() }
+        val levels = shownSuggestion?.let(::headingLevels) ?: 0
+        if (shownSuggestion != null && levels > 1) {
+            val found = shownSuggestion
+            // Tick by level instead of row by row: a long book suggests thousands.
+            val counts = (1..levels).map { n -> found.count { it.depth < n } }
+            Box(Modifier.padding(horizontal = 6.dp)) {
+                TextButton(enabled = canEdit, onClick = { levelsMenu = true }) {
+                    Text(when {
+                        levelsChosen < 0 -> stringResource(R.string.text_styles_levels_custom, kept.size)
+                        levelsChosen == 0 || levelsChosen >= levels -> stringResource(R.string.text_styles_levels_all, found.size)
+                        levelsChosen == 1 -> stringResource(R.string.text_styles_levels_one, counts[0])
+                        else -> stringResource(R.string.text_styles_levels_up_to, levelsChosen, counts[levelsChosen - 1])
+                    } + " ▾")
+                }
+                DropdownMenu(expanded = levelsMenu, onDismissRequest = { levelsMenu = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.text_styles_levels_all, found.size)) }, onClick = {
+                        levelsMenu = false; levelsChosen = 0; kept = found.indices.toSet()
+                    })
+                    for (n in 1 until levels) {
+                        DropdownMenuItem(text = {
+                            Text(if (n == 1) stringResource(R.string.text_styles_levels_one, counts[0])
+                                else stringResource(R.string.text_styles_levels_up_to, n, counts[n - 1]))
+                        }, onClick = { levelsMenu = false; levelsChosen = n; kept = headingsUpToLevel(found, n) })
+                    }
+                }
+            }
+        }
         LazyColumn(Modifier.weight(1f), state = listState) {
             when {
                 loading -> item {
@@ -235,32 +265,6 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
                         }
                     }
                     val found = suggestion.orEmpty()
-                    val levels = headingLevels(found)
-                    if (levels > 1) item {
-                        // Tick by level instead of row by row: a long book suggests thousands.
-                        val counts = (1..levels).map { n -> found.count { it.depth < n } }
-                        Box(Modifier.padding(horizontal = 6.dp)) {
-                            TextButton(enabled = canEdit, onClick = { levelsMenu = true }) {
-                                Text(when {
-                                    levelsChosen < 0 -> stringResource(R.string.text_styles_levels_custom, kept.size)
-                                    levelsChosen == 0 || levelsChosen >= levels -> stringResource(R.string.text_styles_levels_all, found.size)
-                                    levelsChosen == 1 -> stringResource(R.string.text_styles_levels_one, counts[0])
-                                    else -> stringResource(R.string.text_styles_levels_up_to, levelsChosen, counts[levelsChosen - 1])
-                                } + " ▾")
-                            }
-                            DropdownMenu(expanded = levelsMenu, onDismissRequest = { levelsMenu = false }) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.text_styles_levels_all, found.size)) }, onClick = {
-                                    levelsMenu = false; levelsChosen = 0; kept = found.indices.toSet()
-                                })
-                                for (n in 1 until levels) {
-                                    DropdownMenuItem(text = {
-                                        Text(if (n == 1) stringResource(R.string.text_styles_levels_one, counts[0])
-                                            else stringResource(R.string.text_styles_levels_up_to, n, counts[n - 1]))
-                                    }, onClick = { levelsMenu = false; levelsChosen = n; kept = headingsUpToLevel(found, n) })
-                                }
-                            }
-                        }
-                    }
                     itemsIndexed(found) { index, heading ->
                         val on = index in kept
                         // The box ticks the heading; the title and page open it in the PDF (#935), and
