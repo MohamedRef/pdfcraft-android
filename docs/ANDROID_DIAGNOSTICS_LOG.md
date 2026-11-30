@@ -150,7 +150,7 @@ Areas (lines · issues):
 | `prepared_copy` | `doc`, `clean`, `unlock`, `ok`, `ms`, `comments_removed`, `bytes` | Share without annotations, Print with "Print comments" off (Print options, #526), or printing a protected file: the copy, its time and size (#155) |
 | `present_start`, `present_end` | `doc`, `page`, `pages`, `mode_before`; `s` (seconds presented), `laser_strokes`, `ink_strokes` | A presentation and what was drawn in it (#157 #327) |
 | `present_tap`, `present_key` | `doc`, `turn`, `page`; `key` (a key code number), `shift` | Pages turned by a tap or a clicker's key (#157) |
-| `undo_hold` | `button` (undo, redo), `steps`, `ended` (up, end, left), `pointer` (touch, stylus, ...) | A held Undo or Redo on the tool bar: how many steps it made and why it stopped (#931 #942) |
+| `undo_hold` | `button` (undo, redo on the tool bar; undo_menu_button, undo_menu, redo_menu on the reading bar), `steps`, `ended` (up, end, left), `pointer` (touch, stylus, ...) | A held Undo or Redo: how many steps it made and why it stopped (#931 #942 #945) |
 | `external_display` | `doc`, `attached`, `screens`, `width_px`, `height_px`, `secure` | A second screen came or went while presenting; never its name (#157) |
 | `external_show` | `doc`, `ok` | The page window opened on the second screen, or could not (#157) |
 | `external_page` | `doc`, `page`, `width_px`, `height_px`, `ms`, `ok` | Each page drawn for the second screen, its size and time (#157) |

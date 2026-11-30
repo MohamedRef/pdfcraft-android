@@ -606,7 +606,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             onUndo = { vm.undo(doc) },
                             onRedo = { vm.redo(doc) },
                             // a held Undo or Redo repeats once the engine has done the last one (#931)
-                            undoReady = { doc.pendingEdits.value <= 0 },
+                            undoReady = { doc.pendingEdits.value <= 0 && !doc.stepLock.isLocked },
                             readingAloud = vm.sharing.readAloud != null,
                             onReadAloud = { vm.sharing.readAloud?.stop() ?: vm.sharing.startReadAloud(doc) },
                             // Reading Mode has no search, as the reference's bar shows

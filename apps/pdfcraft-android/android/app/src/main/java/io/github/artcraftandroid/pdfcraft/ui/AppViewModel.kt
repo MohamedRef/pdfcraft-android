@@ -1444,20 +1444,39 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
      * own saved ink quietly, but names an edit made before Draw, so it is never lost unseen (#78).
      */
     fun undoDocument(doc: OpenDocument, announce: Boolean) {
-        val label = doc.info.undoLabel ?: return
+        if (doc.info.undoLabel == null) return
         // the bar by a new markup names it by its place among the page's comments: after an undo
         // that place may be another comment's (#650)
         commenting.markupFollowUp = null
-        // the crash journal can't tell what the step changes of the strokes it keeps (#703)
-        doc.inkJournal?.documentStepped()
-        runTool(doc, "edit_undo") { if (announce) step(doc, text(R.string.msg_undone, label)) }
+        stepDocument(doc, "edit_undo", { doc.info.undoLabel }) { now -> if (announce) step(doc, text(R.string.msg_undone, now)) }
     }
 
     fun redoDocument(doc: OpenDocument, announce: Boolean) {
-        val label = doc.info.redoLabel ?: return
+        if (doc.info.redoLabel == null) return
         commenting.markupFollowUp = null
-        doc.inkJournal?.documentStepped()
-        runTool(doc, "edit_redo") { if (announce) step(doc, text(R.string.msg_redone, label)) }
+        stepDocument(doc, "edit_redo", { doc.info.redoLabel }) { now -> if (announce) step(doc, text(R.string.msg_redone, now)) }
+    }
+
+    /**
+     * One Undo or Redo of [doc]'s steps (#945), once the one before has finished and only while the
+     * history still has a step ([label] is null at its end). Taps faster than the engine used to
+     * send undos past the end: 29 refused `edit_undo` in a row in the owner's 2026.11.34 log.
+     */
+    private fun stepDocument(doc: OpenDocument, name: String, label: () -> String?, done: (String) -> Unit) {
+        val eng = engine ?: return
+        viewModelScope.launch {
+            doc.stepLock.withLock {
+                val now = label() ?: return@withLock
+                // the crash journal can't tell what the step changes of the strokes it keeps (#703)
+                doc.inkJournal?.documentStepped()
+                try {
+                    toolNow(eng, doc, name)
+                    done(now)
+                } catch (e: MobileException) {
+                    fail(e.userMessage)
+                }
+            }
+        }
     }
 
     /** Undo/Redo: one message for a run of them, updated in place, gone soon after the last (#618). */
