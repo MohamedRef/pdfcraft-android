@@ -28,6 +28,12 @@
 - Merged so far: the `pdfcraft-scan` crate and single-pass pipeline (#331, #346), the Auto look (#346), true proportions (#353), edge refinement (#356), 1-bit black and white (#359), the detector network (#360), Flatten page (#365), testing options and kept scans (#367), upright pages (#370), grain and sharpening (#373), the native preview (#376).
 - **The scanner has run on the owner's phone since 13 November 2026** (0.0.27 and 0.0.28-beta, SM-S928B); what his logs showed is in [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md#1a-what-has-run-on-the-owners-phone). He tests with the options and kept scans described in [`ANDROID_SCAN_TESTING.md`](ANDROID_SCAN_TESTING.md). Release 0.0.25-beta (25012) is the first to contain it.
 
+## RELEASE 2026.11.34 (2026110342) — 2026-11-30 (the owner asked: "yes new release")
+
+- Release PR publishes `2026.11.34` / ARM64 build `2026110342` (`pdfcraft.versionCode=202611034`), same package ID and signer, stable channel. Trigger matches only `chore(release): publish 2026.11.34 (2026110342)`.
+- Included since 2026.11.33: #941 (#940), #943 (#942).
+- Nothing in it was tried on a phone or tablet. Next release: 2026.12.1 in December (Cairo time), else 2026.11.35.
+
 ## RELEASE 2026.11.33 (2026110332) — 2026-11-30 (the owner asked: "ريليز بعد كله بقا")
 
 - Release PR publishes `2026.11.33` / ARM64 build `2026110332` (`pdfcraft.versionCode=202611033`), same package ID and signer, stable channel. Trigger matches only `chore(release): publish 2026.11.33 (2026110332)`.

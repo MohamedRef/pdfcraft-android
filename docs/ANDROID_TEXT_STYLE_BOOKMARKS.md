@@ -14,6 +14,8 @@ The v0.23.0 engine's suggested outline is offered as a **Suggest headings** butt
 
 Since 2026.11.33 (2026110332): a **Levels** menu above the list (All levels, Level 1 only, Levels 1 to 2, … each with its count) ticks exactly those headings; single rows can still be changed, and the menu then reads Your own selection ([#934](https://github.com/MohamedRef/pdfcraft-android/pull/934)). Tapping a heading's title or page opens that page; a **‹ Suggested headings** chip reopens the list with the same ticks, Levels choice and scroll position, and × drops it. An edit to the document drops it too ([#936](https://github.com/MohamedRef/pdfcraft-android/pull/936)).
 
+Since 2026.11.34 (2026110342): the list folds like the Contents tree (same `OutlineTree.kt` rules and chevron), with Open all / Fold all beside Levels; Levels sits above the list instead of scrolling with it, and coming back from a heading restores which headings were open ([#941](https://github.com/MohamedRef/pdfcraft-android/pull/941)). Not yet tried on a device.
+
 ## Evidence and limits
 
 - Local Rust 1.99.0 native bridge regression passed: read-only style analysis, append while preserving earlier bookmarks, Undo/Redo, save to a new PDF, reopen with matching outline and unchanged source bytes.
