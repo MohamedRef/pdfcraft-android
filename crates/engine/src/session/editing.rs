@@ -151,20 +151,26 @@ impl Session {
     /// comment is refused, the comments of its group added before it are taken back, without a
     /// redo step, and the error comes with the number of groups added before it; those stay. If
     /// the one refresh fails, every step this call added is taken back, as a single edit whose
-    /// refresh fails is.
+    /// refresh fails is. Taking back restores the state saved before the group (or the call), not
+    /// undo steps one by one: the undo list keeps only `MAX_UNDO` steps, so a call or a group of
+    /// more than that many comments could otherwise be taken back only in part (#952).
     pub fn add_annotation_steps(&mut self, id: DocId, groups: Vec<Vec<crate::NewAnnotation>>) -> Result<usize, AnnotationStepsError> {
         let mut added = 0;
         let mut steps = 0;
         let mut failure = None;
+        let before_call = self.editing_state(id, groups.iter().map(Vec::len).sum());
         'groups: for group in groups {
+            let before_group = self.editing_state(id, group.len());
             let mut done = 0;
             for annotation in group {
                 match self.apply_reporting(id, Edit::AddAnnotation(annotation), false) {
                     Ok(_) => done += 1,
                     Err(error) => {
-                        let rolled_back = self.take_back_steps(id, done);
-                        steps += done - rolled_back;
-                        failure = Some(AnnotationStepsError { added, rolled_back: rolled_back == done, error });
+                        let rolled_back = done == 0 || self.restore_editing_state(id, before_group, done);
+                        if !rolled_back {
+                            steps += done;
+                        }
+                        failure = Some(AnnotationStepsError { added, rolled_back, error });
                         break 'groups;
                     }
                 }
@@ -181,13 +187,15 @@ impl Session {
         };
         if let Err(error) = refreshed {
             // As one edit whose refresh fails: everything this call added goes again.
-            self.take_back_steps(id, steps);
+            let rolled_back = self.restore_editing_state(id, before_call, steps);
             if let Ok(doc) = self.doc_mut(id)
                 && !matches!(guard(|| Self::refresh(doc)), Ok(Ok(())))
             {
                 Self::show_released(doc);
             }
-            return Err(AnnotationStepsError { added: 0, rolled_back: true, error });
+            // Should the state before the call be gone, say what stays in the document, so the
+            // caller doesn't add those comments a second time (#952).
+            return Err(if rolled_back { AnnotationStepsError { added: 0, rolled_back: true, error } } else { AnnotationStepsError { added, rolled_back: false, error } });
         }
         match failure {
             Some(f) => Err(f),
@@ -195,26 +203,38 @@ impl Session {
         }
     }
 
-    /// Take back the last `steps` undo steps of `id` without a redo step and without rebuilding
-    /// the view ([`Session::add_annotation_steps`] rebuilds it once). Returns how many it took.
-    fn take_back_steps(&mut self, id: DocId, steps: usize) -> usize {
-        let Ok(doc) = self.doc_mut(id) else { return 0 };
-        let mut taken = 0;
-        if let Some(editor) = doc.editor.as_mut() {
-            while taken < steps
-                && let Some((_, prev, keys, _)) = editor.undo.pop()
-            {
-                editor.cos = prev;
-                editor.keys = keys;
-                taken += 1;
-            }
-        }
-        if taken > 0 {
-            Self::adopt_keys(doc);
-            Self::sync_dirty(doc);
-            doc.generation += 1;
-        }
-        taken
+    /// The editing state of `id` before at most `adds` more undo steps, for
+    /// [`Self::restore_editing_state`]: the document and its passwords, and the oldest undo steps
+    /// those adds could push out of the list, which keeps only `MAX_UNDO` (#952). Snapshots share
+    /// unchanged data, and at most one is kept per add, so this costs no more than the adds.
+    fn editing_state(&mut self, id: DocId, adds: usize) -> Option<EditingState> {
+        let editor = self.doc_mut(id).ok()?.editor.as_ref()?;
+        let front = editor.undo[..adds.min(editor.undo.len())].to_vec();
+        Some(EditingState { cos: editor.cos.clone(), keys: editor.keys.clone(), front, len: editor.undo.len() })
+    }
+
+    /// Put `id` back to `state`, which `added` of the undo steps now in the list came after,
+    /// without a redo step and without rebuilding the view ([`Session::add_annotation_steps`]
+    /// rebuilds it once). False when there was nothing to put back, and the document stays as is.
+    fn restore_editing_state(&mut self, id: DocId, state: Option<EditingState>, added: usize) -> bool {
+        let Some(EditingState { cos, keys, mut front, len }) = state else { return false };
+        let Ok(doc) = self.doc_mut(id) else { return false };
+        let Some(editor) = doc.editor.as_mut() else { return false };
+        // The list is now the steps of `state` minus the `dropped` oldest, then the last of the
+        // `added` ones (all of them, if they alone overflow it). The steps of `state` past `front`
+        // were never dropped: `front` holds one per add.
+        let Some(pushed_out) = (len + added).checked_sub(editor.undo.len()) else { return false };
+        let dropped = pushed_out.min(len);
+        let kept = len - front.len();
+        let Some(rest) = front.len().checked_sub(dropped).and_then(|from| editor.undo.get(from..from + kept)) else { return false };
+        front.extend_from_slice(rest);
+        editor.cos = cos;
+        editor.keys = keys;
+        editor.undo = front;
+        Self::adopt_keys(doc);
+        Self::sync_dirty(doc);
+        doc.generation += 1;
+        true
     }
 
     /// Edit a PDF ▸ Edit text: make the grouped text on `page` (0-based) editable, as one undoable
@@ -955,6 +975,16 @@ fn edit_notices(edit: &Edit, prev: &pdfcraft_cos::Document, next: &pdfcraft_cos:
         }
     }
     notices
+}
+
+/// What [`Session::add_annotation_steps`] puts back when a group or its refresh fails (#952).
+struct EditingState {
+    cos: pdfcraft_cos::Document,
+    keys: crate::history::Keys,
+    /// The oldest undo steps, as many as the adds that followed could push out.
+    front: Vec<crate::history::Snapshot>,
+    /// How many undo steps there were.
+    len: usize,
 }
 
 /// Why [`Session::add_annotation_steps`] stopped: `error`, after `added` groups were added (they
