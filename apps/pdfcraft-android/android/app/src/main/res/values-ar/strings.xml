@@ -1081,6 +1081,8 @@
     <string name="text_styles_back_to_suggestions">العناوين المقترحة</string>
     <string name="text_styles_close_suggestions">إغلاق العناوين المقترحة</string>
     <string name="text_styles_levels_all">كل المستويات (%1$d)</string>
+    <string name="text_styles_open_all">افتح الكل</string>
+    <string name="text_styles_fold_all">اقفل الكل</string>
     <string name="text_styles_levels_one">المستوى 1 فقط (%1$d)</string>
     <string name="text_styles_levels_up_to">المستويات من 1 إلى %1$d (%2$d)</string>
     <string name="text_styles_levels_custom">اختيارك أنت (%1$d)</string>
