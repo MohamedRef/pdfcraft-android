@@ -27,10 +27,21 @@ val appVersionCode: Int = run {
     }
     val (major, minor, patch) = m.groupValues.subList(1, 4).map { it.toInt() }
     val pre = if (m.groupValues[4].isEmpty()) null else m.groupValues[6].toIntOrNull() ?: 1
-    require(minor < 100 && patch < 100 && (pre ?: 1) in 1..98) {
-        "pdfcraft.version $appVersion: minor and patch must be under 100, and a pre-release's number 1 to 98"
+    val base = if (major >= 2000) {
+        // Calendar version YEAR.MONTH.N (Batna, Steps and Kabar's scheme, since 2026.11.32): N counts
+        // releases; the channel (beta, stable) is the GitHub release's flag, not part of the number.
+        // 2026.11.32 -> 202611032, so the arm64 versionCode is 2026110322. ApkUpdates.updateVersionBase
+        // must compute the same number.
+        require(pre == null && minor in 1..12 && patch in 1..999) {
+            "pdfcraft.version $appVersion: a calendar version is YEAR.MONTH.N with MONTH 1 to 12, N 1 to 999 and no suffix"
+        }
+        (major * 100 + minor) * 1000 + patch
+    } else {
+        require(minor < 100 && patch < 100 && (pre ?: 1) in 1..98) {
+            "pdfcraft.version $appVersion: minor and patch must be under 100, and a pre-release's number 1 to 98"
+        }
+        ((major * 100 + minor) * 100 + patch) * 100 + (pre ?: 99)
     }
-    val base = ((major * 100 + minor) * 100 + patch) * 100 + (pre ?: 99)
     providers.gradleProperty("pdfcraft.versionCode").orNull?.let { listed ->
         require(listed.trim().toIntOrNull() == base) {
             "gradle.properties: pdfcraft.versionCode=$listed, but version $appVersion's is $base (set both before tagging)"

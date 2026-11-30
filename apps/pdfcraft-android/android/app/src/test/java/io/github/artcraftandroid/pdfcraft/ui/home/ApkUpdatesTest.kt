@@ -18,6 +18,16 @@ class ApkUpdatesTest {
         assertNull(updateVersionBase("1.0.0-preview.0"))
         assertNull(updateVersionBase("1.0.0-alpha.100"))
         assertNull(updateVersionBase("unknown"))
+        // Calendar versions: YEAR.MONTH.N, newer than every 0.0.x-beta.
+        assertEquals(202611032L, updateVersionBase("2026.11.32"))
+        assertEquals(202612001L, updateVersionBase("2026.12.1"))
+        assertTrue(updateVersionBase("2026.11.32")!! > updateVersionBase("0.0.62-beta")!!)
+        assertTrue(updateVersionBase("2026.12.1")!! > updateVersionBase("2026.11.99")!!)
+        assertNull(updateVersionBase("2026.13.1"))
+        assertNull(updateVersionBase("2026.11.0"))
+        assertNull(updateVersionBase("2026.11.1-beta"))
+        assertEquals("Beta", updateChannel("2026.11.32", prerelease = true))
+        assertEquals("Stable", updateChannel("2026.11.32"))
     }
 
     @Test fun verifiedAssetDigestMustBeSha256() {

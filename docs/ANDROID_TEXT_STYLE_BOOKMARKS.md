@@ -8,6 +8,10 @@ Choose at most nine styles in the desired heading order. Selection order defines
 
 The explicit Add action creates entries below a new “Untitled” root and preserves earlier contents. Native Undo/Redo and normal working-copy save/write-back remain in control. Private on-device reader bookmarks are separate. Closed/switched, signed, provider read-only, structurally unreadable and copying/assembly-restricted targets are refused. A stale generation is checked both in the UI/model and immediately before mutation in one serialized native command, so a queued double tap cannot append two trees from the same analysis.
 
+## Suggest headings (2026.11.32 (2026110322), [#928](https://github.com/MohamedRef/pdfcraft-android/pull/928))
+
+The v0.23.0 engine's suggested outline is offered as a **Suggest headings** button beside Analyze text styles. It runs only when tapped, never when a PDF or the screen opens. Progress shows "Finding headings: page X of Y…" with Cancel (stops between pages, adds nothing). The result lists the headings indented by level with their page, all ticked; **Add selected headings (N)** adds only the ticked ones, nested as suggested, after the existing bookmarks in one undo step. A left-out heading lifts its sub-headings one level. Headings come from the document's tags when it has them, else from text size and weight (first 5,000 pages). The style-picking flow is unchanged. Not yet tried on a device.
+
 ## Evidence and limits
 
 - Local Rust 1.99.0 native bridge regression passed: read-only style analysis, append while preserving earlier bookmarks, Undo/Redo, save to a new PDF, reopen with matching outline and unchanged source bytes.
