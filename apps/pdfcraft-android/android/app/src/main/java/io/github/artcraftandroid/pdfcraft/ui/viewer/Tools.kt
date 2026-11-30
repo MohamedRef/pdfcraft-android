@@ -906,6 +906,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     at.page, appearance, isStylus, doc.controller.inkShapeMode, prefs.penTuning,
                     dpPerPt = doc.viewer.pixelsPerPoint(at.page) / density.density,
                     pressureSetting = prefs.penPressure(inkStyle),
+                    tipSetting = prefs.penTip(inkStyle), stabilisation = prefs.penStabilisation,
                 ).also {
                     if (doc.controller.inkShapeMode == InkShapeMode.Freehand) it.pattern = prefs.penPattern(inkStyle)
                     it.dynamics?.stats?.let { stats ->
@@ -1485,7 +1486,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                         inkColorOnPaper(pen.argb, prefs.inkStyle, doc.controller.darkPaper), inkStyleOpacity(pen.opacity, prefs.inkStyle),
                         pen.width, prefs.author.ifBlank { null }, prefs.inkStyle, onDark = doc.controller.darkPaper,
                     )
-                    newInkStroke(page, appearance, isStylus, InkShapeMode.Freehand, prefs.penTuning, dpPerPt, prefs.penPressure(prefs.inkStyle)).also {
+                    newInkStroke(page, appearance, isStylus, InkShapeMode.Freehand, prefs.penTuning, dpPerPt, prefs.penPressure(prefs.inkStyle), prefs.penTip(prefs.inkStyle), prefs.penStabilisation).also {
                         it.pattern = prefs.penPattern(prefs.inkStyle)
                         it.add(at, inkSampleTimeMs, pressure)
                         strokes.add(it)
