@@ -96,7 +96,7 @@ fun AdaptiveViewer(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Uni
             Box(Modifier.weight(1f).fillMaxHeight()) { SplitLayout(vm, doc) { ViewerScreen(vm, doc, onViewerBack) } }
         }
         if (shown == ContentsPlace.Overlay) {
-            BackHandler(enabled = ctl.overlayOpen, onBack = closeOverlay)
+            BackHandler(enabled = ctl.overlayOpen && !viewerBackStandsDown(ctl.pagesOpen)) { logBack("overlay", doc); closeOverlay() }
             // a tap on the page around the panel closes it, and goes no further (#659)
             AnimatedVisibility(ctl.overlayOpen, enter = fadeIn(), exit = fadeOut()) {
                 Box(

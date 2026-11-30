@@ -121,16 +121,20 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
     }
     // the tick leaves organizing for the grid of pages; back from the grid returns to the document
     fun back() {
-        if (exporting != null) {
-            close()
-        } else if (organizing) {
-            vm.tools.organizing = false
-            selected.clear()
-        } else {
-            close()
+        when (pagesBackStep(exporting = exporting != null, organizing = organizing)) {
+            PagesBackStep.LeaveOrganizing -> {
+                vm.tools.organizing = false
+                selected.clear()
+            }
+            PagesBackStep.Close -> close()
         }
     }
-    BackHandler(onBack = ::back)
+    // the back swipe does what the top-left button does (#923). While Pages shows, the viewer's own
+    // Back handlers stand down ([viewerBackStandsDown]), so this is the one the swipe reaches.
+    BackHandler {
+        logBack("pages", doc, "organizing" to organizing, "exporting" to (exporting != null))
+        back()
+    }
     // holding and dragging moves pages, which nothing on screen shows: said the first few times (#199)
     LaunchedEffect(Unit) {
         if (exporting == null && doc.info.allowsAssembly && doc.pageCount > 1 && vm.settings.toolPrefs.takeToolHint("pages.drag")) vm.tell(text(R.string.pages_drag_hint))
@@ -402,6 +406,29 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
             onConfirm = { savingTemplate = null; vm.study.savePageAsTemplate(doc, index, name.ifBlank { doc.title }) },
         ) { io.github.artcraftandroid.pdfcraft.ui.PdfField(name, { name = it.take(60) }, stringResource(R.string.notebook_name_hint)) }
     }
+}
+
+/** What Back (the swipe or the top-left button) does on the Pages screen (#923). */
+internal enum class PagesBackStep { LeaveOrganizing, Close }
+
+/** Exporting pictures closes the grid; organizing goes back to the plain grid; the plain grid closes. */
+internal fun pagesBackStep(exporting: Boolean, organizing: Boolean): PagesBackStep = when {
+    exporting -> PagesBackStep.Close
+    organizing -> PagesBackStep.LeaveOrganizing
+    else -> PagesBackStep.Close
+}
+
+/**
+ * Whether a Back handler of the viewer under a full-screen page of its own (Pages, #923) stands
+ * down, so the swipe reaches that page's handler whatever order the handlers were added in.
+ */
+internal fun viewerBackStandsDown(pagesOpen: Boolean): Boolean = pagesOpen
+
+/** `[viewer] back handler=...`: which Back handler took the swipe or the button (#923). */
+internal fun logBack(handler: String, doc: OpenDocument?, vararg fields: Pair<String, Any?>) {
+    io.github.artcraftandroid.pdfcraft.engine.Diag.event(
+        io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "back", "handler" to handler, "doc" to doc?.diagNumber, *fields,
+    )
 }
 
 /** The buttons of the Pages screen's bar ([organizeBarItems] picks which show). */
