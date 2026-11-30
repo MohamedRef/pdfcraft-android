@@ -49,6 +49,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Gradle downloads, wrapper and build cache, keyed on the Gradle files
+          cache: gradle
 
       # the Rust release and targets rust-toolchain.toml names
       - name: Install Rust

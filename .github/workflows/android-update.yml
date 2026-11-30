@@ -164,6 +164,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Gradle downloads, wrapper and build cache, keyed on the Gradle files
+          cache: gradle
       - name: Install Rust, cargo-ndk, Android SDK and NDK
         run: |
           rustup toolchain install
@@ -295,6 +297,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Gradle downloads, wrapper and build cache, keyed on the Gradle files
+          cache: gradle
       - name: Install Rust, cargo-ndk, Android SDK and NDK
         run: |
           rustup toolchain install
