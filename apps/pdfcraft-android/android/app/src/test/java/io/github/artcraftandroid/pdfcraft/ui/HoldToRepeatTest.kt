@@ -148,4 +148,13 @@ class HoldToRepeatTest {
         // the menu stays open for more taps
         rule.onNodeWithText("Undo Add drawing").assertIsDisplayed()
     }
+
+    @Test
+    fun aTapOnTheCornerMarkOpensTheMenuEvenWithStepsToUndo() {
+        showMenuButton(3)
+        rule.onNodeWithTag(io.github.artcraftandroid.pdfcraft.ui.viewer.UNDO_MENU_CORNER_TAG).performClick()
+        rule.waitForIdle()
+        assertEquals("the corner opens the menu, it does not undo", 3, left)
+        rule.onNodeWithText("Undo Add drawing").assertIsDisplayed()
+    }
 }

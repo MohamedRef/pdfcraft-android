@@ -275,6 +275,12 @@ fun UndoMenuButton(
                 drawPath(p, tint)
             })
         }
+        // a tap on the corner mark opens the menu at any time (#945); the rest of the button undoes
+        Box(
+            Modifier.align(Alignment.BottomEnd).size(UndoMenuCornerSize)
+                .clickable(enabled = canUndo || canRedo, role = Role.Button, onClickLabel = undoOrRedo) { open = true }
+                .testTag(UNDO_MENU_CORNER_TAG),
+        )
         androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.menu) {
             UndoMenuItem(
                 undoLabel?.let { stringResource(R.string.viewer_undo_named, it) } ?: stringResource(R.string.common_undo),
@@ -287,6 +293,10 @@ fun UndoMenuButton(
         }
     }
 }
+
+/** The corner of the Undo button around its mark that opens the menu (#945): a quarter of it and a little more. */
+internal val UndoMenuCornerSize = 22.dp
+internal const val UNDO_MENU_CORNER_TAG = "undo_menu_corner"
 
 /** A row of the Undo menu (#945): a tap steps once, a hold repeats to the end; the menu stays open, and the row dims when nothing is left. */
 @Composable
