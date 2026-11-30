@@ -36,3 +36,13 @@ Before working on anything under `apps/pdfcraft-android/scan`, the Scan screens 
 The Gitar app (`gitar-bot[bot]`) reviews every pull request and adds a "Gitar" check. Its findings count as review findings: check each one against the code, then fix it in the same pull request or file an issue, as with any other review. Its check is not part of the Merge gate and stays green even when it asks for changes.
 
 Gitar must not commit. Never tick its "Apply fix" boxes and never comment `gitar auto-apply:on` (or `gitar auto-merge:on`): a Gitar commit reruns CI and changes the head the merge watcher judges. Gitar reads this file and follows it.
+
+## Gradle dependency verification (#964)
+
+`apps/pdfcraft-android/android/gradle/verification-metadata.xml` pins the SHA-256 of every plugin and library the Android build downloads. Gradle refuses a build whose download doesn't match, or that isn't listed. After changing a version in `gradle/libs.versions.toml`, a plugin, or `build.gradle.kts` dependencies, refresh it in the same pull request, from `apps/pdfcraft-android/android`:
+
+```
+./gradlew --write-verification-metadata sha256 help testDebugUnitTest --tests '*ViewerGeometryTest*' lintDebug assembleRelease -Ppdfcraft.abis=arm64-v8a
+```
+
+This runs the tasks CI runs so that everything they resolve is listed. Then delete entries for versions no longer used, and keep the hand-added macOS and Windows `aapt2` jars, which a Linux run doesn't download, at the new AGP version (sha256 of `https://dl.google.com/android/maven2/com/android/tools/build/aapt2/<version>/aapt2-<version>-{osx,windows}.jar`). Review the diff: a checksum that changed for an unchanged version is a red flag, not something to accept. Robolectric's `android-all` jars are fetched by Robolectric at test time, not by Gradle, and are not covered.
