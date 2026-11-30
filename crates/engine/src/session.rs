@@ -21,6 +21,7 @@ use crate::{
 };
 
 mod editing;
+pub use editing::AnnotationStepsError;
 mod files;
 mod save;
 mod view;

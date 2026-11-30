@@ -813,10 +813,11 @@ fn upgraded_tool_table_preserves_mobile_tools_and_adds_stable_022_schemas() {
     let tools = session.tools();
     let names: std::collections::HashSet<_> = tools.iter().map(|t| t.name.as_str()).collect();
     assert_eq!(names.len(), tools.len(), "tool names must remain unique");
-    assert_eq!(names.len(), 221);
+    assert_eq!(names.len(), 222);
     for name in [
         "photo_find_document",
         "comments_add",
+        "comment_add_steps",
         "page_margin",
         "comment_erase",
         "comment_add",

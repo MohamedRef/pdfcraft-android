@@ -982,6 +982,7 @@ impl Automation {
             "comment_erase" => self.comment_erase(&a)?,
             "comments_edit_many" => self.comments_edit_many(&a)?,
             "comments_add" => self.comments_add(&a)?,
+            "comment_add_steps" => self.comment_add_steps(&a)?,
             "comments_to_layer" => self.comments_to_layer(&a)?,
             "comment_delete" => self.comment_delete(&a)?,
             "comments_copy" => self.comments_copy(&a)?,

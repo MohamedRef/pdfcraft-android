@@ -110,6 +110,22 @@ class Engine private constructor(val session: MobileSession) {
         })
     }
 
+    /**
+     * [toolBatch] for `comment_add` as one engine call (#595): the engine's `comment_add_steps`
+     * adds each comment as its own undo step, as the commands one by one do, takes back a refused
+     * group's comments and keeps the groups before it, but rebuilds the document's view once
+     * instead of after each comment. On a book with 28,000 links each rebuild read all of them:
+     * 20 strokes took 14 s to commit. Throws [ToolBatchException] as [toolBatch] does.
+     */
+    suspend fun commentAddSteps(doc: Any?, groups: List<List<Map<String, Any?>>>): Int {
+        val out = tool("comment_add_steps", mapOf("doc" to doc, "groups" to groups))
+        val added = out.optInt("added", 0)
+        if (out.has("error")) {
+            throw ToolBatchException(added, out.optBoolean("rolled_back", false), MobileException.Command(out.optString("error")))
+        }
+        return added
+    }
+
     /** Drop native renderers and text layers. Blocking: call off the main thread (#92). */
     fun trimMemory() = session.releaseMemory()
 
