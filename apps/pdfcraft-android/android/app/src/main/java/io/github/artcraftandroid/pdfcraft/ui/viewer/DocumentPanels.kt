@@ -265,7 +265,7 @@ fun EditContentsSheet(vm: AppViewModel, doc: OpenDocument) {
     val locked = lockedReason(doc)
     PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }, maxHeightFraction = 0.85f, fill = true) {
         SheetBackHeader(stringResource(R.string.contents_edit_title), onBack = { ctl.sheet = ViewerSheet.Bookmarks }, trailing = {
-            UndoMenuButton(doc.info.undo != null, doc.info.redo != null, { vm.undo(doc) }, { vm.redo(doc) }, doc.info.undo, doc.info.redo)
+            UndoMenuButton(doc.info.undo != null, doc.info.redo != null, { vm.undo(doc) }, { vm.redo(doc) }, doc.info.undo, doc.info.redo, ready = { doc.stepsSettled() })
         })
         if (locked != null) {
             Text(locked, color = c.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))

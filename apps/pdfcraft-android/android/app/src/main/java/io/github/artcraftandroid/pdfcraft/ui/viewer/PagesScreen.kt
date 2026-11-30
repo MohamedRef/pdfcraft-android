@@ -182,7 +182,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                 }) { Text(stringResource(if (all) R.string.pages_select_none else R.string.pages_select_all), color = c.toolAccent) }
             }
             if (organizing && exporting == null) {
-                UndoMenuButton(doc.info.undo != null, doc.info.redo != null, { vm.undo(doc) }, { vm.redo(doc) }, doc.info.undoLabel, doc.info.redoLabel)
+                UndoMenuButton(doc.info.undo != null, doc.info.redo != null, { vm.undo(doc) }, { vm.redo(doc) }, doc.info.undoLabel, doc.info.redoLabel, ready = { doc.stepsSettled() })
                 Spacer(Modifier.width(6.dp))
             }
         }

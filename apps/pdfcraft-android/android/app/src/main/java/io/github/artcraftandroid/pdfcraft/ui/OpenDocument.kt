@@ -131,6 +131,12 @@ class OpenDocument(
     var widgets by mutableStateOf<List<io.github.artcraftandroid.pdfcraft.core.WidgetInfo>>(emptyList())
     var widgetsComplete by mutableStateOf(false)
 
+    /** Undo and Redo of the document's steps, one at a time (#945): each sees the history the one before left. */
+    internal val stepLock = kotlinx.coroutines.sync.Mutex()
+
+    /** No edit or Undo/Redo still on its way: a held Undo or Redo may take its next step (#945). */
+    internal fun stepsSettled(): Boolean = pendingEdits.value <= 0 && !stepLock.isLocked
+
     /** What the active tool still holds (ink being drawn), to add when the tool is left. */
     var commitTool: (() -> Unit)? = null
 

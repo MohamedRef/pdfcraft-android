@@ -123,8 +123,11 @@ internal fun Modifier.repeatWhileHeld(
     ready: () -> Boolean,
     onHeld: (Boolean) -> Unit,
     log: ((steps: Int, ended: String, pointer: String) -> Unit)? = null,
+    /** Whether a held press goes on repeating (default: while [enabled]); a press itself only needs [enabled] (#945). */
+    repeats: (() -> Boolean)? = null,
     onClick: () -> Unit,
 ): Modifier = composed {
+    val repeatsNow = androidx.compose.runtime.rememberUpdatedState(repeats)
     val enabledNow = androidx.compose.runtime.rememberUpdatedState(enabled)
     val readyNow = androidx.compose.runtime.rememberUpdatedState(ready)
     val clickNow = androidx.compose.runtime.rememberUpdatedState(onClick)
@@ -154,7 +157,7 @@ internal fun Modifier.repeatWhileHeld(
                             while (!readyNow.value()) kotlinx.coroutines.delay(16)
                             kotlinx.coroutines.delay(holdRepeatGap(n++))
                             if (!readyNow.value()) continue
-                            if (!enabledNow.value) {
+                            if (!enabledNow.value || repeatsNow.value?.invoke() == false) {
                                 ended = "end"
                                 break
                             }

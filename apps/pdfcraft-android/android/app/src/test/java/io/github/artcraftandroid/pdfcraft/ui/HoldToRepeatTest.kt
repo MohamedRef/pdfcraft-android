@@ -13,6 +13,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsDisplayed
+import io.github.artcraftandroid.pdfcraft.ui.viewer.UndoMenuButton
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -96,5 +100,61 @@ class HoldToRepeatTest {
         rule.mainClock.advanceTimeBy(2_000)
         assertEquals("nothing after the lift", afterLift, left)
         assertEquals(true, afterLift in 40..47)
+    }
+
+    private var undone by mutableIntStateOf(0)
+
+    /** The reading bar's Undo with its menu (#945): [steps] to undo, none to redo yet. */
+    private fun showMenuButton(steps: Int) {
+        left = steps
+        undone = 0
+        rule.setContent {
+            PdfcraftTheme(ThemeChoice.Light) {
+                Box(Modifier.fillMaxSize().padding(40.dp)) {
+                    UndoMenuButton(
+                        canUndo = left > 0, canRedo = undone > 0,
+                        onUndo = { if (left > 0) { left--; undone++ } },
+                        onRedo = { if (undone > 0) { undone--; left++ } },
+                        undoLabel = "Add drawing", redoLabel = "Add drawing", ready = { true },
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun theReadingBarsUndoRepeatsWhenHeldAndItsMenuItemsToo() {
+        showMenuButton(8)
+        rule.mainClock.autoAdvance = false
+        val button = rule.onNodeWithContentDescription("Undo")
+        button.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(4_000)
+        button.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals("held to the end, not a menu", 0, left)
+        assertEquals(8, undone)
+        // nothing left to undo: a tap opens the menu, and a held Redo there redoes everything
+        button.performTouchInput { down(center); up() }
+        rule.mainClock.advanceTimeBy(500)
+        val redoItem = rule.onNodeWithText("Redo Add drawing")
+        redoItem.assertIsDisplayed()
+        redoItem.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(4_000)
+        redoItem.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(500)
+        assertEquals(8, left)
+        assertEquals(0, undone)
+        // the menu stays open for more taps
+        rule.onNodeWithText("Undo Add drawing").assertIsDisplayed()
+    }
+
+    @Test
+    fun aTapOnTheCornerMarkOpensTheMenuEvenWithStepsToUndo() {
+        showMenuButton(3)
+        rule.onNodeWithTag(io.github.artcraftandroid.pdfcraft.ui.viewer.UNDO_MENU_CORNER_TAG).performClick()
+        rule.waitForIdle()
+        assertEquals("the corner opens the menu, it does not undo", 3, left)
+        rule.onNodeWithText("Undo Add drawing").assertIsDisplayed()
     }
 }

@@ -73,6 +73,7 @@ import io.github.artcraftandroid.pdfcraft.ui.Inter
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import io.github.artcraftandroid.pdfcraft.ui.PdfColors
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
+import io.github.artcraftandroid.pdfcraft.ui.repeatWhileHeld
 import kotlinx.coroutines.flow.first
 
 /** The viewer's top bar height (the reference's: 56 dp). */
@@ -150,7 +151,7 @@ fun ViewerTopBar(
         }
         if (activeTool == QuickTool.Edit) {
             Box(Modifier.weight(1f)) { ActiveToolBadge(activeTool) }
-            UndoMenuButton(canUndo, canRedo, onUndo, onRedo, undoLabel, redoLabel)
+            UndoMenuButton(canUndo, canRedo, onUndo, onRedo, undoLabel, redoLabel, undoReady)
             Spacer(Modifier.width(10.dp))
             return@Row
         }
@@ -180,7 +181,7 @@ fun ViewerTopBar(
             BarIcon(LucideIcons.Redo2, stringResource(R.string.common_redo), onRedo, enabled = canRedo, repeatWhenReady = undoReady,
                 onHoldEnded = { steps, ended, pointer -> logUndoHold("redo", steps, ended, pointer) })
         } else {
-            UndoMenuButton(canUndo, canRedo, onUndo, onRedo, undoLabel, redoLabel)
+            UndoMenuButton(canUndo, canRedo, onUndo, onRedo, undoLabel, redoLabel, undoReady)
         }
         // Contents is for reading: with a tool active the bar holds Undo and Redo instead
         if (onContents != null && !toolActive) {
@@ -226,43 +227,93 @@ private fun logUndoHold(button: String, steps: Int, ended: String, pointer: Stri
         io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "undo_hold", "button" to button, "steps" to steps, "ended" to ended, "pointer" to pointer,
     )
 
-/** Undo with a corner mark: a tap undoes at once; a long press (or a tap with only Redo left) opens the named Undo and Redo menu. */
+/**
+ * Undo with a corner mark (#945): a tap undoes at once; held, it keeps undoing until nothing is
+ * left, then it dims. With nothing left to undo a tap opens the named Undo and Redo menu, whose
+ * items also repeat while held, dim when they run out, and keep the menu open until a tap outside.
+ * [ready] says the last step is done, so a held button waits for it.
+ */
 @Composable
-fun UndoMenuButton(canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit, undoLabel: String? = null, redoLabel: String? = null) {
+fun UndoMenuButton(
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    undoLabel: String? = null,
+    redoLabel: String? = null,
+    ready: () -> Boolean,
+) {
     val c = pdfColors
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var held by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val canUndoNow = androidx.compose.runtime.rememberUpdatedState(canUndo)
     val undo = stringResource(R.string.common_undo)
     val undoOrRedo = stringResource(R.string.viewer_undo_or_redo)
     Box {
         Box(
-            Modifier.size(46.dp).combinedClickable(
-                enabled = canUndo || canRedo,
-                role = Role.Button,
-                onLongClickLabel = undoOrRedo,
-                onLongClick = { open = true },
-                onClick = { if (undoTapAction(canUndo, canRedo) == UndoTap.Undo) onUndo() else open = true },
-            ).semantics { contentDescription = undo },
+            Modifier.size(46.dp).clip(RoundedCornerShape(6.dp))
+                .background(if (held) c.pressed else androidx.compose.ui.graphics.Color.Transparent)
+                .repeatWhileHeld(
+                    enabled = canUndo || canRedo,
+                    ready = ready,
+                    onHeld = { held = it },
+                    log = { steps, ended, pointer -> logUndoHold("undo_menu_button", steps, ended, pointer) },
+                    repeats = { canUndoNow.value },
+                    onClick = { if (undoTapAction(canUndoNow.value, canRedo) == UndoTap.Undo) onUndo() else open = true },
+                ).semantics {
+                    contentDescription = undo
+                    // TalkBack reaches the named menu as an action, since a hold now repeats
+                    customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction(undoOrRedo) { open = true; true })
+                },
             contentAlignment = Alignment.Center,
         ) {
-            // the arrow dims when nothing is left to undo (#931); the corner mark stays while Redo is left
-            val dim = c.icon.copy(alpha = 0.38f)
-            Icon(LucideIcons.Undo2, null, tint = if (canUndo) c.icon else dim, modifier = Modifier.size(24.dp))
-            val markTint = if (canUndo || canRedo) c.icon else dim
+            // dimmed, arrow and mark, once nothing is left to undo (#945)
+            val tint = if (canUndo) c.icon else c.icon.copy(alpha = 0.38f)
+            Icon(LucideIcons.Undo2, null, tint = tint, modifier = Modifier.size(24.dp))
             Box(Modifier.size(6.dp).offset(x = 12.dp, y = 10.dp).drawBehind {
                 val p = Path().apply { moveTo(size.width, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close() }
-                drawPath(p, markTint)
+                drawPath(p, tint)
             })
         }
+        // a tap on the corner mark opens the menu at any time (#945); the rest of the button undoes
+        Box(
+            Modifier.align(Alignment.BottomEnd).size(UndoMenuCornerSize)
+                .clickable(enabled = canUndo || canRedo, role = Role.Button, onClickLabel = undoOrRedo) { open = true }
+                .testTag(UNDO_MENU_CORNER_TAG),
+        )
         androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.menu) {
-            androidx.compose.material3.DropdownMenuItem(
-                text = { Text(undoLabel?.let { stringResource(R.string.viewer_undo_named, it) } ?: stringResource(R.string.common_undo), color = c.text) }, enabled = canUndo,
-                leadingIcon = { Icon(LucideIcons.Undo2, null, tint = c.icon) }, onClick = { open = false; onUndo() },
+            UndoMenuItem(
+                undoLabel?.let { stringResource(R.string.viewer_undo_named, it) } ?: stringResource(R.string.common_undo),
+                LucideIcons.Undo2, canUndo, ready, "undo_menu", onUndo,
             )
-            androidx.compose.material3.DropdownMenuItem(
-                text = { Text(redoLabel?.let { stringResource(R.string.viewer_redo_named, it) } ?: stringResource(R.string.common_redo), color = c.text) }, enabled = canRedo,
-                leadingIcon = { Icon(LucideIcons.Redo2, null, tint = c.icon) }, onClick = { open = false; onRedo() },
+            UndoMenuItem(
+                redoLabel?.let { stringResource(R.string.viewer_redo_named, it) } ?: stringResource(R.string.common_redo),
+                LucideIcons.Redo2, canRedo, ready, "redo_menu", onRedo,
             )
         }
+    }
+}
+
+/** The corner of the Undo button around its mark that opens the menu (#945): a quarter of it and a little more. */
+internal val UndoMenuCornerSize = 22.dp
+internal const val UNDO_MENU_CORNER_TAG = "undo_menu_corner"
+
+/** A row of the Undo menu (#945): a tap steps once, a hold repeats to the end; the menu stays open, and the row dims when nothing is left. */
+@Composable
+private fun UndoMenuItem(text: String, icon: ImageVector, enabled: Boolean, ready: () -> Boolean, logName: String, onClick: () -> Unit) {
+    val c = pdfColors
+    var held by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val alpha = if (enabled) 1f else 0.38f
+    Row(
+        Modifier.widthIn(min = 180.dp).heightIn(min = 48.dp)
+            .background(if (held) c.pressed else androidx.compose.ui.graphics.Color.Transparent)
+            .repeatWhileHeld(enabled, ready, onHeld = { held = it }, log = { steps, ended, pointer -> logUndoHold(logName, steps, ended, pointer) }, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, null, tint = c.icon.copy(alpha = alpha), modifier = Modifier.size(24.dp))
+        Text(text, color = c.text.copy(alpha = alpha), fontSize = 16.sp)
     }
 }
 
