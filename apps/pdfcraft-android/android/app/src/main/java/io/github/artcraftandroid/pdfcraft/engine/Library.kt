@@ -59,6 +59,15 @@ data class LibraryData(
     val categories: List<DocCategory> = DocCategory.DEFAULTS,
 ) {
     fun item(uri: String) = items.firstOrNull { it.uri == uri }
+
+    /** [Library.moveItem]'s change, kept pure for tests. */
+    fun movedItem(from: String, to: String, oldName: String, name: String): LibraryData {
+        if (from == to && oldName == name) return this
+        return copy(items = items.map { i ->
+            if (i.uri != from) i
+            else i.copy(uri = to, name = name, path = i.path?.let { p -> if (p.endsWith("/$oldName")) p.dropLast(oldName.length) + name else p })
+        })
+    }
     fun category(id: String?) = id?.let { i -> categories.firstOrNull { it.id == i } }
 
     /** The library item of the file at [uri], or of the same file reached by another route ([path]). */
@@ -168,6 +177,12 @@ class Library(private val file: File) {
     fun setItem(uri: String, f: (LibraryItem) -> LibraryItem) = update { d -> d.copy(items = d.items.map { if (it.uri == uri) f(it) else it }) }
 
     fun removeItem(uri: String) = update { d -> d.copy(items = d.items.filter { it.uri != uri }) }
+
+    /**
+     * The file at [from] was renamed to [name] and is at [to] now (#912): its collections, tags,
+     * colour and category go with it, and a known path ends in the new name.
+     */
+    fun moveItem(from: String, to: String, oldName: String, name: String) = update { d -> d.movedItem(from, to, oldName, name) }
 
     /**
      * Give the file at [uri] (named [name], at [path] when known) the category [category], or

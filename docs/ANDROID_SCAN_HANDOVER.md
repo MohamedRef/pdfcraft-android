@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Rename by double-tapping the title (#912)
+
+The document title in the editor (Edit and Adjust) and on the page grid renames on a double tap (`TitleRename.java`); a single tap only shows a short hint, so a stray touch never opens the name box. With TalkBack on, TalkBack's own double tap renames. Not tried on a phone yet.
+
 ## Markup Remove marks (#864)
 
 Markup's eraser paints over the scan (Whiteout, #858), so a wrong pen line could only be undone in order or painted over. A Remove marks tool (Lucide `brush-cleaning`, the earlier scanner's name and words) now rubs away your own marks: a drag takes away every mark it comes within 14 dp of, whatever kind it is. Pen and highlighter lines and Whiteout and Smudge strokes are hit along their line plus half their width, shapes along their outline, text and stamps by their box, and an Erase rectangle anywhere inside it (`PageInk.touches`). The page under the marks is never touched. One drag is one step: it leaves a mark with effect `none` (not saved) that holds the marks it took and where each was, so one Undo puts them all back in their places (`PageInk.putBack`) and Redo takes them again. Colour and the eyedropper are off for this tool. JVM test: `MarkupRemoveTest`. Not yet seen on a phone.

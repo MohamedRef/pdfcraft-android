@@ -94,7 +94,8 @@ final class DocumentSurface {
     title.setEllipsize(android.text.TextUtils.TruncateAt.END);
     title.setFocusable(true);
     head.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
-    title.setOnClickListener(v -> rename());
+    // a double tap renames (#912)
+    TitleRename.attach(title, this::rename);
     if (multi) {
       TextView batch = label(a.getString(R.string.scan_caption_batch_edit), 12, INK);
       batch.setSingleLine(true);

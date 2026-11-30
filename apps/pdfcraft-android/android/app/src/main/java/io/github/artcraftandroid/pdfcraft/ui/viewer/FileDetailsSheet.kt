@@ -45,6 +45,8 @@ import io.github.artcraftandroid.pdfcraft.ui.SheetBackHeader
 import io.github.artcraftandroid.pdfcraft.ui.SheetDivider
 import io.github.artcraftandroid.pdfcraft.ui.SheetRow
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
+import io.github.artcraftandroid.pdfcraft.ui.infoValue
+import io.github.artcraftandroid.pdfcraft.ui.metadataChanges
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -65,7 +67,11 @@ private data class SourceProperties(
     val location: String? = null,
 )
 
-private data class Detail(val label: String, val value: String)
+/** A row of File details; [edit] is what it changes when it can be edited in place (#912): [EDIT_NAME] or a standard Info key. */
+private data class Detail(val label: String, val value: String, val edit: String? = null, val raw: String? = null)
+
+/** [Detail.edit] of the Full filename row: renaming the file. */
+private const val EDIT_NAME = "name"
 private data class DetailSection(val title: String, val rows: List<Detail>)
 
 /** The source URI is authoritative. Never present a private working-copy path or its timestamps as the original's. */
@@ -189,6 +195,8 @@ fun FileDetailsSheet(vm: AppViewModel, doc: OpenDocument) {
     var source by remember(doc) { mutableStateOf<SourceProperties?>(null) }
     var properties by remember(doc.id, doc.info.generation) { mutableStateOf<DocumentProperties?>(null) }
     var propertiesLoaded by remember(doc.id, doc.info.generation) { mutableStateOf(false) }
+    /** The row being edited in place (#912): its [Detail.edit], or null. */
+    var editing by remember(doc) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(doc.source) {
         source = withContext(Dispatchers.IO) { sourceProperties(context, doc.source) }
@@ -199,8 +207,9 @@ fun FileDetailsSheet(vm: AppViewModel, doc: OpenDocument) {
         propertiesLoaded = true
     }
 
-    val sections = remember(doc.info, source, properties, context.resources.configuration) {
-        details(context, doc, source, properties)
+    val editable = canEditDocument(doc)
+    val sections = remember(doc.info, source, properties, context.resources.configuration, editable) {
+        details(context, doc, source, properties, editable)
     }
     val copyText = remember(sections) {
         sections.joinToString("\n\n") { section ->
@@ -220,7 +229,25 @@ fun FileDetailsSheet(vm: AppViewModel, doc: OpenDocument) {
                         modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 7.dp))
                 }
                 items(section.rows) { row ->
-                    DetailValue(row, onCopy = { clipboard.setText(AnnotatedString(row.value)); vm.tell(context.getString(R.string.file_details_copied)) })
+                    when {
+                        row.edit != null && row.edit == editing && row.edit == EDIT_NAME ->
+                            InlineRename(vm, doc, onClose = { editing = null }, modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 7.dp, top = 7.dp, bottom = 7.dp))
+                        row.edit != null && row.edit == editing ->
+                            InlineInfoEdit(row, onClose = { editing = null }) { value ->
+                                vm.docTools.setDocInfo(doc, metadataChanges(mapOf(row.edit to row.raw), mapOf(row.edit to value)))
+                            }
+                        else -> DetailValue(
+                            row,
+                            onCopy = { clipboard.setText(AnnotatedString(row.value)); vm.tell(context.getString(R.string.file_details_copied)) },
+                            onEdit = row.edit?.let { key ->
+                                {
+                                    // a file that can't be renamed here says why (#912)
+                                    if (key == EDIT_NAME && vm.renameBlocked(doc) != null) { ctl.sheet = ViewerSheet.None; ctl.renaming = true }
+                                    else editing = key
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -236,7 +263,7 @@ fun FileDetailsSheet(vm: AppViewModel, doc: OpenDocument) {
 }
 
 @Composable
-private fun DetailValue(row: Detail, onCopy: () -> Unit) {
+private fun DetailValue(row: Detail, onCopy: () -> Unit, onEdit: (() -> Unit)? = null) {
     val colors = pdfColors
     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -250,6 +277,12 @@ private fun DetailValue(row: Detail, onCopy: () -> Unit) {
             }
         }
         Spacer(Modifier.width(8.dp))
+        if (onEdit != null) {
+            IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                Icon(LucideIcons.Pencil, contentDescription = stringResource(R.string.file_details_edit_value) + ": " + row.label,
+                    tint = colors.icon, modifier = Modifier.size(18.dp))
+            }
+        }
         IconButton(onClick = onCopy, modifier = Modifier.size(40.dp)) {
             Icon(LucideIcons.Copy, contentDescription = stringResource(R.string.file_details_copy_value),
                 tint = colors.icon, modifier = Modifier.size(18.dp))
@@ -257,12 +290,16 @@ private fun DetailValue(row: Detail, onCopy: () -> Unit) {
     }
 }
 
-private fun details(context: Context, doc: OpenDocument, source: SourceProperties?, props: DocumentProperties?): List<DetailSection> {
+private fun details(context: Context, doc: OpenDocument, source: SourceProperties?, props: DocumentProperties?, editable: Boolean): List<DetailSection> {
     fun label(id: Int) = context.getString(id)
     val unavailable = label(R.string.file_details_unavailable)
     fun present(value: String?): String = value?.trim()?.takeIf { it.isNotEmpty() } ?: unavailable
     fun yesNo(value: Boolean): String = if (doc.info.preparing) label(R.string.document_preparing) else label(if (value) R.string.file_details_allowed else R.string.file_details_not_allowed)
     val info = doc.info
+    fun meta(id: Int, key: String, value: String?): Detail {
+        val now = infoValue(value, props?.xmpPacket, key)
+        return Detail(label(id), present(now), edit = key.takeIf { editable }, raw = now.orEmpty())
+    }
     val geometry = pageGeometry(info.pages)
     val sizes = geometry.firstSize?.let {
         if (geometry.mixedSizes) context.getString(R.string.file_details_mixed_sizes, it) else it
@@ -274,7 +311,8 @@ private fun details(context: Context, doc: OpenDocument, source: SourcePropertie
         else -> label(R.string.file_details_mixed)
     }
     val docSection = DetailSection(label(R.string.file_details_file_section), listOf(
-        Detail(label(R.string.file_details_name), present(source?.name ?: doc.name)),
+        // the name can be changed here (#912); renameOpen says when the file can't be
+        Detail(label(R.string.file_details_name), present(source?.name ?: doc.name), edit = EDIT_NAME.takeIf { doc.source != null }),
         Detail(label(R.string.file_details_type), present(source?.mimeType ?: "application/pdf")),
         Detail(label(R.string.file_details_size), formatSize(source?.size ?: info.fileSize.toLong())),
         Detail(label(R.string.file_details_location), present(source?.location ?: doc.source?.toString())),
@@ -282,10 +320,11 @@ private fun details(context: Context, doc: OpenDocument, source: SourcePropertie
         Detail(label(R.string.file_details_fs_modified), present(displayDate(source?.modified))),
     ))
     val pdfMeta = DetailSection(label(R.string.file_details_metadata_section), listOf(
-        Detail(label(R.string.file_details_pdf_title), present(info.title)),
-        Detail(label(R.string.file_details_author), present(info.author)),
-        Detail(label(R.string.file_details_subject), present(info.subject)),
-        Detail(label(R.string.file_details_keywords), present(info.keywords)),
+        // Title, Author, Subject and Keywords: the Info dictionary's or else the XMP's, editable here (#912)
+        meta(R.string.file_details_pdf_title, "Title", info.title),
+        meta(R.string.file_details_author, "Author", info.author),
+        meta(R.string.file_details_subject, "Subject", info.subject),
+        meta(R.string.file_details_keywords, "Keywords", info.keywords),
         Detail(label(R.string.file_details_creator), present(info.creator)),
         Detail(label(R.string.file_details_producer), present(info.producer)),
         Detail(label(R.string.file_details_pdf_created), present(pdfDateLabel(props?.creationDate) ?: xmpDate(props?.xmpPacket, "CreateDate"))),
@@ -316,4 +355,27 @@ private fun details(context: Context, doc: OpenDocument, source: SourcePropertie
         add(Detail(label(R.string.file_details_xmp), present(props?.xmpPacket)))
     }
     return listOf(docSection, pdfMeta, document, DetailSection(label(R.string.file_details_advanced_section), advanced))
+}
+
+/** A metadata row of File details turned into a field where it is (#912): Save sets the entry, empty removes it. */
+@Composable
+private fun InlineInfoEdit(row: Detail, onClose: () -> Unit, onSave: (String) -> Unit) {
+    val colors = pdfColors
+    var value by remember(row) { mutableStateOf(row.raw.orEmpty()) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val save = { onClose(); if (value.trim() != row.raw.orEmpty().trim()) onSave(value) }
+    Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 7.dp, top = 7.dp, bottom = 7.dp)) {
+        Text(row.label, color = colors.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            io.github.artcraftandroid.pdfcraft.ui.PdfField(
+                value, { value = it.take(2000) }, stringResource(R.string.properties_not_set), modifier = Modifier.weight(1f), focus = focus,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }),
+            )
+            Spacer(Modifier.width(4.dp))
+            io.github.artcraftandroid.pdfcraft.ui.BarIcon(LucideIcons.X, stringResource(R.string.common_cancel), onClose)
+            io.github.artcraftandroid.pdfcraft.ui.BarIcon(LucideIcons.Check, stringResource(R.string.common_save), { save() }, tint = colors.accent)
+        }
+    }
 }
