@@ -12,6 +12,7 @@ workspace = true
 rten-tensor = "0.26.0"
 rten = { version = "0.26.0", default-features = false, features = ["onnx_format"] }
 craft-docpath = { workspace = true }
+craft-font-catalog = { workspace = true }
 craft-image-codecs = { workspace = true }
 pdfcraft-measure = { workspace = true }
 image = { version = "0.25", default-features = false }
