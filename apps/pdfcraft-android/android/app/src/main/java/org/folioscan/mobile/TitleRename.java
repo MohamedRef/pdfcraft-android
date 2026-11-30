@@ -11,8 +11,8 @@ import android.widget.Toast;
 
 /**
  * The scanner's document title renames on a double tap, not a single one, so a stray touch
- * never opens the name box (#912). A single tap says how; with TalkBack on, its own double tap
- * (a click) renames, since TalkBack takes the screen's taps itself.
+ * never opens the name box (#912). A single tap says how. Any click that is not a touch (TalkBack's
+ * double tap, a keyboard's Enter, Switch Access, Voice Access) renames at once (#959).
  */
 final class TitleRename {
   private TitleRename() {}
@@ -40,17 +40,27 @@ final class TitleRename {
                 return true;
               }
             });
+    // set while the touch listener's own performClick runs, so that click is told apart (#959)
+    boolean[] fromTouch = {false};
     title.setOnTouchListener(
         (v, event) -> {
           if (touchExploring(context)) return false;
           boolean handled = detector.onTouchEvent(event);
-          if (event.getActionMasked() == MotionEvent.ACTION_UP) v.performClick();
+          if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+            fromTouch[0] = true;
+            try {
+              v.performClick();
+            } finally {
+              fromTouch[0] = false;
+            }
+          }
           return handled;
         });
-    // reached only by TalkBack (or a keyboard): the touch listener takes plain taps
+    // TalkBack, a keyboard's Enter, Switch Access and Voice Access click without a touch: they
+    // rename; the plain tap's click is left to the gesture detector above (#959)
     title.setOnClickListener(
         v -> {
-          if (touchExploring(context)) rename.run();
+          if (!fromTouch[0]) rename.run();
         });
     title.setFocusable(true);
   }
