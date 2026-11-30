@@ -13,7 +13,10 @@ import kotlinx.coroutines.withContext
  * plain jump.
  */
 fun AppViewModel.goToHeading(doc: OpenDocument, page: Int, title: String?, top: Float?) {
-    doc.viewer.goToPage(page, top)
+    val v = doc.viewer
+    v.goToPage(page, top)
+    // where the jump left the view: if it moves before the words are found, the reader moved on
+    val landed = Triple(v.scrollX, v.scrollY, v.zoom)
     val queries = headingQueries(title)
     if (queries.isEmpty()) return
     val eng = engine ?: return
@@ -29,13 +32,18 @@ fun AppViewModel.goToHeading(doc: OpenDocument, page: Int, title: String?, top: 
         }.getOrDefault(emptyList())
         val pick = nearestHeadingHit(rects, top)
         // The lookup can wait behind a running search on the text thread: by then the reader may
-        // have switched documents, scrolled to another page or gone back from the jump, and a
-        // late flash must not pull them back.
-        if (pick < 0 || document !== doc || doc.viewer.currentPage != page) return@launch
+        // have switched documents, scrolled or gone back from the jump, and a late flash must not
+        // pull them back. The view's own position tells, not the current page, which for a
+        // heading low on its page or in a spread can be the page beside it.
+        if (pick < 0 || document !== doc || !viewStayed(landed, Triple(v.scrollX, v.scrollY, v.zoom))) return@launch
         val box = boundingRect(rects[pick]) ?: return@launch
         flashRegion(doc, page, box)
     }
 }
+
+/** The view is where the jump left it, give or take a pixel of rounding. */
+internal fun viewStayed(landed: Triple<Float, Float, Float>, now: Triple<Float, Float, Float>): Boolean =
+    kotlin.math.abs(landed.first - now.first) < 1f && kotlin.math.abs(landed.second - now.second) < 1f && landed.third == now.third
 
 /**
  * What to look for on the page (#948): the title with its spaces tidied, then its first five

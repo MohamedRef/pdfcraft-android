@@ -29,4 +29,10 @@ class HeadingFlashTest {
         assertArrayEquals(floatArrayOf(10f, 100f, 300f, 130f), boundingRect(floatArrayOf(20f, 100f, 300f, 112f, 10f, 118f, 120f, 130f)), 0f)
         assertNull(boundingRect(floatArrayOf(1f, 2f)))
     }
+
+    @Test fun theFlashWaitsOnlyWhileTheViewStaysWhereTheJumpLeftIt() {
+        assertEquals(true, viewStayed(Triple(0f, 1200f, 1f), Triple(0.4f, 1200.5f, 1f)))
+        assertEquals(false, viewStayed(Triple(0f, 1200f, 1f), Triple(0f, 900f, 1f)))
+        assertEquals(false, viewStayed(Triple(0f, 1200f, 1f), Triple(0f, 1200f, 2f)))
+    }
 }
