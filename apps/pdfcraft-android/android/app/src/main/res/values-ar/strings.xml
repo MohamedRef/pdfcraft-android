@@ -1068,7 +1068,7 @@
     <string name="text_styles_creating">جارٍ إنشاء فهرس PDF…</string>
     <string name="text_styles_created">أُضيفت إشارات العناوين المرجعية. يمكن التراجع عن هذا التغيير.</string>
     <string name="text_styles_unavailable">لا يمكن إنشاء الفهرس: تغيّر ملف PDF، أو هو مغلق أو موقّع أو للقراءة فقط، أو يمنع النسخ أو تجميع المستند. استخدم نسخة قابلة للتعديل وحلّل مرة أخرى.</string>
-    <string name="text_styles_suggest_hint">أو اضغط „اقتراح العناوين“: يجد التطبيق العناوين من حجم النص وسُمكه، أو من وسوم المستند. ألغِ تحديد ما لا تريده، ويُضاف الباقي بعد الإشارات المرجعية الحالية.</string>
+    <string name="text_styles_suggest_hint">أو اضغط „اقتراح العناوين“: ألغِ تحديد ما لا تريده، ويُضاف الباقي بعد الإشارات المرجعية الحالية.</string>
     <string name="text_styles_suggest">اقتراح العناوين</string>
     <string name="text_styles_suggesting">جارٍ البحث عن العناوين…</string>
     <string name="text_styles_suggesting_page">جارٍ البحث عن العناوين: الصفحة %1$d من %2$d…</string>

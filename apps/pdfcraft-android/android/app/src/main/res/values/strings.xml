@@ -1570,7 +1570,7 @@
     <string name="text_styles_creating">Creating PDF contents…</string>
     <string name="text_styles_created">Heading bookmarks added. This change can be undone.</string>
     <string name="text_styles_unavailable">Cannot create contents: the PDF changed, is closed, signed, read-only, or restricts copying or document assembly. Use an editable copy and analyze again.</string>
-    <string name="text_styles_suggest_hint">Or tap Suggest headings: the app finds headings from the size and weight of the text, or from the document\'s tags. Untick any you don\'t want; the rest go after the existing bookmarks.</string>
+    <string name="text_styles_suggest_hint">Or tap Suggest headings: untick any you don\'t want, and the rest go after the existing bookmarks.</string>
     <string name="text_styles_suggest">Suggest headings</string>
     <string name="text_styles_suggesting">Finding headings…</string>
     <string name="text_styles_suggesting_page">Finding headings: page %1$d of %2$d…</string>
