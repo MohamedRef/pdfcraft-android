@@ -488,10 +488,22 @@ impl Document {
     /// headings or else from how its text looks. `None` when the document doesn't allow copying
     /// (the titles are its text) or can't be read for editing.
     pub fn suggest_outline(&self) -> Option<crate::suggest_outline::OutlineSuggestion> {
+        self.suggest_outline_watched(|_, _| true).ok()
+    }
+
+    /// Android adaptation (suggested bookmarks): [`Self::suggest_outline`] read page by page, so
+    /// a long book can say how far it is and stop: `step(done, pages)` is told before each page.
+    /// `Err(None)` when the document can't be read for editing or doesn't allow copying (the
+    /// titles are its text), `Err(Some(Cancelled))` when `step` said stop.
+    pub fn suggest_outline_watched(
+        &self,
+        step: impl FnMut(usize, usize) -> bool,
+    ) -> Result<crate::suggest_outline::OutlineSuggestion, Option<EditError>> {
         if !self.allows_copying() {
-            return None;
+            return Err(None);
         }
-        self.editor.as_ref().map(|e| crate::suggest_outline::suggest(&e.cos))
+        let e = self.editor.as_ref().ok_or(None)?;
+        crate::suggest_outline::suggest_watched(&e.cos, step).ok_or(Some(EditError::Cancelled))
     }
 
     /// Edit a PDF ▸ Edit text: the lines of existing text on `page` (0-based).

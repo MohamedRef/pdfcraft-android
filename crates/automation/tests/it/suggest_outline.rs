@@ -155,3 +155,36 @@ fn a_suggestion_is_renested_through_children_not_levels() {
     let tool = pdfcraft_automation::tools().into_iter().find(|t| t.name == "bookmark_suggest").unwrap();
     assert!(tool.description.contains("children") && !tool.description.contains("levels or"), "{}", tool.description);
 }
+
+/// Android adaptation (suggested bookmarks): a job watch is told each page read for the layout
+/// (`reading`, before each page, with how many are read), a watched suggestion is the unwatched
+/// one, and a stop between pages suggests nothing and changes nothing.
+#[test]
+fn a_job_watch_follows_the_pages_read_and_can_stop_the_suggestion() {
+    use pdfcraft_automation::JobStep;
+    use std::sync::{Arc, Mutex};
+    let dir = tmp("watched");
+    std::fs::write(dir.join("report.pdf"), report_pdf()).unwrap();
+    let mut a = Automation::new().with_root(&dir).unwrap();
+    let doc = ok(&mut a, "doc_open", json!({ "path": "report.pdf" }))["doc"].as_u64().unwrap();
+    let plain = ok(&mut a, "bookmark_suggest", json!({ "doc": doc }));
+
+    let seen: Arc<Mutex<Vec<JobStep>>> = Arc::default();
+    let log = seen.clone();
+    a.set_job_watch(Some(Arc::new(move |s| {
+        log.lock().unwrap().push(s);
+        true
+    })));
+    let watched = ok(&mut a, "bookmark_suggest", json!({ "doc": doc }));
+    a.set_job_watch(None);
+    assert_eq!(watched, plain, "watching changes nothing in the suggestion");
+    let steps: Vec<(&str, usize, usize)> = seen.lock().unwrap().iter().map(|s| (s.stage, s.done, s.total)).collect();
+    assert_eq!(steps, [("reading", 0, 2), ("reading", 1, 2)]);
+
+    // A stop before the second page: cancelled, and no bookmark was added.
+    a.set_job_watch(Some(Arc::new(|s: JobStep| s.done < 1)));
+    let e = a.call("bookmark_suggest", &json!({ "doc": doc })).unwrap_err();
+    a.set_job_watch(None);
+    assert!(e.to_string().contains("cancelled"), "{e}");
+    assert_eq!(ok(&mut a, "bookmark_list", json!({ "doc": doc }))["bookmarks"], json!([]));
+}

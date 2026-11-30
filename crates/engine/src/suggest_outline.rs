@@ -13,7 +13,7 @@ use pdfcraft_a11y::TextBlock;
 use pdfcraft_cos::Document;
 use pdfcraft_organize::{OutlineEntry, OutlineNode};
 
-use crate::text_style_bookmarks::{Line, MAX_BOOKMARKS, MAX_TITLE_CHARS, SIZE_TOLERANCE, read_lines};
+use crate::text_style_bookmarks::{Line, MAX_BOOKMARKS, MAX_TITLE_CHARS, SIZE_TOLERANCE, read_lines_watched};
 
 /// Blocks looked back over for one a line continues: a heading's next line can come after lines
 /// of other columns on the same row.
@@ -98,14 +98,28 @@ pub(crate) fn structure_entries(doc: &Document) -> (Vec<OutlineEntry>, bool) {
 /// first [`MAX_PAGES`](crate::text_style_bookmarks::MAX_PAGES) pages' text. Empty when neither
 /// finds a heading.
 pub fn suggest(doc: &Document) -> OutlineSuggestion {
+    suggest_watched(doc, |_, _| true).unwrap_or_else(|| OutlineSuggestion {
+        source: OutlineSource::Layout,
+        entries: Vec::new(),
+        pages: 0,
+        pages_read: 0,
+        truncated: true,
+    })
+}
+
+/// Android adaptation (suggested bookmarks): [`suggest`] with the layout's text read page by page,
+/// so a long book can say how far it is and stop. `step(done, pages)` is told before each page is
+/// read; when it says `false` the reading stops and this gives `None`. Tagged headings are read
+/// without steps. [`suggest`] is this never stopped, so the suggestion is the same.
+pub fn suggest_watched(doc: &Document, step: impl FnMut(usize, usize) -> bool) -> Option<OutlineSuggestion> {
     let pages = pdfcraft_organize::page_count(doc).unwrap_or(0);
     let (tagged, cut) = structure_entries(doc);
     if !tagged.is_empty() {
-        return OutlineSuggestion { source: OutlineSource::Structure, entries: tagged, pages, pages_read: pages, truncated: cut };
+        return Some(OutlineSuggestion { source: OutlineSource::Structure, entries: tagged, pages, pages_read: pages, truncated: cut });
     }
-    let (lines, pages_read) = read_lines(doc);
+    let (lines, pages_read) = read_lines_watched(doc, step)?;
     let (entries, capped) = inferred(lines);
-    OutlineSuggestion { source: OutlineSource::Layout, entries, pages, pages_read, truncated: cut || capped || pages_read < pages }
+    Some(OutlineSuggestion { source: OutlineSource::Layout, entries, pages, pages_read, truncated: cut || capped || pages_read < pages })
 }
 
 /// Lines in one style, one after another down a page.

@@ -65,7 +65,17 @@ impl Automation {
         // The titles are the document's text, as text_lines is.
         let doc = self.doc_to_copy(a)?;
         let id = doc.id.0;
-        let s = doc.suggest_outline().ok_or_else(|| failed(format!("document {id} can't be read for editing")))?;
+        // Android adaptation (suggested bookmarks): the pages are read one by one, each told to
+        // the job watch (`reading`) with a stop between pages; a stop suggests nothing.
+        let watch = self.job_watch.clone();
+        let s = doc
+            .suggest_outline_watched(|done, total| {
+                watch.as_ref().is_none_or(|w| w(crate::JobStep { stage: "reading", done, total, fraction: Self::part(done, total), attempt: 1 }))
+            })
+            .map_err(|e| match e {
+                Some(e) => failed(e),
+                None => failed(format!("document {id} can't be read for editing")),
+            })?;
         let source = match s.source {
             pdfcraft_engine::suggest_outline::OutlineSource::Structure => "structure",
             pdfcraft_engine::suggest_outline::OutlineSource::Layout => "layout",
