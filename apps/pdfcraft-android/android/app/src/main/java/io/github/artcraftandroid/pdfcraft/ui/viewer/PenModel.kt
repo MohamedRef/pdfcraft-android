@@ -32,6 +32,11 @@ import kotlin.math.pow
  *   axis, held at [ovalAngleDeg] (on the page, clockwise as seen). A line along the long axis is
  *   thin and one across it thick, as a fountain pen's or a brush's nib writes, drawn and saved the
  *   same ([InkNib]). The widths above are then the oval's long axis.
+ * - [tiltNib] is how much the pen's lean lays an oval tip down (#893), as a brush lies on the paper
+ *   the way the pen leans: the tip's long axis turns to the way the pen points and the tip gets
+ *   flatter, up to [oval], the further it leans ([penLeanNib]). Read once as the pen comes down and
+ *   kept for the stroke, so the line under the pen is the saved one. Nothing for a finger or a pen
+ *   that does not report its lean.
  *
  * The chosen width is the width of ordinary writing: every pen's range sits around 1, so a pen set
  * to 2 pt writes about 2 pt wide and gets thinner and thicker from there. Whatever the dials say,
@@ -56,6 +61,7 @@ internal data class PenDials(
     val widthSlope: Float = PEN_MAX_WIDTH_SLOPE,
     val oval: Float = 1f,
     val ovalAngleDeg: Float = 0f,
+    val tiltNib: Float = 0f,
 ) {
     /** The same dials kept inside their slider ranges, so a stored value can never break a stroke. */
     fun sanitized(): PenDials {
@@ -79,6 +85,7 @@ internal data class PenDials(
             widthSlope = widthSlope.ok(0.1f, 4f, PEN_MAX_WIDTH_SLOPE),
             oval = oval.ok(PEN_MIN_OVAL, 1f, 1f),
             ovalAngleDeg = ovalAngleDeg.ok(-90f, 90f, 0f),
+            tiltNib = tiltNib.ok(0f, 1f, 0f),
         )
     }
 
@@ -125,7 +132,8 @@ internal data class PenDials(
             // nearly the fountain pen's line for a light hand)
             // (#896) a rounder oval than the fountain pen's, a little less slanted; the old range
             // 0.3…2.4 over the square root of the oval again
-            InkStyle.Brush -> PenDials(0.45f, 3.6f, curve = 1.8f, speedThin = 0.3f, taperStart = 2f, taperEnd = 3f, dampingMs = 25f, smoothing = 0.5f, oval = 0.45f, ovalAngleDeg = -30f)
+            // (#893) leaning the pen lays the oval along the way the pen points, as a brush lies down
+            InkStyle.Brush -> PenDials(0.45f, 3.6f, curve = 1.8f, speedThin = 0.3f, taperStart = 2f, taperEnd = 3f, dampingMs = 25f, smoothing = 0.5f, oval = 0.45f, ovalAngleDeg = -30f, tiltNib = 1f)
             // graphite: lighter and grainier at a light touch, broader and lighter when leaned
             InkStyle.Pencil -> PenDials(0.8f, 1.1f, smoothing = 0.3f, densityMin = 0.35f, densityMax = 0.9f, tilt = 1f)
             // the marker keeps one width (its own factor), whatever the pen does
@@ -133,6 +141,42 @@ internal data class PenDials(
         }
     }
 }
+
+/**
+ * [d] with its oval tip laid down by the pen's lean (#893, [PenDials.tiltNib]): [leanRad] is how far
+ * the pen leans from upright and [pointingRad] the way it points on the screen (Android's
+ * AXIS_ORIENTATION: 0 up, π/2 right; the tip's long axis is the same line either way it points).
+ *
+ * Upright the tip is round; leaning [PEN_LEAN_FULL_DEG] or more it is as flat as [PenDials.oval],
+ * its long axis along the pen. Below [PEN_LEAN_TURN_DEG] the way it points is too unsteady to
+ * follow and the dial's angle stays. The widths are the long axis, so they are scaled by the square
+ * root of the change of roundness: the line keeps its weight as the tip changes shape, as the
+ * oval's own widths do ([PenDials.ovalGrow]). [d] as it is for a pen that does not lean it, does not
+ * report its lean, or has a round tip. papercraft (MIT OR Apache-2.0, `crates/paint/src/dynamics.rs`,
+ * the brush pen) turns and flattens its brush by the lean the same way, per point.
+ */
+internal fun penLeanNib(d: PenDials, leanRad: Float, pointingRad: Float): PenDials {
+    if (!(d.tiltNib > 0f) || !leanRad.isFinite() || !pointingRad.isFinite()) return d
+    val oval = d.oval.takeIf { it.isFinite() }?.coerceIn(PEN_MIN_OVAL, 1f) ?: return d
+    if (oval >= 1f - 1e-3f) return d
+    val leanDeg = Math.toDegrees(leanRad.toDouble()).toFloat()
+    if (leanDeg < PEN_LEAN_TURN_DEG) return d
+    val k = d.tiltNib.coerceIn(0f, 1f) * (leanDeg / PEN_LEAN_FULL_DEG).coerceIn(0f, 1f)
+    val round = (1f - (1f - oval) * k).coerceIn(oval, 1f)
+    // the pen pointing up the screen (0) lies along -90° on the page, pointing right (π/2) along 0°
+    var angle = (Math.toDegrees(pointingRad.toDouble()).toFloat() - 90f) % 180f
+    if (angle > 90f) angle -= 180f
+    if (angle < -90f) angle += 180f
+    val grow = kotlin.math.sqrt(oval / round)
+    val lo = (d.minScale * grow).coerceAtMost(PEN_MAX_SCALE)
+    return d.copy(minScale = lo, maxScale = (d.maxScale * grow).coerceIn(lo, PEN_MAX_SCALE), oval = round, ovalAngleDeg = angle)
+}
+
+/** Leaning less than this (degrees from upright), the pen's lean leaves the tip as the dials hold it (#893). */
+internal const val PEN_LEAN_TURN_DEG = 12f
+
+/** Leaning this far (degrees) or more, the tip is as flat as the dials' oval (#893); the owner writes at 41°–50°. */
+internal const val PEN_LEAN_FULL_DEG = 50f
 
 /**
  * A pen's Pressure setting (#608, in the pen's popover) is how much its line answers pressure, 0…1.
@@ -272,6 +316,8 @@ internal class PenStrokeStats(
     val dpPerPt: Float = 1f,
     /** The pen's Pressure setting the stroke was drawn with (#608). */
     val pressureSetting: Float = PEN_PRESSURE_DEFAULT,
+    /** The way the pen pointed as it came down, in degrees (Android's orientation), when it laid the tip down (#893). */
+    val pointingDeg: Float? = null,
 ) {
     val pressures = FloatSampleList()
     /** The raw sensor pressures (pen only), for the pressure range measurement. */

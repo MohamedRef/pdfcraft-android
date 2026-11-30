@@ -63,7 +63,7 @@ class OvalNibTest {
         val d = PenDials.default(InkStyle.Brush)
         assertEquals(d, penDialsOf(d.toList()).sanitized())
         // dials stored before the oval read as a round tip
-        assertNull(penDialsOf(d.toList().dropLast(2)).sanitized().inkNib)
+        assertNull(penDialsOf(d.toList().dropLast(3)).sanitized().inkNib)
         // an oval tip alone still draws as a pressure outline
         assertTrue(PenDials(1f, 1f, oval = 0.5f).varies)
     }
