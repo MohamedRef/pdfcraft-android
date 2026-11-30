@@ -303,8 +303,9 @@ final class EditorSurface {
     if (screen == EDIT || screen == ADJUST) {
       title.setPaintFlags(title.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
       title.setContentDescription(a.getString(R.string.scan_caption_rename_document));
-      title.setOnClickListener(
-          v ->
+      TitleRename.attach(
+          title,
+          () ->
               a.input(
                   a.getString(R.string.scan_caption_document_name),
                   a.store.title(page.doc),

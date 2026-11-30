@@ -105,8 +105,16 @@ fun MoreSheet(vm: AppViewModel, doc: OpenDocument) {
         }
     }
     PdfSheet(onDismiss = ::close, maxHeightFraction = fraction, topReserve = top) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        // a tap on the name and date turns the name into a field right here (#912)
+        var renaming by remember(doc) { mutableStateOf(false) }
+        if (renaming) InlineRename(vm, doc, onClose = { renaming = false }, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 14.dp))
+        else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                    .clickable(onClickLabel = stringResource(R.string.rename_open_action), role = androidx.compose.ui.semantics.Role.Button) {
+                        if (vm.renameBlocked(doc) == null) renaming = true else { close(); ctl.renaming = true }
+                    },
+            ) {
                 Text(doc.title, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -118,6 +126,9 @@ fun MoreSheet(vm: AppViewModel, doc: OpenDocument) {
                     )
                 }
             }
+            // Share up here at every width, where the owner looks for it (#916); on a narrow window the
+            // top bar gives its place to Contents (#647)
+            BarIcon(LucideIcons.Share2, stringResource(R.string.common_share), { ctl.sheet = ViewerSheet.Share }, size = 40.dp)
             // the shortcut to Print, the same as its row below (#526)
             BarIcon(LucideIcons.Printer, stringResource(R.string.sheet_print), { close(); vm.docTools.openPrintOptions(doc) }, size = 40.dp)
             BarIcon(LucideIcons.Star, stringResource(if (starred) R.string.sheet_remove_star else R.string.sheet_add_star), { vm.settings.toggleStar(doc) },
@@ -176,10 +187,7 @@ fun MoreSheet(vm: AppViewModel, doc: OpenDocument) {
             MoreHeading(stringResource(R.string.sheet_group_file))
             // the document's category, one tap here (#560)
             doc.source?.let { src -> io.github.artcraftandroid.pdfcraft.ui.home.CategoryChooser(vm, src.toString(), doc.info.name, "viewer_sheet") }
-            // on a narrow window the top bar gives Share's place to Contents (#647): Share is here
-            if (!topBarHoldsShare(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)) {
-                SheetRow(LucideIcons.Share2, stringResource(R.string.common_share), { ctl.sheet = ViewerSheet.Share })
-            }
+            // Share is in the heading, beside Print and Star, at every width (#916)
             SaveRows(
                 saveState(doc), onSave = { close(); vm.saveNow(doc, trigger = "save_menu") }, onSaveCopy = { close(); vm.sharing.saveCopyAs(doc) },
                 onSaveDownloads = if (doc.onlyInApp) ({ close(); vm.sharing.saveToDownloads(doc) }) else null,

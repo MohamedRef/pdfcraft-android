@@ -39,6 +39,7 @@ import io.github.artcraftandroid.pdfcraft.ui.PdfDialog
 import io.github.artcraftandroid.pdfcraft.ui.PdfField
 import io.github.artcraftandroid.pdfcraft.ui.SheetRow
 import io.github.artcraftandroid.pdfcraft.ui.customKeyValid
+import io.github.artcraftandroid.pdfcraft.ui.infoValue
 import io.github.artcraftandroid.pdfcraft.ui.metadataChanges
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import io.github.artcraftandroid.pdfcraft.ui.percentFromReply
@@ -79,8 +80,13 @@ fun FileDetailsTools(vm: AppViewModel, doc: OpenDocument, properties: DocumentPr
 private fun EditPropertiesDialog(vm: AppViewModel, doc: OpenDocument, properties: DocumentProperties?, onDismiss: () -> Unit) {
     val c = pdfColors
     val info = doc.info
+    // what the file has now, the Info dictionary's or else its XMP's (#912), ready to change
+    val xmp = properties?.xmpPacket
     val before = remember {
-        mapOf("Title" to info.title, "Author" to info.author, "Subject" to info.subject, "Keywords" to info.keywords) +
+        mapOf(
+            "Title" to infoValue(info.title, xmp, "Title"), "Author" to infoValue(info.author, xmp, "Author"),
+            "Subject" to infoValue(info.subject, xmp, "Subject"), "Keywords" to infoValue(info.keywords, xmp, "Keywords"),
+        ) +
             properties?.customMetadata.orEmpty().associate { it.name to it.value }
     }
     val values = remember { mutableStateListOf<Pair<String, String>>().apply { before.forEach { (k, v) -> add(k to (v ?: "")) } } }
@@ -104,7 +110,8 @@ private fun EditPropertiesDialog(vm: AppViewModel, doc: OpenDocument, properties
         Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
             values.forEachIndexed { i, (k, v) ->
                 Text(labels[k] ?: k, color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = if (i == 0) 0.dp else 8.dp, bottom = 4.dp))
-                PdfField(v, { values[i] = k to it.take(2000) }, labels[k] ?: k)
+                // an empty field says the file has no value, not that it was left unfilled (#912)
+                PdfField(v, { values[i] = k to it.take(2000) }, stringResource(R.string.properties_not_set))
             }
             Text(stringResource(R.string.properties_add_custom), color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
             PdfField(newKey, { newKey = it.take(64) }, stringResource(R.string.properties_custom_name), error = !newKeyOk)

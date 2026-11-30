@@ -745,6 +745,57 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (document === doc) tell(text(R.string.lent_file_changed), text(R.string.lent_file_open_again)) { openChangedAgain(doc) }
     }
 
+    /**
+     * Why the open [doc] can't be renamed where it is, or null when it can (#912): a file only in
+     * PdfCraft (sent from a chat or mail app, #881), one the app may only read, or one another
+     * app cut short (#476).
+     */
+    internal fun renameBlocked(doc: OpenDocument): Int? = when {
+        doc.source == null -> R.string.rename_open_no_file
+        doc.onlyInApp -> R.string.rename_open_only_in_app
+        !doc.writable -> R.string.rename_open_read_only
+        doc.lentChanged -> R.string.msg_rename_not_here
+        else -> null
+    }
+
+    /**
+     * Rename the open [doc]'s file to [newName] (#912), as the top bar's name, the ⋮ sheet and
+     * File details do: its changes are saved and it closes, the file is renamed with Home's
+     * rename ([HomeController.renameSource]), and it opens again where it was. A rename that
+     * fails opens the original again and says why.
+     */
+    fun renameOpen(doc: OpenDocument, newName: String) {
+        val eng = engine ?: return
+        val src = doc.source ?: return
+        renameBlocked(doc)?.let { tell(text(it)); return }
+        val name = DocumentFiles.safeName(newName.trim())
+        if (name == doc.name) return
+        if (doc.controller.tool != ViewerTool.None) leaveTool(doc)
+        viewModelScope.launch {
+            var closed = false
+            openMutex.withLock {
+                if (document !== doc || readOnlyPrompt != null || resolvingReadOnly) return@withLock
+                noteTaking.closeLecturePlayback()
+                study.pauseStudy()
+                study.studyDoc = null
+                // the changes reach the file first: a rename never leaves them behind
+                if (!saveAndClose(eng, doc)) {
+                    fail(text(R.string.rename_open_save_first))
+                    return@withLock
+                }
+                document = null
+                tabs.closed(doc)
+                closed = true
+            }
+            if (!closed) return@launch
+            val result = runCatching { home.renameSource(src, doc.name, name) }
+            Diag.event(DiagArea.Viewer, "rename_open", "doc" to doc.diagNumber, "renamed" to result.isSuccess)
+            refreshRecents()
+            open(result.getOrDefault(src), doc.password, doc.fromOtherApp)
+            result.onSuccess { tell(text(R.string.msg_renamed, name)) }.onFailure { fail(it.userMessage) }
+        }
+    }
+
     /** Close [doc] without saving and open its original again, as it is now (#476). */
     private fun openChangedAgain(doc: OpenDocument) {
         val eng = engine ?: return

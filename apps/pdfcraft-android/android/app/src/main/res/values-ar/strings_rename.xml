@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msg_renamed">تمت إعادة التسمية إلى %1$s.</string>
+    <string name="msg_rename_not_allowed">لا يُسمح لـ PdfCraft بإعادة تسمية هذا الملف. أعد تسميته من مدير الملفات، أو افتحه من ملفاتي.</string>
+    <string name="rename_open_no_file">هذا المستند ليس ملفًا بعد. احفظ نسخة لتعطيه اسمًا.</string>
+    <string name="rename_open_only_in_app">هذا الملف وصل من تطبيق دردشة أو بريد وهو محفوظ داخل PdfCraft فقط. احفظه في التنزيلات، ثم أعد تسميته هناك.</string>
+    <string name="rename_open_read_only">يستطيع PdfCraft قراءة هذا الملف فقط، لذا لا يمكنه إعادة تسميته. احفظ نسخة باسم جديد بدلًا من ذلك.</string>
+    <string name="rename_open_save_first">تعذّر حفظ التغييرات، لذا لم تتم إعادة تسمية الملف.</string>
+    <string name="rename_open_hint">انقر نقرًا مزدوجًا على الاسم لإعادة تسمية الملف</string>
+    <string name="rename_open_action">إعادة تسمية الملف</string>
+    <string name="rename_open_reopens">سيُغلق المستند ويُفتح من جديد باسمه الجديد.</string>
+    <string name="properties_not_set">غير محدد في هذا الملف</string>
+    <string name="file_details_edit_value">تعديل</string>
+</resources>

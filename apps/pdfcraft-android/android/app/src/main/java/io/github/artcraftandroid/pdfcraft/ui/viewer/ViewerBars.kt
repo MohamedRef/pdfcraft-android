@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -122,6 +123,8 @@ fun ViewerTopBar(
     /** The document's name, always on the bar in plain viewing (#525); a tap opens File details. */
     docName: String? = null,
     onDocName: () -> Unit = {},
+    /** A double tap on the name renames the file (#912); null where it can't be renamed from here. */
+    onDocRename: (() -> Unit)? = null,
     /** Bookmarks & contents, one tap from the reading page (#647); null leaves the button out. */
     onContents: (() -> Unit)? = null,
     contentsOpen: Boolean = false,
@@ -159,7 +162,7 @@ fun ViewerTopBar(
         // no padding of its own (#706): the name's tap area keeps 4 dp from Back and from Undo
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (toolActive) activeTool?.let { ActiveToolBadge(it, activeMarkup) }
-            else DocNameAndState(docName, onDocName, saveState.takeIf { !readingAloud }, onSaveState)
+            else DocNameAndState(docName, onDocName, onDocRename, saveState.takeIf { !readingAloud }, onSaveState)
         }
         // while reading aloud the bar holds only back and the switch, as the reference's
         if (readingAloud && !toolActive) {
@@ -763,12 +766,12 @@ private val DocNameSmallerSize = 14.sp
 
 /**
  * The document's name on one line, cut in the middle when long so its start and end both show,
- * and the save state under it in small type (#525). Either may be missing; the name opens
- * File details, and the save state is its own Save button (#190). A name a little too wide at 15 sp is
+ * and the save state under it in small type (#525). Either may be missing; a tap on the name opens
+ * File details and a double tap renames the file (#912), and the save state is its own Save button (#190). A name a little too wide at 15 sp is
  * shown at 14 sp before it is cut (#706): "PdfCraft sample" whole on a 360 dp phone.
  */
 @Composable
-private fun DocNameAndState(name: String?, onName: () -> Unit, state: SaveState?, onSaveState: () -> Unit) {
+private fun DocNameAndState(name: String?, onName: () -> Unit, onRename: (() -> Unit)?, state: SaveState?, onSaveState: () -> Unit) {
     val c = pdfColors
     androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
         if (!name.isNullOrBlank()) {
@@ -776,6 +779,7 @@ private fun DocNameAndState(name: String?, onName: () -> Unit, state: SaveState?
                 TextStyle(color = c.label, fontSize = DocNameSize, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
             )
             val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val renameLabel = stringResource(R.string.rename_open_action)
             val inset = 4.dp
             val insetPx = with(androidx.compose.ui.platform.LocalDensity.current) { inset.roundToPx() } * 2
             androidx.compose.foundation.layout.BoxWithConstraints {
@@ -788,7 +792,14 @@ private fun DocNameAndState(name: String?, onName: () -> Unit, state: SaveState?
                 Text(
                     name, style = fitted, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis,
                     modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
-                        .clickable(onClickLabel = stringResource(R.string.file_details_title), role = Role.Button, onClick = onName)
+                        .combinedClickable(
+                            onClickLabel = stringResource(R.string.file_details_title), role = Role.Button, onClick = onName,
+                            // a double tap, not a single one, so a stray touch never starts a rename (#912)
+                            onDoubleClick = onRename,
+                        )
+                        .then(if (onRename != null) Modifier.semantics {
+                            customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction(renameLabel) { onRename(); true })
+                        } else Modifier)
                         .padding(horizontal = inset, vertical = if (state != null) 1.dp else 8.dp),
                 )
             }

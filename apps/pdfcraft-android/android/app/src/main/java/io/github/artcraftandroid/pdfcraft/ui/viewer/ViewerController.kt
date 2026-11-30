@@ -90,6 +90,9 @@ class ViewerController {
 
     var sheet by mutableStateOf(ViewerSheet.None)
 
+    /** The Rename dialog of the top bar's name is open (#912). */
+    var renaming by mutableStateOf(false)
+
     /** Where File details' back arrow goes: the More sheet, or closed when the name in the top bar opened it (#525). */
     var fileDetailsBack = ViewerSheet.More
 
