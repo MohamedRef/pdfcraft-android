@@ -1570,7 +1570,7 @@
     <string name="text_styles_creating">Creating PDF contents…</string>
     <string name="text_styles_created">Heading bookmarks added. This change can be undone.</string>
     <string name="text_styles_unavailable">Cannot create contents: the PDF changed, is closed, signed, read-only, or restricts copying or document assembly. Use an editable copy and analyze again.</string>
-    <string name="text_styles_suggest_hint">Or tap Suggest headings: untick any you don\'t want, and the rest go after the existing bookmarks.</string>
+    <string name="text_styles_suggest_hint">Or tap Suggest headings: tap a heading to see it in the PDF, untick any you don\'t want; the rest go after the existing bookmarks.</string>
     <string name="text_styles_suggest">Suggest headings</string>
     <string name="text_styles_suggesting">Finding headings…</string>
     <string name="text_styles_suggesting_page">Finding headings: page %1$d of %2$d…</string>
@@ -1580,6 +1580,12 @@
     <string name="text_styles_suggest_truncated">Only the first %1$d of %2$d pages were read, so later headings are not listed.</string>
     <string name="text_styles_heading_page">Page %1$d</string>
     <string name="text_styles_add_headings">Add selected headings (%1$d)</string>
+    <string name="text_styles_back_to_suggestions">Suggested headings</string>
+    <string name="text_styles_close_suggestions">Close suggested headings</string>
+    <string name="text_styles_levels_all">All levels (%1$d)</string>
+    <string name="text_styles_levels_one">Level 1 only (%1$d)</string>
+    <string name="text_styles_levels_up_to">Levels 1 to %1$d (%2$d)</string>
+    <string name="text_styles_levels_custom">Your own selection (%1$d)</string>
     <!-- Translator note: Page backgrounds: backgrounds painted by the PDF itself (white fills or page-sized images) that can be shown, hidden or removed. -->
     <string name="backdrops_title">Page backgrounds</string>
     <string name="backdrops_explanation">Shows backgrounds painted by the PDF itself. A white fill or a page-sized image can hide an added background. Nothing in the PDF changes.</string>
