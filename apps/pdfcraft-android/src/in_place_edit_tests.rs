@@ -253,3 +253,48 @@ fn save_stages_on_a_linked_book() {
     }
     let _ = std::fs::remove_file(&path);
 }
+
+/// The time of each ink comment on a book with many links, opened in place (#595; `--ignored --nocapture`, release).
+#[test]
+#[ignore]
+fn edit_time_on_a_linked_book() {
+    let path = std::env::temp_dir().join("pdfcraft-big-linked-edit.pdf");
+    std::fs::write(&path, linked_pdf(869, std::env::var("BLOB_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(50), 32)).unwrap();
+    let mobile = MobileSession::new();
+    let id = open_in_place(&mobile, &path, "linked-edit");
+    let mut times = Vec::new();
+    for k in 0..6 {
+        let t = Instant::now();
+        ink(&mobile, id, k);
+        times.push(t.elapsed().as_millis());
+    }
+    eprintln!("comment_add ms {times:?}");
+    let _ = std::fs::remove_file(&path);
+}
+
+/// Committing 20 strokes to a book with many links (#595; `--ignored --nocapture`, release): one
+/// `comment_add` each, as the app did, and one `comment_add_steps`.
+#[test]
+#[ignore]
+fn stroke_commit_time_on_a_linked_book() {
+    let path = std::env::temp_dir().join("pdfcraft-big-linked-commit.pdf");
+    std::fs::write(&path, linked_pdf(869, 50, 32)).unwrap();
+    let args = |k: i64| json!({ "page": 2, "type": "ink", "strokes": [[[20 + k, 20], [90, 90]]], "color": "#161616", "opacity": 1.0, "width": 2.0 });
+    for round in 0..2 {
+        let mobile = MobileSession::new();
+        let id = open_in_place(&mobile, &path, &format!("commit{round}"));
+        let t = Instant::now();
+        for k in 0..20 {
+            let mut one = args(k);
+            one["doc"] = json!(id);
+            mobile.execute("comment_add".into(), one.to_string()).unwrap();
+        }
+        let each = t.elapsed().as_millis();
+        let t = Instant::now();
+        let groups: Vec<Vec<serde_json::Value>> = (20..40).map(|k| vec![args(k)]).collect();
+        mobile.execute("comment_add_steps".into(), json!({ "doc": id, "groups": groups }).to_string()).unwrap();
+        let steps = t.elapsed().as_millis();
+        eprintln!("20 strokes: one comment_add each {each} ms, comment_add_steps {steps} ms");
+    }
+    let _ = std::fs::remove_file(&path);
+}

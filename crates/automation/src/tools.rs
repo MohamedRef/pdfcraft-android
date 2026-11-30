@@ -1162,6 +1162,13 @@ pub fn tools() -> Vec<ToolDef> {
                 "doc": doc(),
                 "comments": { "type": "array", "items": { "type": "object" }, "minItems": 1, "maxItems": 16 }
             }), &["doc", "comments"])),
+        // Android adaptation (#595)
+        t("comment_add_steps", "Add comments, one step each", "Android Draw: add the strokes of a Draw session, each comment its own undo step as comment_add adds it, with the view rebuilt once at the end. `groups`: arrays of comment_add arguments without `doc`; a group (a dashed line's pieces) is added whole or not at all. Returns `added` (groups added); when a group is refused, also `error` and `rolled_back`, and the groups before it stay.")
+            .destructive()
+            .with(schema(json!({
+                "doc": doc(),
+                "groups": { "type": "array", "items": { "type": "array", "items": { "type": "object" }, "minItems": 1, "maxItems": 256 }, "minItems": 1, "maxItems": 1024 }
+            }), &["doc", "groups"])),
         // Android adaptation (#350)
         t("comments_to_layer", "Put comments on a layer", "Put comments of one page on a layer (optional content group) named `layer`, so a reader's Layers panel shows and hides them together; the layer is made, and on, when the document has none of that name. `comments`: 1-based indices from comment_list. One undo step.")
             .with(schema(json!({

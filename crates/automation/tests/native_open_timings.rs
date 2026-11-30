@@ -214,3 +214,95 @@ fn after_an_incremental_save_the_pages_draw_as_the_saved_file_opened_anew_draws_
         }
     }
 }
+
+fn ink_args(page: u64, k: u64) -> Value {
+    json!({"page": page, "type": "ink", "strokes": [[[10 + k * 7, 280], [50, 260 - k], [90, 285]]], "color": "#161616", "width": 2.0})
+}
+
+/// The document's state as a reader sees it: what doc_info says, every page's comments, and the
+/// bytes a save writes.
+/// A comment's `/NM` is a random UUID, so it is blanked (in the JSON and in the bytes alike).
+fn state_of(a: &mut Automation, doc: &Value, dir: &std::path::Path, out: &str) -> (Value, Vec<Value>, Vec<u8>) {
+    fn blank_names(v: &mut Value) {
+        match v {
+            Value::Object(o) => o.iter_mut().for_each(|(k, v)| if k == "name" || k == "id" { *v = Value::Null } else { blank_names(v) }),
+            Value::Array(a) => a.iter_mut().for_each(blank_names),
+            _ => {}
+        }
+    }
+    let mut info = shown(call(a, "doc_info", json!({"doc": doc})));
+    blank_names(&mut info);
+    let comments = (1..=3)
+        .map(|p| {
+            let mut c = call(a, "comment_list", json!({"doc": doc, "page": p}));
+            blank_names(&mut c);
+            c
+        })
+        .collect();
+    call(a, "doc_save", json!({"doc": doc, "path": out, "copy": true}));
+    let mut bytes = std::fs::read(dir.join(out)).unwrap();
+    // `/NM (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)`
+    let mut i = 0;
+    while let Some(at) = bytes[i..].windows(5).position(|w| w == b"/NM (").map(|p| p + i + 5) {
+        let end = (at + 36).min(bytes.len());
+        bytes[at..end].fill(b'0');
+        i = end;
+    }
+    (info, comments, bytes)
+}
+
+/// #595: `comment_add_steps` leaves the document exactly as the same `comment_add` calls one by
+/// one leave it (old vs new): what it shows, its comments, the bytes it saves, and an undo step
+/// for each comment, undone one at a time. A refused group keeps the groups before it and none
+/// of its own comments.
+#[test]
+fn comment_add_steps_end_as_the_same_comment_adds_one_by_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let bytes = pdfcraft_engine::Session::new().create_blank(200.0, 300.0, 3).unwrap();
+    std::fs::write(dir.path().join("a.pdf"), bytes.as_slice()).unwrap();
+    let groups: Vec<Vec<Value>> = vec![
+        vec![ink_args(1, 0)],
+        vec![ink_args(2, 1), ink_args(2, 2), ink_args(2, 3)],
+        vec![ink_args(1, 4)],
+        vec![ink_args(3, 5), ink_args(3, 6)],
+    ];
+    let session = || Automation::new().with_root(dir.path()).unwrap().with_clock(|| 1_700_000_000);
+    let (mut one, mut steps) = (session(), session());
+    let d1 = open(&mut one, json!({"path": "a.pdf"}))["doc"].clone();
+    let d2 = open(&mut steps, json!({"path": "a.pdf"}))["doc"].clone();
+    for item in groups.iter().flatten() {
+        let mut args = item.clone();
+        args["doc"] = d1.clone();
+        call(&mut one, "comment_add", args);
+    }
+    let out = call(&mut steps, "comment_add_steps", json!({"doc": d2, "groups": groups}));
+    assert_eq!(out["added"], 4);
+    assert!(out.get("error").is_none());
+    let total = groups.iter().flatten().count();
+    for undone in 0..=total {
+        let a = state_of(&mut one, &d1, dir.path(), &format!("one{undone}.pdf"));
+        let b = state_of(&mut steps, &d2, dir.path(), &format!("steps{undone}.pdf"));
+        assert_eq!(a.0, b.0, "after {undone} undos: doc_info");
+        assert_eq!(a.1, b.1, "after {undone} undos: comments");
+        assert!(a.2 == b.2, "after {undone} undos: saved bytes");
+        if undone < total {
+            call(&mut one, "edit_undo", json!({"doc": d1}));
+            call(&mut steps, "edit_undo", json!({"doc": d2}));
+        }
+    }
+    assert!(one.call("edit_undo", &json!({"doc": d1})).is_err() && steps.call("edit_undo", &json!({"doc": d2})).is_err(), "one step per comment");
+
+    // A group that can't be added (its second comment names no page): the groups before it stay,
+    // its first comment is taken back, and the groups after it are not tried.
+    let refused = vec![vec![ink_args(1, 7)], vec![ink_args(2, 8), ink_args(9, 9)], vec![ink_args(3, 10)]];
+    let out = call(&mut steps, "comment_add_steps", json!({"doc": d2, "groups": refused}));
+    assert_eq!(out["added"], 1);
+    assert!(out["error"].is_string());
+    let mut args = ink_args(1, 7);
+    args["doc"] = d1.clone();
+    call(&mut one, "comment_add", args);
+    let a = state_of(&mut one, &d1, dir.path(), "one_refused.pdf");
+    let b = state_of(&mut steps, &d2, dir.path(), "steps_refused.pdf");
+    assert_eq!((a.0, a.1), (b.0, b.1));
+    assert!(a.2 == b.2, "saved bytes after a refused group");
+}

@@ -232,6 +232,37 @@ impl Document {
         }
     }
 
+    /// Android adaptation (#595): the numbers of the objects that may read differently in `self`
+    /// and in `other`, when both come from the same opening (`None` otherwise, when anything may
+    /// differ). Every other number that is not a stream reads the same object in both, from the
+    /// same file. (A stream's data can also follow an indirect `/Length` that changed.) An edit of
+    /// an object stream changes how its members read, so one gives `None` too. A check that
+    /// compares two states of one document (the one before an edit and the one after) then looks
+    /// only at these instead of at every object, such as each of 28,000 links in a book.
+    pub fn objects_changed_from(&self, other: &Document) -> Option<std::collections::BTreeSet<u32>> {
+        if self.source_identity() != other.source_identity() || self.trailer != other.trailer {
+            return None;
+        }
+        let same = |a: &Slot, b: &Slot| match (a, b) {
+            (Slot::Set(g, o), Slot::Set(h, p)) => g == h && crate::cos::same_storage(o, p),
+            (Slot::RepairedSet(g, a, o), Slot::RepairedSet(h, b, p)) => g == h && a == b && crate::cos::same_storage(o, p),
+            (Slot::Freed(g), Slot::Freed(h)) => g == h,
+            _ => false,
+        };
+        let mut changed = std::collections::BTreeSet::new();
+        for (num, slot) in &self.overlay {
+            if !other.overlay.get(num).is_some_and(|o| same(slot, o)) {
+                changed.insert(*num);
+            }
+        }
+        changed.extend(other.overlay.keys().filter(|n| !self.overlay.contains_key(n)));
+        let object_stream = |o: &Object| matches!(o, Object::Stream(s) if s.dict.name(b"Type") == Some(b"ObjStm"));
+        if changed.iter().any(|&n| object_stream(&self.try_get(n).unwrap_or_else(|_| Arc::new(Object::Null))) || object_stream(&other.try_get(n).unwrap_or_else(|_| Arc::new(Object::Null)))) {
+            return None;
+        }
+        Some(changed)
+    }
+
     /// Object `num` has an unsaved edit.
     pub fn is_edited(&self, num: u32) -> bool {
         self.overlay.contains_key(&num)

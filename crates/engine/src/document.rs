@@ -252,9 +252,19 @@ pub(crate) fn undrawn_notices(prev: &pdfcraft_cos::Document, next: &pdfcraft_cos
     let redrawn_elsewhere = pdfcraft_forms::need_appearances(next);
     let mut names: Option<std::collections::HashMap<pdfcraft_cos::ObjRef, String>> = None;
     let mut out: Vec<TextNotice> = Vec::new();
+    // Android adaptation (#595): an annotation the edit left alone reads the same object in both
+    // states, so it is passed over below; only the changed ones are read. Each stroke committed on
+    // a book with 28,000 links read every one of them twice.
+    let changed = next.objects_changed_from(prev);
+    if changed.as_ref().is_some_and(|c| c.is_empty()) {
+        return out;
+    }
     for (page, p) in pages.iter().enumerate() {
         let annots = next.get(*p).as_dict().and_then(|d| d.get(b"Annots").cloned()).map(|a| next.resolve(&a));
         for r in annots.as_deref().and_then(pdfcraft_cos::Object::as_array).into_iter().flatten().filter_map(pdfcraft_cos::Object::as_ref) {
+            if changed.as_ref().is_some_and(|c| !c.contains(&r.num)) {
+                continue;
+            }
             let now = next.get(r);
             let Some(d) = now.as_dict() else { continue };
             let Some(ch) = pdfcraft_fonts::undrawn_mark(d) else { continue };
