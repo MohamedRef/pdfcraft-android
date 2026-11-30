@@ -577,6 +577,7 @@ impl Session {
                         field_appearances: pdfcraft_forms::FieldAppearanceCache::default(),
                         text_blocks: TextBlocksCache::default(),
                         as_opened,
+                        password_free: Default::default(),
                     }),
                     None,
                 )

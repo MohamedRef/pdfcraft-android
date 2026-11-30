@@ -256,7 +256,8 @@ impl Automation {
             .map_err(failed)?;
         // A save that adds or removes encryption, or must not keep the old revision (Sanitize,
         // redaction), is rewritten in full even when an incremental save was asked for.
-        let incremental = !full && bytes.starts_with(&self.doc(a)?.saved_bytes());
+        // without reading what both map from the same file (Android adaptation, #595)
+        let incremental = !full && pdfcraft_cos::starts_with(&bytes, &self.doc(a)?.saved_bytes());
         // A file that can't be replaced in place (read-only, extended attributes it can't keep, a
         // folder that refuses the new file) stays as it was, and so does the unsaved edit: say how
         // to keep the work, as 0.22.0 did before the writer moved into the framework.

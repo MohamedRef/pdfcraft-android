@@ -82,9 +82,24 @@ pub(crate) fn renderer_password(bytes: &[u8]) -> String {
 /// "it is imperative that PDF processors never store the value of the text field in the PDF file
 /// if this flag is set". The open document keeps them in memory.
 pub(crate) fn writable(cos: &pdfcraft_cos::Document) -> Result<std::borrow::Cow<'_, pdfcraft_cos::Document>, EditError> {
+    writable_noted(cos, None)
+}
+
+/// [`writable`], answering from `free` when it knows this state holds no typed password and
+/// noting it there when it finds none (Android adaptation, #595; see [`crate::history::PasswordFree`]).
+pub(crate) fn writable_noted<'a>(
+    cos: &'a pdfcraft_cos::Document,
+    free: Option<&crate::history::PasswordFree>,
+) -> Result<std::borrow::Cow<'a, pdfcraft_cos::Document>, EditError> {
+    if free.is_some_and(|f| f.known(cos)) {
+        return Ok(std::borrow::Cow::Borrowed(cos));
+    }
     let has_form_pw = pdfcraft_forms::has_password_values(cos);
     let has_xfa_pw = pdfcraft_xfa::has_password_values(cos);
     if !has_form_pw && !has_xfa_pw {
+        if let Some(f) = free {
+            f.note(cos);
+        }
         return Ok(std::borrow::Cow::Borrowed(cos));
     }
     let mut copy = cos.clone();
