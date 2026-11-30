@@ -147,4 +147,11 @@ class DiagnosticsTest {
         )
         assertFalse(line.contains(Diag.REDACTED))
     }
+
+    @Test
+    fun eachLogFileIsNamedByItsDateAndTime() {
+        // #914: a dated name, so saved logs don't replace each other in Downloads
+        assertEquals("pdfcraft-diagnostics-2026-11-11_21-03-12.txt", diagFileName(at))
+        assertFalse(diagFileName(at) == diagFileName(at.plusSeconds(1)))
+    }
 }

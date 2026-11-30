@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 import io.github.artcraftandroid.pdfcraft.engine.Diagnostics
+import io.github.artcraftandroid.pdfcraft.engine.userMessage
 
 class SettingsController internal constructor(private val vm: AppViewModel) {
     private val app: Application get() = vm.getApplication()
@@ -339,31 +340,71 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
         }
     }
 
+    /**
+     * The diagnostics report as it is shared or saved, with the pen latency and memory so far;
+     * null (and a message) when nothing is recorded yet.
+     */
+    private suspend fun diagnosticsReport(why: String): String? {
+        val app = app
+        // the pen latency so far (#128), as Pen settings shows it
+        io.github.artcraftandroid.pdfcraft.ui.viewer.InkLatency.normal.summary()?.let {
+            Diag.event(DiagArea.Ink, "latency_summary", "path" to "normal", "samples" to it.count, "p50_ms" to it.medianMs, "p95_ms" to it.p95Ms)
+        }
+        io.github.artcraftandroid.pdfcraft.ui.viewer.PenDiag.flushPalm()
+        Diagnostics.memory(why)
+        val lines = withContext(Dispatchers.IO) { Diagnostics.lines(app) }
+        if (lines.isEmpty()) {
+            vm.tell(text(R.string.home_diagnostics_empty))
+            return null
+        }
+        val facts = Diagnostics.facts(app, vm.home.appVersion, io.github.artcraftandroid.pdfcraft.ui.home.installedVersionCode(app), io.github.artcraftandroid.pdfcraft.core.engineVersion())
+        return io.github.artcraftandroid.pdfcraft.engine.diagReport(facts, lines)
+    }
+
     /** Share the diagnostics log as a text file; only event names, times, counts and sizes. */
     fun shareDiagnostics() {
         val app = app
         vm.viewModelScope.launch {
-            // the pen latency so far (#128), as Pen settings shows it
-            io.github.artcraftandroid.pdfcraft.ui.viewer.InkLatency.normal.summary()?.let {
-                Diag.event(DiagArea.Ink, "latency_summary", "path" to "normal", "samples" to it.count, "p50_ms" to it.medianMs, "p95_ms" to it.p95Ms)
-            }
-            io.github.artcraftandroid.pdfcraft.ui.viewer.PenDiag.flushPalm()
-            Diagnostics.memory("share")
-            val lines = withContext(Dispatchers.IO) { Diagnostics.lines(app) }
-            if (lines.isEmpty()) {
-                vm.tell(text(R.string.home_diagnostics_empty))
-                return@launch
-            }
+            val report = diagnosticsReport("share") ?: return@launch
             vm.sharing.handOut {
-                val facts = Diagnostics.facts(app, vm.home.appVersion, io.github.artcraftandroid.pdfcraft.ui.home.installedVersionCode(app), io.github.artcraftandroid.pdfcraft.core.engineVersion())
-                val report = io.github.artcraftandroid.pdfcraft.engine.diagReport(facts, lines)
+                val name = io.github.artcraftandroid.pdfcraft.engine.diagFileName(java.time.LocalDateTime.now())
                 val file = withContext(Dispatchers.IO) {
-                    File(File(app.cacheDir, "share").apply { mkdirs() }, "pdfcraft-diagnostics.txt").apply { writeText(report) }
+                    val dir = File(app.cacheDir, "share").apply { mkdirs() }
+                    // one log in the share folder at a time: each has its own dated name now (#914)
+                    dir.listFiles { f -> f.name.startsWith("pdfcraft-diagnostics") }?.forEach { it.delete() }
+                    File(dir, name).apply { writeText(report) }
                 }
                 val uri = androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.files", file)
                 // the file only: a long log is too big for a message's text
                 vm.sharing.sendIntent(listOf(uri), "text/plain")
                     .putExtra(Intent.EXTRA_SUBJECT, text(R.string.home_diagnostics_subject))
+            }
+        }
+    }
+
+    /**
+     * Save the diagnostics log straight into the phone's Downloads (#914), through the same
+     * MediaStore path as Save to Downloads for documents (#881): no permission, no share sheet.
+     */
+    fun saveDiagnosticsToDownloads() {
+        val app = app
+        vm.viewModelScope.launch {
+            val report = diagnosticsReport("save_downloads") ?: return@launch
+            val name = io.github.artcraftandroid.pdfcraft.engine.diagFileName(java.time.LocalDateTime.now())
+            try {
+                withContext(Dispatchers.IO) {
+                    val tmp = File(File(app.cacheDir, "share").apply { mkdirs() }, name)
+                    try {
+                        tmp.writeText(report)
+                        vm.files.saveToDownloads(tmp, name, "text/plain")
+                    } finally {
+                        tmp.delete()
+                    }
+                }
+                vm.tell(text(R.string.msg_saved_downloads, name))
+            } catch (e: Exception) {
+                Diag.failure(DiagArea.Save, "diagnostics_downloads", e)
+                vm.fail(e.userMessage)
             }
         }
     }
