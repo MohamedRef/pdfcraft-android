@@ -28,6 +28,13 @@
 - Merged so far: the `pdfcraft-scan` crate and single-pass pipeline (#331, #346), the Auto look (#346), true proportions (#353), edge refinement (#356), 1-bit black and white (#359), the detector network (#360), Flatten page (#365), testing options and kept scans (#367), upright pages (#370), grain and sharpening (#373), the native preview (#376).
 - **The scanner has run on the owner's phone since 13 November 2026** (0.0.27 and 0.0.28-beta, SM-S928B); what his logs showed is in [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md#1a-what-has-run-on-the-owners-phone). He tests with the options and kept scans described in [`ANDROID_SCAN_TESTING.md`](ANDROID_SCAN_TESTING.md). Release 0.0.25-beta (25012) is the first to contain it.
 
+## RELEASE 2026.11.35 (2026110352) — 2026-11-30 (the owner asked: "بعد ما كل حاجة تخلص اعمل ريليز واتاكد ان مفيش ايشيوز مفتوحة")
+
+- Release PR publishes `2026.11.35` / ARM64 build `2026110352` (`pdfcraft.versionCode=202611035`), same package ID and signer, stable channel. Trigger matches only `chore(release): publish 2026.11.35 (2026110352)`.
+- Included since 2026.11.34: #946 (#945), #949 (#947, #948), #960 (Gitar findings rule), #961 (#957), #962 (#958), #966 (#965), #967 (#952), #968 (#959), #969 (#963), #970 (#964, Gradle dependency verification).
+- Open issues at release: #595 (save time, waits for the owner's phone log; the working file is still rewritten in full) and #950 (SonarQube experiment, kept off main).
+- Nothing in it was tried on a phone or tablet. Next release: 2026.12.1 in December (Cairo time).
+
 ## RELEASE 2026.11.34 (2026110342) — 2026-11-30 (the owner asked: "yes new release")
 
 - Release PR publishes `2026.11.34` / ARM64 build `2026110342` (`pdfcraft.versionCode=202611034`), same package ID and signer, stable channel. Trigger matches only `chore(release): publish 2026.11.34 (2026110342)`.
