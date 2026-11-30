@@ -467,6 +467,7 @@ private fun DiagnosticsPage(vm: AppViewModel, open: (SettingsPage) -> Unit) = Gr
     SettingsSwitch(stringResource(R.string.home_record_diagnostics), s.recordDiagnostics, { s.updateRecordDiagnostics(it) }, stringResource(R.string.home_record_diagnostics_body))
     if (s.recordDiagnostics) {
         SettingsRow(stringResource(R.string.home_share_diagnostics), { s.shareDiagnostics() }, icon = LucideIcons.Share2)
+        SettingsRow(stringResource(R.string.common_save_downloads), { s.saveDiagnosticsToDownloads() }, icon = LucideIcons.FileDown)
         val clearTitle = stringResource(R.string.home_clear_diagnostics)
         SettingsRow(clearTitle, rememberConfirm(clearTitle, stringResource(R.string.common_clear)) { s.clearDiagnostics() }, icon = LucideIcons.Trash2)
         // testing option (#453): open files from other apps in place, or copy them in as before

@@ -8,8 +8,9 @@ needs evidence from a real phone can be checked without a computer or adb.
 1. Settings → Diagnostics (also reachable as Settings → About → Diagnostics) → turn on **Record
    diagnostics log**.
 2. Use the app as usual: open the large file, write with the pen, leave the app, scan pages.
-3. Settings → Diagnostics → **Share diagnostics log**, and send the file
-   (`pdfcraft-diagnostics.txt`).
+3. Settings → Diagnostics → **Share diagnostics log**, and send the file, or **Save to Downloads**
+   to put it straight into the phone's Downloads (#914). Each file is named by the time it was
+   made, such as `pdfcraft-diagnostics-2026-11-30_11-53-12.txt`, so several logs can be kept.
 4. **Clear diagnostics log** (it asks first) starts a fresh log for the next test. Turning the switch off deletes
    the log.
 
