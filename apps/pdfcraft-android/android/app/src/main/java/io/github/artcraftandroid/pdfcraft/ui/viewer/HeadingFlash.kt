@@ -28,8 +28,10 @@ fun AppViewModel.goToHeading(doc: OpenDocument, page: Int, title: String?, top: 
             }
         }.getOrDefault(emptyList())
         val pick = nearestHeadingHit(rects, top)
-        // the reader may have closed or switched the document while the page was read
-        if (pick < 0 || document !== doc) return@launch
+        // The lookup can wait behind a running search on the text thread: by then the reader may
+        // have switched documents, scrolled to another page or gone back from the jump, and a
+        // late flash must not pull them back.
+        if (pick < 0 || document !== doc || doc.viewer.currentPage != page) return@launch
         val box = boundingRect(rects[pick]) ?: return@launch
         flashRegion(doc, page, box)
     }
