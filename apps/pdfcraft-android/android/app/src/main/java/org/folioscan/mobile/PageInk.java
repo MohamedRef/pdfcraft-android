@@ -637,6 +637,8 @@ final class PageInk {
         String effect="ink";
         int eraseColor=Color.WHITE, brushDp=5;
         String eraseFill=MarkupFill.PAPER;
+        /** Scanner testing's Markup patch fill option (#506): the eraser's sheet offers the patch fill. */
+        boolean patchOffered;
         /** Set while the eyedropper is out (#857): the next touch shows a loupe and lifting takes its colour. */
         MarkupColourSheet.Picked dropper;
         /** With effect "pen" (#856): the pen's style and width in pen points, and the stroke being written. */
@@ -681,7 +683,8 @@ final class PageInk {
             this.bitmap=bitmap;this.matte=reduced(bitmap);strokes=decode(page.ink);initialCount=strokes.size();matrix=forward(page);matrix.invert(inverse);setBackgroundColor(0xff101112);
             setContentDescription(getContext().getString(R.string.scan_caption_draw_on_the_scanned_page_with_a_finger_or_stylus));
             android.content.SharedPreferences prefs=a.getSharedPreferences(PREFS,android.content.Context.MODE_PRIVATE);
-            eraseFill=prefs.getString("erase_fill",MarkupFill.PAPER);if(MarkupFill.tool(eraseFill)==null)eraseFill=MarkupFill.PAPER;
+            patchOffered=MarkupFill.patchOffered(a);
+            eraseFill=MarkupFill.startWith(prefs.getString("erase_fill",MarkupFill.PAPER),patchOffered);
             eraseColor=prefs.getInt("erase_colour",Color.WHITE);brushDp=Math.max(1,Math.min(32,prefs.getInt("erase_brush_dp",5)));
             rebake();
         }
@@ -795,7 +798,7 @@ final class PageInk {
             final int[] colors = {0xffffffff, 0xfff7f7f7, 0xfff1f1f1, 0xffdcdcdc,
                     0xffcccccc, 0xff9c9c9c, 0xff5a5a5a, 0xff000000};
             final int[] selection = {eraseColor};
-            final String[] fills = {MarkupFill.PAPER, MarkupFill.EDGE, MarkupFill.COLOUR};
+            final String[] fills = MarkupFill.offered(patchOffered);
             final String[] fill = {eraseFill};
             LinearLayout panel = new LinearLayout(a);
             panel.setOrientation(LinearLayout.VERTICAL);
@@ -803,7 +806,10 @@ final class PageInk {
             panel.setPadding(pad, pad / 2, pad, 0);
             // What the eraser paints (#858): the paper around it, the colours at its edge, or a colour
             RadioGroup choices = new RadioGroup(a);
-            int[] names = {R.string.scan_markup_fill_paper, R.string.scan_markup_fill_edge, R.string.scan_markup_fill_colour};
+            int[] names = new int[fills.length];
+            for (int i = 0; i < fills.length; i++) names[i] = MarkupFill.PATCH.equals(fills[i]) ? R.string.scan_markup_fill_patch
+                    : MarkupFill.EDGE.equals(fills[i]) ? R.string.scan_markup_fill_edge
+                    : MarkupFill.COLOUR.equals(fills[i]) ? R.string.scan_markup_fill_colour : R.string.scan_markup_fill_paper;
             LinearLayout swatches = new LinearLayout(a);
             for (int i = 0; i < fills.length; i++) {
                 RadioButton choice = new RadioButton(a);

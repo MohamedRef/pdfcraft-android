@@ -67,7 +67,19 @@ class MarkupFillTest {
         assertEquals("erase", MarkupFill.tool(MarkupFill.PAPER))
         assertEquals("erase_edge", MarkupFill.tool(MarkupFill.EDGE))
         assertEquals("erase_colour", MarkupFill.tool(MarkupFill.COLOUR))
+        assertEquals("erase_patch", MarkupFill.tool(MarkupFill.PATCH))
         assertNull(MarkupFill.tool(null))
         assertNull(MarkupFill.tool("flat"))
+    }
+
+    @Test
+    fun thePatchFillIsOfferedOnlyWithItsTestingOption() {
+        assertEquals(listOf("paper", "edge", "colour"), MarkupFill.offered(false).toList())
+        assertEquals(listOf("paper", "edge", "patch", "colour"), MarkupFill.offered(true).toList())
+        // a saved patch fill falls back to the paper once the option is off
+        assertEquals("paper", MarkupFill.startWith("patch", false))
+        assertEquals("patch", MarkupFill.startWith("patch", true))
+        assertEquals("edge", MarkupFill.startWith("edge", false))
+        assertEquals("paper", MarkupFill.startWith(null, true))
     }
 }

@@ -20,11 +20,16 @@
 //! not the lighter half of each block), then adds the grain, so a shaded band, a tinted area or the
 //! desk beside a page cropped wide is continued instead of becoming paper.
 //!
+//! `ErasePatch` (#506) continues structure the edge fill blends away (a table's rule, a dotted
+//! line, a hatched pattern): see [`patch`].
+//!
 //! Text is drawn by the app (it has the fonts) into an alpha mask; this module scales the mask
 //! into its box and turns it with the page.
 
 use crate::enhance::Bitmap1;
 use crate::look::Pixels;
+
+mod patch;
 
 /// What a stroke does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +40,9 @@ pub enum Tool {
     EraseColour,
     /// The eraser carrying the colours at its edge inward, with the grain added back (#503).
     EraseEdge,
+    /// The eraser continuing lines and texture from around it into what it rubs, patch by patch,
+    /// over the edge fill's shading (#506).
+    ErasePatch,
     /// Opaque ink, its width following the pen's pressure.
     Pen,
     /// See-through ink that multiplies, so print under it stays readable.
@@ -101,6 +109,8 @@ pub struct Applied {
     pub erase_colour: u32,
     /// Of those, the ones that carried the colours at their edge inward (#503).
     pub erase_edge: u32,
+    /// Of those, the ones that continued lines and texture patch by patch (#506).
+    pub erase_patch: u32,
     /// Text boxes drawn.
     pub text: u32,
     /// Smudge strokes applied (#859).
@@ -162,7 +172,7 @@ pub fn apply(pixels: &mut Pixels, width: u32, height: u32, page_turns: u8, marku
             at = end;
             continue;
         }
-        if matches!(tool, Tool::Erase | Tool::EraseColour | Tool::EraseEdge) {
+        if matches!(tool, Tool::Erase | Tool::EraseColour | Tool::EraseEdge | Tool::ErasePatch) {
             let colour = strokes[at].colour;
             let same = |s: &Stroke| s.tool == tool && (tool != Tool::EraseColour || s.colour == colour);
             let end = strokes[at..].iter().position(|s| !same(s)).map_or(strokes.len(), |n| at + n);
@@ -178,6 +188,10 @@ pub fn apply(pixels: &mut Pixels, width: u32, height: u32, page_turns: u8, marku
                     erased += erase_edge(&mut canvas, &paths);
                     out.erase_edge += n;
                 }
+                Tool::ErasePatch => {
+                    erased += patch::erase_patch(&mut canvas, &paths);
+                    out.erase_patch += n;
+                }
                 _ => erased += erase(&mut canvas, &paths),
             }
             out.erase += n;
@@ -188,7 +202,7 @@ pub fn apply(pixels: &mut Pixels, width: u32, height: u32, page_turns: u8, marku
         at += 1;
         let Some(path) = Path::of(stroke, turn, w, h, long) else { continue };
         match stroke.tool {
-            Tool::Erase | Tool::EraseColour | Tool::EraseEdge | Tool::Smudge => {}
+            Tool::Erase | Tool::EraseColour | Tool::EraseEdge | Tool::ErasePatch | Tool::Smudge => {}
             Tool::Highlighter if canvas.is_bilevel() => out.skipped += 1,
             Tool::Highlighter => {
                 draw(&mut canvas, &path, stroke.colour, true);
@@ -602,7 +616,7 @@ fn erase_edge(canvas: &mut Canvas, paths: &[Path]) -> f64 {
     let Some(((x0, y0, x1, y1), cover)) = eraser_cover(paths, w, h) else { return 0.0 };
     let bw = x1 - x0;
     let radius = paths.iter().flat_map(|p| p.points.iter().map(|&(_, _, r)| r)).fold(f32::MAX, f32::min);
-    let edge = PaperMap::from_edge(canvas, (x0, y0, x1, y1), &cover, radius);
+    let edge = PaperMap::from_edge(canvas, (x0, y0, x1, y1), &cover, radius, 2);
     let mut seed = 0x2545_F491_4F6C_DD1Du64 ^ (((x0 as u64) << 32) | y0 as u64);
     let mut total = 0f64;
     for y in y0..y1 {
@@ -707,13 +721,14 @@ impl PaperMap {
     /// take the smooth surface that meets all of those (each the mean of its four neighbours, a
     /// membrane), so a gradient across the brush is continued, not cut into rings. The grain is the
     /// spread of the pixels outside the brush around the mean of their four neighbours, which a
-    /// smooth shading does not change.
-    fn from_edge(canvas: &Canvas, area: (usize, usize, usize, usize), cover: &[u8], radius: f32) -> PaperMap {
+    /// smooth shading does not change. The map reaches `margin` blocks beyond `area` on each side
+    /// (2 for the edge fill; the patch fill, #506, asks for as far as it looks for patches).
+    fn from_edge(canvas: &Canvas, area: (usize, usize, usize, usize), cover: &[u8], radius: f32, margin: usize) -> PaperMap {
         let (w, h) = (canvas.w, canvas.h);
         let (ax0, ay0, ax1, ay1) = area;
         let aw = ax1 - ax0;
         let side = ((radius / 2.0).round() as usize).clamp(3, 32);
-        let margin = side * 2;
+        let margin = side * margin;
         let x0 = ax0.saturating_sub(margin) / side * side;
         let y0 = ay0.saturating_sub(margin) / side * side;
         let x1 = (ax1 + margin).min(w);

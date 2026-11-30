@@ -11,10 +11,11 @@ class ScanLabTest {
     fun theDefaultsAreTheScannerAsMeantAndRoundTrip() {
         val d = ScanLab()
         assertFalse(d.keep)
+        assertFalse(d.markupPatch)
         assertTrue(d.removeFingers && d.bookGutter && d.lineFlatten && d.captureCard && d.modelCameraBounds && d.useImportedScanPack && d.editFromViewer && d.sheetCheck)
         assertEquals(d, ScanLab.decode(null))
         assertEquals(d, ScanLab.decode("nonsense"))
-        val changed = ScanLab(keep = true, removeFingers = false, editFromViewer = false, sheetCheck = false)
+        val changed = ScanLab(keep = true, removeFingers = false, editFromViewer = false, sheetCheck = false, markupPatch = true)
         assertEquals(changed, ScanLab.decode(changed.encode()))
     }
 
