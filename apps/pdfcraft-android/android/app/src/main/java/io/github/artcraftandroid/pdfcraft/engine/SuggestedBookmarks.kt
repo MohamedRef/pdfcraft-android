@@ -59,3 +59,13 @@ internal fun suggestedBookmarkTree(chosen: List<SuggestedHeading>): List<Map<Str
     }
     return roots.map(::json)
 }
+
+/** How many heading levels [headings] has: 1 when all are top-level, 0 when there are none. */
+internal fun headingLevels(headings: List<SuggestedHeading>): Int = (headings.maxOfOrNull { it.depth } ?: -1) + 1
+
+/**
+ * The rows of [headings] at levels 1 to [levels] (#933), for the Levels menu: level 1 only, levels
+ * 1–2, and so on. The same nesting rule then keeps each kept heading under its kept parent.
+ */
+internal fun headingsUpToLevel(headings: List<SuggestedHeading>, levels: Int): Set<Int> =
+    headings.indices.filterTo(HashSet()) { headings[it].depth < levels }

@@ -1580,6 +1580,10 @@
     <string name="text_styles_suggest_truncated">Only the first %1$d of %2$d pages were read, so later headings are not listed.</string>
     <string name="text_styles_heading_page">Page %1$d</string>
     <string name="text_styles_add_headings">Add selected headings (%1$d)</string>
+    <string name="text_styles_levels_all">All levels (%1$d)</string>
+    <string name="text_styles_levels_one">Level 1 only (%1$d)</string>
+    <string name="text_styles_levels_up_to">Levels 1 to %1$d (%2$d)</string>
+    <string name="text_styles_levels_custom">Your own selection (%1$d)</string>
     <!-- Translator note: Page backgrounds: backgrounds painted by the PDF itself (white fills or page-sized images) that can be shown, hidden or removed. -->
     <string name="backdrops_title">Page backgrounds</string>
     <string name="backdrops_explanation">Shows backgrounds painted by the PDF itself. A white fill or a page-sized image can hide an added background. Nothing in the PDF changes.</string>

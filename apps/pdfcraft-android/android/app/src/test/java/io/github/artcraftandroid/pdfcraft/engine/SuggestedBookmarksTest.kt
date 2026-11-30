@@ -59,4 +59,20 @@ class SuggestedBookmarksTest {
         assertEquals(emptyList<SuggestedHeading>(), suggestedHeadings(JSONObject("""{"bookmarks": []}""")))
         assertEquals(emptyList<Map<String, Any?>>(), suggestedBookmarkTree(emptyList()))
     }
+
+    @Test fun theLevelsMenuKeepsLevelsOneToN() {
+        val all = suggestedHeadings(result)
+        assertEquals(3, headingLevels(all))
+        assertEquals(0, headingLevels(emptyList()))
+        assertEquals(setOf(0, 3), headingsUpToLevel(all, 1))
+        assertEquals(setOf(0, 1, 3), headingsUpToLevel(all, 2))
+        assertEquals(all.indices.toSet(), headingsUpToLevel(all, 3))
+        val kept = headingsUpToLevel(all, 2)
+        val tree = suggestedBookmarkTree(all.filterIndexed { i, _ -> i in kept })
+        assertEquals(listOf("1 Intro", "2 Method"), tree.map { it["title"] })
+        @Suppress("UNCHECKED_CAST")
+        val scope = (tree[0]["children"] as List<Map<String, Any?>>).single()
+        assertEquals("1.1 Scope", scope["title"])
+        assertEquals(null, scope["children"])
+    }
 }
