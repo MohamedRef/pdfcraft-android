@@ -191,3 +191,10 @@ internal fun diagReport(facts: List<Pair<String, String>>, lines: List<String>):
     appendLine()
     for (l in lines) appendLine(l)
 }
+
+/**
+ * The name a shared or saved log file gets (#914): stamped with [at] (local time, to the second),
+ * so several logs can sit side by side in Downloads or a chat instead of one fixed name.
+ */
+internal fun diagFileName(at: LocalDateTime): String =
+    "pdfcraft-diagnostics-${at.format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))}.txt"
