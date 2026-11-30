@@ -151,6 +151,8 @@ mod tests_look_reuse;
 #[cfg(test)]
 mod tests_markup;
 #[cfg(test)]
+mod tests_markup_patch;
+#[cfg(test)]
 mod tests_size;
 #[cfg(test)]
 mod tests_moire;

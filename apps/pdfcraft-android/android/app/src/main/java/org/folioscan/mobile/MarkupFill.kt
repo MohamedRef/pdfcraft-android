@@ -1,10 +1,14 @@
 package org.folioscan.mobile
 
+import android.content.Context
 import android.graphics.Bitmap
+import io.github.artcraftandroid.pdfcraft.ui.ScanLab
 import io.github.artcraftandroid.pdfcraft.core.ScanCancel
 import io.github.artcraftandroid.pdfcraft.core.ScanMarkup
 import io.github.artcraftandroid.pdfcraft.core.ScanStroke
 import io.github.artcraftandroid.pdfcraft.core.scanMarkupDraw
+import io.github.artcraftandroid.pdfcraft.engine.Diag
+import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 
 /**
  * Markup's Whiteout and Erase rectangle through the engine's eraser (#858): the same fills the
@@ -16,14 +20,28 @@ internal object MarkupFill {
     const val PAPER = "paper"
     const val EDGE = "edge"
     const val COLOUR = "colour"
+    /** Continues lines and texture into what is rubbed, patch by patch (#506); offered only with its testing option on. */
+    const val PATCH = "patch"
     /** Smudge (#859): the engine blurs the page under the brush. */
     const val BLUR = "blur"
 
     /** The engine's tool for a fill; null for one it does not know. */
+    /** Whether Scanner testing's "Markup eraser: offer Continue lines and patterns" is on (#506). */
+    @JvmStatic fun patchOffered(context: Context): Boolean =
+        ScanLab.decode(context.getSharedPreferences("app", Context.MODE_PRIVATE).getString("scanLab", null)).markupPatch
+
+    /** The fills the eraser's sheet offers: the patch fill only with its testing option on (#506). */
+    @JvmStatic fun offered(patch: Boolean): Array<String> =
+        if (patch) arrayOf(PAPER, EDGE, PATCH, COLOUR) else arrayOf(PAPER, EDGE, COLOUR)
+
+    /** The fill the eraser starts with: the saved one if it is still offered, else the paper. */
+    @JvmStatic fun startWith(saved: String?, patch: Boolean): String = if (saved != null && saved in offered(patch)) saved else PAPER
+
     @JvmStatic fun tool(fill: String?): String? = when (fill) {
         PAPER -> "erase"
         EDGE -> "erase_edge"
         COLOUR -> "erase_colour"
+        PATCH -> "erase_patch"
         BLUR -> "smudge"
         else -> null
     }
@@ -63,6 +81,13 @@ internal object MarkupFill {
             }
             val patch = scanMarkupDraw(rgba, w.toUInt(), h.toUInt(), 0u, ScanMarkup(0u, strokes, emptyList()), ScanCancel())
                 ?: return true
+            // the eraser's fills on the diagnostics log: counts and time only (#506)
+            val a = patch.applied
+            Diag.event(
+                DiagArea.Scan, "markup_fill",
+                "erase" to a.erase.toInt(), "erase_edge" to a.eraseEdge.toInt(), "erase_colour" to a.eraseColour.toInt(),
+                "erase_patch" to a.erasePatch.toInt(), "ms" to a.ms.toInt(),
+            )
             val pw = patch.width.toInt()
             val ph = patch.height.toInt()
             val row = IntArray(pw)

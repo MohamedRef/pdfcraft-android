@@ -30,12 +30,14 @@ internal data class ScanLab(
     val editFromViewer: Boolean = true,
     /** Outlines whose four corners land on different sheets of a pile are refused. Off: each corner's surest place, as before. */
     val sheetCheck: Boolean = true,
+    /** Markup's eraser offers "Continue lines and patterns" (#506), the patch fill. Off until judged on real pages. */
+    val markupPatch: Boolean = false,
 ) {
     /** The options as diagnostics fields: short lowercase words, booleans and numbers only. */
     fun diag(): Array<Pair<String, Any?>> = arrayOf(
         "keep" to keep, "remove_fingers" to removeFingers, "book_gutter" to bookGutter, "line_flatten" to lineFlatten,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds, "use_imported_scan_pack" to useImportedScanPack,
-        "edit_from_viewer" to editFromViewer, "sheet_check" to sheetCheck,
+        "edit_from_viewer" to editFromViewer, "sheet_check" to sheetCheck, "markup_patch" to markupPatch,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -45,7 +47,7 @@ internal data class ScanLab(
     fun encode(): String = listOf(
         "keep" to keep, "fingers" to removeFingers, "gutter" to bookGutter, "line_flatten" to lineFlatten,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds, "use_imported_scan_pack" to useImportedScanPack,
-        "edit_viewer" to editFromViewer, "sheet_check" to sheetCheck,
+        "edit_viewer" to editFromViewer, "sheet_check" to sheetCheck, "markup_patch" to markupPatch,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -68,6 +70,7 @@ internal data class ScanLab(
                 useImportedScanPack = on("use_imported_scan_pack", default.useImportedScanPack),
                 editFromViewer = on("edit_viewer", default.editFromViewer),
                 sheetCheck = on("sheet_check", default.sheetCheck),
+                markupPatch = on("markup_patch", default.markupPatch),
             )
         }
     }
