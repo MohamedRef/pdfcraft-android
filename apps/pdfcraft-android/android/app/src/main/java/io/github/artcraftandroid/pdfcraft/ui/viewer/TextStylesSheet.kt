@@ -6,7 +6,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.shadow
+import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -51,6 +61,21 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
+ * Suggest headings' list as the reader left it to look at a heading in the PDF (#935): the
+ * suggestion, the ticks, the Levels choice and where the list was scrolled, for the document
+ * [generation] it was made for.
+ */
+internal data class HeadingsReview(
+    val generation: ULong,
+    val headings: List<SuggestedHeading>,
+    val kept: Set<Int>,
+    val levelsChosen: Int,
+    val part: Pair<Int, Int>?,
+    val firstItem: Int,
+    val firstItemOffset: Int,
+)
+
+/**
  * Deliberately opt-in: text_styles and bookmark_suggest can read the first 5,000 pages. No work on
  * PDF opening; each runs only when its button is tapped, and adds nothing until the reader confirms.
  */
@@ -58,9 +83,14 @@ import kotlinx.coroutines.launch
 internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
     val scope = rememberCoroutineScope()
     val generation = doc.info.generation
+    // Back from a heading the reader looked at (#935): the list as it was, once.
+    val restored = remember(doc.id) { doc.controller.headingsReview?.takeIf { it.generation == generation } }
+    LaunchedEffect(doc.id) { doc.controller.headingsReview = null }
+    val back = restored?.takeIf { it.generation == generation }
+    val listState = rememberLazyListState(restored?.firstItem ?: 0, restored?.firstItemOffset ?: 0)
     var styles by remember(doc.id, generation) { mutableStateOf<List<PdfTextStyle>?>(null) }
     var selected by remember(doc.id, generation) { mutableStateOf<List<Int>>(emptyList()) }
-    var loadedGeneration by remember(doc.id) { mutableStateOf<ULong?>(null) }
+    var loadedGeneration by remember(doc.id) { mutableStateOf(back?.generation) }
     var loading by remember(doc.id) { mutableStateOf(false) }
     var failed by remember(doc.id, generation) { mutableStateOf(false) }
     // Analyze's run (#723): its job says the page being read, and Cancel, or the sheet closing,
@@ -71,17 +101,17 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
     var stopped by remember(doc.id, generation) { mutableStateOf(false) }
     // Suggest headings (upstream 0.23's suggested outline): the headings found, flattened with
     // their depth, and which of them the reader keeps (all, at first).
-    var suggestion by remember(doc.id, generation) { mutableStateOf<List<SuggestedHeading>?>(null) }
-    var kept by remember(doc.id, generation) { mutableStateOf<Set<Int>>(emptySet()) }
-    var suggestedPart by remember(doc.id, generation) { mutableStateOf<Pair<Int, Int>?>(null) }
+    var suggestion by remember(doc.id, generation) { mutableStateOf(back?.headings) }
+    var kept by remember(doc.id, generation) { mutableStateOf(back?.kept ?: emptySet()) }
+    var suggestedPart by remember(doc.id, generation) { mutableStateOf(back?.part) }
     // The Levels menu (#933): 0 is all levels, n is levels 1 to n, -1 is the reader's own ticks.
-    var levelsChosen by remember(doc.id, generation) { mutableStateOf(0) }
+    var levelsChosen by remember(doc.id, generation) { mutableStateOf(back?.levelsChosen ?: 0) }
     var levelsMenu by remember(doc.id) { mutableStateOf(false) }
     var runningTool by remember(doc.id) { mutableStateOf("text_styles") }
     DisposableEffect(doc.id) { onDispose { running?.cancel() } }
     // Changing generation invalidates the list and selection above. A running analysis also
     // compares its captured generation before publishing or enabling an edit.
-    LaunchedEffect(doc.id, generation) { loadedGeneration = null }
+    LaunchedEffect(doc.id, generation) { if (back == null) loadedGeneration = null }
     val canAnalyze = vm.document === doc && doc.info.allowsCopying && doc.info.readOnlyReason == null
     val canEdit = canAnalyze && doc.writable && !doc.info.signed && doc.info.allowsAssembly
 
@@ -174,7 +204,7 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
             Text(stringResource(R.string.text_styles_unavailable), color = pdfColors.textSecondary,
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
         }
-        LazyColumn(Modifier.weight(1f)) {
+        LazyColumn(Modifier.weight(1f), state = listState) {
             when {
                 loading -> item {
                     Column(Modifier.padding(18.dp)) {
@@ -233,18 +263,29 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
                     }
                     itemsIndexed(found) { index, heading ->
                         val on = index in kept
-                        Row(Modifier.fillMaxWidth().toggleable(value = on, enabled = canEdit, role = Role.Checkbox) {
-                            kept = if (on) kept - index else kept + index
-                            levelsChosen = -1
-                        }.padding(start = (12 + 16 * minOf(heading.depth, 6)).dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                        // The box ticks the heading; the title and page open it in the PDF (#935), and
+                        // the chip there brings the list back as it is now.
+                        Row(Modifier.fillMaxWidth().padding(start = (4 + 16 * minOf(heading.depth, 6)).dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = on, onCheckedChange = null, enabled = canEdit)
-                            Text(heading.title.take(256).ifBlank { "…" }, color = pdfColors.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                fontWeight = if (heading.depth == 0) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.weight(1f).padding(start = 8.dp))
-                            heading.page?.let {
-                                Text(stringResource(R.string.text_styles_heading_page, it), color = pdfColors.textSecondary,
-                                    modifier = Modifier.padding(start = 8.dp))
+                            Checkbox(checked = on, enabled = canEdit, onCheckedChange = {
+                                kept = if (on) kept - index else kept + index
+                                levelsChosen = -1
+                            })
+                            Row(Modifier.weight(1f).clickable(enabled = heading.page != null, role = Role.Button) {
+                                val page = heading.page ?: return@clickable
+                                doc.controller.headingsReview = HeadingsReview(generation, found, kept, levelsChosen, suggestedPart,
+                                    listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+                                doc.controller.rememberJump(doc.viewer)
+                                doc.viewer.goToPage((page - 1).coerceIn(0, doc.pageCount - 1))
+                                doc.controller.sheet = ViewerSheet.None
+                            }.padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(heading.title.take(256).ifBlank { "…" }, color = pdfColors.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    fontWeight = if (heading.depth == 0) FontWeight.Bold else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f))
+                                heading.page?.let {
+                                    Text(stringResource(R.string.text_styles_heading_page, it), color = pdfColors.accent,
+                                        modifier = Modifier.padding(start = 8.dp))
+                                }
                             }
                         }
                     }
@@ -281,6 +322,45 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
                 val chosen = styles ?: return@TextButton
                 vm.tools.createStyleBookmarks(doc, generation, selected.map { chosen[it] })
             }) { Text(stringResource(R.string.text_styles_create)) }
+        }
+    }
+}
+
+/**
+ * "‹ Suggested headings" (#935), above the jump chip while the reader looks at a suggested heading
+ * in the PDF: reopens the list as it was. × lets the suggestion go.
+ */
+@Composable
+internal fun androidx.compose.foundation.layout.BoxScope.HeadingsReviewChip(doc: OpenDocument, bottom: androidx.compose.ui.unit.Dp) {
+    val ctl = doc.controller
+    val review = ctl.headingsReview ?: return
+    if (ctl.sheet != ViewerSheet.None) return
+    if (review.generation != doc.info.generation) {
+        // An edit since then: the suggestion no longer matches the document.
+        LaunchedEffect(review) { ctl.headingsReview = null }
+        return
+    }
+    val c = pdfColors
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    Row(
+        Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + 64.dp)
+            .shadow(3.dp, shape).background(c.surface, shape),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.clickable(role = Role.Button) { ctl.sheet = ViewerSheet.TextStyles }
+                .heightIn(min = 40.dp).padding(start = 8.dp, end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(LucideIcons.ChevronLeft, null, tint = c.accent, modifier = Modifier.size(20.dp))
+            Text(stringResource(R.string.text_styles_back_to_suggestions), color = c.accent)
+        }
+        Box(Modifier.width(1.dp).height(24.dp).background(c.divider))
+        Box(
+            Modifier.clickable(role = Role.Button) { ctl.headingsReview = null }.size(40.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(LucideIcons.X, stringResource(R.string.text_styles_close_suggestions), tint = c.textSecondary, modifier = Modifier.size(18.dp))
         }
     }
 }

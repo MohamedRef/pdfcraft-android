@@ -491,6 +491,9 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                 doc, visible = jumpChipVisible,
                 bottom = with(density) { doc.viewer.padBottom.toDp() },
             )
+            if (!vm.settings.readingMode && !ctl.searching && ctl.tool == ViewerTool.None) HeadingsReviewChip(
+                doc, bottom = with(density) { doc.viewer.padBottom.toDp() },
+            )
             if (!vm.settings.readingMode && !ctl.searching && ctl.sheet != ViewerSheet.Comments) CommentFilterChip(doc, top = with(density) { doc.viewer.padTop.toDp() })
             LectureBar(vm, doc, bottom = with(density) { doc.viewer.padBottom.toDp() }, modifier = Modifier.align(Alignment.BottomCenter))
             if (!vm.settings.readingMode) FocusTimerPill(
