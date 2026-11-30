@@ -1068,6 +1068,16 @@
     <string name="text_styles_creating">جارٍ إنشاء فهرس PDF…</string>
     <string name="text_styles_created">أُضيفت إشارات العناوين المرجعية. يمكن التراجع عن هذا التغيير.</string>
     <string name="text_styles_unavailable">لا يمكن إنشاء الفهرس: تغيّر ملف PDF، أو هو مغلق أو موقّع أو للقراءة فقط، أو يمنع النسخ أو تجميع المستند. استخدم نسخة قابلة للتعديل وحلّل مرة أخرى.</string>
+    <string name="text_styles_suggest_hint">أو اضغط „اقتراح العناوين“: ألغِ تحديد ما لا تريده، ويُضاف الباقي بعد الإشارات المرجعية الحالية.</string>
+    <string name="text_styles_suggest">اقتراح العناوين</string>
+    <string name="text_styles_suggesting">جارٍ البحث عن العناوين…</string>
+    <string name="text_styles_suggesting_page">جارٍ البحث عن العناوين: الصفحة %1$d من %2$d…</string>
+    <string name="text_styles_suggest_stopped">توقّف. لم يُضف شيء.</string>
+    <string name="text_styles_suggest_failed">تعذّر اقتراح العناوين. قد يكون المستند يمنع النسخ، أو تغيّر في الأثناء. حاول مرة أخرى.</string>
+    <string name="text_styles_suggest_empty">لم يُعثر على عناوين. قد يكون النص كله بنمط واحد: حلّل أنماط النص واخترها بنفسك.</string>
+    <string name="text_styles_suggest_truncated">قُرئت أول %1$d صفحة فقط من %2$d، فالعناوين بعدها غير مدرجة.</string>
+    <string name="text_styles_heading_page">صفحة %1$d</string>
+    <string name="text_styles_add_headings">إضافة العناوين المحددة (%1$d)</string>
     <string name="backdrops_title">خلفيات الصفحات</string>
     <string name="backdrops_explanation">افحص الخلفيات التي يرسمها ملف PDF نفسه. قد تُخفي التعبئة البيضاء خلفية مضافة، وقد تغطيها أيضًا صورة بحجم الصفحة. هذا الفحص لا يغيّر ملف PDF.</string>
     <string name="backdrops_range">الصفحات %1$d–%2$d من %3$d</string>
