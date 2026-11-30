@@ -813,7 +813,7 @@ fn upgraded_tool_table_preserves_mobile_tools_and_adds_stable_022_schemas() {
     let tools = session.tools();
     let names: std::collections::HashSet<_> = tools.iter().map(|t| t.name.as_str()).collect();
     assert_eq!(names.len(), tools.len(), "tool names must remain unique");
-    assert_eq!(names.len(), 220);
+    assert_eq!(names.len(), 221);
     for name in [
         "photo_find_document",
         "comments_add",
@@ -859,6 +859,8 @@ fn upgraded_tool_table_preserves_mobile_tools_and_adds_stable_022_schemas() {
         "page_template_spawn",
         "page_templates",
         "print_color_profiles",
+        // Upstream 0.23 tools.
+        "bookmark_suggest",
     ] {
         assert!(names.contains(name), "missing mobile/stable tool: {name}");
     }
