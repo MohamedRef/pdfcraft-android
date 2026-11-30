@@ -1,6 +1,8 @@
 use crate::color::{CmykSimulation, Color, ColorComponents, ColorSpace, DeviceFamily, Ink, Plate, device_cmyk_to_gray};
 use crate::context::{Context, InterpreterCache};
 use crate::device::Device;
+use crate::font::Glyph;
+use crate::{BlendMode, ClipPath, GlyphDrawMode, Image, Paint, PathDrawMode};
 use crate::function::Function;
 use crate::interpret::state::State;
 use crate::util::hash128;
@@ -13,7 +15,7 @@ use hayro_syntax::object::dict::keys::*;
 use hayro_syntax::object::{Dict, Object};
 use hayro_syntax::page::Resources;
 use hayro_syntax::xref::XRef;
-use kurbo::Affine;
+use kurbo::{Affine, BezPath};
 use smallvec::smallvec;
 use std::fmt::Debug;
 use std::hash::{Hash, Hasher};
@@ -259,6 +261,19 @@ impl<'a> SoftMask<'a> {
         draw_form_xobject(&self.0.parent_resources, &self.0.group, &mut ctx, device);
     }
 
+    /// PdfCraft patch (107, #236): whether [`Self::interpret_plate`] on `plate` paints nothing
+    /// but white film (no ink, or nothing visible), so that drawn over a white backdrop the
+    /// plate stays white everywhere and needn't be drawn. Decided without decoding an image
+    /// or drawing a pixel: every paint must be a film of no ink or transparent, every image
+    /// one whose colour space never tints the ink, and every blend mode Normal (white blended
+    /// with white by `Difference` or `Exclusion` is black). A pattern, a shading or a Type 3
+    /// glyph counts as ink. `false` whenever unsure.
+    pub fn plate_is_blank(&self, plate: Plate) -> bool {
+        let mut probe = BlankPlateProbe { inked: false };
+        self.interpret_plate(&mut probe, plate);
+        !probe.inked
+    }
+
     /// Interpret the contents of the mask into the given device.
     pub fn interpret(&self, device: &mut impl Device<'a>) {
         let state = State::new(self.0.root_transform);
@@ -296,6 +311,58 @@ impl<'a> SoftMask<'a> {
     pub fn transfer_function(&self) -> Option<&TransferFunction> {
         self.0.transfer_function.as_ref()
     }
+}
+
+/// PdfCraft patch (107, #236): see [`SoftMask::plate_is_blank`].
+struct BlankPlateProbe {
+    inked: bool,
+}
+
+impl BlankPlateProbe {
+    fn paint(&mut self, paint: &Paint<'_>) {
+        if !matches!(paint, Paint::Color(color) if color.is_blank_film()) {
+            self.inked = true;
+        }
+    }
+
+    fn blend(&mut self, blend_mode: BlendMode) {
+        if blend_mode != BlendMode::Normal {
+            self.inked = true;
+        }
+    }
+}
+
+impl<'a> Device<'a> for BlankPlateProbe {
+    // A soft mask only scales the opacity of white film, which stays white.
+    fn set_soft_mask(&mut self, _: Option<SoftMask<'a>>) {}
+    fn set_blend_mode(&mut self, blend_mode: BlendMode) {
+        self.blend(blend_mode);
+    }
+    fn draw_path(&mut self, _: &BezPath, _: Affine, paint: &Paint<'a>, _: &PathDrawMode) {
+        self.paint(paint);
+    }
+    fn push_clip_path(&mut self, _: &ClipPath) {}
+    fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, blend_mode: BlendMode) {
+        self.blend(blend_mode);
+    }
+    fn draw_glyph(&mut self, glyph: &Glyph<'a>, _: Affine, _: Affine, paint: &Paint<'a>, _: &GlyphDrawMode) {
+        match glyph {
+            Glyph::Outline(_) => self.paint(paint),
+            Glyph::Type3(_) => self.inked = true,
+        }
+    }
+    fn draw_image(&mut self, image: Image<'a, '_>, _: Affine) {
+        match &image {
+            Image::Stencil(stencil) => self.paint(&stencil.paint),
+            Image::Raster(raster) => {
+                if !raster.leaves_plate_blank() {
+                    self.inked = true;
+                }
+            }
+        }
+    }
+    fn pop_clip_path(&mut self) {}
+    fn pop_transparency_group(&mut self) {}
 }
 
 fn resources_cache_key(resources: &Resources<'_>) -> u128 {

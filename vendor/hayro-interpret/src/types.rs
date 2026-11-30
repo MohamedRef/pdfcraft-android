@@ -107,6 +107,12 @@ impl RasterImage<'_> {
 }
 
 impl RasterImage<'_> {
+    /// PdfCraft patch (107, #236): drawn on a plate, the image leaves the film white: its
+    /// colour space never tints the plate's ink. `false` off a plate, and whenever unsure.
+    pub fn leaves_plate_blank(&self) -> bool {
+        self.0.leaves_plate_blank()
+    }
+
     /// Craft patch (flatten): the image's samples as inks, in its own color space (see
     /// [`InkImage`]); process colour converts through `simulation` where plate mode converts it.
     pub fn with_inks(

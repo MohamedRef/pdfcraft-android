@@ -2968,6 +2968,13 @@ fn cmyk_luminosity(mask: &SoftMask<'_>, settings: &RenderSettings, width: u16, h
     for (plate_ink, weight) in hayro_interpret::color::Ink::PROCESS.into_iter().zip([0.3, 0.59, 0.11, 1.0]) {
         let plate = mask.plate(plate_ink);
         let film = 1.0 - plate.tint(&backdrop);
+        // PdfCraft patch (107, #236): a plate on a white backdrop that the group paints only
+        // white film stays white, adding no ink: it isn't drawn. A gray group (a gray image
+        // as the mask, the common case) inks only the black plate, so its cyan, magenta and
+        // yellow plates are skipped.
+        if film >= 1.0 && mask.plate_is_blank(plate.clone()) {
+            continue;
+        }
         let mut renderer = soft_mask_renderer(settings, width, height, preview);
         renderer.ctx.set_paint(AlphaColor::<Srgb>::new([film, film, film, 1.0]));
         renderer
