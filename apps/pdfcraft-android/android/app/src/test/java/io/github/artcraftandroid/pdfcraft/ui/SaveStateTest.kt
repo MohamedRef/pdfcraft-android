@@ -1,7 +1,10 @@
 package io.github.artcraftandroid.pdfcraft.ui
 
 import io.github.artcraftandroid.pdfcraft.ui.viewer.SaveState
+import io.github.artcraftandroid.pdfcraft.ui.viewer.inkNotInEngine
 import io.github.artcraftandroid.pdfcraft.ui.viewer.saveState
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -33,5 +36,22 @@ class SaveStateTest {
     fun aFileThatCannotBeWrittenKeepsTheChangesInTheApp() {
         assertEquals(SaveState.KeptInApp, state(dirty = true, writable = false))
         assertEquals(SaveState.KeptInApp, state(notWrittenBack = true, writable = false))
+    }
+
+    @Test
+    fun inkTheEngineDoesNotHaveYetIsUnsaved() {
+        // #930: the mark shows with the first draft and while drafts are handed over, not when the engine has them
+        assertFalse(inkNotInEngine(drafts = 0, handingOver = 0))
+        assertTrue(inkNotInEngine(drafts = 1, handingOver = 0))
+        assertTrue(inkNotInEngine(drafts = 0, handingOver = 20))
+        assertEquals(SaveState.Unsaved, state(edited = false, dirty = inkNotInEngine(drafts = 0, handingOver = 20)))
+    }
+
+    @Test
+    fun aHeldUndoRepeatsFasterButNotFasterThanItsFloor() {
+        // #931
+        assertEquals(HOLD_REPEAT_FIRST_GAP_MS, holdRepeatGap(0))
+        assertTrue(holdRepeatGap(3) < holdRepeatGap(1))
+        assertEquals(HOLD_REPEAT_FASTEST_MS, holdRepeatGap(50))
     }
 }
