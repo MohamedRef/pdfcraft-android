@@ -140,6 +140,83 @@ impl Session {
         self.apply_reporting(id, edit, false).map(|_| ())
     }
 
+    /// Android adaptation (#595): add the comments of `groups`, in order, each as its own undo
+    /// step exactly as [`Session::apply`] with [`Edit::AddAnnotation`] adds it, rebuilding the view
+    /// once after the last instead of after each. The view is a function of the document as it
+    /// ends up, so it is what the last of those refreshes would have built. Each refresh reads
+    /// every annotation of the document: committing 20 strokes to a book with 28,000 links took
+    /// 14 s on a phone.
+    ///
+    /// A group is added whole or not at all (the pieces of a dashed line are one group). When a
+    /// comment is refused, the comments of its group added before it are taken back, without a
+    /// redo step, and the error comes with the number of groups added before it; those stay. If
+    /// the one refresh fails, every step this call added is taken back, as a single edit whose
+    /// refresh fails is.
+    pub fn add_annotation_steps(&mut self, id: DocId, groups: Vec<Vec<crate::NewAnnotation>>) -> Result<usize, AnnotationStepsError> {
+        let mut added = 0;
+        let mut steps = 0;
+        let mut failure = None;
+        'groups: for group in groups {
+            let mut done = 0;
+            for annotation in group {
+                match self.apply_reporting(id, Edit::AddAnnotation(annotation), false) {
+                    Ok(_) => done += 1,
+                    Err(error) => {
+                        let rolled_back = self.take_back_steps(id, done);
+                        steps += done - rolled_back;
+                        failure = Some(AnnotationStepsError { added, rolled_back: rolled_back == done, error });
+                        break 'groups;
+                    }
+                }
+            }
+            steps += done;
+            added += 1;
+        }
+        // Nothing added (or all of it taken back): the view still shows the document as it is.
+        let refreshed = if steps == 0 {
+            Ok(())
+        } else {
+            let doc = self.doc_mut(id).map_err(|error| AnnotationStepsError { added, rolled_back: false, error })?;
+            guard(|| Self::refresh_scoped(doc, Scope::Comments)).unwrap_or_else(|m| Err(EditError::Reopen(m)))
+        };
+        if let Err(error) = refreshed {
+            // As one edit whose refresh fails: everything this call added goes again.
+            self.take_back_steps(id, steps);
+            if let Ok(doc) = self.doc_mut(id)
+                && !matches!(guard(|| Self::refresh(doc)), Ok(Ok(())))
+            {
+                Self::show_released(doc);
+            }
+            return Err(AnnotationStepsError { added: 0, rolled_back: true, error });
+        }
+        match failure {
+            Some(f) => Err(f),
+            None => Ok(added),
+        }
+    }
+
+    /// Take back the last `steps` undo steps of `id` without a redo step and without rebuilding
+    /// the view ([`Session::add_annotation_steps`] rebuilds it once). Returns how many it took.
+    fn take_back_steps(&mut self, id: DocId, steps: usize) -> usize {
+        let Ok(doc) = self.doc_mut(id) else { return 0 };
+        let mut taken = 0;
+        if let Some(editor) = doc.editor.as_mut() {
+            while taken < steps
+                && let Some((_, prev, keys, _)) = editor.undo.pop()
+            {
+                editor.cos = prev;
+                editor.keys = keys;
+                taken += 1;
+            }
+        }
+        if taken > 0 {
+            Self::adopt_keys(doc);
+            Self::sync_dirty(doc);
+            doc.generation += 1;
+        }
+        taken
+    }
+
     /// Edit a PDF ▸ Edit text: make the grouped text on `page` (0-based) editable, as one undoable
     /// [`Edit::PrepareText`], and say what it prepared, which fonts' maps it repaired and which
     /// groups it left as they were (and why). The counts are this edit's own, not a preview's.
@@ -878,4 +955,13 @@ fn edit_notices(edit: &Edit, prev: &pdfcraft_cos::Document, next: &pdfcraft_cos:
         }
     }
     notices
+}
+
+/// Why [`Session::add_annotation_steps`] stopped: `error`, after `added` groups were added (they
+/// stay); `rolled_back` says whether the refused group's earlier comments were all taken back.
+#[derive(Debug)]
+pub struct AnnotationStepsError {
+    pub added: usize,
+    pub rolled_back: bool,
+    pub error: EditError,
 }

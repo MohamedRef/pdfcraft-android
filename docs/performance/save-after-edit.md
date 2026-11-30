@@ -45,4 +45,41 @@ Host, release, 4-core cloud machine, the fixture above. These are host numbers, 
 ## Not done
 
 - The working file is still rewritten whole on every save: `write_ms` was 604 ms on the phone. Appending only the new revision touches the recovery path (#103, #453) and the rule that a mapped private file is never written in place, so it is a separate change.
-- Every edit (a stroke committed) still runs the refresh passes over all annotations (#131). That is the 4 s for 7 strokes in the same log.
+- Every edit still runs the refresh passes over all annotations (#131). For Draw's strokes, this is now paid once per commit, not once per stroke (see below).
+
+# Committing Draw's strokes on a large book
+
+## What the phone showed
+
+The owner's 2026.11.32 (2026110322) log is from the same book. Leaving Draw committed 20 strokes:
+
+```
+[ink] drafts_saved strokes=20 points=1975 comments=20 applied_groups=20 ms=14086
+```
+
+That is about 0.7 s a stroke.
+
+## Where the time went
+
+Callgrind ran over six ink `comment_add` calls on the linked fixture (869 pages, 32 links a page):
+
+- **45%: the view refresh after each comment** (`refresh_scoped`). Form discovery, the comment list and the display copy each read every annotation of the book.
+- **30%: `edit_notices` → `undrawn_notices`.** It looks for text the edit drew with `?`. To find what the edit changed, it read every annotation in both the state before the edit and the state after it.
+- The edit itself was a few percent.
+
+The app committed the strokes one `comment_add` at a time (`runToolBatch`), so it paid both costs once per stroke.
+
+## Change
+
+- `Document::objects_changed_from` (craft-pdf) names the objects whose slots differ between two states of one opening. `undrawn_notices` now reads only those annotations. Any other annotation reads the same object in both states, so the check already passed over it.
+- `Session::add_annotation_steps` and the `comment_add_steps` tool add each comment as its own undo step, exactly as `comment_add` adds it, but rebuild the view only once, after the last one. A group (the pieces of a dashed line) is added whole or not at all, as `runToolBatch` did.
+- The app's `runToolBatch` sends `comment_add` batches as one `comment_add_steps` call (`Engine.commentAddSteps`).
+
+## Measurement
+
+Host, release, the linked fixture with a 50 MB image, opened in place. These are host numbers, not phone results.
+
+| | Before | After |
+| --- | ---: | ---: |
+| One ink `comment_add` | 213–247 ms | about 172 ms |
+| 20 strokes committed | about 4.4 s (20 calls) | 235–264 ms (`comment_add_steps`) |

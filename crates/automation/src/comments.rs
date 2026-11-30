@@ -1128,6 +1128,76 @@ impl Automation {
         Ok(out)
     }
 
+    /// Android adaptation (#595): `comment_add_steps`, Draw's strokes committed together. Each of
+    /// `groups`' comments (comment_add arguments without `doc`) is added as its own undo step, as
+    /// `comment_add` adds it, and the view is rebuilt once at the end instead of after each. A
+    /// group is added whole or not at all. Returns `added` (the groups added) and, when one was
+    /// refused, its `error` and whether its earlier comments were `rolled_back`; the groups before
+    /// it stay. Arguments that can't be read refuse their group the same way.
+    pub(crate) fn comment_add_steps(&mut self, a: &Args) -> Result<Value> {
+        const MAX_GROUPS: usize = 1024;
+        const MAX_IN_GROUP: usize = 256;
+        let groups = a.get("groups").and_then(Value::as_array).cloned().ok_or_else(|| ToolError::InvalidArgs("groups must be an array of arrays of comment_add arguments".into()))?;
+        if groups.is_empty() || groups.len() > MAX_GROUPS {
+            return Err(ToolError::InvalidArgs(format!("groups must list 1 to {MAX_GROUPS} groups")));
+        }
+        let doc = a.get("doc").cloned().ok_or_else(|| Args::missing("doc"))?;
+        let id = self.doc(a)?.id;
+        // Every group is read first; the first one that can't be read ends the list there.
+        let mut read: Vec<Vec<NewAnnotation>> = Vec::new();
+        let mut unreadable = None;
+        for group in &groups {
+            match self.read_step_group(group, &doc, MAX_IN_GROUP) {
+                Ok(g) => read.push(g),
+                Err(e) => {
+                    unreadable = Some(e);
+                    break;
+                }
+            }
+        }
+        let outcome = self.session.add_annotation_steps(id, read);
+        let mut out = self.applied(a)?;
+        match (outcome, unreadable) {
+            (Ok(added), None) => out["added"] = json!(added),
+            (Ok(added), Some(e)) => {
+                out["added"] = json!(added);
+                out["error"] = json!(e.to_string());
+                out["rolled_back"] = json!(true);
+            }
+            (Err(e), _) => {
+                out["added"] = json!(e.added);
+                out["error"] = json!(e.error.to_string());
+                out["rolled_back"] = json!(e.rolled_back);
+            }
+        }
+        Ok(out)
+    }
+
+    /// One group of `comment_add_steps`, read as `comment_add` reads each of its comments.
+    fn read_step_group(&mut self, group: &Value, doc: &Value, max: usize) -> Result<Vec<NewAnnotation>> {
+        let items = group.as_array().filter(|g| !g.is_empty() && g.len() <= max).ok_or_else(|| ToolError::InvalidArgs(format!("each group must list 1 to {max} comments")))?;
+        self.collect_adds = Some(Vec::new());
+        let mut read = || -> Result<()> {
+            for item in items {
+                let mut one = item.as_object().cloned().ok_or_else(|| ToolError::InvalidArgs("each comment must be an object of comment_add arguments".into()))?;
+                // Replace Text adds two comments as one edit, and is not read for a list.
+                if one.get("type").and_then(Value::as_str) == Some("replace") {
+                    return Err(ToolError::InvalidArgs("comment_add_steps does not add replace".into()));
+                }
+                one.insert("doc".into(), doc.clone());
+                self.comment_add(&Args(&Value::Object(one)))?;
+            }
+            Ok(())
+        };
+        let outcome = read();
+        let collected = self.collect_adds.take().unwrap_or_default();
+        outcome?;
+        if collected.len() != items.len() {
+            return Err(ToolError::InvalidArgs("a comment in this group could not be read for a list".into()));
+        }
+        Ok(collected)
+    }
+
     pub(crate) fn comment_delete(&mut self, a: &Args) -> Result<Value> {
         let (page, index) = self.comment_target(a)?;
         self.apply(a, Edit::DeleteAnnotation { page, index })

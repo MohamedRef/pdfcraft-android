@@ -1404,7 +1404,12 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             var applied = 0
             try {
                 // Keep all adjacent pressure widths contiguous on the engine's serial queue.
-                applied = eng.toolBatch(name, groups.map { group -> group.map { it + ("doc" to doc.id) } })
+                applied = if (name == "comment_add") {
+                    // one engine call, one rebuild of the view for all of them (#595)
+                    eng.commentAddSteps(doc.id, groups)
+                } else {
+                    eng.toolBatch(name, groups.map { group -> group.map { it + ("doc" to doc.id) } })
+                }
             } catch (e: io.github.artcraftandroid.pdfcraft.engine.ToolBatchException) {
                 applied = e.applied
                 fail(e.cause.userMessage)
