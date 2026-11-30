@@ -91,7 +91,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
@@ -110,14 +110,26 @@ internal fun holdRepeatGap(n: Int): Long =
 /**
  * A button that acts once when pressed and, held, again and again (#931): after
  * [HOLD_REPEAT_START_MS], each repeat waits until [ready] (the previous step is done) and stops
- * when the button is no longer [enabled] (nothing is left) or the finger lifts. TalkBack and a
- * keyboard get a single click.
+ * when the button is no longer [enabled] (nothing is left), the finger or pen lifts, or it slides
+ * off the button. TalkBack and a keyboard get a single click.
+ *
+ * The hold ends only when the pointer lifts or leaves (#942). The first version waited with
+ * `waitForUpOrCancellation`, which also gives up when anything else marks an event of the hold as
+ * consumed; on the owner's phone a held Undo then acted once only, with the pen and with a finger.
+ * [log] (when set) gets how many steps a hold made and why it ended.
  */
-internal fun Modifier.repeatWhileHeld(enabled: Boolean, ready: () -> Boolean, onHeld: (Boolean) -> Unit, onClick: () -> Unit): Modifier = composed {
+internal fun Modifier.repeatWhileHeld(
+    enabled: Boolean,
+    ready: () -> Boolean,
+    onHeld: (Boolean) -> Unit,
+    log: ((steps: Int, ended: String, pointer: String) -> Unit)? = null,
+    onClick: () -> Unit,
+): Modifier = composed {
     val enabledNow = androidx.compose.runtime.rememberUpdatedState(enabled)
     val readyNow = androidx.compose.runtime.rememberUpdatedState(ready)
     val clickNow = androidx.compose.runtime.rememberUpdatedState(onClick)
     val heldNow = androidx.compose.runtime.rememberUpdatedState(onHeld)
+    val logNow = androidx.compose.runtime.rememberUpdatedState(log)
     this
         .semantics {
             role = Role.Button
@@ -127,11 +139,13 @@ internal fun Modifier.repeatWhileHeld(enabled: Boolean, ready: () -> Boolean, on
         .pointerInput(Unit) {
             kotlinx.coroutines.coroutineScope {
                 awaitEachGesture {
-                    val down = awaitFirstDown()
+                    val down = awaitFirstDown(requireUnconsumed = false)
                     if (!enabledNow.value) return@awaitEachGesture
                     down.consume()
                     heldNow.value(true)
                     clickNow.value()
+                    var steps = 1
+                    var ended = "up"
                     val repeating = launch {
                         kotlinx.coroutines.delay(HOLD_REPEAT_START_MS)
                         var n = 0
@@ -140,15 +154,30 @@ internal fun Modifier.repeatWhileHeld(enabled: Boolean, ready: () -> Boolean, on
                             while (!readyNow.value()) kotlinx.coroutines.delay(16)
                             kotlinx.coroutines.delay(holdRepeatGap(n++))
                             if (!readyNow.value()) continue
-                            if (!enabledNow.value) break
+                            if (!enabledNow.value) {
+                                ended = "end"
+                                break
+                            }
                             clickNow.value()
+                            steps++
                         }
                     }
                     try {
-                        waitForUpOrCancellation()
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) break
+                            if (change.isOutOfBounds(size, extendedTouchPadding)) {
+                                ended = "left"
+                                break
+                            }
+                            // a held button keeps its pointer: nothing under it takes the hold over
+                            change.consume()
+                        }
                     } finally {
                         repeating.cancel()
                         heldNow.value(false)
+                        logNow.value?.invoke(steps, ended, down.type.toString().lowercase())
                     }
                 }
             }
@@ -179,6 +208,8 @@ fun BarIcon(
      * each repeat once this says the previous one is done.
      */
     repeatWhenReady: (() -> Boolean)? = null,
+    /** With [repeatWhenReady]: told how many steps each hold made and why it ended (#942). */
+    onHoldEnded: ((steps: Int, ended: String, pointer: String) -> Unit)? = null,
 ) {
     var held by remember { mutableStateOf(false) }
     Box(
@@ -191,7 +222,7 @@ fun BarIcon(
             .background(if (selected || held) pdfColors.pressed else Color.Transparent)
             .then(
                 if (repeatWhenReady == null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                else Modifier.repeatWhileHeld(enabled, repeatWhenReady, onHeld = { held = it }, onClick = onClick)
+                else Modifier.repeatWhileHeld(enabled, repeatWhenReady, onHeld = { held = it }, log = onHoldEnded, onClick = onClick)
             )
             .semantics {
                 contentDescription = description

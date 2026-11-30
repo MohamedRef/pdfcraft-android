@@ -175,8 +175,10 @@ fun ViewerTopBar(
         // back, so Search, Share and More never slide under the finger (#189).
         if (toolActive) {
             // held, they keep going until there is nothing left, then dim (#931)
-            BarIcon(LucideIcons.Undo2, stringResource(R.string.common_undo), onUndo, enabled = canUndo, repeatWhenReady = undoReady)
-            BarIcon(LucideIcons.Redo2, stringResource(R.string.common_redo), onRedo, enabled = canRedo, repeatWhenReady = undoReady)
+            BarIcon(LucideIcons.Undo2, stringResource(R.string.common_undo), onUndo, enabled = canUndo, repeatWhenReady = undoReady,
+                onHoldEnded = { steps, ended, pointer -> logUndoHold("undo", steps, ended, pointer) })
+            BarIcon(LucideIcons.Redo2, stringResource(R.string.common_redo), onRedo, enabled = canRedo, repeatWhenReady = undoReady,
+                onHoldEnded = { steps, ended, pointer -> logUndoHold("redo", steps, ended, pointer) })
         } else {
             UndoMenuButton(canUndo, canRedo, onUndo, onRedo, undoLabel, redoLabel)
         }
@@ -217,6 +219,12 @@ private fun ActiveToolBadge(tool: QuickTool, markup: TextMarkup? = null) {
         )
     }
 }
+
+/** A held Undo or Redo in the log (#942): its steps, and whether it ended on lift, at the end of the history or off the button. */
+private fun logUndoHold(button: String, steps: Int, ended: String, pointer: String) =
+    io.github.artcraftandroid.pdfcraft.engine.Diag.event(
+        io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "undo_hold", "button" to button, "steps" to steps, "ended" to ended, "pointer" to pointer,
+    )
 
 /** Undo with a corner mark: a tap undoes at once; a long press (or a tap with only Redo left) opens the named Undo and Redo menu. */
 @Composable
