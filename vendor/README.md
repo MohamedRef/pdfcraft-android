@@ -108,8 +108,8 @@ Large images and repeated renders (#236, hayro-interpret patch 104): an ICC colo
 
 ## Android shared PDF source
 
-`craft-pdf/` vendors the shared PDF crate published with PdfCraft v0.22.0.
+`craft-pdf/` vendors the shared PDF crate published with PdfCraft v0.23.0.
 The Hayro directories use the matching shared source pins. The Android patches
 keep mapped PDF input, watched writes, the decoded image cache and note overlays.
-See [the Android engine notes](../docs/ANDROID_ENGINE_0.22.0_UPGRADE.md) for commits
+See [the Android engine notes](../docs/ANDROID_ENGINE_0.23.0_UPGRADE.md) for commits
 and the provenance lock.

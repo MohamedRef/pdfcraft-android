@@ -6,7 +6,9 @@ For **every new Android build** (preview, alpha, beta, stable, CI, or release), 
 
 **Required format:** `<versionName> (<versionCode>)`
 
-Example: `PdfCraft 0.0.7-beta.2 (7022)` for an `arm64-v8a` APK, or `PdfCraft 0.0.7-beta.2 (7021)` for an `armeabi-v7a` APK.
+Example: `PdfCraft 2026.11.32 (2026110322)` for an `arm64-v8a` APK, or `PdfCraft 2026.11.32 (2026110321)` for an `armeabi-v7a` APK.
+
+**Version numbers (owner, 2026-11-30):** since 2026.11.32 releases use calendar versions like the owner's Batna, Steps and Kabar apps: `YEAR.MONTH.N` in Cairo time, N one more than the last release (in a new month N starts at 1). The version is the release title, the tag (`v<version>`), the APK name and the app's versionName. `pdfcraft.versionCode` = (YEAR*100+MONTH)*1000+N; the channel is `pdfcraft.channel` (beta or stable), not part of the number. Releases up to 0.0.61-beta used `0.0.N-beta`.
 
 - Use the **final APK manifest's** integer `versionCode` as the build number, not a GitHub Actions run number, commit count, or the unadjusted `pdfcraft.versionCode` in `gradle.properties`.
 - The Android Gradle configuration in `apps/pdfcraft-android/android/app/build.gradle.kts` appends an ABI-specific digit. Verify the displayed build number separately for each APK variant.
