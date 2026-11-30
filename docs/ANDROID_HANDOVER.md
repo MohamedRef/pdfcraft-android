@@ -28,6 +28,13 @@
 - Merged so far: the `pdfcraft-scan` crate and single-pass pipeline (#331, #346), the Auto look (#346), true proportions (#353), edge refinement (#356), 1-bit black and white (#359), the detector network (#360), Flatten page (#365), testing options and kept scans (#367), upright pages (#370), grain and sharpening (#373), the native preview (#376).
 - **The scanner has run on the owner's phone since 13 November 2026** (0.0.27 and 0.0.28-beta, SM-S928B); what his logs showed is in [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md#1a-what-has-run-on-the-owners-phone). He tests with the options and kept scans described in [`ANDROID_SCAN_TESTING.md`](ANDROID_SCAN_TESTING.md). Release 0.0.25-beta (25012) is the first to contain it.
 
+## RELEASE 2026.11.33 (2026110332) — 2026-11-30 (the owner asked: "ريليز بعد كله بقا")
+
+- Release PR publishes `2026.11.33` / ARM64 build `2026110332` (`pdfcraft.versionCode=202611033`), same package ID and signer, stable channel. Trigger matches only `chore(release): publish 2026.11.33 (2026110332)`.
+- First release that 2026.11.32's Check for updates can offer in the app.
+- Included since 2026.11.32: #929 (CI Gradle cache), #932 (#930, #931), #934 (#933), #936 (#935), #937 (part of #595).
+- Nothing in it was tried on a phone or tablet. Next release: 2026.12.1 in December (Cairo time), else 2026.11.34.
+
 ## RELEASE 2026.11.32 (2026110322) — 2026-11-30 (the owner asked: "اعمل ريليز بعد كله يخلص", then held it for the pen, ink, Organize pages, save-speed, engine sync and bookmarks work)
 
 - Release PR publishes `2026.11.32` / ARM64 build `2026110322` (`pdfcraft.versionCode=202611032`), same package ID and signer. Trigger matches only `chore(release): publish 2026.11.32 (2026110322)`.
