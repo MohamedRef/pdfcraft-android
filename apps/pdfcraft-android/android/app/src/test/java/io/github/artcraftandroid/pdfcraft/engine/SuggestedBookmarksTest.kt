@@ -75,4 +75,34 @@ class SuggestedBookmarksTest {
         assertEquals("1.1 Scope", scope["title"])
         assertEquals(null, scope["children"])
     }
+
+    private fun h(title: String, depth: Int) = SuggestedHeading(title, 1, depth)
+
+    @Test fun aHeadingMovesNoDeeperThanOneBelowTheHeadingBeforeIt() {
+        val list = listOf(h("1", 0), h("1.1", 1), h("2", 0))
+        assertEquals(0..0, headingDepthChoices(list, 0))
+        assertEquals(0..1, headingDepthChoices(list, 1))
+        assertEquals(0..2, headingDepthChoices(list, 2))
+    }
+
+    @Test fun movingAHeadingTakesWhatIsUnderItAlong() {
+        val list = listOf(h("1", 0), h("2", 0), h("2.1", 1), h("2.1.1", 2), h("3", 0))
+        val moved = withHeadingDepth(list, 1, 1)
+        assertEquals(listOf(0, 1, 2, 3, 0), moved.map { it.depth })
+        // and back up again
+        assertEquals(listOf(0, 0, 1, 2, 0), withHeadingDepth(moved, 1, 0).map { it.depth })
+    }
+
+    @Test fun promotingKeepsChildrenAtOrBelowTheTop() {
+        val list = listOf(h("1", 0), h("1.1", 1), h("1.1.1", 2))
+        assertEquals(listOf(0, 0, 1), withHeadingDepth(list, 1, 0).map { it.depth })
+    }
+
+    @Test fun aLevelOutOfReachIsClampedAndTheSameLevelChangesNothing() {
+        val list = listOf(h("1", 0), h("2", 0))
+        assertEquals(listOf(0, 1), withHeadingDepth(list, 1, 5).map { it.depth })
+        assertEquals(true, withHeadingDepth(list, 1, 0) === list)
+        assertEquals(true, withHeadingDepth(list, 0, 1) === list)
+        assertEquals(true, withHeadingDepth(list, 9, 1) === list)
+    }
 }

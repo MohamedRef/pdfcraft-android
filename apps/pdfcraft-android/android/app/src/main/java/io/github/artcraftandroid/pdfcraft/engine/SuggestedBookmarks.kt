@@ -69,3 +69,30 @@ internal fun headingLevels(headings: List<SuggestedHeading>): Int = (headings.ma
  */
 internal fun headingsUpToLevel(headings: List<SuggestedHeading>, levels: Int): Set<Int> =
     headings.indices.filterTo(HashSet()) { headings[it].depth < levels }
+
+/**
+ * The depths heading [index] can be moved to (#947): the top level down to one below the heading
+ * before it, so the list always reads as a tree. The first heading can only be top-level.
+ */
+internal fun headingDepthChoices(headings: List<SuggestedHeading>, index: Int): IntRange =
+    if (index <= 0 || index !in headings.indices) 0..0 else 0..(headings[index - 1].depth + 1)
+
+/**
+ * [headings] with heading [index] moved to [depth] (#947), and the headings under it moved by as
+ * much, so what was under it stays under it. Nothing goes above the top level.
+ */
+internal fun withHeadingDepth(headings: List<SuggestedHeading>, index: Int, depth: Int): List<SuggestedHeading> {
+    if (index !in headings.indices) return headings
+    val old = headings[index].depth
+    val to = depth.coerceIn(headingDepthChoices(headings, index))
+    if (to == old) return headings
+    val delta = to - old
+    val out = headings.toMutableList()
+    out[index] = headings[index].copy(depth = to)
+    var k = index + 1
+    while (k < headings.size && headings[k].depth > old) {
+        out[k] = headings[k].copy(depth = (headings[k].depth + delta).coerceAtLeast(0))
+        k++
+    }
+    return out
+}
