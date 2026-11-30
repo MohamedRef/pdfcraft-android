@@ -170,3 +170,86 @@ fn save_time_and_memory_by_file_size() {
         let _ = std::fs::remove_file(&path);
     }
 }
+
+/// [`big_pdf`] with `links` link annotations on every page, as the owner's 869-page book has
+/// about 28,000 (#595).
+fn linked_pdf(pages: usize, blob_mb: usize, links: usize) -> Vec<u8> {
+    let mut objs: Vec<Vec<u8>> = Vec::new();
+    objs.push(b"<< /Type /Catalog /Pages 2 0 R >>".to_vec());
+    let kids: String = (0..pages).map(|i| format!("{} 0 R ", i + 4)).collect();
+    objs.push(format!("<< /Type /Pages /Kids [{kids}] /Count {pages} /MediaBox [0 0 612 792] >>").into_bytes());
+    let mut x: u64 = 0x9E3779B97F4A7C15;
+    let blob: Vec<u8> = (0..blob_mb * 1024 * 1024)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x & 0xff) as u8
+        })
+        .collect();
+    let mut s = format!(
+        "<< /Type /XObject /Subtype /Image /Width 1024 /Height {} /ColorSpace /DeviceGray /BitsPerComponent 8 /Length {} >>\nstream\n",
+        blob.len() / 1024,
+        blob.len()
+    )
+    .into_bytes();
+    s.extend_from_slice(&blob);
+    s.extend_from_slice(b"\nendstream");
+    objs.push(s);
+    let first_annot = 4 + pages;
+    for p in 0..pages {
+        let annots: String = (0..links).map(|k| format!("{} 0 R ", first_annot + p * links + k)).collect();
+        objs.push(format!("<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im0 3 0 R >> >> /Annots [{annots}] >>").into_bytes());
+    }
+    for p in 0..pages {
+        for k in 0..links {
+            let y = 20 + k * 20;
+            let to = 4 + (p + k + 1) % pages;
+            objs.push(
+                format!("<< /Type /Annot /Subtype /Link /Rect [40 {y} 300 {}] /Border [0 0 0] /Dest [{to} 0 R /XYZ 0 792 0] >>", y + 12).into_bytes(),
+            );
+        }
+    }
+    let mut data = b"%PDF-1.7\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, o) in objs.iter().enumerate() {
+        offsets.push(data.len());
+        data.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
+        data.extend_from_slice(o);
+        data.extend_from_slice(b"\nendobj\n");
+    }
+    let xref = data.len();
+    data.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+    for o in offsets {
+        data.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
+    }
+    data.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+    data
+}
+
+/// The stages of `doc_save` on a book with many links, opened in place (#595; `--ignored --nocapture`, release).
+#[test]
+#[ignore]
+fn save_stages_on_a_linked_book() {
+    let path = std::env::temp_dir().join("pdfcraft-big-linked.pdf");
+    std::fs::write(&path, linked_pdf(869, 340, 32)).unwrap();
+    let mobile = MobileSession::new();
+    let id = open_in_place(&mobile, &path, "linked");
+    for k in 0..3 {
+        for j in 0..7 {
+            ink(&mobile, id, k * 7 + j);
+        }
+        let t = Instant::now();
+        let saved: serde_json::Value =
+            serde_json::from_str(&mobile.execute("doc_save".into(), json!({ "doc": id, "save_timings": true }).to_string()).unwrap()).unwrap();
+        let ms = t.elapsed().as_millis();
+        let stages: Vec<String> =
+            saved["save_timings"].as_array().unwrap().iter().map(|s| format!("{}={}", s["stage"].as_str().unwrap(), s["duration_ms"])).collect();
+        eprintln!("save {k}: {ms} ms; {}", stages.join(" "));
+        let working = std::fs::read(saved["path"].as_str().unwrap()).unwrap();
+        let had = std::fs::metadata(&path).unwrap().len() as usize;
+        use std::io::Write;
+        std::fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(&working[had..]).unwrap();
+    }
+    let _ = std::fs::remove_file(&path);
+}

@@ -1,6 +1,7 @@
 use super::{
     Arc, DocId, Document, EditError, Keys, OpenError, RecoverySnapshot, RenderPool, SaveOptions, Session, SignOptions, StatusCaptions, TrustStore,
-    display_bytes, display_config, guard, render_threads, signatures_of, sync_xfa_state, writable, write_incremental, xfa_sync_datasets,
+    display_bytes, display_config, guard, render_threads, signatures_of, sync_xfa_state, writable, writable_noted, write_incremental,
+    xfa_sync_datasets,
 };
 
 impl Session {
@@ -27,7 +28,7 @@ impl Session {
         // file so that revision stays in the chain. A full rewrite (redaction, new encryption,
         // a reconstructed file) still writes the current graph on its own.
         let rewrite = editor.cos.full_save_required() || editor.cos.encryption_changed() || editor.cos.revisions().is_empty();
-        let cos = writable(&editor.cos)?;
+        let cos = writable_noted(&editor.cos, Some(&editor.password_free))?;
         // Android adaptation (#654): the same bytes as write_incremental, as a shared source that
         // extends a mapped original instead of copying it. Each save of a 353 MB book opened in
         // place copied the whole book into memory, and the document kept that copy afterwards.
@@ -126,10 +127,12 @@ impl Session {
             // password when known, so saving never downgrades this session's rights).
             let keys = editor.keys.clone();
             // The saved file carries no Password-field values (#3943, #3944); the open document keeps them.
-            let typed = pdfcraft_forms::password_values(&editor.cos);
+            // Android adaptation (#595): none to look for in a state the save just found without any.
+            let typed = if editor.password_free.known(&editor.cos) { Vec::new() } else { pdfcraft_forms::password_values(&editor.cos) };
             // An incremental save keeps the old byte prefix and its object identities. A
             // rewrite can reuse the same numbers for unrelated fields and icons.
-            let preserves_objects = bytes.starts_with(editor.saved.as_slice()) || bytes.starts_with(editor.cos.bytes().as_slice());
+            // Android adaptation (#595): without reading what both map from the same file.
+            let preserves_objects = pdfcraft_cos::starts_with(&bytes, &editor.saved) || pdfcraft_cos::starts_with(&bytes, editor.cos.bytes());
             let reopened = trace
                 .measure("save_reopen", || pdfcraft_cos::Document::open_with_password(bytes.clone(), keys.reopen.as_deref()))
                 .map_err(|e| EditError::Reopen(e.to_string()))?;
@@ -174,7 +177,27 @@ impl Session {
     /// depends on the file's bytes is rebuilt, as after a content-only edit: the working and
     /// display bytes, the signatures' verdicts and the renderer. The full inspection this skips
     /// took seconds after every save of a 353 MB, 869-page book.
+    ///
+    /// The display copy is kept too when nothing in it can have changed (Android adaptation, #595):
+    /// no signature, whose verdict reads the bytes, and a working graph that is the saved file. It
+    /// was drawn for the same objects, and finding the comments without an appearance again read
+    /// every annotation of the book (0.8 s for the 28,000 links of the owner's 869-page book).
     fn refresh_saved(doc: &mut Document) -> Result<(), EditError> {
+        let unchanged = doc.signatures.is_empty() && doc.editor.as_ref().is_some_and(|e| !e.cos.is_modified());
+        if unchanged {
+            sync_xfa_state(doc);
+            let Some(editor) = doc.editor.as_ref() else { return Ok(()) };
+            let bytes = editor.cos.bytes().clone();
+            doc.info.file_size = bytes.len();
+            // With no copy the page draws the file itself, which is now the saved one; a copy was
+            // drawn over the same objects, and its renderer (with its decoded images) stays.
+            if pdfcraft_cos::same_storage(&doc.display, &doc.bytes) {
+                doc.display = bytes.clone();
+                doc.renderer = RenderPool::new(doc.display.clone(), render_threads(), display_config(&doc.config));
+            }
+            doc.bytes = bytes;
+            return Ok(());
+        }
         Self::release_working(doc);
         sync_xfa_state(doc);
         let Some(editor) = doc.editor.as_mut() else { return Ok(()) };

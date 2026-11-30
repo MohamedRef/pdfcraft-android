@@ -19,6 +19,33 @@ pub trait PdfSource: Deref<Target = [u8]> + AsRef<[u8]> + std::fmt::Debug + Send
     fn appended(&self, _tail: &[u8]) -> Option<PdfBytes> {
         None
     }
+    /// Android adaptation (#595): the file (device and inode) whose first bytes these are, mapped
+    /// as they are in that file, and how many; `None` for bytes held in memory. Such a file is
+    /// never written below what is mapped of it (see [`read_private_input`] and the lent files'
+    /// appended revisions), so two sources mapping the same file agree over their shared span.
+    fn mapped_file(&self) -> Option<(u64, u64, usize)> {
+        None
+    }
+}
+
+/// Whether `bytes` starts with `prefix` (Android adaptation, #595): `bytes.starts_with(prefix)`,
+/// without reading the span both map from the same file ([`PdfSource::mapped_file`]). After an
+/// incremental save of a 353 MB book opened in place, two such checks read the whole book twice.
+pub fn starts_with(bytes: &PdfBytes, prefix: &PdfBytes) -> bool {
+    if prefix.len() > bytes.len() {
+        return false;
+    }
+    let shared = match (bytes.mapped_file(), prefix.mapped_file()) {
+        (Some((dev, ino, a)), Some((dev2, ino2, b))) if dev == dev2 && ino == ino2 => a.min(b).min(prefix.len()),
+        _ => 0,
+    };
+    bytes[shared..prefix.len()] == prefix[shared..]
+}
+
+#[cfg(unix)]
+fn file_identity(file: &File) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    file.metadata().ok().map(|m| (m.dev(), m.ino()))
 }
 impl PdfSource for Vec<u8> {
     fn capacity(&self) -> usize {
@@ -106,6 +133,16 @@ impl PdfSource for ManagedMap {
         #[cfg(not(any(target_os = "android", target_os = "linux")))]
         {
             let _ = tail;
+            None
+        }
+    }
+    fn mapped_file(&self) -> Option<(u64, u64, usize)> {
+        #[cfg(unix)]
+        {
+            file_identity(&self.file).map(|(dev, ino)| (dev, ino, self.map.len()))
+        }
+        #[cfg(not(unix))]
+        {
             None
         }
     }
@@ -595,6 +632,9 @@ mod splice {
             rest.extend_from_slice(tail);
             append(&self.file, self.prefix, &rest, self._lent.clone()).map(|s| std::sync::Arc::new(s) as super::PdfBytes)
         }
+        fn mapped_file(&self) -> Option<(u64, u64, usize)> {
+            super::file_identity(&self.file).map(|(dev, ino)| (dev, ino, self.prefix))
+        }
     }
     impl Drop for Spliced {
         fn drop(&mut self) {
@@ -855,6 +895,40 @@ mod tests {
         assert!(lent_inode_in_use(dev, ino), "the spliced revision still maps the file");
         drop(spliced);
         assert!(!lent_inode_in_use(dev, ino));
+    }
+
+    /// #595: `starts_with` answers as the slices' `starts_with` does, for mapped, spliced and
+    /// owned sources alike, without reading the span two sources map from the same file.
+    #[test]
+    fn starts_with_answers_as_the_slices_do() {
+        use std::os::fd::AsRawFd;
+        let fixture = Fixture::new();
+        let original: Vec<u8> = (0..1024 * 1024 + 5).map(|i| (i * 13 % 251) as u8).collect();
+        let path = fixture.write("shared/book.pdf", &original);
+        let lent = File::open(&path).unwrap();
+        let source = read_lent_descriptor(lent.as_raw_fd(), 4 * 1024 * 1024).unwrap();
+        drop(lent);
+        assert!(source.mapped_file().is_some());
+        let first = source.appended(b"\nrevision 2\n%%EOF\n").unwrap();
+        let second = first.appended(b"\nrevision 3\n%%EOF\n").unwrap();
+        let other = source.appended(b"\nrevision X\n%%EOF\n").unwrap();
+        let owned = |b: &PdfBytes| Arc::new(b.to_vec()) as PdfBytes;
+        let cut = Arc::new(original[..original.len() - 1].to_vec()) as PdfBytes;
+        let changed = {
+            let mut v = original.clone();
+            v[10] ^= 1;
+            Arc::new(v) as PdfBytes
+        };
+        let all = [&source, &first, &second, &other, &cut, &changed];
+        for a in all {
+            for b in all {
+                let expected = a.as_slice().starts_with(b.as_slice());
+                assert_eq!(starts_with(a, b), expected);
+                assert_eq!(starts_with(&owned(a), b), expected);
+                assert_eq!(starts_with(a, &owned(b)), expected);
+            }
+        }
+        assert!(starts_with(&second, &first) && starts_with(&second, &source) && !starts_with(&other, &first));
     }
 
     /// #476: another app cuts a lent file short while it is mapped. Reading the lost pages
