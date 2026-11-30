@@ -30,3 +30,9 @@ Before working on anything under `apps/pdfcraft-android/scan`, the Scan screens 
 - The owner's photos, and anything made from them, never go into the repository, an issue or a pull request.
 - Say in each pull request what was measured and on what, and what was not verified. Nothing in the scanner has run on a phone unless a document says so.
 - Update `docs/ANDROID_SCAN_HANDOVER.md` in the same pull request that changes the scanner's state.
+
+## Gitar review bot (owner decision, 2026-11-30)
+
+The Gitar app (`gitar-bot[bot]`) reviews every pull request and adds a "Gitar" check. Its findings count as review findings: check each one against the code, then fix it in the same pull request or file an issue, as with any other review. Its check is not part of the Merge gate and stays green even when it asks for changes.
+
+Gitar must not commit. Never tick its "Apply fix" boxes and never comment `gitar auto-apply:on` (or `gitar auto-merge:on`): a Gitar commit reruns CI and changes the head the merge watcher judges. Gitar reads this file and follows it.
