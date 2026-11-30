@@ -16445,3 +16445,35 @@ fn save_bytes_are_the_bytes_write_incremental_writes() {
         s.mark_saved(id, new, None).unwrap();
     }
 }
+
+/// #952: the undo list keeps `MAX_UNDO` steps, so `add_annotation_steps` must take a refused
+/// group of more comments than that back whole, from a full list, and leave exactly the undo
+/// steps it found, the oldest of them, pushed out while the group went in, included.
+#[test]
+fn a_refused_comment_group_past_the_undo_cap_is_taken_back_whole() {
+    let mut session = Session::new().with_clock(|| 1_700_000_000);
+    let blank = session.create_blank(200.0, 300.0, 1).unwrap();
+    let id = session.open_new("steps.pdf", blank).unwrap();
+    let note = |page: usize, k: usize| {
+        let shape = Shape::Note { at: [10.0 + (k % 30) as f64 * 5.0, 250.0], icon: NoteIcon::Comment };
+        NewAnnotation { page, style: Style::default_for(&shape), shape, contents: format!("n{k}"), author: "Test".into() }
+    };
+    for k in 0..crate::history::MAX_UNDO {
+        session.apply(id, Edit::AddAnnotation(note(0, k))).unwrap();
+    }
+    let comments = |s: &Session| s.get(id).unwrap().info.annotations.len();
+    assert_eq!(session.get(id).unwrap().undo_depth(), crate::history::MAX_UNDO);
+    let mut big: Vec<NewAnnotation> = (0..120).map(|k| note(0, 200 + k)).collect();
+    big.push(note(7, 0)); // the document has one page: refused at the group's last comment
+    let err = session.add_annotation_steps(id, vec![vec![note(0, 500)], big, vec![note(0, 600)]]).unwrap_err();
+    assert_eq!(err.added, 1);
+    assert!(err.rolled_back, "all 120 comments taken back");
+    assert_eq!(comments(&session), crate::history::MAX_UNDO + 1);
+    assert_eq!(session.get(id).unwrap().undo_depth(), crate::history::MAX_UNDO);
+    // each undo takes back one comment, down to the one the full list had already let go
+    for undone in 1..=crate::history::MAX_UNDO {
+        session.undo(id).unwrap();
+        assert_eq!(comments(&session), crate::history::MAX_UNDO + 1 - undone, "after {undone} undos");
+    }
+    assert!(session.undo(id).is_err());
+}
