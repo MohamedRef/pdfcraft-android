@@ -447,6 +447,8 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         // Tape and quiz (#143): what covers the pages, for TalkBack, and their bars.
         if (!vm.settings.readingMode) StudyLayer(vm, doc)
 
+        // Ink the pages do not show yet, whatever the tool (#921).
+        InkDraftsLayer(vm, doc)
         // The active tool takes the touches over the pages.
         ToolLayer(vm, doc)
         if (ctl.tool == ViewerTool.Edit) EditOverlay(vm, doc)

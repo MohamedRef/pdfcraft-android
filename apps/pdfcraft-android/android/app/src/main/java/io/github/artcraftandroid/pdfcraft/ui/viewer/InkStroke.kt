@@ -354,10 +354,15 @@ internal fun newInkStroke(
         return InkStroke(page, appearance, false, mode, null, stylus)
     }
     val style = appearance.style
-    val dials = tuning.dials(style)
+    // a brush's oval tip lies the way the pen leaned as it came down (#893); a finger has no lean
+    val leaned = if (stylus) StylusLog.downPointingRad.takeIf { it.isFinite() && StylusLog.downLeanRad.isFinite() } else null
+    val dials = tuning.dials(style).let { d -> if (leaned != null) penLeanNib(d, StylusLog.downLeanRad, leaned) else d }
     val source = if (stylus) PressureSource.Pen else PressureSource.Speed
     val onGlass = dpPerPt.takeIf { it.isFinite() && it > 0f } ?: 1f
-    val stats = PenStrokeStats(style, source, appearance.width, dials, appearance.opacity, onGlass, penPressureSetting(pressureSetting))
+    val stats = PenStrokeStats(
+        style, source, appearance.width, dials, appearance.opacity, onGlass, penPressureSetting(pressureSetting),
+        pointingDeg = leaned?.takeIf { dials.tiltNib > 0f }?.let { Math.toDegrees(it.toDouble()).toFloat() },
+    )
     val range = if (stylus) tuning.calibration.range else PressureRange()
     val curve = if (stylus) tuning.pressureCurve else PressureCurve.LINEAR
     val dynamics = PenDynamics(dials, source, range, appearance.width.takeIf { it.isFinite() && it > 0f } ?: 1f, stats, curve, onGlass, pressureSetting)
