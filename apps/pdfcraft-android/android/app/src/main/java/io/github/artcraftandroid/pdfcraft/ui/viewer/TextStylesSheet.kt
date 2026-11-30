@@ -1,6 +1,7 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,6 +33,8 @@ import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.core.ToolJob
 import io.github.artcraftandroid.pdfcraft.engine.PdfTextStyle
 import io.github.artcraftandroid.pdfcraft.engine.SuggestedHeading
+import io.github.artcraftandroid.pdfcraft.engine.headingLevels
+import io.github.artcraftandroid.pdfcraft.engine.headingsUpToLevel
 import io.github.artcraftandroid.pdfcraft.engine.suggestedHeadings
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.JOB_WATCH_MS
@@ -69,6 +74,9 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
     var suggestion by remember(doc.id, generation) { mutableStateOf<List<SuggestedHeading>?>(null) }
     var kept by remember(doc.id, generation) { mutableStateOf<Set<Int>>(emptySet()) }
     var suggestedPart by remember(doc.id, generation) { mutableStateOf<Pair<Int, Int>?>(null) }
+    // The Levels menu (#933): 0 is all levels, n is levels 1 to n, -1 is the reader's own ticks.
+    var levelsChosen by remember(doc.id, generation) { mutableStateOf(0) }
+    var levelsMenu by remember(doc.id) { mutableStateOf(false) }
     var runningTool by remember(doc.id) { mutableStateOf("text_styles") }
     DisposableEffect(doc.id) { onDispose { running?.cancel() } }
     // Changing generation invalidates the list and selection above. A running analysis also
@@ -155,6 +163,7 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
                     val found = suggestedHeadings(result)
                     suggestion = found
                     kept = found.indices.toSet()
+                    levelsChosen = 0
                     val read = result.optInt("pages_read", 0)
                     val pages = result.optInt("pages", 0)
                     suggestedPart = if (result.optBoolean("truncated", false) && read in 1 until pages) read to pages else null
@@ -195,10 +204,38 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
                         }
                     }
-                    itemsIndexed(suggestion.orEmpty()) { index, heading ->
+                    val found = suggestion.orEmpty()
+                    val levels = headingLevels(found)
+                    if (levels > 1) item {
+                        // Tick by level instead of row by row: a long book suggests thousands.
+                        val counts = (1..levels).map { n -> found.count { it.depth < n } }
+                        Box(Modifier.padding(horizontal = 6.dp)) {
+                            TextButton(enabled = canEdit, onClick = { levelsMenu = true }) {
+                                Text(when {
+                                    levelsChosen < 0 -> stringResource(R.string.text_styles_levels_custom, kept.size)
+                                    levelsChosen == 0 || levelsChosen >= levels -> stringResource(R.string.text_styles_levels_all, found.size)
+                                    levelsChosen == 1 -> stringResource(R.string.text_styles_levels_one, counts[0])
+                                    else -> stringResource(R.string.text_styles_levels_up_to, levelsChosen, counts[levelsChosen - 1])
+                                } + " ▾")
+                            }
+                            DropdownMenu(expanded = levelsMenu, onDismissRequest = { levelsMenu = false }) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.text_styles_levels_all, found.size)) }, onClick = {
+                                    levelsMenu = false; levelsChosen = 0; kept = found.indices.toSet()
+                                })
+                                for (n in 1 until levels) {
+                                    DropdownMenuItem(text = {
+                                        Text(if (n == 1) stringResource(R.string.text_styles_levels_one, counts[0])
+                                            else stringResource(R.string.text_styles_levels_up_to, n, counts[n - 1]))
+                                    }, onClick = { levelsMenu = false; levelsChosen = n; kept = headingsUpToLevel(found, n) })
+                                }
+                            }
+                        }
+                    }
+                    itemsIndexed(found) { index, heading ->
                         val on = index in kept
                         Row(Modifier.fillMaxWidth().toggleable(value = on, enabled = canEdit, role = Role.Checkbox) {
                             kept = if (on) kept - index else kept + index
+                            levelsChosen = -1
                         }.padding(start = (12 + 16 * minOf(heading.depth, 6)).dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = on, onCheckedChange = null, enabled = canEdit)
