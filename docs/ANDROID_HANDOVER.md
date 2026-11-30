@@ -28,9 +28,10 @@
 - Merged so far: the `pdfcraft-scan` crate and single-pass pipeline (#331, #346), the Auto look (#346), true proportions (#353), edge refinement (#356), 1-bit black and white (#359), the detector network (#360), Flatten page (#365), testing options and kept scans (#367), upright pages (#370), grain and sharpening (#373), the native preview (#376).
 - **The scanner has run on the owner's phone since 13 November 2026** (0.0.27 and 0.0.28-beta, SM-S928B); what his logs showed is in [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md#1a-what-has-run-on-the-owners-phone). He tests with the options and kept scans described in [`ANDROID_SCAN_TESTING.md`](ANDROID_SCAN_TESTING.md). Release 0.0.25-beta (25012) is the first to contain it.
 
-## RELEASE 0.0.62-beta (62012) — 2026-11-30 (the owner asked: "اعمل ريليز بعد كله يخلص", then held it for the pen, ink, Organize pages, save-speed, engine sync and bookmarks work)
+## RELEASE 2026.11.32 (2026110322) — 2026-11-30 (the owner asked: "اعمل ريليز بعد كله يخلص", then held it for the pen, ink, Organize pages, save-speed, engine sync and bookmarks work)
 
-- Release PR publishes `0.0.62-beta` / ARM64 build `62012` (`pdfcraft.versionCode=6201`), same package ID and signer. Trigger matches only `chore(release): publish 0.0.62-beta (62012)`.
+- Release PR publishes `2026.11.32` / ARM64 build `2026110322` (`pdfcraft.versionCode=202611032`), same package ID and signer. Trigger matches only `chore(release): publish 2026.11.32 (2026110322)`.
+- **Versioning changed (owner, 2026-11-30):** calendar versions like Batna, Steps and Kabar (`YEAR.MONTH.N`, N continuing the release titles 2026.11.29 to 2026.11.31). The version is the title, the tag (`v2026.11.32`), the APK name and the app's versionName. Base code = (YEAR*100+MONTH)*1000+N, arm64 versionCode = base*10+2. The channel is `pdfcraft.channel` (beta sets GitHub's pre-release flag). The updater in 0.0.61 and older cannot read a calendar version, so this one release is installed by hand; later ones arrive in the app. Next release: 2026.11.33 (or 2026.12.1 in December, Cairo time).
 - Included since 0.0.61-beta: #913 (#912, #916), #915 (#914), #917 (#506), #918 (#236), #920 (#893), #922 (#921), #924 (#923), #925 (#569), #926 (part of #595), #927 (engine v0.23.0 sync), #928 (Suggest headings).
 - Nothing in it was tried on a phone or tablet.
 

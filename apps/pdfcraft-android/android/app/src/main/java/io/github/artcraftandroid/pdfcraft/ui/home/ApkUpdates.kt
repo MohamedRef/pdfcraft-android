@@ -54,6 +54,12 @@ internal fun updateVersionBase(version: String): Long? {
     val minor = match.groupValues[2].toLongOrNull() ?: return null
     val patch = match.groupValues[3].toLongOrNull() ?: return null
     val prerelease = match.groupValues[4].isNotEmpty()
+    // Calendar versions (YEAR.MONTH.N, like Batna, Steps and Kabar; since 2026.11.32) carry no
+    // pre-release part: the channel is the GitHub release's pre-release flag, not the number.
+    if (major >= CALENDAR_FIRST_YEAR) {
+        if (prerelease || minor !in 1..12 || patch !in 1..999) return null
+        return ((major * 100L + minor) * 1000L + patch).takeIf { it <= (Int.MAX_VALUE - 2L) / 10L }
+    }
     // Gradle reserves 99 exclusively for a stable release; 1..98 are prereleases.
     val pre = if (prerelease) match.groupValues[6].toLongOrNull() ?: 1L else 99L
     if (minor !in 0..99 || patch !in 0..99 || (prerelease && pre !in 1..98)) return null
@@ -68,10 +74,14 @@ internal fun updateVersionBase(version: String): Long? {
     }
 }
 
-internal fun updateChannel(version: String): String = when {
+/** The first year read as a calendar version (YEAR.MONTH.N) rather than MAJOR.MINOR.PATCH. */
+internal const val CALENDAR_FIRST_YEAR = 2000L
+
+internal fun updateChannel(version: String, prerelease: Boolean = false): String = when {
     version.contains("-alpha", true) -> "Alpha"
     version.contains("-beta", true) -> "Beta"
     version.contains("-preview", true) || version.contains("-rc", true) -> "Preview"
+    prerelease -> "Beta"
     else -> "Stable"
 }
 
@@ -119,7 +129,7 @@ internal fun parseUpdates(json: String, installedVersionCode: Long): List<ApkUpd
             val size = asset.optLong("size")
             if (size <= 0 || size > MAX_APK_BYTES) continue
             candidates += ApkUpdate(
-                version, updateChannel(version), base, name, url,
+                version, updateChannel(version, release.optBoolean("prerelease", false)), base, name, url,
                 release.optString("published_at"), release.optString("body"), size, sha256,
             )
         }

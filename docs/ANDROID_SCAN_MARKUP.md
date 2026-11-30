@@ -34,7 +34,7 @@ automatic search missed.
   eyedropper, "paint with the colour I picked from the page") and **Follow the edges** (behind its
   own testing option while it is judged). The hint says what the chosen fill does, e.g. "Rub over
   something to paint the paper around it over it."
-- **Continue lines and patterns** ([#917](https://github.com/MohamedRef/pdfcraft-android/pull/917), 0.0.62-beta): a fourth Erase fill in the new scanner's Markup that continues table rules, dotted lines and hatching into the rubbed area (exemplar inpainting, `scan/src/markup/patch.rs`). Behind Settings › About › Diagnostics › Scanner testing ("Markup eraser: offer Continue lines and patterns", off by default). Not yet tried on a device.
+- **Continue lines and patterns** ([#917](https://github.com/MohamedRef/pdfcraft-android/pull/917), 2026.11.32): a fourth Erase fill in the new scanner's Markup that continues table rules, dotted lines and hatching into the rubbed area (exemplar inpainting, `scan/src/markup/patch.rs`). Behind Settings › About › Diagnostics › Scanner testing ("Markup eraser: offer Continue lines and patterns", off by default). Not yet tried on a device.
 - **Text**: a tap on the page asks for the words, a size and a colour, and places the box there.
   A tap on a box picks it (it can be dragged, edited or deleted); an empty text removes it.
 - A **black-and-white** page (#300) has no Highlighter (it has no grey to multiply): pen and

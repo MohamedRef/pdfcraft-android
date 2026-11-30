@@ -54,7 +54,7 @@
 
 **Published Android APKs:** every signed ARM64 build is on [GitHub Releases](https://github.com/MohamedRef/pdfcraft-android/releases), with its `versionName (versionCode)` in the title and a `.sha256` sidecar next to the APK. The newest is always on the [latest release](https://github.com/MohamedRef/pdfcraft-android/releases/latest) page. Each release's notes (also in [`docs/releases`](docs/releases)) list its changes, its source commit and what was not verified on a device. Check that the package ID and permanent signing certificate match an installed build before upgrading.
 
-**Engine baseline:** this branch syncs the mobile Rust engine to [upstream PdfCraft v0.23.0](https://github.com/storytold/pdfcraft/releases/tag/v0.23.0) (since 0.0.62-beta (62012), [#927](https://github.com/MohamedRef/pdfcraft-android/pull/927)). The [Android engine notes](docs/ANDROID_ENGINE_0.23.0_UPGRADE.md) record the shared dependencies and the mobile-specific parsing, rendering and saving behavior. Released APKs have their own engine baseline in the [release notes](docs/releases).
+**Engine baseline:** this branch syncs the mobile Rust engine to [upstream PdfCraft v0.23.0](https://github.com/storytold/pdfcraft/releases/tag/v0.23.0) (since 2026.11.32 (2026110322), [#927](https://github.com/MohamedRef/pdfcraft-android/pull/927)). The [Android engine notes](docs/ANDROID_ENGINE_0.23.0_UPGRADE.md) record the shared dependencies and the mobile-specific parsing, rendering and saving behavior. Released APKs have their own engine baseline in the [release notes](docs/releases).
 
 **Document scanner:** since 0.0.48-beta (48012) the Scanner tab opens the rebuilt scanner (tracking issue [#286](https://github.com/MohamedRef/pdfcraft-android/issues/286)). Where each part stands, what is left and how to continue is in the [scanner handover](docs/ANDROID_SCAN_HANDOVER.md); how to test it on a phone is in [scanner testing](docs/ANDROID_SCAN_TESTING.md). Each release's notes say which scanner changes have not been tried on a device yet.
 
@@ -227,7 +227,7 @@ PdfCraft for Android is in beta.
 |---|---|
 | Open PDFs from files, other apps and Recent; Starred, On device, Files and Search; rename the open file from its name; save a file shared from a chat app to Downloads | ✅ |
 | Reading: continuous and single page, Reading Mode, Night Mode, find, text selection, links, bookmarks and contents, attachments | ✅ |
-| Contents from headings: by text style, or Suggest headings from the document's tags or text size, run only when you ask | ✅ · Suggest headings since 0.0.62-beta (62012), not yet tried on a device |
+| Contents from headings: by text style, or Suggest headings from the document's tags or text size, run only when you ask | ✅ · Suggest headings since 2026.11.32 (2026110322), not yet tried on a device |
 | Read aloud with the phone's voice, the words marked as they're read, and a full player | ✅ |
 | Comments: notes, voice comments, highlight, underline, strikethrough, drawing (snap to shape), text; the Comment List and threads | ✅ |
 | Forms, and Fill & Sign: text, marks and a drawn or imported signature; form JavaScript (calculations, field checks, buttons) | ✅ |

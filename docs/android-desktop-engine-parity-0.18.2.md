@@ -1,6 +1,6 @@
 # PdfCraft desktop engine → Android parity audit
 
-> **Historical audit.** The engine has since been synced to upstream v0.19.0, v0.20.0, v0.21.1, v0.22.0 and, in 0.0.62-beta (62012), **v0.23.0** ([#927](https://github.com/MohamedRef/pdfcraft-android/pull/927); notes in [ANDROID_ENGINE_0.23.0_UPGRADE.md](ANDROID_ENGINE_0.23.0_UPGRADE.md)). The gaps below describe v0.18.2 and are kept for history.
+> **Historical audit.** The engine has since been synced to upstream v0.19.0, v0.20.0, v0.21.1, v0.22.0 and, in 2026.11.32 (2026110322), **v0.23.0** ([#927](https://github.com/MohamedRef/pdfcraft-android/pull/927); notes in [ANDROID_ENGINE_0.23.0_UPGRADE.md](ANDROID_ENGINE_0.23.0_UPGRADE.md)). The gaps below describe v0.18.2 and are kept for history.
 
 Audit date: **2026-11-06**. Original source: [storytold/pdfcraft](https://github.com/storytold/pdfcraft). Last stable release: **v0.18.2**, commit `7faa4f35cefb0dea04137ec475bdc770945c22cd` (2026-11-05). Upstream main as inspected: `a0811650dec177caf06a1b143a6cc7590c85dff6` (2026-11-06, **not a stable release**). Android fork's starting main: `6b95363fa61afbeebfbb4ed97211753a9f2d72e4`, Rust workspace **0.14.0** plus selected later backports.
 
