@@ -1583,6 +1583,8 @@
     <string name="text_styles_back_to_suggestions">Suggested headings</string>
     <string name="text_styles_close_suggestions">Close suggested headings</string>
     <string name="text_styles_levels_all">All levels (%1$d)</string>
+    <string name="text_styles_open_all">Open all</string>
+    <string name="text_styles_fold_all">Fold all</string>
     <string name="text_styles_levels_one">Level 1 only (%1$d)</string>
     <string name="text_styles_levels_up_to">Levels 1 to %1$d (%2$d)</string>
     <string name="text_styles_levels_custom">Your own selection (%1$d)</string>

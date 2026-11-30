@@ -18,6 +18,8 @@ import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -47,6 +49,7 @@ import io.github.artcraftandroid.pdfcraft.engine.headingLevels
 import io.github.artcraftandroid.pdfcraft.engine.headingsUpToLevel
 import io.github.artcraftandroid.pdfcraft.engine.suggestedHeadings
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
+import io.github.artcraftandroid.pdfcraft.ui.BarIcon
 import io.github.artcraftandroid.pdfcraft.ui.JOB_WATCH_MS
 import io.github.artcraftandroid.pdfcraft.ui.JobLine
 import io.github.artcraftandroid.pdfcraft.ui.OpenDocument
@@ -62,8 +65,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Suggest headings' list as the reader left it to look at a heading in the PDF (#935): the
- * suggestion, the ticks, the Levels choice and where the list was scrolled, for the document
- * [generation] it was made for.
+ * suggestion, the ticks, the Levels choice, which headings are open (#940) and where the list
+ * was scrolled, for the document [generation] it was made for.
  */
 internal data class HeadingsReview(
     val generation: ULong,
@@ -73,6 +76,7 @@ internal data class HeadingsReview(
     val part: Pair<Int, Int>?,
     val firstItem: Int,
     val firstItemOffset: Int,
+    val expanded: Set<Int> = emptySet(),
 )
 
 /**
@@ -107,6 +111,9 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
     // The Levels menu (#933): 0 is all levels, n is levels 1 to n, -1 is the reader's own ticks.
     var levelsChosen by remember(doc.id, generation) { mutableStateOf(back?.levelsChosen ?: 0) }
     var levelsMenu by remember(doc.id) { mutableStateOf(false) }
+    // The list folds like the contents' tree (#940, the same OutlineTree rules): the headings in
+    // [expanded] show what is under them. All are open when a suggestion arrives.
+    var expanded by remember(doc.id, generation) { mutableStateOf(back?.expanded ?: emptySet()) }
     var runningTool by remember(doc.id) { mutableStateOf("text_styles") }
     DisposableEffect(doc.id) { onDispose { running?.cancel() } }
     // Changing generation invalidates the list and selection above. A running analysis also
@@ -194,6 +201,7 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
                     suggestion = found
                     kept = found.indices.toSet()
                     levelsChosen = 0
+                    expanded = outlineAllParents(found.map { it.depth })
                     val read = result.optInt("pages_read", 0)
                     val pages = result.optInt("pages", 0)
                     suggestedPart = if (result.optBoolean("truncated", false) && read in 1 until pages) read to pages else null
@@ -203,6 +211,46 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
         if (!canAnalyze || !canEdit) {
             Text(stringResource(R.string.text_styles_unavailable), color = pdfColors.textSecondary,
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+        }
+        // Levels and Open all / Fold all sit above the list, not in it (#940): they stay in sight
+        // however far the reader scrolls, and after coming back from a heading (#935).
+        val shown = suggestion?.takeIf { !loading && !stopped && !failed && it.isNotEmpty() }.orEmpty()
+        val depths = remember(shown) { shown.map { it.depth } }
+        val parents = remember(depths) { outlineAllParents(depths) }
+        val rows = remember(depths, expanded) { outlineVisible(depths, expanded) }
+        val levels = headingLevels(shown)
+        if (levels > 1) {
+            val found = shown
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Tick by level instead of row by row: a long book suggests thousands.
+                val counts = (1..levels).map { n -> found.count { it.depth < n } }
+                Box(Modifier.weight(1f)) {
+                    TextButton(enabled = canEdit, onClick = { levelsMenu = true }) {
+                        Text(when {
+                            levelsChosen < 0 -> stringResource(R.string.text_styles_levels_custom, kept.size)
+                            levelsChosen == 0 || levelsChosen >= levels -> stringResource(R.string.text_styles_levels_all, found.size)
+                            levelsChosen == 1 -> stringResource(R.string.text_styles_levels_one, counts[0])
+                            else -> stringResource(R.string.text_styles_levels_up_to, levelsChosen, counts[levelsChosen - 1])
+                        } + " ▾", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    DropdownMenu(expanded = levelsMenu, onDismissRequest = { levelsMenu = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.text_styles_levels_all, found.size)) }, onClick = {
+                            levelsMenu = false; levelsChosen = 0; kept = found.indices.toSet()
+                        })
+                        for (n in 1 until levels) {
+                            DropdownMenuItem(text = {
+                                Text(if (n == 1) stringResource(R.string.text_styles_levels_one, counts[0])
+                                    else stringResource(R.string.text_styles_levels_up_to, n, counts[n - 1]))
+                            }, onClick = { levelsMenu = false; levelsChosen = n; kept = headingsUpToLevel(found, n) })
+                        }
+                    }
+                }
+                // One tap folds every heading to its top level, or opens them all again.
+                val allOpen = expanded.containsAll(parents)
+                TextButton(onClick = { expanded = if (allOpen) emptySet() else parents }) {
+                    Text(stringResource(if (allOpen) R.string.text_styles_fold_all else R.string.text_styles_open_all), maxLines = 1)
+                }
+            }
         }
         LazyColumn(Modifier.weight(1f), state = listState) {
             when {
@@ -235,38 +283,25 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
                         }
                     }
                     val found = suggestion.orEmpty()
-                    val levels = headingLevels(found)
-                    if (levels > 1) item {
-                        // Tick by level instead of row by row: a long book suggests thousands.
-                        val counts = (1..levels).map { n -> found.count { it.depth < n } }
-                        Box(Modifier.padding(horizontal = 6.dp)) {
-                            TextButton(enabled = canEdit, onClick = { levelsMenu = true }) {
-                                Text(when {
-                                    levelsChosen < 0 -> stringResource(R.string.text_styles_levels_custom, kept.size)
-                                    levelsChosen == 0 || levelsChosen >= levels -> stringResource(R.string.text_styles_levels_all, found.size)
-                                    levelsChosen == 1 -> stringResource(R.string.text_styles_levels_one, counts[0])
-                                    else -> stringResource(R.string.text_styles_levels_up_to, levelsChosen, counts[levelsChosen - 1])
-                                } + " ▾")
-                            }
-                            DropdownMenu(expanded = levelsMenu, onDismissRequest = { levelsMenu = false }) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.text_styles_levels_all, found.size)) }, onClick = {
-                                    levelsMenu = false; levelsChosen = 0; kept = found.indices.toSet()
-                                })
-                                for (n in 1 until levels) {
-                                    DropdownMenuItem(text = {
-                                        Text(if (n == 1) stringResource(R.string.text_styles_levels_one, counts[0])
-                                            else stringResource(R.string.text_styles_levels_up_to, n, counts[n - 1]))
-                                    }, onClick = { levelsMenu = false; levelsChosen = n; kept = headingsUpToLevel(found, n) })
-                                }
-                            }
-                        }
-                    }
-                    itemsIndexed(found) { index, heading ->
+                    items(rows, key = { it }) { index ->
+                        val heading = found[index]
                         val on = index in kept
-                        // The box ticks the heading; the title and page open it in the PDF (#935), and
-                        // the chip there brings the list back as it is now.
-                        Row(Modifier.fillMaxWidth().padding(start = (4 + 16 * minOf(heading.depth, 6)).dp, end = 4.dp),
+                        val parent = index in parents
+                        val open = index in expanded
+                        // The chevron folds or opens everything under the heading (#940); the box
+                        // ticks it; the title and page open it in the PDF (#935), and the chip
+                        // there brings the list back as it is now.
+                        Row(Modifier.fillMaxWidth().padding(start = (outlineIndentDp(heading.depth)).dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
+                            if (parent) {
+                                BarIcon(
+                                    if (open) LucideIcons.ChevronDown else LucideIcons.ChevronRight,
+                                    stringResource(if (open) R.string.sheet_collapse_entry else R.string.sheet_expand_entry, heading.title.take(256)),
+                                    { expanded = outlineToggled(depths, expanded, index) }, size = 48.dp, iconSize = 20.dp,
+                                )
+                            } else {
+                                Spacer(Modifier.width(48.dp))
+                            }
                             Checkbox(checked = on, enabled = canEdit, onCheckedChange = {
                                 kept = if (on) kept - index else kept + index
                                 levelsChosen = -1
@@ -274,7 +309,7 @@ internal fun TextStylesSheet(vm: AppViewModel, doc: OpenDocument) {
                             Row(Modifier.weight(1f).clickable(enabled = heading.page != null, role = Role.Button) {
                                 val page = heading.page ?: return@clickable
                                 doc.controller.headingsReview = HeadingsReview(generation, found, kept, levelsChosen, suggestedPart,
-                                    listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+                                    listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, expanded)
                                 doc.controller.rememberJump(doc.viewer)
                                 doc.viewer.goToPage((page - 1).coerceIn(0, doc.pageCount - 1))
                                 doc.controller.sheet = ViewerSheet.None
