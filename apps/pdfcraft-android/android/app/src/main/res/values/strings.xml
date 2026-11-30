@@ -1620,7 +1620,7 @@
     <string name="ink_pattern_dotted">Dotted</string>
     <string name="ink_pressure_percent">Pressure %1$d%%</string>
     <string name="ink_tip">Tip</string>
-    <string name="ink_tip_explanation">How the line starts and ends: round at 0%, drawn out to a point at 100%.</string>
+    <string name="ink_tip_explanation">How the line starts and ends. At 0% the ends are round; at 100% they are drawn out to a point.</string>
     <string name="ink_tip_percent">Tip %1$d%%</string>
     <string name="ink_stabilisation">Steady lines</string>
     <string name="ink_stabilisation_explanation">How much hand shake is taken out of every pen\'s line. 50% is each pen as it comes; more is steadier but the line trails the pen a little.</string>
