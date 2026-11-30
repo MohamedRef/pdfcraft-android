@@ -12,6 +12,8 @@ The explicit Add action creates entries below a new “Untitled” root and pres
 
 The v0.23.0 engine's suggested outline is offered as a **Suggest headings** button beside Analyze text styles. It runs only when tapped, never when a PDF or the screen opens. Progress shows "Finding headings: page X of Y…" with Cancel (stops between pages, adds nothing). The result lists the headings indented by level with their page, all ticked; **Add selected headings (N)** adds only the ticked ones, nested as suggested, after the existing bookmarks in one undo step. A left-out heading lifts its sub-headings one level. Headings come from the document's tags when it has them, else from text size and weight (first 5,000 pages). The style-picking flow is unchanged. Not yet tried on a device.
 
+Since 2026.11.33 (2026110332): a **Levels** menu above the list (All levels, Level 1 only, Levels 1 to 2, … each with its count) ticks exactly those headings; single rows can still be changed, and the menu then reads Your own selection ([#934](https://github.com/MohamedRef/pdfcraft-android/pull/934)). Tapping a heading's title or page opens that page; a **‹ Suggested headings** chip reopens the list with the same ticks, Levels choice and scroll position, and × drops it. An edit to the document drops it too ([#936](https://github.com/MohamedRef/pdfcraft-android/pull/936)).
+
 ## Evidence and limits
 
 - Local Rust 1.99.0 native bridge regression passed: read-only style analysis, append while preserving earlier bookmarks, Undo/Redo, save to a new PDF, reopen with matching outline and unchanged source bytes.
