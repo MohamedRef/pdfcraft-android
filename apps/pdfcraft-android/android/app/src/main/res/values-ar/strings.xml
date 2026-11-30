@@ -1114,6 +1114,12 @@
     <string name="ink_pattern_dashed">متقطع</string>
     <string name="ink_pattern_dotted">منقّط</string>
     <string name="ink_pressure_percent">الضغط %1$d%%</string>
+    <string name="ink_tip">السن</string>
+    <string name="ink_tip_explanation">شكل بداية الخط ونهايته. عند 0% تكون الأطراف مستديرة؛ وعند 100% تُمدّ إلى سنّ مدبّب.</string>
+    <string name="ink_tip_percent">السن %1$d%%</string>
+    <string name="ink_stabilisation">خطوط ثابتة</string>
+    <string name="ink_stabilisation_explanation">مقدار ما يُزال من ارتعاش اليد في خط كل قلم. عند 50% يبقى كل قلم كما هو؛ والأكثر أثبت لكن الخط يتأخر قليلًا عن القلم.</string>
+    <string name="ink_stabilisation_percent">خطوط ثابتة %1$d%%</string>
     <string name="pen_lab_title">معمل الأقلام</string>
     <string name="pen_lab_summary">اضبط استجابة كل قلم للضغط والسرعة</string>
     <string name="pen_lab_body">كل تغيير يُطبَّق على القلم فورًا، وعلى الصفحة أيضًا. اكتب على الشريط لتجربته.</string>

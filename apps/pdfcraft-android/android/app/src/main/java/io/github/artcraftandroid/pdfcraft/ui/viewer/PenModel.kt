@@ -206,6 +206,51 @@ internal fun penPressureSetting(v: Float): Float =
 
 internal fun penPressureKey(style: InkStyle) = "ink.${style.key}.pressure"
 
+/**
+ * A pen's Tip setting (#569, in the pen's popover), 0…1: how its line starts and ends. This one,
+ * the middle, is the pen's own ends; 0 is round ends, 1 draws both ends out to a point.
+ */
+internal const val PEN_TIP_DEFAULT = 0.5f
+
+internal fun penTipKey(style: InkStyle) = "ink.${style.key}.tip"
+
+/** The longest a Tip setting of 100 % draws an end out, in pen widths, for a pen whose own ends are shorter. */
+internal const val PEN_TIP_SHARP = 2.5f
+
+/**
+ * The Stabilisation setting (#569, Pen settings), 0…1, one for every pen: how much of the hand's
+ * tremor is taken out of the line. The middle is each pen's own [PenDials.smoothing]; 0 keeps the
+ * points as the pen gave them; 1 goes up to [PEN_STABILISATION_MAX].
+ */
+internal const val PEN_STABILISATION_DEFAULT = 0.5f
+
+internal const val PEN_STABILISATION_KEY = "ink.stabilisation"
+
+/** The most smoothing the Stabilisation setting gives; the slider's own maximum lets the line trail too far behind the pen. */
+internal const val PEN_STABILISATION_MAX = 0.85f
+
+/**
+ * [d] with the owner's Tip setting of its pen and the Stabilisation setting applied (#569). Both
+ * settings at the middle give [d] itself, so a pen's dials (Pen lab) stay what the pen draws by
+ * default. Below the middle the pen's own ends (or smoothing) shrink to none; above it they grow,
+ * the ends to at least [PEN_TIP_SHARP] widths (or twice their own) and the smoothing to
+ * [PEN_STABILISATION_MAX].
+ */
+internal fun penSettingsApplied(d: PenDials, tip: Float, stabilisation: Float): PenDials {
+    val t = penPressureSetting(tip)
+    val s = penPressureSetting(stabilisation)
+    fun taper(own: Float): Float = when {
+        t <= PEN_TIP_DEFAULT -> own * t / PEN_TIP_DEFAULT
+        else -> own + (maxOf(own * 2f, PEN_TIP_SHARP) - own) * (t - PEN_TIP_DEFAULT) / (1f - PEN_TIP_DEFAULT)
+    }.coerceIn(0f, 10f)
+    val smoothing = when {
+        s <= PEN_STABILISATION_DEFAULT -> d.smoothing * s / PEN_STABILISATION_DEFAULT
+        else -> d.smoothing + (maxOf(PEN_STABILISATION_MAX, d.smoothing) - d.smoothing) * (s - PEN_STABILISATION_DEFAULT) / (1f - PEN_STABILISATION_DEFAULT)
+    }.coerceIn(0f, 1f)
+    if (t == PEN_TIP_DEFAULT && s == PEN_STABILISATION_DEFAULT) return d
+    return d.copy(taperStart = taper(d.taperStart), taperEnd = taper(d.taperEnd), smoothing = smoothing)
+}
+
 /** The thinnest a tapered end goes, as a fraction of the width it would have had. */
 internal const val PEN_TAPER_FLOOR = 0.2f
 
@@ -318,6 +363,9 @@ internal class PenStrokeStats(
     val pressureSetting: Float = PEN_PRESSURE_DEFAULT,
     /** The way the pen pointed as it came down, in degrees (Android's orientation), when it laid the tip down (#893). */
     val pointingDeg: Float? = null,
+    /** The pen's Tip setting and the Stabilisation setting the stroke was drawn with (#569). */
+    val tipSetting: Float = PEN_TIP_DEFAULT,
+    val stabilisationSetting: Float = PEN_STABILISATION_DEFAULT,
 ) {
     val pressures = FloatSampleList()
     /** The raw sensor pressures (pen only), for the pressure range measurement. */
