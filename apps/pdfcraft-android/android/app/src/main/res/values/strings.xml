@@ -1637,6 +1637,7 @@
     <string name="pen_lab_nib_angle">Nib angle (°)</string>
     <string name="pen_lab_oval">Oval tip (1 = round)</string>
     <string name="pen_lab_oval_angle">Oval tip angle (°)</string>
+    <string name="pen_lab_tilt_nib">Oval tip lies the way the pen leans</string>
     <string name="pen_lab_width_slope">Width change per pt</string>
     <string name="pen_lab_taper_start">Pointed start (pen widths)</string>
     <string name="pen_lab_taper_end">Pointed end (pen widths)</string>
