@@ -1,0 +1,36 @@
+# SonarQube Cloud trial (#950): print the open findings into the job log, so they can be read
+# without access to sonarcloud.io. Experiment only, never merged to main.
+name: SonarQube Cloud findings
+
+on:
+  push:
+    branches: [claude/project-thread-5l7xtm]
+    paths: ['.github/workflows/sonarcloud-findings.yml', '.sonar-findings-trigger']
+
+permissions:
+  contents: read
+
+jobs:
+  findings:
+    name: Print SonarQube Cloud findings
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      KEY: MohamedRef_pdfcraft-android
+    steps:
+      - name: Measures
+        run: curl -sSf -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/measures/component?component=$KEY&metricKeys=ncloc,bugs,vulnerabilities,code_smells,security_hotspots,duplicated_lines_density,reliability_rating,security_rating,sqale_rating,ncloc_language_distribution" | jq -c '.component.measures[] | {metric, value}'
+      - name: Issues
+        run: |
+          for p in 1 2 3 4; do
+            curl -sSf -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/issues/search?componentKeys=$KEY&resolved=false&ps=500&p=$p" > page.json
+            jq -r '.issues[] | "ISSUE|" + (.impacts|map(.softwareQuality+":"+.severity)|join(",")) + "|" + .rule + "|" + (.component|sub("^[^:]*:";"")) + ":" + ((.line//0)|tostring) + "|" + (.message|gsub("\n";" "))' page.json
+            [ "$(jq '.issues|length' page.json)" -lt 500 ] && break
+          done
+      - name: Security hotspots
+        run: |
+          curl -sSf -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/hotspots/search?projectKey=$KEY&ps=500" | jq -r '.hotspots[] | "HOTSPOT|" + .vulnerabilityProbability + "|" + .securityCategory + "|" + .ruleKey + "|" + (.component|sub("^[^:]*:";"")) + ":" + ((.line//0)|tostring) + "|" + .message'
+      - name: Rules
+        run: |
+          curl -sSf -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/issues/search?componentKeys=$KEY&resolved=false&ps=1&facets=rules" | jq -r '.facets[0].values[] | "RULE|" + .val + "|" + (.count|tostring)'
