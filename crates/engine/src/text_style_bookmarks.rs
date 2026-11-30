@@ -159,17 +159,27 @@ pub(crate) fn lines(doc: &Document) -> Vec<Line> {
 /// [`lines`], and how many pages' text was read: a page whose text can't be read (its content
 /// past the page's decode allowance, say) is skipped and not counted.
 pub(crate) fn read_lines(doc: &Document) -> (Vec<Line>, usize) {
+    read_lines_watched(doc, |_, _| true).unwrap_or_default()
+}
+
+/// Android adaptation (suggested bookmarks): [`read_lines`] page by page, so a long book can say
+/// how far it is and stop. `step(done, pages)` is told before each page is read; when it says
+/// `false` the reading stops and this gives `None`. [`read_lines`] is this never stopped.
+pub(crate) fn read_lines_watched(doc: &Document, mut step: impl FnMut(usize, usize) -> bool) -> Option<(Vec<Line>, usize)> {
     let pages = pdfcraft_organize::page_count(doc).unwrap_or(0).min(MAX_PAGES);
     let rotations = pdfcraft_organize::page_rotations(doc).unwrap_or_default();
     let mut out = Vec::new();
     let mut read = 0usize;
     for page in 0..pages {
+        if !step(page, pages) {
+            return None;
+        }
         let rotation = rotations.get(page).copied().unwrap_or(0);
         let Some(on_page) = read_page_lines(doc, page, rotation) else { continue };
         read = read.saturating_add(1);
         out.extend(on_page);
     }
-    (out, read)
+    Some((out, read))
 }
 
 /// The styles `doc`'s text is set in, the largest size first (then the most used): headings

@@ -20,9 +20,12 @@ that one revision, as upstream pins it.
 - **Page boxes** (`crates/model`): degenerate or overflowing page boxes and a non-finite
   `/UserUnit` are refused or clipped instead of producing empty or huge pages.
 - **Suggested outline** (`crates/engine/src/suggest_outline.rs`, `pdfcraft_a11y::heading_levels`):
-  a bookmark tree inferred from how the text looks. The engine has it; the app does not call it
-  yet. The owner chose to bring it in later as an improvement of the existing manual "Bookmarks
-  from text styles" action, in its own pull request, never run automatically.
+  a bookmark tree inferred from how the text looks, or from the document's tags. The app uses it
+  in the existing "Create contents from headings" screen (Bookmarks, from text styles) as a manual
+  **Suggest headings** button, as the owner asked: it never runs on its own, shows the page being
+  read with Cancel, lists the headings indented by level with their page, all ticked, and adds
+  only the ticked ones, nested as suggested, after the existing bookmarks (one undo step). A left
+  out heading lifts its sub-headings one level instead of dropping them.
 - Smaller engine fixes: form flatten removes `/CO` and `/SigFlags` correctly, signatures of a
   signed XFA form are validated against the file as read (#2759 upstream), glyphless OCR text gets
   a visible font when edited, inserted attachments keep their name-tree key encoding, image
