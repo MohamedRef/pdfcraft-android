@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Learned detector gate follows the ONNX graph (#1010)
+
+Since #886 the page-border network runs only from `pro-graphs/page-border.onnx` (`RustBorderNetwork`), but `LearnedCorners.packagedGraphPresent` still opened the older `page-border.mnn`. A pack with the .mnn and no .onnx said the learned detector was there, and detection then threw. The check now opens the .onnx graph that runs, so such a pack falls back to the portable detector. The diagnostics log's `pro_illumination_field` names `engine=missing` (not `mnn`, which no longer runs) when the background graph is absent. No new testing option: Scan Lab's detector choice already shows which detector ran. Not compiled locally; not yet seen on a phone.
+
 ## Rename by double-tapping the title (#912)
 
 The document title in the editor (Edit and Adjust) and on the page grid renames on a double tap (`TitleRename.java`); a single tap only shows a short hint, so a stray touch never opens the name box. Any click that is not a touch renames at once: TalkBack's double tap, a keyboard's Enter, Switch Access and Voice Access (#959). Robolectric `TitleRenameTest` covers a click, a single tap and a double tap. Not tried on a phone yet, nor with a keyboard or Switch Access.

@@ -50,7 +50,8 @@ final class LearnedCorners {
     Context app = context.getApplicationContext();
     AssetManager assets = (app == null ? context : app).getAssets();
     if (checkedPackagedAssets != assets) {
-      try (InputStream graph = assets.open("pro-graphs/" + GRAPH + ".mnn")) {
+      // the graph inference loads (#886): a pack with only the older .mnn cannot run it (#1010)
+      try (InputStream graph = assets.open(RUST_GRAPH)) {
         packagedGraphPresent = graph.read() >= 0;
       } catch (IOException e) {
         packagedGraphPresent = false;
