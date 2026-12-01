@@ -1,5 +1,6 @@
 package org.folioscan.mobile;
 
+import io.github.artcraftandroid.pdfcraft.AppLanguage;
 import io.github.artcraftandroid.pdfcraft.R;
 
 import android.app.*;
@@ -81,7 +82,7 @@ public final class ScanActivity extends Activity {
   @Override
   protected void attachBaseContext(Context base) {
     super.attachBaseContext(base);
-    io.github.artcraftandroid.pdfcraft.AppLanguage.apply(this, base);
+    AppLanguage.apply(this, base);
   }
 
   @Override
