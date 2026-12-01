@@ -241,6 +241,22 @@ class PageImages(
     /** The newest whole-page image of [page], whatever its generation. */
     fun latestBase(page: Int): PageImage? = synchronized(lock) { fallback[page] }
 
+    /**
+     * The oldest generation [page] is drawn at now (#1015): its whole-page image, and the older
+     * tiles standing in, over it, for wanted tiles of the new generation that are still rendering.
+     * Ink that landed in a generation stays drawn on top until this reaches it.
+     */
+    fun drawnGen(page: Int): Long = synchronized(lock) {
+        var gen = fallback[page]?.key?.gen ?: return@synchronized Long.MIN_VALUE
+        for (r in wanted) {
+            val k = r.key
+            // a slot's stand-in is its newest rendered tile, so an older one means the new is not drawn yet
+            if (k.page != page || k.isBase || r.prefetch) continue
+            tileFallback[Triple(page, k.level, k.tile)]?.let { if (it.key.gen < gen) gen = it.key.gen }
+        }
+        gen
+    }
+
     /** The newest cached tile [tile] of [page] at [level], whatever its generation. */
     fun latestTile(page: Int, level: Int, tile: Int): PageImage? = synchronized(lock) { tileFallback[Triple(page, level, tile)] }
 

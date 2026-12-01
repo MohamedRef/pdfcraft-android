@@ -73,9 +73,17 @@ internal fun scanPutSteps(replaced: IntRange, made: Int): List<ScanPutStep> {
 }
 
 /**
+ * Whether a scanner draft of [draftPages] pages may go back over all [pdfPages] pages of the PDF
+ * it names (#973): only while they have as many pages, so no page the reader added in the viewer
+ * is replaced or deleted. A draft that is gone (0 pages) never does.
+ */
+internal fun draftWholePdf(draftPages: Int, pdfPages: Int): Boolean = draftPages > 0 && draftPages == pdfPages
+
+/**
  * Edit as scan from the viewer (#513, #877), in the scanner. A tap on a page of a PDF the scanner
  * made shows the page alone with Edit. Edit reopens the scanner's draft the PDF names, when it is
- * still kept, and Done puts its pages back over the PDF's pages. Otherwise, and from a picture's
+ * still kept and has as many pages as the PDF ([draftWholePdf], #973), and Done puts its pages
+ * back over the PDF's pages. Otherwise, and from a picture's
  * Edit as scan, the page's picture opens in the scanner and Done puts the result over that page.
  * Testing option `editFromViewer`.
  */
@@ -112,9 +120,18 @@ internal class ViewerScanEdit(private val vm: AppViewModel) {
         vm.viewModelScope.launch {
             val app = vm.getApplication<android.app.Application>()
             val draft = ScanArchive.linkedDraft(doc.scanLink)
-            val kept = draft > 0 && withContext(Dispatchers.IO) { runCatching { ScanArchive.exists(app, draft) }.getOrDefault(false) }
+            val draftPages = if (draft > 0) withContext(Dispatchers.IO) { runCatching { ScanArchive.pageCount(app, draft) }.getOrDefault(0) } else 0
             shown = null
-            if (kept) {
+            // The draft's pages go back over all of the PDF's, page for page. A PDF whose pages
+            // no longer match the draft (pages added or removed in the viewer since the scan was
+            // saved) would lose pages that never came from the scan (#973): only this page's
+            // picture is edited then.
+            val matches = draftWholePdf(draftPages, doc.pageCount)
+            if (draftPages > 0 && !matches) {
+                Diag.event(DiagArea.Scan, "viewer_edit_draft_skipped", "why" to "pages_differ", "index" to page + 1,
+                    "draft_pages" to draftPages, "pages" to doc.pageCount)
+            }
+            if (matches) {
                 Diag.event(DiagArea.Scan, "viewer_edit_scan", "index" to page + 1, "source" to "draft", "pages" to doc.pageCount)
                 pending = Pending(doc, 1..doc.pageCount, "draft")
                 vm.insertScanAt = null
@@ -126,7 +143,8 @@ internal class ViewerScanEdit(private val vm: AppViewModel) {
                 )
                 return@launch
             }
-            if (!editPictureNow(doc, page)) vm.tell(text(R.string.scan_edit_gone))
+            // the photos are gone only when the draft is; a kept draft that no longer matches says the page isn't a picture
+            if (!editPictureNow(doc, page)) vm.tell(text(if (draftPages > 0) R.string.scan_edit_not_a_picture else R.string.scan_edit_gone))
         }
     }
 

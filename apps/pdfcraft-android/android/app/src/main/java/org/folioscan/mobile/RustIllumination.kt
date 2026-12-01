@@ -17,7 +17,8 @@ internal object RustIllumination {
     fun fieldIfAvailable(context: Context, input: FloatArray, pipeline: String): FloatArray? {
         val illumination = graph.get(context)
         if (illumination == null) {
-            Diag.event(DiagArea.Scan, "pro_illumination_field", "engine" to "mnn", "pipeline" to pipeline)
+            // no other engine runs it any more (#886): the page is not processed (#1010)
+            Diag.event(DiagArea.Scan, "pro_illumination_field", "engine" to "missing", "pipeline" to pipeline)
             return null
         }
         require(input.size == 3 * SIDE * SIDE) { "Expected a 480 × 480 RGB illumination tensor" }
