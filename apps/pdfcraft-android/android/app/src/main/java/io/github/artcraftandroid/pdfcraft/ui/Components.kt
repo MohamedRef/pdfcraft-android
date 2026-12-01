@@ -1,5 +1,9 @@
 package io.github.artcraftandroid.pdfcraft.ui
 
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.selection.toggleable
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -118,6 +122,16 @@ internal fun holdRepeatGap(n: Int): Long =
  * consumed; on the owner's phone a held Undo then acted once only, with the pen and with a finger.
  * [log] (when set) gets how many steps a hold made and why it ended.
  */
+/** Enter, the D-pad's centre or Space lifted on a focused [repeatWhileHeld] button presses it once (#1016). */
+internal fun pressKey(e: androidx.compose.ui.input.key.KeyEvent, enabled: Boolean, press: () -> Unit): Boolean {
+    val k = e.key
+    val pressKey = k == androidx.compose.ui.input.key.Key.Enter || k == androidx.compose.ui.input.key.Key.NumPadEnter ||
+        k == androidx.compose.ui.input.key.Key.DirectionCenter || k == androidx.compose.ui.input.key.Key.Spacebar
+    if (!pressKey || !enabled) return false
+    if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) press()
+    return true
+}
+
 internal fun Modifier.repeatWhileHeld(
     enabled: Boolean,
     ready: () -> Boolean,
@@ -139,6 +153,9 @@ internal fun Modifier.repeatWhileHeld(
             if (!enabled) disabled()
             onClick { if (enabledNow.value) clickNow.value(); enabledNow.value }
         }
+        // a keyboard or D-pad presses it as a click would (#1016): the pointer handler below replaces clickable
+        .onKeyEvent { e -> pressKey(e, enabledNow.value) { clickNow.value() } }
+        .focusable(enabled)
         .pointerInput(Unit) {
             kotlinx.coroutines.coroutineScope {
                 awaitEachGesture {

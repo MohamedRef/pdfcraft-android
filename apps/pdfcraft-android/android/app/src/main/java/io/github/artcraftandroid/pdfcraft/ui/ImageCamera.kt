@@ -22,7 +22,8 @@ internal class ImageCamera(private val activity: ComponentActivity, private val 
     private val camera = activity.registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> vm().onImagePhoto(ok) }
 
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        val f = pending ?: return@registerForActivityResult
+        // recreated while the dialog was up (#1016): the view model's saved state still names the file
+        val f = pending ?: vm().shotFile ?: return@registerForActivityResult
         pending = null
         if (granted) launch(f) else {
             vm().tell(activity.getString(R.string.scan_camera_image_unavailable))

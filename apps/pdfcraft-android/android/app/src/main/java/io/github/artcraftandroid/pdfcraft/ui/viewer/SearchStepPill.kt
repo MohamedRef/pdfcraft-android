@@ -1,5 +1,6 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -90,7 +90,8 @@ fun BoxScope.SearchStepPill(
             val at = dragAt ?: Offset(prefs.searchPillX * freeW, prefs.searchPillY * freeH)
             Row(
                 Modifier
-                    .offset { IntOffset(at.x.coerceIn(0f, freeW).roundToInt(), at.y.coerceIn(0f, freeH).roundToInt()) }
+                    // physical, as the drag's deltas are: offset {} mirrors in Arabic and the pill ran from the finger (#1016)
+                    .absoluteOffset { IntOffset(at.x.coerceIn(0f, freeW).roundToInt(), at.y.coerceIn(0f, freeH).roundToInt()) }
                     .onSizeChanged { pill = it }
                     .height(48.dp)
                     .shadow(4.dp, RoundedCornerShape(24.dp))
