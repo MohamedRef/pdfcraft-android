@@ -761,6 +761,12 @@ final class PageInk {
             live=null;loupe=false;offPage=false;
             putBackMoving();
             grabbed=null;moving=null;moved=false;
+            // a Remove marks drag cut short puts back what it took, as a cancel does
+            if(removing!=null){
+                for(int k=removing.size()-1;k>=0;k--)strokes.add(Math.min(removingAt.get(k),strokes.size()),removing.get(k));
+                if(!removing.isEmpty())rebake();
+                removing=null;
+            }
             // nothing was drawn: Redo is as it was before the first finger came down
             if(dropped){redo.clear();redo.addAll(redoAtDown);}
             gesture=true;
