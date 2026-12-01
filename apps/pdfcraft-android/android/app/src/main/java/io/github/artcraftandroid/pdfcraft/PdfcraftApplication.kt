@@ -36,6 +36,11 @@ class PdfcraftApplication : Application() {
         }
     }
 
+    /** The language chosen in Settings, on Android 10 to 12 (#1020). */
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(AppLanguage.wrap(base))
+    }
+
     override fun onCreate() {
         super.onCreate()
         initText(this)

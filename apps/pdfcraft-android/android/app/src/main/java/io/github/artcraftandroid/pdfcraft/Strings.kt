@@ -12,7 +12,8 @@ import androidx.annotation.StringRes
 private lateinit var appContext: Context
 
 internal fun initText(context: Context) {
-    appContext = context.applicationContext
+    // in the language chosen in Settings on Android 10 to 12 (#1020); Android 13+ applies it itself
+    appContext = AppLanguage.wrap(context.applicationContext)
 }
 
 /** The string [id], formatted with [args]. */

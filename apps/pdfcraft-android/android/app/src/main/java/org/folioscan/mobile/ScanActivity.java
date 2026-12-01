@@ -1,5 +1,6 @@
 package org.folioscan.mobile;
 
+import io.github.artcraftandroid.pdfcraft.AppLanguage;
 import io.github.artcraftandroid.pdfcraft.R;
 
 import android.app.*;
@@ -75,6 +76,13 @@ public final class ScanActivity extends Activity {
 
   interface Done<T> {
     void accept(T value);
+  }
+
+  /** The language chosen in Settings, on Android 10 to 12 (#1020). */
+  @Override
+  protected void attachBaseContext(Context base) {
+    super.attachBaseContext(base);
+    AppLanguage.apply(this, base);
   }
 
   @Override

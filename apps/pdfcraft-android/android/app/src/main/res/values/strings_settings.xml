@@ -30,4 +30,9 @@
     <string name="scan_lab_group_flattening">Flattening</string>
     <string name="scan_lab_group_looks">Looks</string>
     <string name="scan_lab_group_camera">Camera</string>
+    <!-- Translator note: Settings > App: the language of the app's own text (#1020). The choices are this one and each language named in itself (English, العربية). -->
+    <string name="settings_language">Language</string>
+    <!-- Translator note: the language choice that follows the phone's own language setting. -->
+    <string name="settings_language_phone">Phone language</string>
+    <string name="settings_language_body">The app\'s own text. Documents keep their own language.</string>
 </resources>
