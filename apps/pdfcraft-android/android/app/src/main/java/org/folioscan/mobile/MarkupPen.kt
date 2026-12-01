@@ -54,10 +54,29 @@ internal object MarkupPen {
         return InkAppearance(argb or (0xFF shl 24), inkStyleOpacity(1f, s), widthPt.coerceIn(0.2f, 60f), null, s)
     }
 
+    /**
+     * The pen's lean from upright and the way it points (radians) for pointer [index] of [e], as
+     * the viewer reads them as the pen comes down (#893): NaN for each one the device doesn't report.
+     */
+    @JvmStatic fun downLean(e: android.view.MotionEvent, index: Int): FloatArray {
+        fun reported(axis: Int) = runCatching { e.device?.getMotionRange(axis, e.source) != null }.getOrDefault(false)
+        val tilt = reported(android.view.MotionEvent.AXIS_TILT)
+        val lean = if (tilt) e.getAxisValue(android.view.MotionEvent.AXIS_TILT, index) else Float.NaN
+        val pointing = if (tilt && reported(android.view.MotionEvent.AXIS_ORIENTATION)) e.getAxisValue(android.view.MotionEvent.AXIS_ORIENTATION, index) else Float.NaN
+        return floatArrayOf(lean, pointing)
+    }
+
     /** A stroke being written: samples go in as page points, and it draws as it will be saved. */
-    class Live(context: Context, style: String, argb: Int, widthPt: Float, stylus: Boolean, dpPerPt: Float) {
+    class Live @JvmOverloads constructor(
+        context: Context, style: String, argb: Int, widthPt: Float, stylus: Boolean, dpPerPt: Float,
+        /** The pen's lean and the way it points as it came down, radians, NaN when not reported ([downLean]). */
+        leanRad: Float = Float.NaN, pointingRad: Float = Float.NaN,
+    ) {
         private val tuning = PenTuning(context.getSharedPreferences("pen_lab", Context.MODE_PRIVATE))
-        val stroke: InkStroke = newInkStroke(0, appearance(style, argb, widthPt), stylus, InkShapeMode.Freehand, tuning, dpPerPt)
+        // the brush's tip lies the way this pen leans (#893), read from Markup's own touch: the
+        // viewer's StylusLog is not fed in the scanner's activity (#975)
+        val stroke: InkStroke = newInkStroke(0, appearance(style, argb, widthPt), stylus, InkShapeMode.Freehand, tuning, dpPerPt,
+            downLean = floatArrayOf(leanRad, pointingRad))
 
         fun add(x: Float, y: Float, timeMs: Long, pressure: Float) = stroke.add(Offset(x, y), timeMs, pressure)
 

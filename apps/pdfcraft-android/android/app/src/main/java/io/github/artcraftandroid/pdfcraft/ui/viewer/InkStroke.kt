@@ -351,6 +351,13 @@ internal fun newInkStroke(
     /** The pen's Tip setting and the Stabilisation setting (#569); the Pen lab's strip shows the dials as they are. */
     tipSetting: Float = PEN_TIP_DEFAULT,
     stabilisation: Float = PEN_STABILISATION_DEFAULT,
+    /**
+     * The pen's lean from upright and the way it points as it came down, in radians (#893), or
+     * NaN when not reported. Null reads them from [StylusLog], which only the viewer's activity
+     * feeds; another activity (the scanner's Markup) passes its own, or a stale stroke's lean
+     * would lay its tip (#975).
+     */
+    downLean: FloatArray? = null,
 ): InkStroke {
     if (mode != InkShapeMode.Freehand) {
         PenDiag.inkStroke(null)
@@ -358,8 +365,10 @@ internal fun newInkStroke(
     }
     val style = appearance.style
     // a brush's oval tip lies the way the pen leaned as it came down (#893); a finger has no lean
-    val leaned = if (stylus) StylusLog.downPointingRad.takeIf { it.isFinite() && StylusLog.downLeanRad.isFinite() } else null
-    val dials = penSettingsApplied(tuning.dials(style), if (style == InkStyle.Highlighter) PEN_TIP_DEFAULT else tipSetting, stabilisation).let { d -> if (leaned != null) penLeanNib(d, StylusLog.downLeanRad, leaned) else d }
+    val leanRad = downLean?.getOrNull(0) ?: StylusLog.downLeanRad
+    val pointingRad = downLean?.getOrNull(1) ?: StylusLog.downPointingRad
+    val leaned = if (stylus) pointingRad.takeIf { it.isFinite() && leanRad.isFinite() } else null
+    val dials = penSettingsApplied(tuning.dials(style), if (style == InkStyle.Highlighter) PEN_TIP_DEFAULT else tipSetting, stabilisation).let { d -> if (leaned != null) penLeanNib(d, leanRad, leaned) else d }
     val source = if (stylus) PressureSource.Pen else PressureSource.Speed
     val onGlass = dpPerPt.takeIf { it.isFinite() && it > 0f } ?: 1f
     val stats = PenStrokeStats(

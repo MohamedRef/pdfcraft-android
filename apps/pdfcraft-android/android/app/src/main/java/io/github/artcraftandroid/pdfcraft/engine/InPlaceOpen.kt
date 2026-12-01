@@ -167,10 +167,12 @@ internal const val MAX_ONE_VISIT_IN_RECENT = 5
 /**
  * Of the Recent entries of files a chat or mail app sent ([oneVisit]), those to remove with
  * their copies (#881): all but the [max] most recently opened. Starred ones and those in [keep]
- * (open in the viewer or a tab) are never removed, and starred ones don't count.
+ * (open in the viewer or a tab) are never removed, and starred ones don't count. Nor do those in
+ * [edited], whose copy holds changes saved only in PdfCraft (Kept in PdfCraft): deleting it would
+ * lose them (#974), so it stays until it is saved to Downloads or elsewhere.
  */
-internal fun oneVisitToDrop(oneVisit: List<RecentFile>, keep: Set<String>, max: Int): List<String> =
-    oneVisit.filter { !it.starred }.sortedByDescending { it.opened }.drop(max).map { it.uri }.filter { it !in keep }
+internal fun oneVisitToDrop(oneVisit: List<RecentFile>, keep: Set<String>, max: Int, edited: Set<String> = emptySet()): List<String> =
+    oneVisit.filter { !it.starred && it.uri !in edited }.sortedByDescending { it.opened }.drop(max).map { it.uri }.filter { it !in keep }
 
 private val APP_OWNED_FOLDER = Regex("""^/storage/[^/]+(/[0-9]+)?/Android/(media|data|obb)/""")
 
