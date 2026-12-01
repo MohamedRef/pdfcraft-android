@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Draft ids are never reused (#1011)
+
+A PDF made from a draft names it (`folio-<id>`, #877), and Edit as scan opens that draft. The `docs` table's plain `INTEGER PRIMARY KEY` let SQLite give a deleted newest draft's id to the next draft, so an older PDF could open an unrelated one. `Store` now gives each new draft an id above every id ever used (`Store.nextDocId`), keeping the highest in its own preferences file (`folio_store_ids`); deleting a draft records its id there too. Ids already reused before this change stay as they are. No testing option or log field: no scanner decision changes. JVM test: `StoreDocIdTest`. Not compiled locally; not yet seen on a phone.
+
 ## Rename by double-tapping the title (#912)
 
 The document title in the editor (Edit and Adjust) and on the page grid renames on a double tap (`TitleRename.java`); a single tap only shows a short hint, so a stray touch never opens the name box. Any click that is not a touch renames at once: TalkBack's double tap, a keyboard's Enter, Switch Access and Voice Access (#959). Robolectric `TitleRenameTest` covers a click, a single tap and a double tap. Not tried on a phone yet, nor with a keyboard or Switch Access.
