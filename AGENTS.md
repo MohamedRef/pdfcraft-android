@@ -6,7 +6,7 @@ For **every new Android build** (preview, alpha, beta, stable, CI, or release), 
 
 **Required format:** `<versionName> (<versionCode>)`
 
-Example: `PdfCraft 2026.11.34 (2026110342)` for an `arm64-v8a` APK, or `PdfCraft 2026.11.34 (2026110341)` for an `armeabi-v7a` APK.
+Example: `PdfCraft 2026.11.35 (2026110352)` for an `arm64-v8a` APK, or `PdfCraft 2026.11.35 (2026110351)` for an `armeabi-v7a` APK.
 
 **Version numbers (owner, 2026-11-30):** since 2026.11.32 releases use calendar versions like the owner's Batna, Steps and Kabar apps: `YEAR.MONTH.N` in Cairo time, N one more than the last release (in a new month N starts at 1). The version is the release title, the tag (`v<version>`), the APK name and the app's versionName. `pdfcraft.versionCode` = (YEAR*100+MONTH)*1000+N; the channel is `pdfcraft.channel` (beta or stable), not part of the number. Releases up to 0.0.61-beta used `0.0.N-beta`.
 
@@ -30,3 +30,19 @@ Before working on anything under `apps/pdfcraft-android/scan`, the Scan screens 
 - The owner's photos, and anything made from them, never go into the repository, an issue or a pull request.
 - Say in each pull request what was measured and on what, and what was not verified. Nothing in the scanner has run on a phone unless a document says so.
 - Update `docs/ANDROID_SCAN_HANDOVER.md` in the same pull request that changes the scanner's state.
+
+## Gitar review bot (owner decision, 2026-11-30)
+
+The Gitar app (`gitar-bot[bot]`) reviews every pull request and adds a "Gitar" check. Its findings count as review findings: check each one against the code, then fix it in the same pull request or file an issue, as with any other review. Its check is not part of the Merge gate and stays green even when it asks for changes.
+
+Gitar must not commit. Never tick its "Apply fix" boxes and never comment `gitar auto-apply:on` (or `gitar auto-merge:on`): a Gitar commit reruns CI and changes the head the merge watcher judges. Gitar reads this file and follows it.
+
+## Gradle dependency verification (#964)
+
+`apps/pdfcraft-android/android/gradle/verification-metadata.xml` pins the SHA-256 of every plugin and library the Android build downloads. Gradle refuses a build whose download doesn't match, or that isn't listed. After changing a version in `gradle/libs.versions.toml`, a plugin, or `build.gradle.kts` dependencies, refresh it in the same pull request, from `apps/pdfcraft-android/android`:
+
+```
+./gradlew --write-verification-metadata sha256 help testDebugUnitTest --tests '*ViewerGeometryTest*' lintDebug assembleRelease -Ppdfcraft.abis=arm64-v8a
+```
+
+This runs the tasks CI runs so that everything they resolve is listed. Run it with an empty Gradle home (`GRADLE_USER_HOME=$(mktemp -d)`, plus any init script you need to reach Maven Central): with a warm cache Gradle skips parent POMs and BOMs it already knows, the list comes out short, and CI's cold resolution then fails (#970 missed four that way). Then delete entries for versions no longer used, and keep the hand-added macOS and Windows `aapt2` jars, which a Linux run doesn't download, in the regenerated `aapt2` component. Their `<version>` is that component's full version, the AGP version plus a build number (e.g. `9.2.1-15009934`), not the bare AGP version (sha256 of `https://dl.google.com/android/maven2/com/android/tools/build/aapt2/<version>/aapt2-<version>-{osx,windows}.jar`). Review the diff: a checksum that changed for an unchanged version is a red flag, not something to accept. Robolectric's `android-all` jars are fetched by Robolectric at test time, not by Gradle, and are not covered.

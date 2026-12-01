@@ -121,12 +121,20 @@ class ViewerState(pages: List<PageSize>) {
             val r = l0.rects[anchorPage]
             ((scrollY / zoom) - r.top) / max(1f, r.height)
         } else 0f
+        // the same across the page: the spot at the middle of the view, as a share of its width (#963)
+        val acrossMiddle = if (l0 != null && l0.rects.isNotEmpty()) {
+            val r = l0.rects[anchorPage]
+            ((scrollX + viewW / 2f) / zoom - r.left) / max(1f, r.width)
+        } else 0.5f
         viewW = w
         viewH = h
         if (!first && layout.rects.isNotEmpty()) {
             val r = layout.rects[anchorPage]
             when (mode) {
-                PageMode.Continuous -> { scrollY = (r.top + within * r.height) * zoom; scrollX = scrollX }
+                PageMode.Continuous -> {
+                    scrollY = (r.top + within * r.height) * zoom
+                    scrollX = (r.left + acrossMiddle * r.width) * zoom - w / 2f
+                }
                 PageMode.SinglePage -> { zoom = 1f; scrollX = layout.groupOf(anchorPage) * viewW; scrollY = 0f }
                 // the pages are sized to the height: a new size starts the page again from its left
                 PageMode.Horizontal -> { zoom = 1f; goToPage(anchorPage) }

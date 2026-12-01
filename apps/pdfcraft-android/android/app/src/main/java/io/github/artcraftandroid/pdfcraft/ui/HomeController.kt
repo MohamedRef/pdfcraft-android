@@ -342,8 +342,9 @@ class HomeController internal constructor(private val vm: AppViewModel) {
                 uri.scheme == "file" -> {
                     val f = File(requireNotNull(uri.path))
                     val target = File(f.parentFile, name)
-                    // a different case of the same name is the same file on most phones' storage
-                    require(!target.exists() || name.equals(f.name, ignoreCase = true)) { text(R.string.msg_rename_exists, name) }
+                    // a different case of the same name is the same file on most phones' storage, but
+                    // not on case-sensitive storage, where it would be overwritten (#958)
+                    require(canRenameOnto(f, target)) { text(R.string.msg_rename_exists, name) }
                     require(f.renameTo(target)) { text(R.string.msg_rename_failed) }
                     Uri.fromFile(target)
                 }
@@ -470,3 +471,11 @@ internal fun filesMatching(rows: List<io.github.artcraftandroid.pdfcraft.ui.home
     val q = query.trim().lowercase()
     return eachFileOnce(rows.filter { q in it.name.lowercase() }, unreachable).distinctBy { it.key }.distinctBy { sameFile(it.name, it.size) }
 }
+
+/**
+ * True when [source] may be renamed to [target]: nothing is there yet, or [target] is [source]
+ * itself under another case of its name (case-insensitive storage). On case-sensitive storage
+ * `a.pdf` and `A.pdf` can be two files, and renaming onto the other one would replace it (#958).
+ */
+internal fun canRenameOnto(source: File, target: File): Boolean =
+    !target.exists() || runCatching { java.nio.file.Files.isSameFile(source.toPath(), target.toPath()) }.getOrDefault(false)
