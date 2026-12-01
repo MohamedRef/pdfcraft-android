@@ -46,9 +46,32 @@ internal fun classifyPenGesture(points: List<Offset>, minLength: Float = 12f): P
 internal fun strokeBounds(points: List<Offset>): Rect =
     Rect(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x }, points.maxOf { it.y })
 
-/** Whether most (60 %) of a stroke's points lie inside the scratch-out [area]. */
-internal fun scratchCovers(area: Rect, points: List<Offset>): Boolean =
-    points.isNotEmpty() && points.count { area.contains(it) } >= points.size * 0.6f
+/**
+ * Whether most (60 %) of a stroke's length lies inside the scratch-out [area]. Measured along the
+ * line, not by its points: a thinned stroke (#901) keeps few points on its straight runs and many
+ * on its curls, so a count would weigh the curls (#1015).
+ */
+internal fun scratchCovers(area: Rect, points: List<Offset>): Boolean {
+    if (points.isEmpty()) return false
+    var inside = 0f
+    var total = 0f
+    for (i in 1 until points.size) {
+        val a = points[i - 1]
+        val b = points[i]
+        val len = (b - a).getDistance()
+        if (!(len > 0f)) continue
+        // each segment in eight parts, so a segment crossing the area's edge counts its share
+        for (k in 0 until SCRATCH_PARTS) {
+            val t = (k + 0.5f) / SCRATCH_PARTS
+            if (area.contains(Offset(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))) inside += len / SCRATCH_PARTS
+        }
+        total += len
+    }
+    if (!(total > 0f)) return area.contains(points[0])
+    return inside >= total * 0.6f
+}
+
+private const val SCRATCH_PARTS = 8
 
 /** Whether most (60 %) of a saved comment's [rect] lies inside the scratch-out [area]. */
 internal fun scratchCoversRect(area: Rect, rect: List<Float>): Boolean {
