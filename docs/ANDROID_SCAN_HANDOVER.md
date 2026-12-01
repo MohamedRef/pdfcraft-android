@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Markup touch fixes (#1009)
+
+Review findings in Markup's touch handling, fixed in `PageInk.java`. Remove marks and a text or stamp move, change or delete now rebuild the baked preview, so Whiteout and Erase keep showing as they will be saved (before, the live stand-in showed until something else rebaked). A text move is rebaked once the finger lifts, not on every step. A pinch that drops what the first finger started leaves Redo as it was before that finger came down. A text move cut short by a second finger or a cancel puts the box back without adding a Redo step. A first finger landing beside the fitted page now keeps the gesture, so a second finger can pinch. A text box or stamp keeps its own colour when it is opened with the other tool (`PageInk.colourAfterEdit`). No new testing option or log field: these change no scanner decision. JVM test: `MarkupTextTest.aBoxOrStampEditedWithTheOtherToolKeepsItsOwnColour`; the touch paths were not run. Not yet seen on a phone.
+
 ## Rename by double-tapping the title (#912)
 
 The document title in the editor (Edit and Adjust) and on the page grid renames on a double tap (`TitleRename.java`); a single tap only shows a short hint, so a stray touch never opens the name box. Any click that is not a touch renames at once: TalkBack's double tap, a keyboard's Enter, Switch Access and Voice Access (#959). Robolectric `TitleRenameTest` covers a click, a single tap and a double tap. Not tried on a phone yet, nor with a keyboard or Switch Access.

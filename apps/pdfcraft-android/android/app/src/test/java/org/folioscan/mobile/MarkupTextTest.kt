@@ -62,4 +62,15 @@ class MarkupTextTest {
         // a stamp keeps room for its frame around the words
         assertTrue(framed[3] > plain[3])
     }
+
+    @Test
+    fun aBoxOrStampEditedWithTheOtherToolKeepsItsOwnColour() {
+        val red = 0xffd32f2f.toInt()
+        val grey = 0xff333333.toInt()
+        // a red stamp opened while the Text tool is on stays red (#1009)
+        assertEquals(red, PageInk.colourAfterEdit("stamp", red, "text", grey))
+        assertEquals(grey, PageInk.colourAfterEdit("text", grey, "stamp", red))
+        // with its own tool, the tool's colour is the one picked
+        assertEquals(grey, PageInk.colourAfterEdit("stamp", red, "stamp", grey))
+    }
 }
