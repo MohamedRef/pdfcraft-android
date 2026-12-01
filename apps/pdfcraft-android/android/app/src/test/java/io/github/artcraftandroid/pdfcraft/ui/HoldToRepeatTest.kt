@@ -157,4 +157,19 @@ class HoldToRepeatTest {
         assertEquals("the corner opens the menu, it does not undo", 3, left)
         rule.onNodeWithText("Undo Add drawing").assertIsDisplayed()
     }
+
+    @Test
+    fun aKeyboardOrDpadPressesAHeldRepeatButtonOnce() {
+        fun key(action: Int, code: Int) = androidx.compose.ui.input.key.KeyEvent(android.view.KeyEvent(action, code))
+        var presses = 0
+        // the key's down is taken (so focus doesn't move) and its lift presses once (#1016)
+        assertEquals(true, pressKey(key(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER), true) { presses++ })
+        assertEquals(0, presses)
+        assertEquals(true, pressKey(key(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DPAD_CENTER), true) { presses++ })
+        assertEquals(1, presses)
+        // other keys, or a disabled button, pass the key on
+        assertEquals(false, pressKey(key(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_A), true) { presses++ })
+        assertEquals(false, pressKey(key(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER), false) { presses++ })
+        assertEquals(1, presses)
+    }
 }

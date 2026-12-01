@@ -559,7 +559,8 @@ class SharingController internal constructor(private val vm: AppViewModel) {
      * storage doesn't grow.
      */
     fun saveToDownloads(doc: OpenDocument, then: (() -> Unit)? = null) {
-        if (doc.saving) return
+        // the notice, the ⋮ row and Save stay on screen while it runs: a second tap saved a second file (#1016)
+        if (doc.saving || !savingToDownloads.add(doc)) return
         // Draw's strokes are the document's too
         if (doc.controller.tool == ViewerTool.Draw) doc.commitTool?.invoke()
         val src = doc.source
@@ -588,9 +589,13 @@ class SharingController internal constructor(private val vm: AppViewModel) {
                     vm.tell(text(R.string.msg_saved_downloads, doc.name))
                     return@launch
                 }
-                // the chat app's address can't be reached again: Recent lists the Downloads file instead
-                withContext(Dispatchers.IO) { vm.recents.remove(setOf(src.toString())) }
-                continueInCopy(doc, target, R.string.msg_saved_downloads_continues)
+                // the chat app's address can't be reached again: Recent lists the Downloads file instead,
+                // once the viewer really goes on in it (#1016)
+                val left = continueInCopy(doc, target, R.string.msg_saved_downloads_continues, dropFromRecents = src)
+                if (!left) {
+                    doc.holdWriteBack = false
+                    vm.tell(text(R.string.msg_saved_downloads, doc.name))
+                }
             } catch (e: Exception) {
                 doc.holdWriteBack = false
                 Diag.failure(DiagArea.Save, "save_downloads", e)
@@ -600,21 +605,27 @@ class SharingController internal constructor(private val vm: AppViewModel) {
                     vm.resolvingReadOnly = false
                 }
                 vm.fail(e.userMessage)
+            } finally {
+                savingToDownloads.remove(doc)
             }
         }
     }
+
+    /** Documents whose Save to Downloads is under way. */
+    private val savingToDownloads = HashSet<OpenDocument>()
 
     /**
      * Save a copy is "save as" (#190): [target] now holds every change, so the viewer goes on in it
      * and [doc]'s original is left as it was opened, unless an earlier save of this visit already
      * wrote it (then the message says so).
      */
-    private suspend fun continueInCopy(doc: OpenDocument, target: Uri, message: Int? = null) {
-        val eng = vm.engine ?: return
-        val src = doc.source ?: return
+    private suspend fun continueInCopy(doc: OpenDocument, target: Uri, message: Int? = null, dropFromRecents: Uri? = null): Boolean {
+        val eng = vm.engine ?: return false
+        val src = doc.source ?: return false
         var left = false
         vm.openMutex.withLock {
             if (vm.document !== doc) return@withLock
+            dropFromRecents?.let { gone -> withContext(Dispatchers.IO) { vm.recents.remove(setOf(gone.toString())) } }
             // a save of this visit still waiting for the close would write the copy's later edits
             // over the original as it closes (#724): the copy has them all
             val droppedAtClose = doc.lent?.dropWriteAtClose() == true
@@ -634,10 +645,11 @@ class SharingController internal constructor(private val vm: AppViewModel) {
             vm.refreshRecents()
             left = true
         }
-        if (!left) return
+        if (!left) return false
         vm.open(target)
         val name = withContext(Dispatchers.IO) { runCatching { vm.files.displayName(target) }.getOrDefault("") }
         vm.tell(text(message ?: if (doc.wroteOriginal) R.string.msg_copy_continues_saved_before else R.string.msg_copy_continues, name))
+        return true
     }
 
     /** Export PDF (to Word, RTF, Excel, PowerPoint, or images of its pages). */
