@@ -2,6 +2,7 @@ package org.folioscan.mobile;
 
 import android.content.*;
 import android.database.Cursor;
+import android.database.DatabaseUtils;
 import android.database.sqlite.*;
 import java.io.File;
 import java.util.*;
@@ -76,6 +77,27 @@ final class Store extends SQLiteOpenHelper {
 
   void rememberSources(long doc, List<String> sources) {
     for (String file : sources) getWritableDatabase().execSQL("INSERT INTO capture_sources(doc,file) VALUES(?,?)", new Object[]{doc,file});
+  }
+
+  /**
+   * A draft's id is never given out again (#1011): a PDF made from it names it (`folio-<id>`,
+   * #877), and SQLite would hand a deleted newest draft's id to the next one. The highest id ever
+   * used is kept beside the database.
+   */
+  static long nextDocId(long highestInTable, long highestEverUsed) {
+    return Math.max(highestInTable, highestEverUsed) + 1;
+  }
+
+  private static final String IDS = "folio_store_ids", LAST_DOC_ID = "last_doc_id";
+
+  private long freshDocId(SQLiteDatabase d) {
+    long highest = DatabaseUtils.longForQuery(d, "SELECT ifnull(max(id),0) FROM docs", null);
+    return nextDocId(highest, context.getSharedPreferences(IDS, Context.MODE_PRIVATE).getLong(LAST_DOC_ID, 0));
+  }
+
+  private void usedDocId(long id) {
+    android.content.SharedPreferences prefs = context.getSharedPreferences(IDS, Context.MODE_PRIVATE);
+    if (id > prefs.getLong(LAST_DOC_ID, 0)) prefs.edit().putLong(LAST_DOC_ID, id).commit();
   }
 
   static int migrateLegacyDetail(int signedValue) {
@@ -174,7 +196,9 @@ final class Store extends SQLiteOpenHelper {
         ContentValues cv = new ContentValues();
         cv.put("title", title);
         cv.put("updated", System.currentTimeMillis());
+        cv.put("id", freshDocId(d));
         doc = d.insertOrThrow("docs", null, cv);
+        usedDocId(doc);
       }
       int ord = 0;
       try (Cursor c =
@@ -206,7 +230,9 @@ final class Store extends SQLiteOpenHelper {
       ContentValues cv = new ContentValues();
       cv.put("title", title);
       cv.put("updated", System.currentTimeMillis());
+      cv.put("id", freshDocId(d));
       long fresh = d.insertOrThrow("docs", null, cv);
+      usedDocId(fresh);
       for (int i = 0; i < ids.size(); i++)
         d.execSQL("UPDATE pages SET doc=?,ord=? WHERE id=? AND doc=?", new Object[] {fresh, i, ids.get(i), doc});
       touch(doc);
@@ -316,6 +342,7 @@ final class Store extends SQLiteOpenHelper {
       while(c.moveToNext()) originals.add(c.getString(0));
     }
     List<Page> all = pages(id);
+    usedDocId(id);
     getWritableDatabase().delete("docs", "id=?", new String[] {"" + id});
     for(String file:originals) new File(photos,file).delete();
     for (Page p : all) new File(photos, p.file).delete();

@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Draft ids are never reused (#1011)
+
+A PDF made from a draft names it (`folio-<id>`, #877), and Edit as scan opens that draft. The `docs` table's plain `INTEGER PRIMARY KEY` let SQLite give a deleted newest draft's id to the next draft, so an older PDF could open an unrelated one. `Store` now gives each new draft an id above every id ever used (`Store.nextDocId`), keeping the highest in its own preferences file (`folio_store_ids`); deleting a draft records its id there too. Ids already reused before this change stay as they are. No testing option or log field: no scanner decision changes. JVM test: `StoreDocIdTest`. Not compiled locally; not yet seen on a phone.
+
 ## Learned detector gate follows the ONNX graph (#1010)
 
 Since #886 the page-border network runs only from `pro-graphs/page-border.onnx` (`RustBorderNetwork`), but `LearnedCorners.packagedGraphPresent` still opened the older `page-border.mnn`. A pack with the .mnn and no .onnx said the learned detector was there, and detection then threw. The check now opens the .onnx graph that runs, so such a pack falls back to the portable detector. The diagnostics log's `pro_illumination_field` names `engine=missing` (not `mnn`, which no longer runs) when the background graph is absent. No new testing option: Scan Lab's detector choice already shows which detector ran. Not compiled locally; not yet seen on a phone.
