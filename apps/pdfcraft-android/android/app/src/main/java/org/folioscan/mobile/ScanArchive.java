@@ -40,6 +40,14 @@ public final class ScanArchive {
     }
   }
 
+  /** How many pages draft [id] has now, 0 when it is gone. Call off the UI thread. */
+  public static int pageCount(Context context, long id) {
+    if (id <= 0) return 0;
+    try (Store store = new Store(context.getApplicationContext())) {
+      return store.pages(id).size();
+    }
+  }
+
   public static final class Entry {
     private final Store.Doc document;
 
