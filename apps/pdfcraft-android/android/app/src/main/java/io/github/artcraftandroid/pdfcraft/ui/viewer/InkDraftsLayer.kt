@@ -28,7 +28,8 @@ internal fun InkDraftsLayer(vm: AppViewModel, doc: OpenDocument) {
         snapshotFlow { drafts.landing.isNotEmpty() }.collectLatest { waiting ->
             while (waiting && drafts.landing.isNotEmpty()) {
                 delay(32)
-                drafts.landed({ page -> doc.images.latestBase(page)?.key?.gen ?: Long.MIN_VALUE }, android.os.SystemClock.uptimeMillis())
+                // zoomed in, older tiles cover the new page image until theirs render (#1015)
+                drafts.landed({ page -> doc.images.drawnGen(page) }, android.os.SystemClock.uptimeMillis())
             }
         }
     }
