@@ -1131,7 +1131,9 @@ final class PageInk {
             if(type==MotionEvent.ACTION_DOWN){
                 if(!bounds.contains(e.getX(),e.getY()))return false;
                 boolean stylus=e.getToolType(0)==MotionEvent.TOOL_TYPE_STYLUS;
-                live=new MarkupPen.Live(getContext(),penStyle,color,penWidthPt,stylus,perPt/getResources().getDisplayMetrics().density);
+                // the pen's own lean lays the brush's tip (#893), not the viewer's last stroke (#975)
+                float[] lean=stylus?MarkupPen.downLean(e,0):new float[]{Float.NaN,Float.NaN};
+                live=new MarkupPen.Live(getContext(),penStyle,color,penWidthPt,stylus,perPt/getResources().getDisplayMetrics().density,lean[0],lean[1]);
                 redo.clear();getParent().requestDisallowInterceptTouchEvent(true);
             } else if(live==null)return false;
             if(type==MotionEvent.ACTION_CANCEL){live=null;invalidate();return true;}

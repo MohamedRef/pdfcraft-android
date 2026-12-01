@@ -66,4 +66,16 @@ class PenGesturesTest {
         assertTrue(scratchCoversRect(area, listOf(120f, 105f, 180f, 135f)))
         assertFalse(scratchCoversRect(area, listOf(150f, 105f, 400f, 135f)))
     }
+
+    @Test
+    fun scratchWeighsAThinnedStrokeByItsLengthNotItsPoints() {
+        val area = Rect(100f, 100f, 200f, 140f)
+        // a small curl under the scratch with many points, then a long straight run thinned to its ends (#1015)
+        val curl = (0 until 10).map { Offset(110f + it * 2f, if (it % 2 == 0) 110f else 120f) }
+        val stroke = curl + Offset(600f, 120f)
+        assertFalse(scratchCovers(area, stroke))
+        // the same stroke kept short stays covered
+        assertTrue(scratchCovers(area, curl))
+        assertTrue(scratchCovers(area, listOf(Offset(150f, 120f))))
+    }
 }
