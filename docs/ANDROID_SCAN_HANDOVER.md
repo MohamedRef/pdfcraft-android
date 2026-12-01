@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Markup touch fixes (#1009)
+
+Review findings in Markup's touch handling, fixed in `PageInk.java`. Remove marks and a text or stamp move, change or delete now rebuild the baked preview, so Whiteout and Erase keep showing as they will be saved (before, the live stand-in showed until something else rebaked). A text move is rebaked once the finger lifts, not on every step. A pinch that drops what the first finger started leaves Redo as it was before that finger came down. A text move cut short by a second finger or a cancel puts the box back without adding a Redo step. A Remove marks drag cut short by a second finger puts back the marks it had taken. A first finger landing beside the fitted page now keeps the gesture, so a second finger can pinch. A text box or stamp keeps its own colour when it is opened with the other tool (`PageInk.colourAfterEdit`). No new testing option or log field: these change no scanner decision. JVM test: `MarkupTextTest.aBoxOrStampEditedWithTheOtherToolKeepsItsOwnColour`; the touch paths were not run. Not yet seen on a phone.
+
 ## Draft ids are never reused (#1011)
 
 A PDF made from a draft names it (`folio-<id>`, #877), and Edit as scan opens that draft. The `docs` table's plain `INTEGER PRIMARY KEY` let SQLite give a deleted newest draft's id to the next draft, so an older PDF could open an unrelated one. `Store` now gives each new draft an id above every id ever used (`Store.nextDocId`), keeping the highest in its own preferences file (`folio_store_ids`); deleting a draft records its id there too. Ids already reused before this change stay as they are. No testing option or log field: no scanner decision changes. JVM test: `StoreDocIdTest`. Not compiled locally; not yet seen on a phone.

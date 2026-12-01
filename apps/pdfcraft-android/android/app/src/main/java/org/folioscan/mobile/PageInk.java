@@ -171,6 +171,10 @@ final class PageInk {
         }
         return in;
     }
+    /** A text box or stamp edited with the other tool keeps its own colour (#1009). */
+    static int colourAfterEdit(String markEffect,int markColour,String toolEffect,int toolColour){
+        return markEffect.equals(toolEffect)?toolColour:markColour;
+    }
     /** Put back what a Remove marks drag took (#864), last taken first, each where it was. */
     static void putBack(List<Stroke> strokes,Stroke gone){
         for(int k=gone.removed.size()-1;k>=0;k--)strokes.add(Math.min(gone.removedAt[k],strokes.size()),gone.removed.get(k));
@@ -662,6 +666,10 @@ final class PageInk {
         int initialCount;List<Stroke> placement;float placeWidth=.28f;
         /** Zoom and pan (#863): the page fitted to the view, how far it is zoomed and moved, and the gesture under way. */
         final RectF fit=new RectF();float zoom=1,panX,panY,lastFx,lastFy;boolean gesture;
+        /** Redo as it was when the finger came down, so a pinch that drops the first finger's mark keeps it (#1009). */
+        private List<Stroke> redoAtDown=new ArrayList<>();
+        /** The finger came down beside the page: nothing is drawn, but a second finger can still pinch (#1009). */
+        private boolean offPage;
         final boolean stylusOnly;
         final ScaleGestureDetector scaler;
         static final float MAX_ZOOM=6f;
@@ -748,10 +756,19 @@ final class PageInk {
         }
         /** A second finger came down: whatever the first was drawing is dropped, and the page moves instead. */
         private void startGesture(MotionEvent e){
+            boolean dropped=active!=null||live!=null||moving!=null;
             if(active!=null){strokes.remove(active);active=null;}
-            live=null;loupe=false;
-            if(moving!=null)undo();
+            live=null;loupe=false;offPage=false;
+            putBackMoving();
             grabbed=null;moving=null;moved=false;
+            // a Remove marks drag cut short puts back what it took, as a cancel does
+            if(removing!=null){
+                for(int k=removing.size()-1;k>=0;k--)strokes.add(Math.min(removingAt.get(k),strokes.size()),removing.get(k));
+                if(!removing.isEmpty())rebake();
+                removing=null;
+            }
+            // nothing was drawn: Redo is as it was before the first finger came down
+            if(dropped){redo.clear();redo.addAll(redoAtDown);}
             gesture=true;
             getParent().requestDisallowInterceptTouchEvent(true);
             invalidate();
@@ -869,8 +886,10 @@ final class PageInk {
         }
         public boolean onTouchEvent(MotionEvent e){
             int type=e.getActionMasked();float x=e.getX(),y=e.getY();
+            if(type==MotionEvent.ACTION_DOWN)redoAtDown=new ArrayList<>(redo);
             if(type==MotionEvent.ACTION_POINTER_DOWN&&!gesture)startGesture(e);
             if(gesture)return gestureTouch(e);
+            if(offPage){if(type==MotionEvent.ACTION_UP||type==MotionEvent.ACTION_CANCEL)offPage=false;return true;}
             // with Draw with stylus only (the app's setting), a finger moves the page and the stylus draws
             if(type==MotionEvent.ACTION_DOWN&&stylusOnly&&e.getToolType(0)!=MotionEvent.TOOL_TYPE_STYLUS&&placement==null){
                 gesture=true;getParent().requestDisallowInterceptTouchEvent(true);return gestureTouch(e);
@@ -888,6 +907,8 @@ final class PageInk {
                 invalidate();
                 return true;
             }
+            // a finger beside the fitted page draws nothing, but keeps the gesture so a second finger can pinch
+            if(type==MotionEvent.ACTION_DOWN&&placement==null&&!bounds.contains(x,y)){offPage=true;return true;}
             if("pen".equals(effect)&&placement==null)return penTouch(e);
             if(("text".equals(effect)||"stamp".equals(effect))&&placement==null)return textTouch(e);
             if("shape".equals(effect)&&placement==null)return shapeTouch(e);
@@ -949,8 +970,10 @@ final class PageInk {
             boolean engine=false;
             for(int i=0;i<e.getHistorySize();i++)engine|=removeNear(e.getHistoricalX(i),e.getHistoricalY(i),reach);
             engine|=removeNear(e.getX(),e.getY(),reach);
+            // any change to the list's order leaves the baked preview behind (#1009)
+            if(!removing.isEmpty()&&(type==MotionEvent.ACTION_UP||type==MotionEvent.ACTION_CANCEL))engine=true;
             if(type==MotionEvent.ACTION_CANCEL){
-                for(int k=removing.size()-1;k>=0;k--){Stroke s=removing.get(k);strokes.add(Math.min(removingAt.get(k),strokes.size()),s);engine|=engineFill(s);}
+                for(int k=removing.size()-1;k>=0;k--){Stroke s=removing.get(k);strokes.add(Math.min(removingAt.get(k),strokes.size()),s);}
                 removing=null;
             } else if(type==MotionEvent.ACTION_UP){
                 if(!removing.isEmpty()){
@@ -993,6 +1016,15 @@ final class PageInk {
         private void replace(Stroke old,Stroke next){
             next.replaces=old;next.replacedAt=Math.max(0,strokes.indexOf(old));
             strokes.remove(old);strokes.add(next);redo.clear();
+            // the baked preview holds the old order; a moving box is baked once it is let go (#1009)
+            if(next!=moving)rebake();
+        }
+        /** A move that did not finish: the box goes back where it was, and Redo keeps nothing of it (#1009). */
+        private void putBackMoving(){
+            if(moving==null)return;
+            strokes.remove(moving);
+            if(moving.replaces!=null)strokes.add(Math.min(moving.replacedAt,strokes.size()),moving.replaces);
+            moving=null;rebake();invalidate();
         }
         private float[] source(float x,float y){
             float[] p={Math.max(0,Math.min(1,(x-bounds.left)/bounds.width())),Math.max(0,Math.min(1,(y-bounds.top)/bounds.height()))};
@@ -1031,6 +1063,7 @@ final class PageInk {
             } else if(type==MotionEvent.ACTION_UP){
                 Stroke hit=grabbed;boolean wasMoved=moved;
                 grabbed=null;moving=null;moved=false;
+                if(wasMoved)rebake();
                 if(!wasMoved){
                     if(hit!=null&&hit.effect.equals("stamp"))chooseStamp(hit);
                     else if(hit!=null)editText(hit);
@@ -1040,7 +1073,7 @@ final class PageInk {
                 if(changed!=null)changed.run();
                 performClick();
             } else if(type==MotionEvent.ACTION_CANCEL){
-                if(moving!=null)undo();
+                if(moving!=null){putBackMoving();redo.clear();redo.addAll(redoAtDown);}
                 grabbed=null;moving=null;moved=false;
             }
             return true;
@@ -1084,7 +1117,7 @@ final class PageInk {
             final int own=labels.size()-1;
             StampChosen done=(words,size)->{
                 if(old==null){stampWords=words;stampSize=size;Toast.makeText(c,c.getString(R.string.viewer_hint_stamp),Toast.LENGTH_SHORT).show();return;}
-                Stroke next=textCopy(old);next.text=words;next.size=TEXT_SIZES[size];next.color=color;
+                Stroke next=textCopy(old);next.text=words;next.size=TEXT_SIZES[size];next.color=keptColour(old);
                 replace(old,next);invalidate();if(changed!=null)changed.run();
             };
             android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(c)
@@ -1101,6 +1134,8 @@ final class PageInk {
             });
             dialog.show();
         }
+        /** A text box or stamp takes the tool's colour only when its own tool edits it (#1009). */
+        private int keptColour(Stroke old){return PageInk.colourAfterEdit(old.effect,old.color,effect,color);}
         private static int sizeOf(float size){int at=1;for(int i=0;i<TEXT_SIZES.length;i++)if(Math.abs(TEXT_SIZES[i]-size)<1e-4f)at=i;return at;}
         private void placeStamp(float x,float y){
             if(stampWords==null){chooseStamp(null);return;}
@@ -1117,7 +1152,7 @@ final class PageInk {
         private void editText(Stroke old){
             int size=1;for(int i=0;i<TEXT_SIZES.length;i++)if(Math.abs(TEXT_SIZES[i]-old.size)<1e-4f)size=i;
             textDialog(getContext().getString(R.string.scan_markup_edit_text),old.text,size,true,(text,chosenSize)->{
-                Stroke next=textCopy(old);next.text=text;next.size=TEXT_SIZES[chosenSize];next.color=color;
+                Stroke next=textCopy(old);next.text=text;next.size=TEXT_SIZES[chosenSize];next.color=keptColour(old);
                 replace(old,next);invalidate();if(changed!=null)changed.run();
             },()->{
                 Stroke gone=new Stroke(old.color,0);gone.effect="none";
