@@ -216,17 +216,22 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /**
      * Recent, keeping at most [MAX_ONE_VISIT_IN_RECENT] files a chat or mail app sent (#881, the
      * owner's choice): the older ones leave Recent and their copies are deleted, so the app's
-     * storage doesn't grow. Starred files, and those open ([keep]), stay.
+     * storage doesn't grow. Starred files, and those open ([keep]), stay; so does a copy holding
+     * changes saved only in PdfCraft (Kept in PdfCraft, #974), which would otherwise be lost.
      */
     private fun trimOneVisitRecents(keep: Set<String>): List<RecentFile> {
         val all = recents.list()
+        var edited = 0
         val drop = runCatching {
-            io.github.artcraftandroid.pdfcraft.engine.oneVisitToDrop(all.filter { files.isOneVisitCopy(Uri.parse(it.uri)) }, keep, io.github.artcraftandroid.pdfcraft.engine.MAX_ONE_VISIT_IN_RECENT)
+            val oneVisit = all.filter { files.isOneVisitCopy(Uri.parse(it.uri)) }
+            val kept = oneVisit.mapNotNullTo(HashSet()) { r -> r.uri.takeIf { runCatching { files.hasPendingWriteBack(Uri.parse(it)) }.getOrDefault(true) } }
+            edited = kept.size
+            io.github.artcraftandroid.pdfcraft.engine.oneVisitToDrop(oneVisit, keep, io.github.artcraftandroid.pdfcraft.engine.MAX_ONE_VISIT_IN_RECENT, kept)
         }.getOrDefault(emptyList())
         if (drop.isEmpty()) return all
         val bytes = drop.sumOf { runCatching { files.discardOneVisitCopy(Uri.parse(it), force = true) }.getOrDefault(0L).coerceAtLeast(0L) }
         recents.remove(drop.toSet())
-        Diag.event(DiagArea.Open, "one_visit_trimmed", "files" to drop.size, "bytes" to bytes)
+        Diag.event(DiagArea.Open, "one_visit_trimmed", "files" to drop.size, "bytes" to bytes, "edited_kept" to edited)
         return recents.list()
     }
 
