@@ -17,7 +17,7 @@ import java.util.Locale
  * setting as the App languages screen in the phone's settings, so the two always agree and Android
  * restarts the screens in the new language itself. Android 10 to 12 have no such setting: the choice
  * is kept in the app's preferences and applied to the application and to every activity as it
- * starts ([wrap], from `attachBaseContext`).
+ * starts ([wrap] and [apply], from `attachBaseContext`).
  */
 object AppLanguage {
     /** Follow the phone's language. */
@@ -54,21 +54,28 @@ object AppLanguage {
     }
 
     /**
-     * [base] in the chosen language, for `attachBaseContext` on Android 10 to 12. Android 13 and
-     * later apply the per-app language themselves, so [base] is returned as it is there, and also
-     * when no language was ever chosen.
+     * The chosen language as a locales-only override, for Android 10 to 12; null on Android 13 and
+     * later (they apply the per-app language themselves) and when no language was ever chosen. Only
+     * the locales are set, so rotation, dark mode and size changes still reach the screens that
+     * handle them without restarting (`MainActivity`'s `configChanges`).
      */
-    fun wrap(base: Context): Context {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return base
-        val saved = saved(base) ?: return base
-        val tag = normalize(saved)
+    fun override(base: Context): Configuration? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return null
+        val tag = normalize(saved(base) ?: return null)
         // back to the phone's language after another was chosen: the system's own list, since the
         // application's context may still carry the language it started in
         val locales = if (tag == PHONE) Resources.getSystem().configuration.locales else LocaleList(Locale.forLanguageTag(tag))
         Locale.setDefault(locales[0])
-        val config = Configuration(base.resources.configuration)
-        config.setLocales(locales)
-        return base.createConfigurationContext(config)
+        return Configuration().apply { setLocales(locales) }
+    }
+
+    /** [base] in the chosen language ([override]), for the application and [initText]. */
+    fun wrap(base: Context): Context = override(base)?.let(base::createConfigurationContext) ?: base
+
+    /** An activity's `attachBaseContext`, after `super`: its own resources in the chosen language. */
+    @JvmStatic
+    fun apply(activity: android.view.ContextThemeWrapper, base: Context) {
+        override(base)?.let(activity::applyOverrideConfiguration)
     }
 
     /** A saved or system tag the app no longer ships (such as German before #790) means the phone's language. */

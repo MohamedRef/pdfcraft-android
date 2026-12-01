@@ -126,7 +126,8 @@ public final class CameraActivity extends Activity {
     /** The language chosen in Settings, on Android 10 to 12 (#1020). */
     @Override
     protected void attachBaseContext(Context base) {
-      super.attachBaseContext(io.github.artcraftandroid.pdfcraft.AppLanguage.INSTANCE.wrap(base));
+      super.attachBaseContext(base);
+      io.github.artcraftandroid.pdfcraft.AppLanguage.apply(this, base);
     }
 
     @Override public void onCreate(Bundle state){
