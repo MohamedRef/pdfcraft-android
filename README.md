@@ -244,7 +244,7 @@ PdfCraft for Android is in beta.
 | A mouse and a keyboard: the wheel scrolls and zooms, a drag selects text, shortcuts; zoom buttons on DeX and Chromebooks | ✅ |
 | Tablets: Pages, Contents and Bookmarks in a side panel beside the page | ✅ since 0.0.42-beta (42012) |
 | Extra Features in Preferences, off until you turn them on: the status bar in documents, the number of search results | ✅ |
-| Translations: all of the app's text is ready to translate ([how](#translating)) | ✅ · English and Arabic only: every string translated into Arabic. Other interface languages are not planned for now |
+| Translations: all of the app's text is ready to translate ([how](#translating)) | ✅ · English and Arabic only: every string translated into Arabic, with an in-app language switch since 2026.12.2 (2026120022). Other interface languages are not planned for now |
 | AI assistant, cloud storage, sharing for review | 🚫 PdfCraft is a local app |
 
 <sub>✅ works today · 🚧 in progress · ⬜ not started · 🚫 not planned</sub>
@@ -288,8 +288,8 @@ The English text is in
 * add the same key to the matching file in `values-ar/`
 * keep each `name`, the placeholders (`%1$s`, `%2$d`, which you may move) and escapes such as `\'`
 
-The store listing is in `fastlane/metadata/android/en-US/` (English only). On Android 13 and newer, PdfCraft's language can be set on its own under Settings ▸ Apps ▸
-PdfCraft ▸ Language. A few messages from the PDF engine, such as some errors and the names in Undo, are English
+The store listing is in `fastlane/metadata/android/en-US/` (English only). PdfCraft's language can be set inside the app under Settings ▸ App ▸ Language (phone language, English or Arabic) since 2026.12.2;
+on Android 13 and newer it is the same setting as the phone's Settings ▸ Apps ▸ PdfCraft ▸ Language. A few messages from the PDF engine, such as some errors and the names in Undo, are English
 for now.
 
 <br>
