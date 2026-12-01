@@ -143,7 +143,8 @@ internal class ViewerScanEdit(private val vm: AppViewModel) {
                 )
                 return@launch
             }
-            if (!editPictureNow(doc, page)) vm.tell(text(R.string.scan_edit_gone))
+            // the photos are gone only when the draft is; a kept draft that no longer matches says the page isn't a picture
+            if (!editPictureNow(doc, page)) vm.tell(text(if (draftPages > 0) R.string.scan_edit_not_a_picture else R.string.scan_edit_gone))
         }
     }
 
