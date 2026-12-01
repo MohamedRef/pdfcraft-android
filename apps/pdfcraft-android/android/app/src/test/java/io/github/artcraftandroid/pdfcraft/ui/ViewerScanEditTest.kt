@@ -18,6 +18,16 @@ class ViewerScanEditTest {
     }
 
     @Test
+    fun a_draft_goes_back_over_the_whole_pdf_only_while_the_page_counts_match() {
+        assertTrue(draftWholePdf(3, 3))
+        // pages added in the viewer after the scan was saved would be deleted (#973)
+        assertEquals(false, draftWholePdf(3, 8))
+        // pages removed in the viewer: the draft's would not line up with the PDF's
+        assertEquals(false, draftWholePdf(3, 2))
+        assertEquals(false, draftWholePdf(0, 0))
+    }
+
+    @Test
     fun the_same_number_of_pages_is_replaced_in_place() {
         assertEquals(listOf(ScanPutStep.Replace(listOf(4), listOf(1))), scanPutSteps(4..4, 1))
         assertEquals(listOf(ScanPutStep.Replace(listOf(1, 2, 3), listOf(1, 2, 3))), scanPutSteps(1..3, 3))
