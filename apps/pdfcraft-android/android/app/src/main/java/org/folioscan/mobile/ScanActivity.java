@@ -77,6 +77,12 @@ public final class ScanActivity extends Activity {
     void accept(T value);
   }
 
+  /** The language chosen in Settings, on Android 10 to 12 (#1020). */
+  @Override
+  protected void attachBaseContext(Context base) {
+    super.attachBaseContext(io.github.artcraftandroid.pdfcraft.AppLanguage.INSTANCE.wrap(base));
+  }
+
   @Override
   public void onCreate(Bundle b) {
     theme = ScanTheme.of(this);

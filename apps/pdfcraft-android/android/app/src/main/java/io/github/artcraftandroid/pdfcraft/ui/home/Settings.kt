@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.artcraftandroid.pdfcraft.AppLanguage
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.BarIcon
@@ -319,6 +320,22 @@ private fun RootPage(vm: AppViewModel, open: (SettingsPage) -> Unit) {
     SettingsRow(stringResource(R.string.settings_library), { open(SettingsPage.Library) }, stringResource(R.string.settings_library_summary), LucideIcons.FileSearch, chevron = true)
 
     SettingsHeader(stringResource(R.string.settings_group_app))
+    // the app's own language: the phone's, or one it ships, each named in itself (#1020)
+    val activity = remember(context) {
+        generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull()
+    }
+    if (activity != null) {
+        val language = remember { AppLanguage.current(context) }
+        val phone = stringResource(R.string.settings_language_phone)
+        val choices = listOf(AppLanguage.PHONE to phone) + AppLanguage.shipped.map { tag ->
+            val locale = java.util.Locale.forLanguageTag(tag)
+            tag to locale.getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
+        }
+        SettingsChoice(
+            stringResource(R.string.settings_language), choices, language,
+            { AppLanguage.set(activity, it) }, stringResource(R.string.settings_language_body),
+        )
+    }
     val backupName = remember(vm.backups.backupTree) { vm.backups.backupFolderName() }
     val backupSummary = when {
         vm.backups.backupTree == null -> stringResource(R.string.settings_off)

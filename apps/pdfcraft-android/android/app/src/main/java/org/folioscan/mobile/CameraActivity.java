@@ -123,6 +123,12 @@ public final class CameraActivity extends Activity {
     }
     private void weighted(LinearLayout bar,View v){bar.addView(v,new LinearLayout.LayoutParams(0,-1,1));}
     private void row(LinearLayout root,LinearLayout bar,int h){bar.setGravity(Gravity.CENTER);root.addView(bar,new LinearLayout.LayoutParams(-1,dp(h)));}
+    /** The language chosen in Settings, on Android 10 to 12 (#1020). */
+    @Override
+    protected void attachBaseContext(Context base) {
+      super.attachBaseContext(io.github.artcraftandroid.pdfcraft.AppLanguage.INSTANCE.wrap(base));
+    }
+
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         output=getIntent().getParcelableExtra(MediaStore.EXTRA_OUTPUT);

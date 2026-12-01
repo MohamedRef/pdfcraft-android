@@ -102,6 +102,11 @@ class MainActivity : ComponentActivity() {
     private val requestImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> vm.requests.onImage(uri) }
     private val requestFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> vm.requests.onFolder(uri) }
 
+    /** The language chosen in Settings, on Android 10 to 12 (#1020). */
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(AppLanguage.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // transparent system bars with no contrast scrim: every screen paints the bands behind the
         // status bar and the navigation buttons itself, in its own colours (AppRoot)

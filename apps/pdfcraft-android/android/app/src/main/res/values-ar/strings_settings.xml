@@ -30,4 +30,7 @@
     <string name="scan_lab_group_flattening">التسوية</string>
     <string name="scan_lab_group_looks">المظهر</string>
     <string name="scan_lab_group_camera">الكاميرا</string>
+    <string name="settings_language">اللغة</string>
+    <string name="settings_language_phone">لغة الهاتف</string>
+    <string name="settings_language_body">نصوص التطبيق نفسه. المستندات تبقى بلغتها.</string>
 </resources>
