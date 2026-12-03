@@ -56,7 +56,7 @@
 
 **Engine baseline:** this branch syncs the mobile Rust engine to [upstream PdfCraft v0.23.0](https://github.com/storytold/pdfcraft/releases/tag/v0.23.0) (since 2026.11.32 (2026110322), [#927](https://github.com/MohamedRef/pdfcraft-android/pull/927)). The [Android engine notes](docs/ANDROID_ENGINE_0.23.0_UPGRADE.md) record the shared dependencies and the mobile-specific parsing, rendering and saving behavior. Released APKs have their own engine baseline in the [release notes](docs/releases).
 
-**Document scanner:** since 0.0.48-beta (48012) the Scanner tab opens the rebuilt scanner (tracking issue [#286](https://github.com/MohamedRef/pdfcraft-android/issues/286)). Where each part stands, what is left and how to continue is in the [scanner handover](docs/ANDROID_SCAN_HANDOVER.md); how to test it on a phone is in [scanner testing](docs/ANDROID_SCAN_TESTING.md). Each release's notes say which scanner changes have not been tried on a device yet.
+**Document scanner:** since 0.0.48-beta (48012) the Scanner tab opens the rebuilt scanner; since [#898](https://github.com/MohamedRef/pdfcraft-android/pull/898) it is the only one (the old tracking issue [#286](https://github.com/MohamedRef/pdfcraft-android/issues/286) is closed and kept as history). Where each part stands, what is left and how to continue is in the [scanner handover](docs/ANDROID_SCAN_HANDOVER.md); how to test it on a phone is in [scanner testing](docs/ANDROID_SCAN_TESTING.md). Each release's notes say which scanner changes have not been tried on a device yet.
 
 | Area | Available source behavior | Remaining limitations |
 | --- | --- | --- |

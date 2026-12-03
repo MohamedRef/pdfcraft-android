@@ -199,6 +199,8 @@ Portable Book review detects an outer rectangle and binding, uses the reviewed l
 No Shadow uses an independently fitted scene decision and a colour-preserving treatment for class 2. It selected the reference class on 27 of 37 held-out views (seven unseen documents), including 15 of 25 class-2 views. Only five reference output rasters were available. Three class-2 controls improved, and two held-out class-3 pages retained their prior output. Other held-out runtime decisions used reference labels reconstructed locally. The two classifiers and filters ship as authored source. Reference weights, device images and their pixel outputs stay outside the repository.
 
 
+> **History note (2026-12-03, #1024):** from here to the end, this file describes the scanner as it stood in mid-November 2026, including the old Compose scanner that #898 deleted. Its tracking issue #286 was closed on 2026-11-30. The rules (sections 3, 5 and 9) still apply; the issue table, the code walk-through and "What is left" are history. The sections above this note are current.
+
 State of the document scanner on 12 November 2026 (phone runs added 16 November), for whoever continues it. The plan, the
 priorities and the rules are in the tracking issue, #286; this file says where the work stands,
 what is left, and what was learned on the way. **Keep it current: a pull request that changes
