@@ -24,7 +24,7 @@ Every public release must clearly describe new features, fixes, improvements and
 
 ## Document scanner (owner requirement)
 
-Before working on anything under `apps/pdfcraft-android/scan`, the Scan screens or a `Scan S…` issue, read `docs/ANDROID_SCAN_HANDOVER.md` (state, remaining work, rules, what was learned) and the tracking issue #286. In particular:
+Before working on anything under `apps/pdfcraft-android/scan`, the Scan screens or a `Scan S…` issue, read `docs/ANDROID_SCAN_HANDOVER.md` (state, remaining work, rules, what was learned). The old tracking issue #286 was closed on 2026-11-30 with the old scanner (#898); its "Rules for every scan PR" still apply. In particular:
 
 - Every scanner feature ships with a testing option (`ScanLab`), its decisions in the diagnostics log, and the same in a kept scan's page file. The owner tests on his phone with these.
 - The owner's photos, and anything made from them, never go into the repository, an issue or a pull request.
