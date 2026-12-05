@@ -50,6 +50,16 @@ class ScanLabTest {
     }
 
     @Test
+    fun theEditorOffersPageTitleUnlessSwitchedOff() {
+        // #1043: on by default; text saved before the option existed reads as on
+        assertTrue(ScanLab().pageTitle)
+        assertTrue(ScanLab.decode("keep=1").pageTitle)
+        val off = ScanLab(pageTitle = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("page_title"))
+    }
+
+    @Test
     fun textSavedBeforeTheOldScannerWentIsStillRead() {
         // keys the Compose scanner's options used are skipped; the ones still read keep their names
         val old = ScanLab.decode("keep=1;finder=lines;steps=0;fingers=0;gutter=0;line_flatten=0;edit_viewer=0;sheet_check=0;use_imported_scan_pack=0")

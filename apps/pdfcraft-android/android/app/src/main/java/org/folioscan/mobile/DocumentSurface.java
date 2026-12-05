@@ -251,6 +251,14 @@ final class DocumentSurface {
             badge.topMargin = dp(5);
             tile.addView(position, badge);
             String description = a.getString(R.string.scan_caption_page_number, i + 1);
+            // the page's own title (#1043)
+            if (!p.title.isEmpty()) {
+              position.append(" · " + p.title);
+              position.setSingleLine(true);
+              position.setEllipsize(android.text.TextUtils.TruncateAt.END);
+              position.setMaxWidth(dp(150));
+              description += ", " + p.title;
+            }
             if (OverlapCrop.REVIEW.equals(p.corners)) {
               String review = a.getString(R.string.scan_caption_review_crop);
               position.append(" · " + review);

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A scanned page's own title (#1043) -->
+<resources>
+    <string name="scan_page_title_set">تم حفظ عنوان الصفحة. سيصبح علامة مرجعية في ملف PDF.</string>
+    <string name="scan_page_title_removed">تمت إزالة عنوان الصفحة</string>
+    <string name="scan_lab_page_title">المحرر: عرض عنوان الصفحة</string>
+</resources>

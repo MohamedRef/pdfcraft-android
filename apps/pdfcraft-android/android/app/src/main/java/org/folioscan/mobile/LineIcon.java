@@ -55,6 +55,7 @@ final class LineIcon extends Drawable {
       case "×": return "x";
       case "→": return "move-right";
       case "T": return "type";
+      case "H": return "heading";
       case "✐": return "signature";
       case "✎": return "pen-line";
       case "▤": return "file-text";
@@ -81,6 +82,7 @@ final class LineIcon extends Drawable {
       case "chevron-right": return new String[] {"m9 18 6-6-6-6"};
       case "crop": return new String[] {"M6 2v14a2 2 0 0 0 2 2h14", "M18 22V8a2 2 0 0 0-2-2H2"};
       case "ellipsis-vertical": return new String[] {"M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M11 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M11 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"};
+      case "heading": return new String[] {"M6 12h12", "M6 20V4", "M18 20V4"};
       case "eraser": return new String[] {"M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21", "m5.082 11.09 8.828 8.828"};
       case "file-text": return new String[] {"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z", "M14 2v5a1 1 0 0 0 1 1h5", "M10 9H8", "M16 13H8", "M16 17H8"};
       case "file-plus-2": return new String[] {"M11.35 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v5.35", "M14 2v5a1 1 0 0 0 1 1h5", "M14 19h6", "M17 16v6"};
