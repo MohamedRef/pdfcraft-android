@@ -49,4 +49,17 @@ class MarkupWatermarkTest {
         // a finger's room around it
         assertTrue(MarkupWatermark.hits(0f, 0f, 200f, 20f, 0f, 0f, 15f, 6f))
     }
+
+    @Test
+    fun aLevelMarkOnATurnedPageStaysLevel() {
+        // Gitar review on PR 1047: a level mark read -90 or -180 after a page turn and opened as diagonal
+        assertFalse(MarkupWatermark.diagonal(0f))
+        assertFalse(MarkupWatermark.diagonal(-90f))
+        assertFalse(MarkupWatermark.diagonal(-180f))
+        assertFalse(MarkupWatermark.diagonal(270f))
+        assertTrue(MarkupWatermark.diagonal(45f))
+        assertTrue(MarkupWatermark.diagonal(-45f))
+        assertTrue(MarkupWatermark.diagonal(-135f))
+        assertTrue(MarkupWatermark.diagonal(225f))
+    }
 }

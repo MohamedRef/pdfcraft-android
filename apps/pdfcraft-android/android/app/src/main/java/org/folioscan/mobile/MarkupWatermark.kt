@@ -48,6 +48,16 @@ internal object MarkupWatermark {
     @JvmStatic fun canvasDegrees(angle: Float, pageTurn: Float): Float = pageTurn - angle
 
     /**
+     * Whether a watermark turned [degrees] from the page as shown now is diagonal: a page turned a
+     * quarter or half turn since adds a whole number of quarter turns, so only the remainder counts
+     * (a level mark on a turned page reads 90 or 180 here and is still level).
+     */
+    @JvmStatic fun diagonal(degrees: Float): Boolean {
+        val quarter = ((degrees % 90f) + 90f) % 90f
+        return kotlin.math.abs(quarter - DIAGONAL) < 1f
+    }
+
+    /**
      * Whether (x, y) falls within [reach] of a box [bw] × [bh] centred on (cx, cy) and turned
      * [degrees] clockwise: what a tap on a turned watermark hits.
      */

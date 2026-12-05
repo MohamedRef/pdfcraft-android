@@ -1223,7 +1223,8 @@ final class PageInk {
             // the turn, as shown now: diagonal (the engine's 45°) or level
             final float turnNow=old==null?0:old.angle-sourceTurn(bounds,matrix,old);
             CheckBox diagonal=new CheckBox(c);diagonal.setText(c.getString(R.string.scan_markup_watermark_diagonal));
-            diagonal.setChecked(old==null||Math.abs(turnNow)>1e-3f);
+            final boolean wasDiagonal=old==null||MarkupWatermark.diagonal(turnNow);
+            diagonal.setChecked(wasDiagonal);
             panel.addView(diagonal);
             android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(c)
                     .setTitle(c.getString(old==null?R.string.scan_markup_watermark_add:R.string.scan_markup_watermark_edit)).setView(panel)
@@ -1236,7 +1237,9 @@ final class PageInk {
                         else{next=textCopy(old);next.color=keptColour(old);}
                         next.text=text;next.size=MarkupWatermark.WIDTHS[pick[0]];next.alpha=alpha[0];
                         float turn=diagonal.isChecked()?MarkupWatermark.DIAGONAL:MarkupWatermark.LEVEL;
-                        next.angle=turn+sourceTurn(bounds,matrix,next);
+                        // left as it was: keep the mark's own turn (it may have turned with the page)
+                        if(old!=null&&diagonal.isChecked()==wasDiagonal)next.angle=old.angle;
+                        else next.angle=turn+sourceTurn(bounds,matrix,next);
                         if(old==null){strokes.add(next);redo.clear();}else replace(old,next);
                         MarkupWatermark.logged(old==null,text.length(),next.size,next.alpha,turn);
                         invalidate();if(changed!=null)changed.run();
