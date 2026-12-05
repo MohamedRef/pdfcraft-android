@@ -51,9 +51,6 @@
     <string name="scan_caption_capturing">Capturing…</string>
     <string name="scan_caption_certificate">Certificate</string>
     <string name="scan_caption_change_flash_mode">Change flash mode</string>
-    <string name="scan_caption_choose_a_document">Choose a document</string>
-    <string name="scan_caption_choose_action">Scan a page or import a file to use %1$s.</string>
-    <string name="scan_caption_clear_search">Clear search</string>
     <string name="scan_caption_close">Close</string>
     <string name="scan_caption_close_camera">Close camera</string>
     <string name="scan_caption_compare">Compare</string>
@@ -69,8 +66,6 @@
     <string name="scan_caption_crop">Crop</string>
     <string name="scan_caption_crop_corners_or_edges_drag_a_handle_to_adjust_the_page">Crop corners or edges. Drag a handle to adjust the page.</string>
     <string name="scan_caption_crop_options">Crop options</string>
-    <string name="scan_caption_straighten_curved_text">Straighten curved text lines</string>
-    <string name="scan_caption_curved_crop_for_classic_filters">Curved crop for classic filters</string>
     <string name="scan_caption_delete">Delete</string>
     <string name="scan_caption_delete_document">Delete document</string>
     <string name="scan_caption_delete_this_document_and_its_pages">Delete this document and its pages?</string>
@@ -122,7 +117,6 @@
     <string name="scan_caption_id_cards">ID Cards</string>
     <string name="scan_caption_id_cards_alt">ID cards</string>
     <string name="scan_caption_image">Image</string>
-    <string name="scan_caption_import">Import</string>
     <string name="scan_caption_import_a_pdf_document">Import a PDF document</string>
     <string name="scan_caption_import_files">Import Files</string>
     <string name="scan_caption_import_files_alt">Import files</string>
@@ -151,7 +145,6 @@
     <string name="scan_caption_large">Large</string>
     <string name="scan_caption_left">Left</string>
     <string name="scan_caption_lighten">Lighten</string>
-    <string name="scan_caption_local_tools">Local tools</string>
     <string name="scan_caption_magic_color">Magic Color</string>
     <string name="scan_caption_magic_pro">Magic Pro</string>
     <string name="scan_caption_markup">Markup</string>
@@ -170,8 +163,6 @@
     <string name="scan_caption_next_page">Next page</string>
     <string name="scan_caption_no_camera">No camera</string>
     <string name="scan_caption_no_camera_application_is_available_you_can_import_images_instead">No camera application is available. You can import images instead.</string>
-    <string name="scan_caption_no_matching_documents">No matching documents</string>
-    <string name="scan_caption_no_recent_file">No Recent File</string>
     <string name="scan_caption_no_shadow">No Shadow</string>
     <string name="scan_caption_no_text_recognized_try_a_tighter_crop_a_different_ocr_language_or_another_filter">No text recognized. Try a tighter crop, a different OCR language or another filter.</string>
     <string name="scan_caption_ocr_language">OCR Language</string>
@@ -197,7 +188,6 @@
     <string name="scan_caption_read_text">Read text</string>
     <string name="scan_caption_read_text_alt">Read Text</string>
     <string name="scan_caption_reading_text_on_this_device">Reading text on this device…</string>
-    <string name="scan_caption_recents">Recents</string>
     <string name="scan_caption_recognized_text">Recognized text</string>
     <string name="scan_caption_recognized_text_regions_tap_a_line_to_edit">Recognized text regions. Tap a line to edit.</string>
     <string name="scan_caption_redo">Redo</string>
@@ -223,11 +213,8 @@
     <string name="scan_caption_saving_pdf">Saving PDF…</string>
     <string name="scan_caption_saving_scans_to_gallery">Saving scans to gallery…</string>
     <string name="scan_caption_scan">Scan</string>
-    <string name="scan_caption_scan_new_docs">Scan new docs</string>
     <string name="scan_caption_scan_tools">Scan tools</string>
     <string name="scan_caption_scan_with_camera">Scan with camera</string>
-    <string name="scan_caption_search">Search</string>
-    <string name="scan_caption_search_documents">Search documents</string>
     <string name="scan_caption_share">Share</string>
     <string name="scan_caption_share_as_images">Share as Images</string>
     <string name="scan_caption_share_as_long_image">Share as Long Image</string>
@@ -267,7 +254,6 @@
     <string name="scan_caption_use_page">Use page</string>
     <string name="scan_caption_use_standard_jpeg_quality">Use standard JPEG quality</string>
     <string name="scan_caption_use_volume_keys_as_shutter">Use volume keys as shutter</string>
-    <string name="scan_caption_view_all">View All  ›</string>
     <string name="scan_caption_view_saved_text">View saved text</string>
     <string name="scan_caption_whiteboard">Whiteboard</string>
     <string name="scan_caption_whiteboard_saves_the_cropped_page_in_its_original_colors_offline">Whiteboard saves the cropped page in its original colors offline.</string>
@@ -281,9 +267,6 @@
     <string name="scan_lab_capture_card">Show the cropped and filtered page after capture</string>
     <string name="scan_lab_model_camera_bounds">Use the page model for camera framing and cropping</string>
     <string name="scan_lab_use_imported_scan_pack">Use the imported scanner pack</string>
-    <string name="scan_caption_magic_flatten">Flatten page</string>
-    <string name="scan_caption_magic_fill">Fill margins</string>
-    <string name="scan_caption_magic_remove_fingers">Remove fingers</string>
     <string name="scan_caption_flatten_page">Flatten page</string>
     <string name="scan_caption_fill_margins">Fill margins</string>
     <string name="scan_caption_remove_fingers">Remove fingers</string>

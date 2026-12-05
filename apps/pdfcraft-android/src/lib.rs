@@ -33,7 +33,6 @@ uniffi::setup_scaffolding!();
 
 pub mod scan;
 pub mod scan_book;
-pub mod scan_first;
 pub mod scan_folio;
 pub mod scan_border_input;
 mod scan_border_mask;
@@ -47,17 +46,12 @@ mod scan_image_network;
 mod scan_book_network;
 pub mod scan_preview_pixels;
 pub mod scan_shutter;
-pub mod scan_inspect;
-pub mod scan_model_timing;
 pub mod scan_models;
-mod scan_pdf;
 
 #[cfg(test)]
 mod progressive_tests;
 #[cfg(test)]
 mod scan_cer_tests;
-#[cfg(test)]
-mod scan_export_tests;
 #[cfg(test)]
 mod scan_size_tests;
 #[cfg(test)]

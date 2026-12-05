@@ -138,34 +138,6 @@ pub fn folio_no_shadow_learned_rgb(rgb: Vec<u8>, width: u32, height: u32, graph:
     Ok(pdfcraft_scan::folio_no_shadow_learned(&page, scores[0] > 0.5 && scores[0] > scores[1]))
 }
 
-/// The exact A4 image placement stream in Folio's PDF 1.4 writer. The caller writes the JPEG
-/// stream untouched, so a saved Magic Pro master does not go through another encoder.
-#[derive(uniffi::Record)]
-pub struct FolioPlacement {
-    pub width: u32,
-    pub height: u32,
-    pub commands: String,
-}
-
-#[uniffi::export]
-pub fn folio_pdf_placement(width: u32, height: u32) -> Result<FolioPlacement, MobileError> {
-    if width == 0 || height == 0 {
-        return Err(MobileError::Command("empty PDF page image".into()));
-    }
-    let (w, h) = if width > height { (842, 595) } else { (595, 842) };
-    let (wf, hf) = (w as f32, h as f32);
-    let (iw, ih) = (width as f32, height as f32);
-    let (bw, bh) = if wf / iw < hf / ih { (wf, wf * ih / iw) } else { (hf * iw / ih, hf) };
-    // java.util.Formatter rounds a positive tie up at five decimals.
-    fn five(v: f32) -> String {
-        let n = (f64::from(v) * 100_000.).round() as i64;
-        format!("{}.{:05}", n / 100_000, n % 100_000)
-    }
-    let commands =
-        format!("q\n1 0 0 1 {} {} cm\n{} 0 0 {} 0 0 cm\n/PageImage Do\nQ\n", five((wf - bw) * 0.5), five((hf - bh) * 0.5), five(bw), five(bh));
-    Ok(FolioPlacement { width: w, height: h, commands })
-}
-
 /// Confirm two end seams and a recessed far side in a rectified foreground-sheet tile.
 #[uniffi::export]
 pub fn folio_foreground_tile(tile: Vec<u8>) -> Vec<f32> {
@@ -216,55 +188,6 @@ static BACKEND: std::sync::RwLock<Option<std::sync::Arc<dyn ScanPixelBackend>>> 
 #[uniffi::export]
 pub fn scan_set_pixel_backend(backend: Box<dyn ScanPixelBackend>) {
     *BACKEND.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(backend.into());
-}
-fn backend() -> Option<std::sync::Arc<dyn ScanPixelBackend>> {
-    BACKEND.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
-}
-fn input(root: &std::path::Path, path: &str) -> Result<String, MobileError> {
-    let f = std::path::Path::new(path).canonicalize().map_err(|_| MobileError::Command("missing scan input".into()))?;
-    if !f.starts_with(root) || !f.is_file() {
-        return Err(MobileError::Command("invalid scan input".into()));
-    }
-    Ok(f.to_string_lossy().into_owned())
-}
-pub(crate) fn borders(root: &std::path::Path, path: &str) -> Option<Vec<f32>> {
-    backend()?.borders(input(root, path).ok()?)
-}
-pub(crate) fn master(root: &std::path::Path, mut request: crate::scan::ScanPageRequest) -> Result<(crate::scan::ScanPageRequest, bool), MobileError> {
-    use crate::scan::ScanLook;
-    let preset = match request.look {
-        ScanLook::Lighten | ScanLook::NeutralGrey | ScanLook::Invert if backend().is_none() => return Ok((request, false)),
-        ScanLook::Ink | ScanLook::Eco | ScanLook::MagicColor | ScanLook::MagicPro
-            if backend().is_none() && request.document_adjustments.is_none() =>
-        {
-            return Ok((request, false));
-        }
-        ScanLook::Lighten => 1,
-        ScanLook::NeutralGrey => 4,
-        ScanLook::Invert => 6,
-        ScanLook::MagicPro => 3,
-        ScanLook::MagicColor => 2,
-        ScanLook::Eco => 8,
-        ScanLook::Ink => 5,
-        ScanLook::NoShadow => 7,
-        _ => return Ok((request, false)),
-    };
-    let source = input(root, &request.photo_path)?;
-    if request.corners.len() != 8 || request.corners.iter().any(|v| !v.is_finite() || !(-0.16..=1.16).contains(v)) {
-        return Err(MobileError::Command("invalid scan corners".into()));
-    }
-    let path = backend()
-        .and_then(|b| b.render(source, request.corners.clone(), preset, i32::from(request.strength.min(100)), request.document_adjustments))
-        .ok_or_else(|| MobileError::Command("cannot prepare scanned page".into()))?;
-    request.photo_path = input(root, &path)?;
-    request.corners = vec![0., 0., 1., 0., 1., 1., 0., 1.];
-    request.look = ScanLook::Original;
-    request.flatten = false;
-    request.line_flatten = false;
-    // The adjusted master is already square to its page. PDF Craft still applies explicit turns and markup.
-    request.upright = false;
-    request.snap_paper = false;
-    Ok((request, true))
 }
 
 /// Saved scanner JPEG profile for the editor, sharing and the PDF image stream.

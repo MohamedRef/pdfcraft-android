@@ -7,7 +7,6 @@
     <string name="scan_edit_page_of">Page %1$d of %2$d</string>
     <string name="scan_edit_gone">The photos of this scan are no longer kept, so it can\'t be edited as a scan.</string>
     <string name="scan_edit_closed">The PDF was closed, so the scan was saved as a new file.</string>
-    <string name="scan_edit_editing">Editing a page of %1$s</string>
     <string name="scan_edit_as_scan">Edit as scan</string>
     <string name="scan_edit_not_a_picture">Only a page that is one image can be edited as a scan.</string>
     <string name="scan_edit_from_picture">This starts from the image saved in the PDF, not the original photo.</string>

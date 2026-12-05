@@ -276,5 +276,3 @@ fun MicRationaleDialog(vm: AppViewModel) {
     ) { Text(stringResource(R.string.voice_mic_rationale), color = io.github.artcraftandroid.pdfcraft.ui.pdfColors.text, fontSize = 14.sp) }
 }
 
-/** A comment's type as the lists name it (a Sound comment is a voice comment here). */
-fun commentKindLabel(c: CommentInfo): String = if (c.subtype == "Sound") text(R.string.voice_comment_kind) else c.kind

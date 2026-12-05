@@ -2,5 +2,4 @@
 <!-- Recent scans, kept to be edited again (#461) -->
 <resources>
     <string name="scan_recent_title">السكانات الأخيرة</string>
-    <string name="scan_recent_about">افتح سكان محفوظ مرة أخرى لتعديله</string>
 </resources>

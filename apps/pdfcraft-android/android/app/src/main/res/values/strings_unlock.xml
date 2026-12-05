@@ -2,7 +2,6 @@
 <!-- Unlock PDF (#517) -->
 <resources>
     <string name="unlock_title">Unlock PDF</string>
-    <string name="home_about_unlock">Remove a PDF\'s password and restrictions</string>
     <string name="toolbar_label_unlock">Unlock</string>
     <string name="unlock_intro">Saves copies without passwords or restrictions in Downloads as name_unlocked.pdf. The files stay as they are. Passwords are never guessed.</string>
     <string name="unlock_add">Add files</string>

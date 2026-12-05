@@ -259,18 +259,6 @@ internal fun cleanUpdateFiles(context: Context, installed: Long, keepSha256: Str
     }
 }
 
-/** [update]'s APK when it was already downloaded and still verifies; otherwise null. */
-internal fun verifiedApkIfPresent(context: Context, update: ApkUpdate): File? {
-    val apk = File(verifiedApkDirectory(context), update.assetName)
-    if (!apk.isFile || apk.length() != update.size) return null
-    return try {
-        verifyDownloadedApk(context, apk, update)
-        apk
-    } catch (_: Exception) {
-        null
-    }
-}
-
 internal fun apkCachedBytes(context: Context, update: ApkUpdate): Long {
     val partial = File(apkUpdateDirectory(context), apkPartialFileName(update.sha256))
     return partial.takeIf { it.isFile && it.length() in 1L..update.size }?.length() ?: 0L

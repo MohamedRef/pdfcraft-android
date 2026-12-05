@@ -51,9 +51,6 @@
     <string name="scan_caption_capturing">جارٍ التقاط الصورة…</string>
     <string name="scan_caption_certificate">شهادة</string>
     <string name="scan_caption_change_flash_mode">تغيير وضع الفلاش</string>
-    <string name="scan_caption_choose_a_document">اختيار مستند</string>
-    <string name="scan_caption_choose_action">امسح صفحة أو استورد ملفًا لاستخدام %1$s.</string>
-    <string name="scan_caption_clear_search">مسح البحث</string>
     <string name="scan_caption_close">إغلاق</string>
     <string name="scan_caption_close_camera">إغلاق الكاميرا</string>
     <string name="scan_caption_compare">مقارنة</string>
@@ -69,8 +66,6 @@
     <string name="scan_caption_crop">قص</string>
     <string name="scan_caption_crop_corners_or_edges_drag_a_handle_to_adjust_the_page">اسحب إحدى الزوايا أو الحواف لضبط قص الصفحة.</string>
     <string name="scan_caption_crop_options">خيارات القص</string>
-    <string name="scan_caption_straighten_curved_text">فرد سطور النص المنحنية</string>
-    <string name="scan_caption_curved_crop_for_classic_filters">قص الحواف المنحنية مع الفلاتر الكلاسيكية</string>
     <string name="scan_caption_delete">حذف</string>
     <string name="scan_caption_delete_document">حذف المستند</string>
     <string name="scan_caption_delete_this_document_and_its_pages">هل تريد حذف هذا المستند وصفحاته؟</string>
@@ -122,7 +117,6 @@
     <string name="scan_caption_id_cards">بطاقات الهوية</string>
     <string name="scan_caption_id_cards_alt">بطاقات الهوية</string>
     <string name="scan_caption_image">صورة</string>
-    <string name="scan_caption_import">استيراد</string>
     <string name="scan_caption_import_a_pdf_document">استيراد مستند PDF</string>
     <string name="scan_caption_import_files">استيراد ملفات</string>
     <string name="scan_caption_import_files_alt">استيراد ملفات</string>
@@ -151,7 +145,6 @@
     <string name="scan_caption_large">كبير</string>
     <string name="scan_caption_left">يسار</string>
     <string name="scan_caption_lighten">تفتيح</string>
-    <string name="scan_caption_local_tools">الأدوات المحلية</string>
     <string name="scan_caption_magic_color">Magic Color</string>
     <string name="scan_caption_magic_pro">Magic Pro</string>
     <string name="scan_caption_markup">تعليق</string>
@@ -170,8 +163,6 @@
     <string name="scan_caption_next_page">الصفحة التالية</string>
     <string name="scan_caption_no_camera">لا توجد كاميرا</string>
     <string name="scan_caption_no_camera_application_is_available_you_can_import_images_instead">تعذّر العثور على تطبيق كاميرا. يمكنك استيراد الصور من المعرض.</string>
-    <string name="scan_caption_no_matching_documents">لا توجد مستندات مطابقة</string>
-    <string name="scan_caption_no_recent_file">لا توجد ملفات حديثة</string>
     <string name="scan_caption_no_shadow">إزالة الظلال</string>
     <string name="scan_caption_no_text_recognized_try_a_tighter_crop_a_different_ocr_language_or_another_filter">تعذّر التعرّف على النص. جرّب تضييق القص أو تغيير لغة التعرّف أو الفلتر.</string>
     <string name="scan_caption_ocr_language">لغة التعرّف على النص</string>
@@ -197,7 +188,6 @@
     <string name="scan_caption_read_text">قراءة النص</string>
     <string name="scan_caption_read_text_alt">قراءة النص</string>
     <string name="scan_caption_reading_text_on_this_device">جارٍ قراءة النص على هذا الجهاز…</string>
-    <string name="scan_caption_recents">الملفات الحديثة</string>
     <string name="scan_caption_recognized_text">النص المستخرج</string>
     <string name="scan_caption_recognized_text_regions_tap_a_line_to_edit">مناطق النص المستخرج. اضغط على سطر لتعديله.</string>
     <string name="scan_caption_redo">إعادة</string>
@@ -223,11 +213,8 @@
     <string name="scan_caption_saving_pdf">جارٍ حفظ PDF…</string>
     <string name="scan_caption_saving_scans_to_gallery">جارٍ حفظ الصور في المعرض…</string>
     <string name="scan_caption_scan">مسح ضوئي</string>
-    <string name="scan_caption_scan_new_docs">مسح مستند جديد</string>
     <string name="scan_caption_scan_tools">أدوات المسح</string>
     <string name="scan_caption_scan_with_camera">المسح بالكاميرا</string>
-    <string name="scan_caption_search">بحث</string>
-    <string name="scan_caption_search_documents">البحث في المستندات</string>
     <string name="scan_caption_share">مشاركة</string>
     <string name="scan_caption_share_as_images">مشاركة كصور</string>
     <string name="scan_caption_share_as_long_image">مشاركة كصورة طويلة</string>
@@ -267,7 +254,6 @@
     <string name="scan_caption_use_page">استخدام الصفحة</string>
     <string name="scan_caption_use_standard_jpeg_quality">استخدام جودة JPEG القياسية</string>
     <string name="scan_caption_use_volume_keys_as_shutter">الالتقاط بأزرار الصوت</string>
-    <string name="scan_caption_view_all">عرض الكل  ‹</string>
     <string name="scan_caption_view_saved_text">عرض النص المحفوظ</string>
     <string name="scan_caption_whiteboard">سبورة</string>
     <string name="scan_caption_whiteboard_saves_the_cropped_page_in_its_original_colors_offline">يحفظ وضع السبورة الصفحة المقصوصة بألوانها الأصلية على الجهاز.</string>
@@ -281,9 +267,6 @@
     <string name="scan_lab_capture_card">عرض الصفحة بعد القص وتطبيق الفلتر عند التصوير</string>
     <string name="scan_lab_model_camera_bounds">استخدام نموذج كشف الورق في إطار الكاميرا والقص</string>
     <string name="scan_lab_use_imported_scan_pack">استخدام حزمة المسح المستوردة</string>
-    <string name="scan_caption_magic_flatten">فرد الصفحة</string>
-    <string name="scan_caption_magic_fill">ملء الهوامش</string>
-    <string name="scan_caption_magic_remove_fingers">إزالة الأصابع</string>
     <string name="scan_caption_flatten_page">فرد الصفحة</string>
     <string name="scan_caption_fill_margins">ملء الحواف</string>
     <string name="scan_caption_remove_fingers">إزالة الإصبع</string>
