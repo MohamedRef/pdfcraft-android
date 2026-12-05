@@ -50,6 +50,16 @@ class ScanLabTest {
     }
 
     @Test
+    fun markupOffersWatermarkUnlessSwitchedOff() {
+        // #1043: on by default; text saved before the option existed reads as on
+        assertTrue(ScanLab().markupWatermark)
+        assertTrue(ScanLab.decode("keep=1").markupWatermark)
+        val off = ScanLab(markupWatermark = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("markup_watermark"))
+    }
+
+    @Test
     fun textSavedBeforeTheOldScannerWentIsStillRead() {
         // keys the Compose scanner's options used are skipped; the ones still read keep their names
         val old = ScanLab.decode("keep=1;finder=lines;steps=0;fingers=0;gutter=0;line_flatten=0;edit_viewer=0;sheet_check=0;use_imported_scan_pack=0")
