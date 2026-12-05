@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Markup Watermark (#1043)
+
+Markup has a Watermark tool (droplet icon, after Shapes): see-through words across the page, drawn into the page like the other marks (`PageInk`, effect `watermark`), so they are in the saved PDF and pictures. Its defaults are the engine's PDF watermark's (`pdfcraft_edit::Watermark::default`): grey 0.6, opacity 0.5, 45° from bottom-left to top-right, words about half the page's diagonal wide. Choosing the tool opens the page's watermark, or adds one at the page's centre; a tap elsewhere adds another there; a drag moves it. Its dialog sets the words, Small / Medium / Large (0.3, 0.5, 0.75 of the diagonal), opacity (10–100 %), diagonal or level, and Remove watermark. A mark keeps `angle` (degrees counter-clockwise from the source picture's x axis, so it turns with the page) and `alpha`. A tap hits the turned box (`MarkupWatermark.hits`), for editing and Remove marks. Testing option: Scanner testing, "Markup: offer Watermark" (`markup_watermark`, on; off hides the tool, watermarks already made stay). Log: `[scan] markup_watermark change=added|edited|removed chars width_pct opacity_pct angle` (never the words). JVM tests: `MarkupWatermarkTest`, `MarkupWatermarkDrawTest` (drawn see-through along the diagonal only). Not yet seen on a phone.
+
 ## Page editor tools in tabs (#1043)
 
 The page editor (Enhance) shows a tab bar under its tools: Images (the filter strip, Retake, Crop, Extract Text), Markup (Sign, Markup) and Page (Rotate, Page Title). Only Images shows the filter strip; the page picture takes the room on the other two. The chosen tab stays while the editor is open (`EditorSurface.toolsTab`); the lists are in `EditorTabs.tools`. Testing option: Scanner testing, "Editor: tools in tabs" (`editor_tabs`, on; off is every tool in one row, as before). Log: `[scan] editor_tab tab=images|markup|page` when a tab is chosen. JVM test: `EditorTabsTest`. Not yet seen on a phone, nor drawn in a test.
