@@ -132,8 +132,8 @@ final class Store extends SQLiteOpenHelper {
     try (Cursor c =
         getReadableDatabase()
             .rawQuery(
-                "SELECT d.id,title,updated,count(p.id) FROM docs d LEFT JOIN pages p ON p.doc=d.id"
-                    + " GROUP BY d.id ORDER BY updated DESC,d.id DESC",
+                "SELECT d.id,d.title,d.updated,count(p.id) FROM docs d LEFT JOIN pages p ON p.doc=d.id"
+                    + " GROUP BY d.id ORDER BY d.updated DESC,d.id DESC",
                 null)) {
       while (c.moveToNext()) {
         Doc d = new Doc();
