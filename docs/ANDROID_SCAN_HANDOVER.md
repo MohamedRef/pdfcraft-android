@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Edit Text on the page (#1043)
+
+The page editor's Images tab has Edit Text beside Extract Text. It reads the page's text first if it has not been read, then opens the text regions; a line's edit dialog has "Change it on the page too" (ticked when opened from Edit Text). Ticked, the line is changed on the page with what Markup already has: an Erase rectangle with the edge fill (`MarkupFill.EDGE`, the engine's `erase_edge`) over the line's box grown by 12 % of its height, and a text box with the new words at the box's centre, 0.8 of its height (smaller if wider than 1.05 of the box), in the line's own ink colour (the mean of its darkest sixth). Both are ordinary marks (`PageInk.replaceLine`), so Markup's Undo and Remove marks reach them; the recognized text keeps the new words. Testing option: Scanner testing, "Editor: offer Edit Text on the page" (`edit_text`, on; off hides the button and the tick, and lines change only as text, as before). Log: `[scan] edit_text_on_page chars_before chars_after line_px` (never the words). JVM test: `PageTextEditTest`. The font is the phone's own, not the page's; a line on a photograph or on patterned paper shows the fill. Not yet seen on a phone.
+
 ## Page editor tools in tabs (#1043)
 
 The page editor (Enhance) shows a tab bar under its tools: Images (the filter strip, Retake, Crop, Extract Text), Markup (Sign, Markup) and Page (Rotate, Page Title). Only Images shows the filter strip; the page picture takes the room on the other two. The chosen tab stays while the editor is open (`EditorSurface.toolsTab`); the lists are in `EditorTabs.tools`. Testing option: Scanner testing, "Editor: tools in tabs" (`editor_tabs`, on; off is every tool in one row, as before). Log: `[scan] editor_tab tab=images|markup|page` when a tab is chosen. JVM test: `EditorTabsTest`. Not yet seen on a phone, nor drawn in a test.

@@ -29,6 +29,14 @@ class EditorTabsTest {
     }
 
     @Test
+    fun editTextSitsBesideExtractText() {
+        assertEquals(listOf("retake", "crop", "extract_text", "edit_text"), EditorTabs.tools(EditorTabs.IMAGES, true, true, true))
+        assertEquals(listOf("retake", "rotate", "crop", "extract_text", "edit_text", "sign", "markup"), EditorTabs.tools(EditorTabs.IMAGES, false, false, true))
+        val tabbed = (0..2).flatMap { EditorTabs.tools(it, true, true, true) }
+        assertEquals(tabbed.size, tabbed.distinct().size)
+    }
+
+    @Test
     fun onlyImagesShowsTheFilters() {
         assertTrue(EditorTabs.showsFilters(EditorTabs.IMAGES, true))
         assertFalse(EditorTabs.showsFilters(EditorTabs.MARKUP, true))

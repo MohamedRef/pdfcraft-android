@@ -42,6 +42,8 @@ internal data class ScanLab(
     val pageTitle: Boolean = true,
     /** The page editor's tools in tabs Images / Markup / Page (#1043). Off: every tool in one row, as before. */
     val editorTabs: Boolean = true,
+    /** The page editor offers Edit Text (#1043): a recognized line changed on the page itself. Off: hidden, and lines change only as text. */
+    val editText: Boolean = true,
 ) {
     /** The options as diagnostics fields: short lowercase words, booleans and numbers only. */
     fun diag(): Array<Pair<String, Any?>> = arrayOf(
@@ -51,7 +53,7 @@ internal data class ScanLab(
         "no_watermark" to noWatermark,
         "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
         "page_title" to pageTitle,
-        "editor_tabs" to editorTabs,
+        "editor_tabs" to editorTabs, "edit_text" to editText,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -65,7 +67,7 @@ internal data class ScanLab(
         "no_watermark" to noWatermark,
         "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
         "page_title" to pageTitle,
-        "editor_tabs" to editorTabs,
+        "editor_tabs" to editorTabs, "edit_text" to editText,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -94,6 +96,7 @@ internal data class ScanLab(
                 magicProCrisp = on("magic_pro_finish", default.magicProCrisp),
                 pageTitle = on("page_title", default.pageTitle),
                 editorTabs = on("editor_tabs", default.editorTabs),
+                editText = on("edit_text", default.editText),
             )
         }
     }

@@ -84,6 +84,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_page_title, o.pageTitle) { lab.update(o.copy(pageTitle = it)) }
     // the page editor's tools in tabs (#1043)
     Sw(R.string.scan_lab_editor_tabs, o.editorTabs) { lab.update(o.copy(editorTabs = it)) }
+    // Edit Text on the page (#1043)
+    Sw(R.string.scan_lab_edit_text, o.editText) { lab.update(o.copy(editText = it)) }
 
     SettingsHeader(stringResource(R.string.scan_lab_group_camera))
     Sw(R.string.scan_lab_capture_card, o.captureCard) { lab.update(o.copy(captureCard = it)) }

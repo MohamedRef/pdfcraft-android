@@ -1123,7 +1123,7 @@ final class EditorSurface {
     // Images / Markup / Page (#1043): each tab shows its own tools; off, every tool in one row as before
     boolean tabs = EditorTabs.offered(a);
     if (!EditorTabs.showsFilters(toolsTab, tabs)) viewport.setVisibility(View.GONE);
-    for (String tool : EditorTabs.tools(toolsTab, tabs, PageTitles.offered(a))) {
+    for (String tool : EditorTabs.tools(toolsTab, tabs, PageTitles.offered(a), PageTextEdit.offered(a))) {
       switch (tool) {
         case EditorTabs.RETAKE: action(tools, "◉", "Retake", false, () -> a.retake(page)); break;
         case EditorTabs.ROTATE:
@@ -1157,6 +1157,18 @@ final class EditorSurface {
               () -> {
                 if (!batchEdit) storeEdit();
                 a.readText(page);
+              });
+          break;
+        case EditorTabs.EDIT_TEXT:
+          // Edit Text (#1043): change a recognized line on the page itself
+          action(
+              tools,
+              "✏",
+              "Edit Text",
+              false,
+              () -> {
+                if (!batchEdit) storeEdit();
+                a.editText(page);
               });
           break;
         case EditorTabs.SIGN:

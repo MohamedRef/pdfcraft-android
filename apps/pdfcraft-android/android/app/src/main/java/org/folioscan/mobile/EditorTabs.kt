@@ -22,15 +22,20 @@ internal object EditorTabs {
     const val SIGN = "sign"
     const val MARKUP_PEN = "markup"
     const val PAGE_TITLE = "page_title"
+    const val EDIT_TEXT = "edit_text"
 
     /** The tools [tab] shows, in order; with the tabs switched off, every tool in one row as before. */
-    @JvmStatic fun tools(tab: Int, tabs: Boolean, pageTitle: Boolean): List<String> {
-        val all = listOf(RETAKE, ROTATE, CROP, EXTRACT_TEXT, SIGN, MARKUP_PEN) + if (pageTitle) listOf(PAGE_TITLE) else emptyList()
+    @JvmStatic fun tools(tab: Int, tabs: Boolean, pageTitle: Boolean): List<String> = tools(tab, tabs, pageTitle, false)
+
+    /** As above, with Edit Text (#1043) after Extract Text when [editText]. */
+    @JvmStatic fun tools(tab: Int, tabs: Boolean, pageTitle: Boolean, editText: Boolean): List<String> {
+        val text = if (editText) listOf(EXTRACT_TEXT, EDIT_TEXT) else listOf(EXTRACT_TEXT)
+        val all = listOf(RETAKE, ROTATE, CROP) + text + listOf(SIGN, MARKUP_PEN) + if (pageTitle) listOf(PAGE_TITLE) else emptyList()
         if (!tabs) return all
         return when (tab) {
             MARKUP -> listOf(SIGN, MARKUP_PEN)
             PAGE -> listOf(ROTATE) + if (pageTitle) listOf(PAGE_TITLE) else emptyList()
-            else -> listOf(RETAKE, CROP, EXTRACT_TEXT)
+            else -> listOf(RETAKE, CROP) + text
         }
     }
 

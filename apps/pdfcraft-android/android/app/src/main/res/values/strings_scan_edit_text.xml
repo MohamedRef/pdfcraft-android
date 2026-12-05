@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Edit Text: a recognized line changed on the page itself (#1043) -->
+<resources>
+    <string name="scan_edit_text_on_page">Change it on the page too</string>
+    <string name="scan_lab_edit_text">Editor: offer Edit Text on the page</string>
+</resources>
