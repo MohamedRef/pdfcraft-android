@@ -931,18 +931,33 @@ public final class ScanActivity extends Activity {
   }
 
   void openSavedText(Store.Page page) {
-    if(page.ocrLayout!=null&&!page.ocrLayout.isEmpty())OcrRegions.show(this,page);
+    openSavedText(page,false);
+  }
+
+  /** With [onPage] (Edit Text, #1043), a changed line is changed on the page too. */
+  void openSavedText(Store.Page page,boolean onPage) {
+    if(page.ocrLayout!=null&&!page.ocrLayout.isEmpty())OcrRegions.show(this,page,onPage);
     else showText(page.ocr);
   }
 
+  /** Edit Text (#1043): the page's lines to change on the page, read first when they are not yet. */
+  void editText(Store.Page p) {
+    if(p.ocr.isEmpty()||p.ocrLayout==null||p.ocrLayout.isEmpty())readText(p,true);
+    else openSavedText(p,true);
+  }
+
   void readText(Store.Page p) {
+    readText(p,false);
+  }
+
+  void readText(Store.Page p,boolean onPage) {
     job(ScanActivity.this.getString(R.string.scan_caption_reading_text_on_this_device), () -> {
       Bitmap bitmap=Images.render(store,p,2450);
       try {
         org.json.JSONObject result=OfflineOcr.recognize(this,bitmap);
         p.ocr=result.getString("text");p.ocrLayout=result.toString();store.edit(p);return p;
       } finally {bitmap.recycle();}
-    }, page -> {draw();openSavedText(page);if(page.galleryPending)publishScansToGallery(page.doc,page.id);});
+    }, page -> {draw();openSavedText(page,onPage);if(page.galleryPending)publishScansToGallery(page.doc,page.id);});
   }
 
   void showText(String value) {

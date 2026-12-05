@@ -15,6 +15,11 @@ final class OcrRegions {
   private OcrRegions() {}
 
   static void show(ScanActivity activity, Store.Page page) {
+    show(activity, page, false);
+  }
+
+  /** With [onPage] (Edit Text, #1043), a changed line is changed on the page too unless unticked. */
+  static void show(ScanActivity activity, Store.Page page, boolean onPage) {
     try {
       JSONObject result = new JSONObject(page.ocrLayout);
       JSONArray lines = result.getJSONArray("lines");
@@ -24,14 +29,14 @@ final class OcrRegions {
       }
       activity.job(activity.getString(R.string.scan_caption_opening_text_regions),
           () -> Images.render(activity.store, page, 1100),
-          preview -> showOverlay(activity, page, result, lines, preview));
+          preview -> showOverlay(activity, page, result, lines, preview, onPage));
     } catch (Exception e) {
       activity.error(e);
     }
   }
 
   private static void showOverlay(ScanActivity activity, Store.Page page, JSONObject result,
-                                  JSONArray lines, Bitmap preview) {
+                                  JSONArray lines, Bitmap preview, boolean onPage) {
     try {
       Dialog dialog = new Dialog(activity);
       LinearLayout layout = activity.col();
@@ -59,11 +64,9 @@ final class OcrRegions {
         list.addView(text);
         text.setOnClickListener(
             v ->
-                activity.input(
-                    activity.getString(R.string.scan_caption_edit_line, index + 1),
-                    line.optString("text"),
-                    value -> {
+                editLine(activity, index + 1, line.optString("text"), onPage, (value, changePage) -> {
                       try {
+                        String before = line.optString("text");
                         line.put("text", value);
                         StringBuilder joined = new StringBuilder();
                         for (int j = 0; j < lines.length(); j++) {
@@ -73,8 +76,21 @@ final class OcrRegions {
                         page.ocr = joined.toString();
                         result.put("text", page.ocr);
                         page.ocrLayout = result.toString();
+                        float[] box = box(line);
+                        boolean redraw = changePage && box != null && !value.equals(before);
+                        if (redraw) {
+                          // Edit Text (#1043): the line painted over and the new words written in its place
+                          int colour = PageTextEdit.inkColour(pixels(preview, box));
+                          page.ink = PageInk.replaceLine(page, box, value, colour, preview.getWidth(), preview.getHeight());
+                          PageTextEdit.logged(before.length(), value.length(), Math.round((box[3] - box[1]) * preview.getHeight()));
+                        }
                         activity.store.edit(page);
                         text.setText((index + 1) + ". " + value);
+                        if (redraw) {
+                          dialog.dismiss();
+                          activity.draw();
+                          show(activity, page, true);
+                        }
                       } catch (Exception err) {
                         activity.error(err);
                       }
@@ -89,6 +105,57 @@ final class OcrRegions {
     } catch (Exception e) {
       activity.error(e);
     }
+  }
+
+  interface LineChosen { void chosen(String text, boolean onPage); }
+
+  /** A line's words to edit, and (Edit Text, #1043) whether to change them on the page too. */
+  private static void editLine(ScanActivity activity, int number, String value, boolean onPage, LineChosen done) {
+    LinearLayout panel = activity.col();
+    int pad = activity.dp(20);
+    panel.setPadding(pad, pad / 2, pad, 0);
+    EditText field = new EditText(activity);
+    field.setSingleLine(true);
+    field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+    field.setText(value);
+    field.setSelectAllOnFocus(true);
+    panel.addView(field);
+    CheckBox page = new CheckBox(activity);
+    page.setText(activity.getString(R.string.scan_edit_text_on_page));
+    page.setChecked(onPage);
+    if (PageTextEdit.offered(activity)) panel.addView(page);
+    new AlertDialog.Builder(activity)
+        .setTitle(activity.getString(R.string.scan_caption_edit_line, number))
+        .setView(panel)
+        .setNegativeButton(activity.getString(R.string.scan_caption_cancel), null)
+        .setPositiveButton(activity.getString(R.string.scan_caption_ok), (d, w) -> {
+          String text = field.getText().toString().trim();
+          done.chosen(text, page.isChecked() && PageTextEdit.offered(activity) && !text.isEmpty());
+        })
+        .show();
+  }
+
+  /** The line's box (left, top, right, bottom) as shares of the page, or null when it has none. */
+  static float[] box(JSONObject line) {
+    JSONArray b = line.optJSONArray("box");
+    if (b == null || b.length() < 4) return null;
+    float[] out = {(float) b.optDouble(0), (float) b.optDouble(1), (float) b.optDouble(2), (float) b.optDouble(3)};
+    for (float v : out) if (Float.isNaN(v)) return null;
+    return out[2] > out[0] && out[3] > out[1] ? out : null;
+  }
+
+  /** The pixels of [image] inside [box] (shares), every one on a small box and every few on a large one. */
+  private static int[] pixels(Bitmap image, float[] box) {
+    int w = image.getWidth(), h = image.getHeight();
+    int x0 = Math.max(0, (int) (box[0] * w)), y0 = Math.max(0, (int) (box[1] * h));
+    int x1 = Math.min(w, (int) Math.ceil(box[2] * w)), y1 = Math.min(h, (int) Math.ceil(box[3] * h));
+    if (x1 <= x0 || y1 <= y0) return new int[0];
+    int step = Math.max(1, (int) Math.sqrt((x1 - x0) * (y1 - y0) / 20000.0));
+    java.util.ArrayList<Integer> out = new java.util.ArrayList<>();
+    for (int y = y0; y < y1; y += step) for (int x = x0; x < x1; x += step) out.add(image.getPixel(x, y));
+    int[] values = new int[out.size()];
+    for (int i = 0; i < values.length; i++) values[i] = out.get(i);
+    return values;
   }
 
   private static final class Overlay extends View {

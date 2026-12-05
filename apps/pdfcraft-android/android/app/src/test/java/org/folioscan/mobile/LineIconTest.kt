@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class LineIconTest {
-    private val glyphs = listOf("＋", "▣", "◉", "↶", "↷", "◐", "⌗", "⛶", "×", "→", "T", "H", "✐", "✎", "▤", "♧", "⋮", "←", "‹", "›", "⌫", "▧", "⊞")
+    private val glyphs = listOf("＋", "▣", "◉", "↶", "↷", "◐", "⌗", "⛶", "×", "→", "T", "H", "✏", "✐", "✎", "▤", "♧", "⋮", "←", "‹", "›", "⌫", "▧", "⊞")
 
     @Test
     fun everyScannerGlyphHasALineIconThatDraws() {

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Edit Text: a recognized line changed on the page itself (#1043) -->
+<resources>
+    <string name="scan_edit_text_on_page">غيّره على الصفحة أيضًا</string>
+    <string name="scan_lab_edit_text">المحرر: عرض تعديل النص على الصفحة</string>
+</resources>

@@ -70,6 +70,16 @@ class ScanLabTest {
     }
 
     @Test
+    fun theEditorOffersEditTextUnlessSwitchedOff() {
+        // #1043: on by default; text saved before the option existed reads as on
+        assertTrue(ScanLab().editText)
+        assertTrue(ScanLab.decode("keep=1").editText)
+        val off = ScanLab(editText = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("edit_text"))
+    }
+
+    @Test
     fun markupOffersWatermarkUnlessSwitchedOff() {
         // #1043: on by default; text saved before the option existed reads as on
         assertTrue(ScanLab().markupWatermark)

@@ -78,6 +78,7 @@ final class EditorSurface {
       snapshotOcr = state.getString("snapshotOcr", page.ocr);
       snapshotOcrLayout = state.getString("snapshotOcrLayout", page.ocrLayout);
       snapshotCurvedCrop = state.getBoolean("snapshotCurvedCrop", page.curvedCrop);
+      toolsTab = state.getInt("toolsTab", EditorTabs.IMAGES); // the chosen tab survives a rotation (#1043)
       page.corners = state.getString("corners", page.corners);
       page.ink = state.getString("ink", page.ink);
       page.ocr = state.getString("ocr", page.ocr);
@@ -130,6 +131,7 @@ final class EditorSurface {
     b.putString("snapshotOcr", snapshotOcr);
     b.putString("snapshotOcrLayout", snapshotOcrLayout);
     b.putBoolean("snapshotCurvedCrop", snapshotCurvedCrop);
+    b.putInt("toolsTab", toolsTab);
     b.putIntArray("adjustmentBackup", adjustmentBackup);
     b.putBoolean("cropFullTapped", cropFullTapped);
     b.putInt("turns", page.turns);
@@ -526,6 +528,12 @@ final class EditorSurface {
     if (delta > 2) delta -= 4;
     else if (delta < -2) delta += 4;
     return delta;
+  }
+
+  /** Whether the page was turned or cropped since the editor opened (#1043, Edit Text). */
+  boolean geometryChanged() {
+    return snapshot == null || (snapshot.length > 4 && page.turns != snapshot[4])
+        || !Objects.equals(page.corners, snapshotCorners) || page.curvedCrop != snapshotCurvedCrop;
   }
 
   boolean filterChanged() {
@@ -1123,7 +1131,7 @@ final class EditorSurface {
     // Images / Markup / Page (#1043): each tab shows its own tools; off, every tool in one row as before
     boolean tabs = EditorTabs.offered(a);
     if (!EditorTabs.showsFilters(toolsTab, tabs)) viewport.setVisibility(View.GONE);
-    for (String tool : EditorTabs.tools(toolsTab, tabs, PageTitles.offered(a))) {
+    for (String tool : EditorTabs.tools(toolsTab, tabs, PageTitles.offered(a), PageTextEdit.offered(a))) {
       switch (tool) {
         case EditorTabs.RETAKE: action(tools, "◉", "Retake", false, () -> a.retake(page)); break;
         case EditorTabs.ROTATE:
@@ -1157,6 +1165,22 @@ final class EditorSurface {
               () -> {
                 if (!batchEdit) storeEdit();
                 a.readText(page);
+              });
+          break;
+        case EditorTabs.EDIT_TEXT:
+          // Edit Text (#1043): change a recognized line on the page itself
+          action(
+              tools,
+              "✏",
+              "Edit Text",
+              false,
+              () -> {
+                // keep the recognized lines unless the page was turned or cropped since: their
+                // boxes would no longer sit on the words
+                boolean moved = geometryChanged();
+                if (!batchEdit) storeEdit(false, moved);
+                if (moved) a.readText(page, true);
+                else a.editText(page);
               });
           break;
         case EditorTabs.SIGN:

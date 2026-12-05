@@ -261,6 +261,31 @@ final class PageInk {
         if(!matrix.setPolyToPoly(Images.corners(page.corners),0,dest,0,4))throw new IllegalArgumentException("Cannot project the page corners.");
         return matrix;
     }
+    /**
+     * Edit Text (#1043): the page's marks with a recognized line painted over by the Erase
+     * rectangle's edge fill and [text] written in its place (see PageTextEdit). [box] is the line
+     * (left, top, right, bottom) as shares of the made page, [pageW] × [pageH] pixels.
+     */
+    static String replaceLine(Store.Page page,float[] box,String text,int colour,int pageW,int pageH) throws JSONException {
+        Matrix toSource=new Matrix();
+        if(!forward(page).invert(toSource))throw new IllegalArgumentException("Cannot project the page corners.");
+        List<Stroke> strokes=decode(page.ink);
+        float[] e=PageTextEdit.eraseBox(box);
+        Stroke erase=new Stroke(Color.WHITE,.01f);erase.effect="eraseRect";erase.fill=MarkupFill.EDGE;
+        float[] corners={e[0],e[1],e[2],e[1],e[2],e[3],e[0],e[3]};
+        toSource.mapPoints(corners);
+        for(int i=0;i<4;i++)erase.points.add(new float[]{corners[2*i],corners[2*i+1]});
+        strokes.add(erase);
+        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);paint.setTextSize(100);
+        float px=PageTextEdit.fontPixels(box,pageW,pageH,paint.measureText(text));
+        Stroke words=new Stroke(colour|0xff000000,0);words.effect="text";words.text=text;
+        words.size=px/Math.max(pageW,pageH);
+        float[] centre={(box[0]+box[2])/2,(box[1]+box[3])/2};
+        toSource.mapPoints(centre);
+        words.points.add(centre);
+        strokes.add(words);
+        return encode(strokes);
+    }
     static void paint(Bitmap rendered,Store.Page page) {
         if(page.ink==null||page.ink.isEmpty()||page.ink.equals("[]"))return;
         List<Stroke> strokes=decode(page.ink);
