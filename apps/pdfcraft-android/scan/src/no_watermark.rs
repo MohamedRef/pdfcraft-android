@@ -10,8 +10,9 @@
 //! - every pixel lighter than `white` becomes paper, every pixel darker than `white − RAMP` stays
 //!   as Magic Color made it, and between the two it is lifted towards paper smoothly, so letters
 //!   keep a soft edge and print the watermark crosses stays dark;
-//! - a pale colour counts lighter than its grey value ([`TINT`]), so a light red or blue stamp-like
-//!   watermark goes while dark coloured ink (a blue signature) stays;
+//! - a pale colour counts lighter than its grey value ([`TINT`], only when its darkest channel is
+//!   at least 16, whole from 48: [`PALE`]), so a light red or blue watermark goes while saturated
+//!   ink (a red pen, a stamp, a coloured heading, a blue signature) stays;
 //! - photographs on the page are found with [`crate::photo_mask`] and kept as Magic Color made them,
 //!   so their light tones are not bleached.
 //!
@@ -33,6 +34,9 @@ const MID: (usize, usize) = (120, 236);
 const PEAK_SHARE: f64 = 0.012;
 /// How much a pixel's chroma (max − min channel) adds to its lightness for the rule above.
 const TINT: f32 = 0.55;
+/// The chroma bonus starts when a pixel's darkest channel reaches the first value and is whole from
+/// the second: only pale colours get it.
+const PALE: (f32, f32) = (16.0, 48.0);
 /// The photo mask is made on a copy no longer than this (it is tuned for pages of about 1000 px).
 const MASK_SIDE: usize = 1000;
 
@@ -61,8 +65,12 @@ fn luma([r, g, b]: [u8; 3]) -> i32 {
 }
 
 fn lightness(p: [u8; 3]) -> f32 {
-    let chroma = p.iter().max().copied().unwrap_or(0) - p.iter().min().copied().unwrap_or(0);
-    luma(p) as f32 + TINT * f32::from(chroma)
+    let low = p.iter().min().copied().unwrap_or(0);
+    let chroma = p.iter().max().copied().unwrap_or(0) - low;
+    // only a pale colour counts lighter: saturated ink (a red pen, a stamp, a coloured heading) has
+    // a channel near zero after Magic Color and keeps its grey value as its lightness
+    let pale = ((f32::from(low) - PALE.0) / (PALE.1 - PALE.0)).clamp(0.0, 1.0);
+    luma(p) as f32 + TINT * f32::from(chroma) * pale
 }
 
 /// The watermark tone of a whitened page, if it has one: the centre of the fullest 9-level window

@@ -12,6 +12,8 @@ struct Page {
     grey_mark: Vec<(usize, usize)>,
     red_mark: Vec<(usize, usize)>,
     signature: Vec<(usize, usize)>,
+    /// Saturated red, green and mid-blue ink: corrections, stamps, headings.
+    coloured_ink: Vec<(usize, usize)>,
     photo: Vec<(usize, usize)>,
 }
 
@@ -88,6 +90,18 @@ fn page() -> Page {
         }
         signature.push((x, y + 1));
     }
+    let mut coloured_ink = Vec::new();
+    for (k, c) in [[220u8, 40, 40], [30, 150, 60], [60, 100, 200]].into_iter().enumerate() {
+        let y0 = 680 + k * 40;
+        for y in y0..y0 + 6 {
+            for x in 400..640 {
+                set(&mut rgb, x, y, c);
+                if y == y0 + 3 {
+                    coloured_ink.push((x, y));
+                }
+            }
+        }
+    }
     let mut photo = Vec::new();
     let mut seed = 7u32;
     for y in 640..860 {
@@ -98,7 +112,7 @@ fn page() -> Page {
             photo.push((x, y));
         }
     }
-    Page { rgb, print, grey_mark, red_mark, signature, photo }
+    Page { rgb, print, grey_mark, red_mark, signature, coloured_ink, photo }
 }
 
 fn luma(c: [i32; 3]) -> i32 {
@@ -130,6 +144,9 @@ fn watermark_goes_print_signature_and_photo_stay() {
     // dark coloured ink stays as Magic Color made it
     let kept = p.signature.iter().filter(|&&q| get(&out, q) == get(&magic, q)).count() as f32 / p.signature.len() as f32;
     assert!(kept > 0.97, "signature changed: {kept}");
+    // saturated red, green and mid-blue ink is not a watermark
+    let ink = p.coloured_ink.iter().filter(|&&q| get(&out, q) == get(&magic, q)).count() as f32 / p.coloured_ink.len() as f32;
+    assert!(ink > 0.97, "coloured ink changed: {ink}");
     // the photograph's inside is as Magic Color made it
     let inner: Vec<_> = p.photo.iter().copied().filter(|&(x, y)| (100..280).contains(&x) && (680..820).contains(&y)).collect();
     assert!(share(&inner, &out, |c| !white(c)) > 0.99);
