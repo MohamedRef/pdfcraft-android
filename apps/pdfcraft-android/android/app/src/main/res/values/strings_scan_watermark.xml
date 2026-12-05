@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Markup's Watermark tool (#1043) -->
+<resources>
+    <string name="scan_markup_watermark">Watermark</string>
+    <string name="scan_markup_watermark_add">Add watermark</string>
+    <string name="scan_markup_watermark_edit">Edit watermark</string>
+    <string name="scan_markup_watermark_hint">Words, for example COPY</string>
+    <string name="scan_markup_watermark_opacity">Opacity</string>
+    <string name="scan_markup_watermark_diagonal">Across the page diagonally</string>
+    <string name="scan_markup_watermark_remove">Remove watermark</string>
+    <string name="scan_lab_markup_watermark">Markup: offer Watermark</string>
+</resources>

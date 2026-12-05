@@ -36,6 +36,8 @@ internal data class ScanLab(
     val noWatermark: Boolean = true,
     /** A picture shared from another app goes from Enhance straight to the document (#1042). Off: the page review screen first, as before. */
     val sharedToDocument: Boolean = true,
+    /** Markup offers Watermark (#1043): see-through words across the page. Off: the tool is hidden; watermarks already made stay. */
+    val markupWatermark: Boolean = true,
     /** Magic Pro ends with white paper and darker print (#1041). Off: Magic Pro as it was. */
     val magicProCrisp: Boolean = true,
     /** The page editor offers Page Title (#1043): a page's own title, on its tile and as the PDF's bookmark. Off: hidden; titles already set stay. */
@@ -54,6 +56,7 @@ internal data class ScanLab(
         "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
         "page_title" to pageTitle,
         "editor_tabs" to editorTabs, "edit_text" to editText,
+        "markup_watermark" to markupWatermark,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -68,6 +71,7 @@ internal data class ScanLab(
         "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
         "page_title" to pageTitle,
         "editor_tabs" to editorTabs, "edit_text" to editText,
+        "markup_watermark" to markupWatermark,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -92,6 +96,7 @@ internal data class ScanLab(
                 sheetCheck = on("sheet_check", default.sheetCheck),
                 markupPatch = on("markup_patch", default.markupPatch),
                 noWatermark = on("no_watermark", default.noWatermark),
+                markupWatermark = on("markup_watermark", default.markupWatermark),
                 sharedToDocument = on("shared_to_document", default.sharedToDocument),
                 magicProCrisp = on("magic_pro_finish", default.magicProCrisp),
                 pageTitle = on("page_title", default.pageTitle),

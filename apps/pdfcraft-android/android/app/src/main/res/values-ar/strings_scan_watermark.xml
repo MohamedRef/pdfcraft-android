@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Markup's Watermark tool (#1043) -->
+<resources>
+    <string name="scan_markup_watermark">علامة مائية</string>
+    <string name="scan_markup_watermark_add">إضافة علامة مائية</string>
+    <string name="scan_markup_watermark_edit">تعديل العلامة المائية</string>
+    <string name="scan_markup_watermark_hint">كلمات، مثل: نسخة</string>
+    <string name="scan_markup_watermark_opacity">درجة الظهور</string>
+    <string name="scan_markup_watermark_diagonal">بالعرض على قطر الصفحة</string>
+    <string name="scan_markup_watermark_remove">إزالة العلامة المائية</string>
+    <string name="scan_lab_markup_watermark">التعليقات: عرض أداة العلامة المائية</string>
+</resources>
