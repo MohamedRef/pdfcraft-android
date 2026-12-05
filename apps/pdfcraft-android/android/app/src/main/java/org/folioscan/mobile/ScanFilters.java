@@ -129,9 +129,11 @@ public final class ScanFilters {
         if (app == null || !MagicProFinish.on(app)) return image;
         long started = android.os.SystemClock.uptimeMillis();
         // A copy is made only for a bitmap that cannot be changed; the caller still owns the original.
-        Bitmap out = MagicProFinish.apply(image);
+        int radius = MagicProFinishOption.sharpen(app)
+                ? MagicProFinish.sharpRadius(image.getWidth(), image.getHeight()) : 0;
+        Bitmap out = MagicProFinish.apply(image, radius);
         if ((long) out.getWidth() * out.getHeight() >= 1_000_000L)
-            MagicProFinishOption.applied(android.os.SystemClock.uptimeMillis() - started, out.getWidth(), out.getHeight());
+            MagicProFinishOption.applied(android.os.SystemClock.uptimeMillis() - started, out.getWidth(), out.getHeight(), radius);
         return out;
     }
 

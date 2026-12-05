@@ -40,6 +40,8 @@ internal data class ScanLab(
     val markupWatermark: Boolean = true,
     /** Magic Pro ends with white paper and darker print (#1041). Off: Magic Pro as it was. */
     val magicProCrisp: Boolean = true,
+    /** Magic Pro's finish sharpens text edges first (#1052). Off: the finish reads each pixel alone, as before. */
+    val magicProSharp: Boolean = true,
     /** The page editor offers Page Title (#1043): a page's own title, on its tile and as the PDF's bookmark. Off: hidden; titles already set stay. */
     val pageTitle: Boolean = true,
     /** The page editor's tools in tabs Images / Markup / Page (#1043). Off: every tool in one row, as before. */
@@ -54,6 +56,7 @@ internal data class ScanLab(
         "edit_from_viewer" to editFromViewer, "sheet_check" to sheetCheck, "markup_patch" to markupPatch,
         "no_watermark" to noWatermark,
         "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
+        "magic_pro_sharp" to magicProSharp,
         "page_title" to pageTitle,
         "editor_tabs" to editorTabs, "edit_text" to editText,
         "markup_watermark" to markupWatermark,
@@ -69,6 +72,7 @@ internal data class ScanLab(
         "edit_viewer" to editFromViewer, "sheet_check" to sheetCheck, "markup_patch" to markupPatch,
         "no_watermark" to noWatermark,
         "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
+        "magic_pro_sharp" to magicProSharp,
         "page_title" to pageTitle,
         "editor_tabs" to editorTabs, "edit_text" to editText,
         "markup_watermark" to markupWatermark,
@@ -99,6 +103,7 @@ internal data class ScanLab(
                 markupWatermark = on("markup_watermark", default.markupWatermark),
                 sharedToDocument = on("shared_to_document", default.sharedToDocument),
                 magicProCrisp = on("magic_pro_finish", default.magicProCrisp),
+                magicProSharp = on("magic_pro_sharp", default.magicProSharp),
                 pageTitle = on("page_title", default.pageTitle),
                 editorTabs = on("editor_tabs", default.editorTabs),
                 editText = on("edit_text", default.editText),
