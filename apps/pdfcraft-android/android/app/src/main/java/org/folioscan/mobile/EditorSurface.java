@@ -528,6 +528,12 @@ final class EditorSurface {
     return delta;
   }
 
+  /** Whether the page was turned or cropped since the editor opened (#1043, Edit Text). */
+  boolean geometryChanged() {
+    return snapshot == null || (snapshot.length > 4 && page.turns != snapshot[4])
+        || !Objects.equals(page.corners, snapshotCorners) || page.curvedCrop != snapshotCurvedCrop;
+  }
+
   boolean filterChanged() {
     return snapshot == null || page.filter != snapshot[0]
         || page.brightness != snapshot[1] || page.contrast != snapshot[2]
@@ -1167,8 +1173,12 @@ final class EditorSurface {
               "Edit Text",
               false,
               () -> {
-                if (!batchEdit) storeEdit();
-                a.editText(page);
+                // keep the recognized lines unless the page was turned or cropped since: their
+                // boxes would no longer sit on the words
+                boolean moved = geometryChanged();
+                if (!batchEdit) storeEdit(false, moved);
+                if (moved) a.readText(page, true);
+                else a.editText(page);
               });
           break;
         case EditorTabs.SIGN:
