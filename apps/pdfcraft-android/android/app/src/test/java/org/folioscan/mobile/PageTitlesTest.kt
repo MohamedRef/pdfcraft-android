@@ -62,4 +62,18 @@ class PageTitlesTest {
             assertEquals("", reopened.pages(document).single().title)
         }
     }
+
+    @Test
+    fun theDocumentListStillReadsOnceTitledPagesExist() {
+        // pages.title made the list query's unqualified "title" ambiguous: the list failed to load
+        val app = RuntimeEnvironment.getApplication()
+        Store(app).use { store ->
+            val id = store.append(0, "Bills", listOf("bills.jpg"))
+            store.titlePage(store.pages(id).single().id, "March")
+            val listed = store.docs("").single { it.id == id }
+            assertEquals("Bills", listed.title)
+            assertEquals(1, listed.count)
+            assertEquals(id, store.docs("bill").single { it.id == id }.id)
+        }
+    }
 }
