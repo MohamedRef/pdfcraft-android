@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Find and Replace in the viewer's search bar (#1033). -->
+<resources>
+    <string name="viewer_replace">Replace</string>
+    <string name="viewer_replace_with">Replace with</string>
+    <string name="viewer_replace_page">This page</string>
+    <string name="viewer_replace_all">Replace all</string>
+    <string name="viewer_replaced">Replaced %1$d</string>
+    <string name="viewer_replaced_skipped">Replaced %1$d, %2$d could not be changed</string>
+    <string name="viewer_replace_nothing">Nothing replaced: no match here can be edited</string>
+</resources>
