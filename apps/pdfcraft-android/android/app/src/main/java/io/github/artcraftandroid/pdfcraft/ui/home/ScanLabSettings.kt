@@ -74,6 +74,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_remove_fingers, o.removeFingers) { lab.update(o.copy(removeFingers = it)) }
     // Magic Pro's last step: white paper, darker print (#1041)
     Sw(R.string.scan_lab_magic_pro_finish, o.magicProCrisp) { lab.update(o.copy(magicProCrisp = it)) }
+    // Magic Pro's finish sharpens text edges first (#1052)
+    Sw(R.string.scan_lab_magic_pro_sharp, o.magicProSharp) { lab.update(o.copy(magicProSharp = it)) }
     // Markup's eraser: continue lines and patterns, patch by patch (#506)
     Sw(R.string.scan_lab_markup_patch, o.markupPatch) { lab.update(o.copy(markupPatch = it)) }
     // The No Watermark filter (#1043)
