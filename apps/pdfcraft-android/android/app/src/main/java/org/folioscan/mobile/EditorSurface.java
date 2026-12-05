@@ -1172,6 +1172,17 @@ final class EditorSurface {
     else page.sharpness = v;
   }
 
+  /**
+   * Colours an action's symbol, whatever view draws it: a line icon (ImageView), a text glyph
+   * (TextView) or a drawn icon. Contrast's glyph became a line icon in #829, so casting it to a
+   * TextView crashed the Adjust screen (#1039).
+   */
+  static void tintSymbol(View symbol, int color) {
+    if (symbol instanceof TextView) ((TextView) symbol).setTextColor(color);
+    else if (symbol instanceof ImageView)
+      ((ImageView) symbol).setColorFilter(color, android.graphics.PorterDuff.Mode.SRC_IN);
+  }
+
   void adjustments() {
     LinearLayout row = line(0xff000000);
     layout.addView(row, new LinearLayout.LayoutParams(-1, dp(65)));
@@ -1220,7 +1231,7 @@ final class EditorSurface {
       if (i == channel) {
         t.setTextColor(TEAL);
         LinearLayout control = (LinearLayout) t.getParent();
-        ((TextView) control.getChildAt(0)).setTextColor(TEAL);
+        tintSymbol(control.getChildAt(0), TEAL);
         control.setSelected(true);
       }
     }
