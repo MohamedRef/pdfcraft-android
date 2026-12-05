@@ -34,13 +34,15 @@ internal data class ScanLab(
     val markupPatch: Boolean = false,
     /** A picture shared from another app goes from Enhance straight to the document (#1042). Off: the page review screen first, as before. */
     val sharedToDocument: Boolean = true,
+    /** Magic Pro ends with white paper and darker print (#1041). Off: Magic Pro as it was. */
+    val magicProCrisp: Boolean = true,
 ) {
     /** The options as diagnostics fields: short lowercase words, booleans and numbers only. */
     fun diag(): Array<Pair<String, Any?>> = arrayOf(
         "keep" to keep, "remove_fingers" to removeFingers, "book_gutter" to bookGutter, "line_flatten" to lineFlatten,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds, "use_imported_scan_pack" to useImportedScanPack,
         "edit_from_viewer" to editFromViewer, "sheet_check" to sheetCheck, "markup_patch" to markupPatch,
-        "shared_to_document" to sharedToDocument,
+        "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -51,7 +53,7 @@ internal data class ScanLab(
         "keep" to keep, "fingers" to removeFingers, "gutter" to bookGutter, "line_flatten" to lineFlatten,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds, "use_imported_scan_pack" to useImportedScanPack,
         "edit_viewer" to editFromViewer, "sheet_check" to sheetCheck, "markup_patch" to markupPatch,
-        "shared_to_document" to sharedToDocument,
+        "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -76,6 +78,7 @@ internal data class ScanLab(
                 sheetCheck = on("sheet_check", default.sheetCheck),
                 markupPatch = on("markup_patch", default.markupPatch),
                 sharedToDocument = on("shared_to_document", default.sharedToDocument),
+                magicProCrisp = on("magic_pro_finish", default.magicProCrisp),
             )
         }
     }

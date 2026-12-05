@@ -72,6 +72,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
 
     SettingsHeader(stringResource(R.string.scan_lab_group_looks))
     Sw(R.string.scan_lab_remove_fingers, o.removeFingers) { lab.update(o.copy(removeFingers = it)) }
+    // Magic Pro's last step: white paper, darker print (#1041)
+    Sw(R.string.scan_lab_magic_pro_finish, o.magicProCrisp) { lab.update(o.copy(magicProCrisp = it)) }
     // Markup's eraser: continue lines and patterns, patch by patch (#506)
     Sw(R.string.scan_lab_markup_patch, o.markupPatch) { lab.update(o.copy(markupPatch = it)) }
     // a picture shared from another app: Enhance's tick opens the document (#1042)
