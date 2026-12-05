@@ -50,6 +50,16 @@ class ScanLabTest {
     }
 
     @Test
+    fun theEditorOffersPageTitleUnlessSwitchedOff() {
+        // #1043: on by default; text saved before the option existed reads as on
+        assertTrue(ScanLab().pageTitle)
+        assertTrue(ScanLab.decode("keep=1").pageTitle)
+        val off = ScanLab(pageTitle = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("page_title"))
+    }
+
+    @Test
     fun markupOffersWatermarkUnlessSwitchedOff() {
         // #1043: on by default; text saved before the option existed reads as on
         assertTrue(ScanLab().markupWatermark)

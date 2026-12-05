@@ -19,10 +19,10 @@ final class PdfScanDocument {
     private final long[] offsets;
     private long position;
 
-    private PdfScanDocument(OutputStream out,int pages) {
+    private PdfScanDocument(OutputStream out,int pages,int outline) {
         output=out;
-        // Catalog, page tree, three objects a page, then the document information.
-        offsets=new long[4+3*pages];
+        // Catalog, page tree, three objects a page, the outline (#1043), then the document information.
+        offsets=new long[4+3*pages+outline];
     }
     private void bytes(byte[] data) throws IOException {
         output.write(data); position+=data.length;
@@ -89,9 +89,13 @@ final class PdfScanDocument {
     }
     static long write(Store store,List<Store.Page> pages,OutputStream out,Size size) throws IOException {
         if (pages.isEmpty()) throw new IOException("Add a page first");
-        PdfScanDocument pdf=new PdfScanDocument(out,pages.size());
+        // Page titles (#1043) become the PDF's bookmarks, after the pages' objects.
+        List<String> titles=new java.util.ArrayList<>();
+        for (Store.Page p:pages) titles.add(PageTitles.clean(p.title));
+        List<String> outline=PageTitles.outline(titles,3+3*pages.size(),i->3+i*3);
+        PdfScanDocument pdf=new PdfScanDocument(out,pages.size(),outline.size());
         pdf.text("%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n");
-        pdf.object(1,"<< /Type /Catalog /Pages 2 0 R >>");
+        pdf.object(1,"<< /Type /Catalog /Pages 2 0 R"+(outline.isEmpty()?"":" /Outlines "+(3+3*pages.size())+" 0 R")+" >>");
         StringBuilder kids=new StringBuilder();
         for (int i=0;i<pages.size();i++) kids.append(3+i*3).append(" 0 R ");
         pdf.object(2,"<< /Type /Pages /Count "+pages.size()+" /Kids [ "+kids+"] >>");
@@ -113,6 +117,8 @@ final class PdfScanDocument {
             pdf.stream(id+2,"/Type /XObject /Subtype /Image /Width "+page.width+" /Height "+page.height+
                     " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode",page.jpeg);
         }
+        for (int k=0;k<outline.size();k++) pdf.object(3+3*pages.size()+k,outline.get(k));
+        PageTitles.saved(pages.size(),Math.max(0,outline.size()-1));
         // Names the draft the PDF was made from, so the viewer's Edit as scan reopens it (#877).
         pdf.object(pdf.offsets.length-1,"<< /"+ScanArchive.LINK_KEY+" ("+ScanArchive.link(pages.get(0).doc)+") >>");
         pdf.finish();

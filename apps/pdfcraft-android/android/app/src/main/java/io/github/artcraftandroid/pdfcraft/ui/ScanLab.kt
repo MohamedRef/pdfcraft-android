@@ -40,6 +40,8 @@ internal data class ScanLab(
     val markupWatermark: Boolean = true,
     /** Magic Pro ends with white paper and darker print (#1041). Off: Magic Pro as it was. */
     val magicProCrisp: Boolean = true,
+    /** The page editor offers Page Title (#1043): a page's own title, on its tile and as the PDF's bookmark. Off: hidden; titles already set stay. */
+    val pageTitle: Boolean = true,
 ) {
     /** The options as diagnostics fields: short lowercase words, booleans and numbers only. */
     fun diag(): Array<Pair<String, Any?>> = arrayOf(
@@ -48,6 +50,7 @@ internal data class ScanLab(
         "edit_from_viewer" to editFromViewer, "sheet_check" to sheetCheck, "markup_patch" to markupPatch,
         "no_watermark" to noWatermark,
         "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
+        "page_title" to pageTitle,
         "markup_watermark" to markupWatermark,
     )
 
@@ -61,6 +64,7 @@ internal data class ScanLab(
         "edit_viewer" to editFromViewer, "sheet_check" to sheetCheck, "markup_patch" to markupPatch,
         "no_watermark" to noWatermark,
         "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
+        "page_title" to pageTitle,
         "markup_watermark" to markupWatermark,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
@@ -89,6 +93,7 @@ internal data class ScanLab(
                 markupWatermark = on("markup_watermark", default.markupWatermark),
                 sharedToDocument = on("shared_to_document", default.sharedToDocument),
                 magicProCrisp = on("magic_pro_finish", default.magicProCrisp),
+                pageTitle = on("page_title", default.pageTitle),
             )
         }
     }

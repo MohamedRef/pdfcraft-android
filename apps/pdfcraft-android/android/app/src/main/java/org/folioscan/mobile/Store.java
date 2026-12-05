@@ -14,7 +14,7 @@ final class Store extends SQLiteOpenHelper {
   final Context context;
 
   Store(Context c) {
-    super(c, "folios.db", null, 8);
+    super(c, "folios.db", null, 9);
     context = c.getApplicationContext();
     PageJpeg.configure(context);
     photos = new File(c.getFilesDir(), "pages");
@@ -40,6 +40,12 @@ final class Store extends SQLiteOpenHelper {
     addPageCorrection(db);
     addSaveProfile(db);
     addMagicProOptions(db);
+    addPageTitle(db);
+  }
+
+  /** A page's own title (#1043), shown in the document and written as the PDF's bookmark for it. */
+  private static void addPageTitle(SQLiteDatabase db) {
+    db.execSQL("ALTER TABLE pages ADD COLUMN title TEXT NOT NULL DEFAULT ''");
   }
 
   private void addPageCorrection(SQLiteDatabase db) {
@@ -63,6 +69,7 @@ final class Store extends SQLiteOpenHelper {
     if (oldVersion < 6) addPageCorrection(db);
     if (oldVersion < 7) addSaveProfile(db);
     if (oldVersion < 8) addMagicProOptions(db);
+    if (oldVersion < 9) addPageTitle(db);
     if (oldVersion < 5) {
       // Legacy zero was untouched; nonzero legacy values retain their old displayed slider position.
       db.execSQL("UPDATE pages SET sharpness=CASE WHEN sharpness=0 THEN 100 ELSE max(0,min(100,(sharpness+100)/2)) END");
@@ -115,6 +122,8 @@ final class Store extends SQLiteOpenHelper {
     int ord, turns, filter, brightness, contrast, magicOptions = MagicProOptions.DEFAULT;
     int sharpness = NEUTRAL_DETAIL;
     String file, corners, ocr, ink = "[]", ocrLayout = "";
+    /** The page's own title (#1043); empty for none. */
+    String title = "";
     boolean galleryPending, curvedCrop, batchRender;
   }
 
@@ -123,8 +132,8 @@ final class Store extends SQLiteOpenHelper {
     try (Cursor c =
         getReadableDatabase()
             .rawQuery(
-                "SELECT d.id,title,updated,count(p.id) FROM docs d LEFT JOIN pages p ON p.doc=d.id"
-                    + " GROUP BY d.id ORDER BY updated DESC,d.id DESC",
+                "SELECT d.id,d.title,d.updated,count(p.id) FROM docs d LEFT JOIN pages p ON p.doc=d.id"
+                    + " GROUP BY d.id ORDER BY d.updated DESC,d.id DESC",
                 null)) {
       while (c.moveToNext()) {
         Doc d = new Doc();
@@ -160,7 +169,7 @@ final class Store extends SQLiteOpenHelper {
     try (Cursor c =
         getReadableDatabase()
             .rawQuery(
-                "SELECT id,doc,file,ord,turns,filter,corners,ocr,brightness,contrast,sharpness,ink,ocr_layout,gallery_pending,curved_crop,batch_render,magic_options"
+                "SELECT id,doc,file,ord,turns,filter,corners,ocr,brightness,contrast,sharpness,ink,ocr_layout,gallery_pending,curved_crop,batch_render,magic_options,title"
                     + " FROM pages WHERE doc=? ORDER BY ord,id" + (firstOnly ? " LIMIT 1" : ""),
                 new String[] {"" + doc})) {
       while (c.moveToNext()) {
@@ -182,6 +191,7 @@ final class Store extends SQLiteOpenHelper {
         p.curvedCrop = c.getInt(14) != 0;
         p.batchRender = c.getInt(15) != 0;
         p.magicOptions = c.getInt(16);
+        p.title = c.getString(17);
         out.add(p);
       }
     }
@@ -247,6 +257,11 @@ final class Store extends SQLiteOpenHelper {
     getWritableDatabase()
         .execSQL(
             "UPDATE docs SET updated=? WHERE id=?", new Object[] {System.currentTimeMillis(), doc});
+  }
+
+  /** Set page [id]'s own title (#1043); blank removes it. Nothing else of the page changes. */
+  void titlePage(long id, String title) {
+    getWritableDatabase().execSQL("UPDATE pages SET title=? WHERE id=?", new Object[] {PageTitles.clean(title), id});
   }
 
   void rename(long doc, String text) {

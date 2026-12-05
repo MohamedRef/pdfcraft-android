@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A scanned page's own title (#1043) -->
+<resources>
+    <string name="scan_page_title_set">Page title saved. It becomes a bookmark in the PDF.</string>
+    <string name="scan_page_title_removed">Page title removed</string>
+    <string name="scan_lab_page_title">Editor: offer Page title</string>
+</resources>

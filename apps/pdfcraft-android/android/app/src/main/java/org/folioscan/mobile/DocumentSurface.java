@@ -256,6 +256,14 @@ final class DocumentSurface {
               position.append(" · " + review);
               description += ", " + review;
             }
+            // the page's own title (#1043), last so a long one cuts only itself, not Review crop
+            if (!p.title.isEmpty()) {
+              position.append(" · " + p.title);
+              position.setSingleLine(true);
+              position.setEllipsize(android.text.TextUtils.TruncateAt.END);
+              position.setMaxWidth(dp(150));
+              description += ", " + p.title;
+            }
             tile.setContentDescription(description);
             mark(tile, p.id);
             return tile;

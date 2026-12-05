@@ -237,6 +237,18 @@ final class EditorSurface {
     return text;
   }
 
+  /** Ask for this page's own title (#1043); blank removes it. */
+  void titlePage() {
+    a.input(a.getString(R.string.scan_caption_page_title), page.title, text -> {
+      String title = PageTitles.clean(text);
+      if (title.equals(page.title)) return;
+      a.store.titlePage(page.id, title);
+      page.title = title;
+      PageTitles.logged(title.length());
+      Toast.makeText(a, a.getString(title.isEmpty() ? R.string.scan_page_title_removed : R.string.scan_page_title_set), Toast.LENGTH_SHORT).show();
+    });
+  }
+
   TextView topButton(
       LinearLayout top, String icon, String description, Runnable click, boolean light) {
     TextView t = iconLabel(icon, 26, light ? TEXT : WHITE);
@@ -1113,6 +1125,8 @@ final class EditorSurface {
           PageInk.show(a, page, true, this::show);
         });
     action(tools, "✎", a.getString(R.string.scan_caption_markup), false, () -> PageInk.show(a, page, false, this::show));
+    // Page Title (#1043): the page's own title, on its tile and as the PDF's bookmark
+    if (PageTitles.offered(a)) action(tools, "H", "Page Title", false, this::titlePage);
     done(
         tools,
         () -> {
