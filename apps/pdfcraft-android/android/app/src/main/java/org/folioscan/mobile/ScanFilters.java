@@ -6,18 +6,29 @@ import android.graphics.Bitmap;
 public final class ScanFilters {
     static final String[] NAMES = {
         "Original", "Lighten", "Magic Color", "Magic Pro", "Grayscale",
-        "B&W", "Invert", "No Shadow", "Eco"
+        "B&W", "Invert", "No Shadow", "Eco", "No Watermark"
     };
+    /** No Watermark (#1043): Magic Color with a light watermark taken off. */
+    static final int NO_WATERMARK = 9;
     // The stored editor preset is always 2. The negative ID selects its faster-device RGB renderer.
     private static final int CLASSIC_MAGIC_COLOR = 17;
     private static final int FAST_MAGIC_COLOR = -11;
     static String portableRecipe(android.content.Context context, int preset) {
         if (preset == 8) return "|pdfcraft-eco-v2";
+        if (preset == NO_WATERMARK) return "|pdfcraft-no-watermark-v1";
         if ((preset != 2 && preset != 3 && preset != 7) || LearnedCorners.available(context)) return "";
         if (preset == 2) return magicColorRecipe(magicColorSelector(fastestCpuKHz()));
         return preset == 3 ? "|pdfcraft-magic-tone-v2" : "|pdfcraft-shadow-background-v3";
     }
-    static final int[] DISPLAY_ORDER = {0, 1, 2, 3, 7, 5, 8, 4, 6};
+    static final int[] DISPLAY_ORDER = {0, 1, 2, 3, NO_WATERMARK, 7, 5, 8, 4, 6};
+
+    /**
+     * Whether the filter strip shows [preset]: No Watermark only with its testing option on
+     * (#1043), or on a page that already uses it.
+     */
+    static boolean offered(int preset, int pageFilter, boolean noWatermark) {
+        return preset != NO_WATERMARK || noWatermark || pageFilter == NO_WATERMARK;
+    }
 
     private static android.content.Context app;
 
@@ -127,6 +138,9 @@ public final class ScanFilters {
             case 3:
                 if (learnedAvailable()) image = ProPipeline.magicPro(app, image, magicOptions);
                 else FolioRust.applyMagicPro(image, MagicProOptions.removeFingers(preset, magicOptions));
+                break;
+            case NO_WATERMARK:
+                FolioRust.applyNoWatermark(image);
                 break;
             case 7:
                 Bitmap recovered = learnedAvailable() ? LegacyShadow.renderRecoveredClass(app, image) : null;

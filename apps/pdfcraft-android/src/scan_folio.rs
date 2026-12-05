@@ -77,9 +77,35 @@ pub fn folio_filter_rgb(rgb: Vec<u8>, width: u32, height: u32, preset: i32) -> R
         6 => Look::Invert,
         7 => Look::ShadowBalance,
         8 => Look::Eco,
+        9 => Look::NoWatermark,
         _ => return Err(MobileError::Command("unknown scan filter".into())),
     };
     pdfcraft_scan::folio_apply(&Rgb { width, height, data: rgb }, look, 100).ok_or_else(|| MobileError::Command("invalid scan image size".into()))
+}
+
+/// A page with its light watermark taken off (#1043), and what was done, for the diagnostics log.
+#[derive(uniffi::Record)]
+pub struct NoWatermarkPixels {
+    pub rgb: Vec<u8>,
+    /// Where paper began (luma 0–255).
+    pub white: u8,
+    /// Whether that level came from a watermark tone the page has (else the fixed level).
+    pub tone_found: bool,
+    /// Share of the page made paper by this filter, 0–1.
+    pub cleared: f32,
+    /// Share of the page kept as a photograph, 0–1.
+    pub photo: f32,
+}
+
+/// No Watermark (#1043): Magic Color, then a light watermark taken off (`pdfcraft_scan::no_watermark`).
+#[uniffi::export]
+pub fn folio_no_watermark_rgb(rgb: Vec<u8>, width: u32, height: u32) -> Result<NoWatermarkPixels, MobileError> {
+    let (w, h) = (width as usize, height as usize);
+    if w == 0 || h == 0 || w.checked_mul(h).and_then(|n| n.checked_mul(3)) != Some(rgb.len()) {
+        return Err(MobileError::Command("invalid scan image size".into()));
+    }
+    let (out, done) = pdfcraft_scan::no_watermark::apply(rgb.as_chunks::<3>().0, w, h);
+    Ok(NoWatermarkPixels { rgb: out, white: done.white, tone_found: done.tone_found, cleared: done.cleared, photo: done.photo })
 }
 
 /// Apply the portable Magic Pro tone with the editor's per-page finger setting.

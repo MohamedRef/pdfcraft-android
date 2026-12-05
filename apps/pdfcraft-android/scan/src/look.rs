@@ -52,6 +52,8 @@ pub enum Look {
     Ink,
     /// Monochrome printing with a gradient mask and illumination correction.
     Eco,
+    /// Magic Color with a light watermark taken off the page (#1043).
+    NoWatermark,
 }
 
 impl Look {
@@ -72,7 +74,8 @@ impl Look {
             | Look::FastMagicColor
             | Look::MagicColor
             | Look::Ink
-            | Look::Eco => None,
+            | Look::Eco
+            | Look::NoWatermark => None,
         }
     }
 }
@@ -225,7 +228,8 @@ pub fn apply_prepared(page: &Rgb, look: Look, params: &LookParams, photos: Optio
             | Look::FastMagicColor
             | Look::MagicColor
             | Look::Ink
-            | Look::Eco => plain(Pixels::Rgb(crate::folio_filters::apply(page, look, strength)?)),
+            | Look::Eco
+            | Look::NoWatermark => plain(Pixels::Rgb(crate::folio_filters::apply(page, look, strength)?)),
             Look::BlackWhite => plain(Pixels::Bilevel(black_white(page, &BwParams { strength, dither_photos: true, dpi: params.dpi, threads })?)),
             _ => {
                 let made = auto_prepared(page, &auto_params(params), photos, prepared)?;
