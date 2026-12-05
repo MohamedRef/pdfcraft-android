@@ -38,6 +38,8 @@ internal data class ScanLab(
     val sharedToDocument: Boolean = true,
     /** Markup offers Watermark (#1043): see-through words across the page. Off: the tool is hidden; watermarks already made stay. */
     val markupWatermark: Boolean = true,
+    /** Magic Pro ends with white paper and darker print (#1041). Off: Magic Pro as it was. */
+    val magicProCrisp: Boolean = true,
 ) {
     /** The options as diagnostics fields: short lowercase words, booleans and numbers only. */
     fun diag(): Array<Pair<String, Any?>> = arrayOf(
@@ -45,7 +47,7 @@ internal data class ScanLab(
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds, "use_imported_scan_pack" to useImportedScanPack,
         "edit_from_viewer" to editFromViewer, "sheet_check" to sheetCheck, "markup_patch" to markupPatch,
         "no_watermark" to noWatermark,
-        "shared_to_document" to sharedToDocument,
+        "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
         "markup_watermark" to markupWatermark,
     )
 
@@ -58,7 +60,7 @@ internal data class ScanLab(
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds, "use_imported_scan_pack" to useImportedScanPack,
         "edit_viewer" to editFromViewer, "sheet_check" to sheetCheck, "markup_patch" to markupPatch,
         "no_watermark" to noWatermark,
-        "shared_to_document" to sharedToDocument,
+        "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
         "markup_watermark" to markupWatermark,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
@@ -86,6 +88,7 @@ internal data class ScanLab(
                 noWatermark = on("no_watermark", default.noWatermark),
                 markupWatermark = on("markup_watermark", default.markupWatermark),
                 sharedToDocument = on("shared_to_document", default.sharedToDocument),
+                magicProCrisp = on("magic_pro_finish", default.magicProCrisp),
             )
         }
     }
