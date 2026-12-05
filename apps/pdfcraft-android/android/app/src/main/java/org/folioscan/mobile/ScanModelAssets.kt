@@ -49,7 +49,8 @@ internal object ScanModelAssets {
 
     /** The importer pins all contents; reinstalling the same pack can reuse its rendered results. */
     @JvmStatic fun renderRecipe(context: Context): String =
-        LearnedCorners.importedPackVersion(context)?.let { "|imported-scanner-pack-$it" }.orEmpty()
+        LearnedCorners.importedPackVersion(context)?.let { "|imported-scanner-pack-$it" }.orEmpty() +
+            MagicProFinishOption.recipe(context)
 
     /** Memoizes within one source. Installing a pack changes the source even after a cached miss. */
     class Graph<T : Any>(private val name: String, private val sha: String, private val create: (ByteArray) -> T) {

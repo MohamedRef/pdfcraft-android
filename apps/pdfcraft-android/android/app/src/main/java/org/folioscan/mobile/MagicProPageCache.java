@@ -252,7 +252,8 @@ final class MagicProPageCache {
         Bitmap output = decoded;
         try {
             long lookStart = android.os.SystemClock.uptimeMillis();
-            output = comparison ? ProPipeline.magicPro(context, decoded, magicOptions)
+            // The portable route finishes inside ScanFilters; the learned one here (#1041).
+            output = comparison ? ScanFilters.finishMagicPro(ProPipeline.magicPro(context, decoded, magicOptions))
                                 : ScanFilters.apply(decoded, 3, 0, 0, Store.NEUTRAL_DETAIL, null, magicOptions);
             long pixels = (long) output.getWidth() * output.getHeight();
             checkPackRecipe(context, packRecipe);

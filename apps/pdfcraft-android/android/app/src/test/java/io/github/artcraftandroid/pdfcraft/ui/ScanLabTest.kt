@@ -30,6 +30,16 @@ class ScanLabTest {
     }
 
     @Test
+    fun magicProFinishIsOnUnlessSwitchedOff() {
+        // #1041: on by default; text saved before the option existed reads as on
+        assertTrue(ScanLab().magicProCrisp)
+        assertTrue(ScanLab.decode("keep=1").magicProCrisp)
+        val off = ScanLab(magicProCrisp = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("magic_pro_finish"))
+    }
+
+    @Test
     fun filtersOfferNoWatermarkUnlessSwitchedOff() {
         // #1043: on by default; text saved before the option existed reads as on
         assertTrue(ScanLab().noWatermark)
