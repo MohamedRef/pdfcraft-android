@@ -602,7 +602,9 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             replaceOpen = replaceOpen,
                         )
                         if (replaceOpen && doc.info.readOnlyReason == null && !doc.info.preparing) {
-                            val find = query.trim()
+                            // only what was searched (and is still in the field) is replaced, so
+                            // Replace all never rewrites matches that were never shown
+                            val find = search.query
                             val run = { page: Int? ->
                                 replacing = true
                                 replaceText(vm, doc, find, replacement, page) { replacing = false }
@@ -610,7 +612,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             ReplaceBar(
                                 replacement = replacement,
                                 onReplacement = { replacement = it },
-                                enabled = find.isNotEmpty() && !replacing,
+                                enabled = find.isNotEmpty() && query.trim() == find && !search.running && !replacing,
                                 onThisPage = { run(doc.viewer.currentPage + 1) },
                                 onAll = { run(null) },
                             )
