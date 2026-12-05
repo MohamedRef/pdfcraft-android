@@ -78,6 +78,7 @@ final class EditorSurface {
       snapshotOcr = state.getString("snapshotOcr", page.ocr);
       snapshotOcrLayout = state.getString("snapshotOcrLayout", page.ocrLayout);
       snapshotCurvedCrop = state.getBoolean("snapshotCurvedCrop", page.curvedCrop);
+      toolsTab = state.getInt("toolsTab", EditorTabs.IMAGES); // the chosen tab survives a rotation (#1043)
       page.corners = state.getString("corners", page.corners);
       page.ink = state.getString("ink", page.ink);
       page.ocr = state.getString("ocr", page.ocr);
@@ -130,6 +131,7 @@ final class EditorSurface {
     b.putString("snapshotOcr", snapshotOcr);
     b.putString("snapshotOcrLayout", snapshotOcrLayout);
     b.putBoolean("snapshotCurvedCrop", snapshotCurvedCrop);
+    b.putInt("toolsTab", toolsTab);
     b.putIntArray("adjustmentBackup", adjustmentBackup);
     b.putBoolean("cropFullTapped", cropFullTapped);
     b.putInt("turns", page.turns);
