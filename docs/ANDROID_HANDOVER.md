@@ -3,7 +3,7 @@
 ## CURRENT STATE — 2026-12-03
 
 - Engine: upstream PdfCraft v0.23.0 ([`ANDROID_ENGINE_0.23.0_UPGRADE.md`](ANDROID_ENGINE_0.23.0_UPGRADE.md)). Upstream v0.23.2 is out; whether to sync is #1025.
-- Latest release: 2026.12.2 (2026120022), stable channel. Next release: 2026.12.3.
+- Latest release: 2026.12.3 (2026120032), stable channel. Next release: 2026.12.4.
 - Scanner: the `org.folioscan` scanner (app code under `apps/pdfcraft-android/android/app/src/main/java/org/folioscan`, Rust in `apps/pdfcraft-android/scan`). The old Compose scanner was deleted in #898, and its tracking issue #286 was closed on 2026-11-30; it stays only as history. Scanner state and rules: [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md).
 - Sections below are newest first within each kind, and record what was true on their date.
 
@@ -23,6 +23,13 @@
 - The scanner was being rebuilt under tracking issue #286 (`Scan S01`–`S22`). Its own handover is [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md): the state of every issue, the remaining work in order, the rules, and what was learned. Read that file for scanner work; this one does not repeat it.
 - Merged so far: the `pdfcraft-scan` crate and single-pass pipeline (#331, #346), the Auto look (#346), true proportions (#353), edge refinement (#356), 1-bit black and white (#359), the detector network (#360), Flatten page (#365), testing options and kept scans (#367), upright pages (#370), grain and sharpening (#373), the native preview (#376).
 - **The scanner has run on the owner's phone since 13 November 2026** (0.0.27 and 0.0.28-beta, SM-S928B); what his logs showed is in [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md#1a-what-has-run-on-the-owners-phone). He tests with the options and kept scans described in [`ANDROID_SCAN_TESTING.md`](ANDROID_SCAN_TESTING.md). Release 0.0.25-beta (25012) is the first to contain it.
+
+## RELEASE 2026.12.3 (2026120032) — 2026-12-05 (the owner asked: "release stable after all fijnishes")
+
+- Release PR publishes `2026.12.3` / ARM64 build `2026120032` (`pdfcraft.versionCode=202612003`), same package ID and signer, stable channel. Trigger matches only `chore(release): publish 2026.12.3 (2026120032)`.
+- Included since 2026.12.2: #1037 (#1033) Find and Replace in the viewer, #1036 (#1035) dead old-scanner code and unused strings removed, #1030 (part of #1028) url and curve25519-dalek RustSec fixes, #1031 (#1029) CI tests every engine crate, #1027 (#1024) handover docs.
+- Open issues at release: #1025 (waits for upstream PdfCraft 0.24), #1026 (branch cleanup, owner's hands), #1028 (rsa advisory waits for upstream).
+- Find and Replace was not tried on a phone or tablet. Next release: 2026.12.4.
 
 ## RELEASE 2026.12.2 (2026120022) — 2026-12-01 (the owner asked: "اعمل اصدار على طول")
 
