@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A picture shared from another app: straight to the document after Enhance (#1042) -->
+<resources>
+    <string name="scan_lab_shared_to_document">Shared pictures: open the document right after Enhance</string>
+</resources>
