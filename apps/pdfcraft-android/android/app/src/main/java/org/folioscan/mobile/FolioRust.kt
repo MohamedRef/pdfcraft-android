@@ -179,6 +179,30 @@ internal object FolioRust {
         transform(bitmap) { rgb -> folioFilterRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), preset) }
     }
 
+    /** No Watermark (#1043): Magic Color with a light watermark taken off; a full page's decisions go to the log. */
+    @JvmStatic fun applyNoWatermark(bitmap: Bitmap) {
+        val started = android.os.SystemClock.uptimeMillis()
+        var white = 0
+        var toneFound = false
+        var cleared = 0f
+        var photo = 0f
+        transform(bitmap) { rgb ->
+            val result = io.github.artcraftandroid.pdfcraft.core.folioNoWatermarkRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt())
+            white = result.white.toInt()
+            toneFound = result.toneFound
+            cleared = result.cleared
+            photo = result.photo
+            result.rgb
+        }
+        // thumbnails of the filter strip are not logged
+        if (minOf(bitmap.width, bitmap.height) >= 600) {
+            io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Scan, "no_watermark",
+                "width" to bitmap.width, "height" to bitmap.height, "white" to white, "tone_found" to toneFound,
+                "cleared_pct" to Math.round(cleared * 1000f) / 10f, "photo_pct" to Math.round(photo * 1000f) / 10f,
+                "ms" to android.os.SystemClock.uptimeMillis() - started)
+        }
+    }
+
     @JvmStatic fun applyMagicPro(bitmap: Bitmap, removeFingers: Boolean) {
         transform(bitmap) { rgb ->
             io.github.artcraftandroid.pdfcraft.core.folioMagicProRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), removeFingers)

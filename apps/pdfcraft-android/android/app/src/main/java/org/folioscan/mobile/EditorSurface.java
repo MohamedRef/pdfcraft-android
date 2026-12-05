@@ -970,7 +970,9 @@ final class EditorSurface {
     base.magicOptions = neutral.magicOptions & ~MagicProOptions.fingerBit(0);
     Map<Integer, ImageView> missing = new LinkedHashMap<>();
     String key = neutral.file + "|" + neutral.corners + "|" + neutral.turns + "|" + neutral.curvedCrop + "|" + neutral.magicOptions + ScanModelAssets.renderRecipe(a) + "|";
+    boolean noWatermark = NoWatermarkOption.offered(a);
     for (int preset : ScanFilters.DISPLAY_ORDER) {
+      if (!ScanFilters.offered(preset, page.filter, noWatermark)) continue;
       FrameLayout tile = new FrameLayout(a);
       tile.setContentDescription(ScanCaption.label(a, Images.FILTERS[preset]));
       tile.setFocusable(true);

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The No Watermark filter (#1043) -->
+<resources>
+    <string name="scan_caption_no_watermark">إزالة العلامة المائية</string>
+    <string name="scan_lab_no_watermark">الفلاتر: عرض إزالة العلامة المائية</string>
+</resources>
