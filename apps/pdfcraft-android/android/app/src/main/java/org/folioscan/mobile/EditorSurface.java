@@ -1126,8 +1126,15 @@ final class EditorSurface {
             a.batch = null;
           }
           if (a.embeddedScan() && !a.getIntent().getBooleanExtra(ScanActivity.EXTRA_INSERT, false)) {
-            screen = EDIT;
-            show();
+            // A picture shared from another app opens its document right away (#1042).
+            boolean shared = ScanFlowFacts.sharedIn(a.getIntent().getAction());
+            boolean toDocument = ScanFlowFacts.straightToDocument(shared, ScanFlowFacts.optionOn(a));
+            ScanFlowFacts.afterEnhance(toDocument, shared);
+            if (toDocument) leave();
+            else {
+              screen = EDIT;
+              show();
+            }
           } else leave();
           if (!a.embeddedScan() && page.galleryPending && !a.extractAfterScan) a.publishScansToGallery(page.doc,page.id);
           if (a.extractAfterScan) {

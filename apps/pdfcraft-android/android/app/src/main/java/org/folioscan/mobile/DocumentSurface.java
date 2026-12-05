@@ -127,6 +127,7 @@ final class DocumentSurface {
       if (!pages.isEmpty()) PageInk.show(a, pages.get(current()), false, a::draw);
     });
     tool(bar, "▣", "Add", a::addMenu);
+    tool(bar, "▧", a.getString(R.string.scan_caption_save_to_gallery_short), this::galleryAll);
     tool(bar, "♧", "Share", this::share);
     tool(bar, "⋮", "More", this::more);
   }
@@ -636,7 +637,19 @@ final class DocumentSurface {
         });
   }
 
-  void deletePicked() {
+  /** Save every page to the photo gallery as it looks now, in one tap (#1042). */
+  void galleryAll() {
+    if (pages.isEmpty()) return;
+    Set<Long> all = new LinkedHashSet<>();
+    for (Store.Page p : pages) all.add(p.id);
+    a.job(a.getString(R.string.scan_caption_saving_scans_to_gallery), () -> GalleryOutput.save(a, a.store, a.doc, all),
+        count -> {
+          ScanFlowFacts.galleryAll(all.size(), count);
+          if (count > 0) Toast.makeText(a, a.getString(R.string.scan_caption_saved_to_gallery), Toast.LENGTH_SHORT).show();
+        });
+  }
+
+    void deletePicked() {
     List<Store.Page> chosen = pickedPages();
     if (chosen.isEmpty()) return;
     a.confirm(a.getString(R.string.scan_caption_delete_selected_pages), () -> {
