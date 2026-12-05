@@ -164,6 +164,7 @@
     <string name="scan_caption_no_camera">No camera</string>
     <string name="scan_caption_no_camera_application_is_available_you_can_import_images_instead">No camera application is available. You can import images instead.</string>
     <string name="scan_caption_no_shadow">No Shadow</string>
+    <string name="scan_caption_no_watermark">No Watermark</string>
     <string name="scan_caption_no_text_recognized_try_a_tighter_crop_a_different_ocr_language_or_another_filter">No text recognized. Try a tighter crop, a different OCR language or another filter.</string>
     <string name="scan_caption_ocr_language">OCR Language</string>
     <string name="scan_caption_text_regions_language">Text regions · %1$s</string>

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The No Watermark filter (#1043) -->
 <resources>
-    <string name="scan_caption_no_watermark">No Watermark</string>
     <string name="scan_lab_no_watermark">Filters: offer No Watermark</string>
 </resources>
