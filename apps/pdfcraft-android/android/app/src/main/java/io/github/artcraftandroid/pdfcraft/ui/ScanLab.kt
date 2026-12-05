@@ -42,6 +42,8 @@ internal data class ScanLab(
     val magicProCrisp: Boolean = true,
     /** The page editor offers Page Title (#1043): a page's own title, on its tile and as the PDF's bookmark. Off: hidden; titles already set stay. */
     val pageTitle: Boolean = true,
+    /** The page editor's tools in tabs Images / Markup / Page (#1043). Off: every tool in one row, as before. */
+    val editorTabs: Boolean = true,
 ) {
     /** The options as diagnostics fields: short lowercase words, booleans and numbers only. */
     fun diag(): Array<Pair<String, Any?>> = arrayOf(
@@ -51,6 +53,7 @@ internal data class ScanLab(
         "no_watermark" to noWatermark,
         "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
         "page_title" to pageTitle,
+        "editor_tabs" to editorTabs,
         "markup_watermark" to markupWatermark,
     )
 
@@ -65,6 +68,7 @@ internal data class ScanLab(
         "no_watermark" to noWatermark,
         "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
         "page_title" to pageTitle,
+        "editor_tabs" to editorTabs,
         "markup_watermark" to markupWatermark,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
@@ -94,6 +98,7 @@ internal data class ScanLab(
                 sharedToDocument = on("shared_to_document", default.sharedToDocument),
                 magicProCrisp = on("magic_pro_finish", default.magicProCrisp),
                 pageTitle = on("page_title", default.pageTitle),
+                editorTabs = on("editor_tabs", default.editorTabs),
             )
         }
     }

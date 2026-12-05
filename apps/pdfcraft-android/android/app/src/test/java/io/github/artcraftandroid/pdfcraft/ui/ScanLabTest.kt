@@ -60,6 +60,16 @@ class ScanLabTest {
     }
 
     @Test
+    fun theEditorShowsTabsUnlessSwitchedOff() {
+        // #1043: on by default; text saved before the option existed reads as on
+        assertTrue(ScanLab().editorTabs)
+        assertTrue(ScanLab.decode("keep=1").editorTabs)
+        val off = ScanLab(editorTabs = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("editor_tabs"))
+    }
+
+    @Test
     fun markupOffersWatermarkUnlessSwitchedOff() {
         // #1043: on by default; text saved before the option existed reads as on
         assertTrue(ScanLab().markupWatermark)
