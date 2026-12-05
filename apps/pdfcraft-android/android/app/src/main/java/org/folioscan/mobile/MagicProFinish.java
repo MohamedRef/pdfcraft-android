@@ -17,6 +17,8 @@ final class MagicProFinish {
   static final int BLACK = 90;
   /** Above 1 the curve leans dark: mid greys (thin strokes, JPEG-softened edges) darken. */
   static final double GAMMA = 1.4;
+  /** Below this spread between the strongest and weakest channel a pixel counts as grey. */
+  static final int NEUTRAL = 40;
 
   private static final int[] CURVE = curve();
 
@@ -37,7 +39,9 @@ final class MagicProFinish {
     int light = (r * 77 + g * 150 + b * 29) >> 8;
     int target = CURVE[light];
     int alpha = argb & 0xff000000;
-    if (target == 255) return alpha | 0xffffff;
+    // Only a near-neutral pixel snaps to white: a highlighter or pastel stamp keeps its colour, lifted.
+    int chroma = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
+    if (target == 255 && chroma < NEUTRAL) return alpha | 0xffffff;
     int shift = target - light;
     return alpha | (clamp(r + shift) << 16) | (clamp(g + shift) << 8) | clamp(b + shift);
   }

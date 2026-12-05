@@ -46,6 +46,20 @@ class MagicProFinishTest {
     }
 
     @Test
+    fun lightColoursAreNotTurnedWhite() {
+        // a yellow highlighter and a pale pink stamp are light enough to be paper, but keep their colour
+        for (argb in intArrayOf(0xffffff00.toInt(), 0xffffc8d2.toInt(), 0xffc8dcff.toInt())) {
+            val out = MagicProFinish.pixel(argb)
+            val r = (out shr 16) and 255
+            val g = (out shr 8) and 255
+            val b = out and 255
+            assertTrue("%08x became white".format(argb), maxOf(r, g, b) - minOf(r, g, b) >= 40)
+        }
+        // a slightly tinted grey of the paper still becomes white
+        assertEquals(0xffffffff.toInt(), MagicProFinish.pixel((0xff shl 24) or (238 shl 16) or (236 shl 8) or 228))
+    }
+
+    @Test
     fun aMutablePageIsFinishedInPlace() {
         val page = Bitmap.createBitmap(300, 400, Bitmap.Config.ARGB_8888)
         page.eraseColor(grey(240))
