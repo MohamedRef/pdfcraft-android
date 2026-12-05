@@ -76,6 +76,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_magic_pro_finish, o.magicProCrisp) { lab.update(o.copy(magicProCrisp = it)) }
     // Markup's eraser: continue lines and patterns, patch by patch (#506)
     Sw(R.string.scan_lab_markup_patch, o.markupPatch) { lab.update(o.copy(markupPatch = it)) }
+    // The No Watermark filter (#1043)
+    Sw(R.string.scan_lab_no_watermark, o.noWatermark) { lab.update(o.copy(noWatermark = it)) }
     // a picture shared from another app: Enhance's tick opens the document (#1042)
     Sw(R.string.scan_lab_shared_to_document, o.sharedToDocument) { lab.update(o.copy(sharedToDocument = it)) }
 

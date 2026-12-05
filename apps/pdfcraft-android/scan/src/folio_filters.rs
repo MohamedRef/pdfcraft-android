@@ -102,6 +102,7 @@ pub fn apply_with_finger_removal(page: &Rgb, look: Look, strength: u8, remove_fi
             crate::magic_pro::apply(source, w, h)
         }
         Look::ShadowBalance => shadow_scene::render(pixels, w, h),
+        Look::NoWatermark => crate::no_watermark::apply(pixels, w, h).0,
         _ => return None,
     };
     // The reference preset is full strength. PdfCraft also allows a per-page strength.

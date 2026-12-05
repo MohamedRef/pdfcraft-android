@@ -30,6 +30,7 @@ mod folio_filters;
 mod eco;
 mod magic_color;
 mod magic_pro;
+pub mod no_watermark;
 pub mod folio_geometry;
 #[cfg(test)]
 mod tests_document_pixels;
@@ -150,6 +151,8 @@ mod tests_page_kind;
 mod tests_look_reuse;
 #[cfg(test)]
 mod tests_markup;
+#[cfg(test)]
+mod tests_no_watermark;
 #[cfg(test)]
 mod tests_markup_patch;
 #[cfg(test)]

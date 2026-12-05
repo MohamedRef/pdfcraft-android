@@ -32,6 +32,8 @@ internal data class ScanLab(
     val sheetCheck: Boolean = true,
     /** Markup's eraser offers "Continue lines and patterns" (#506), the patch fill. Off until judged on real pages. */
     val markupPatch: Boolean = false,
+    /** The filter strip offers No Watermark (#1043). Off: hidden, except on a page that already uses it. */
+    val noWatermark: Boolean = true,
     /** A picture shared from another app goes from Enhance straight to the document (#1042). Off: the page review screen first, as before. */
     val sharedToDocument: Boolean = true,
     /** Magic Pro ends with white paper and darker print (#1041). Off: Magic Pro as it was. */
@@ -42,6 +44,7 @@ internal data class ScanLab(
         "keep" to keep, "remove_fingers" to removeFingers, "book_gutter" to bookGutter, "line_flatten" to lineFlatten,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds, "use_imported_scan_pack" to useImportedScanPack,
         "edit_from_viewer" to editFromViewer, "sheet_check" to sheetCheck, "markup_patch" to markupPatch,
+        "no_watermark" to noWatermark,
         "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
     )
 
@@ -53,6 +56,7 @@ internal data class ScanLab(
         "keep" to keep, "fingers" to removeFingers, "gutter" to bookGutter, "line_flatten" to lineFlatten,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds, "use_imported_scan_pack" to useImportedScanPack,
         "edit_viewer" to editFromViewer, "sheet_check" to sheetCheck, "markup_patch" to markupPatch,
+        "no_watermark" to noWatermark,
         "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
@@ -77,6 +81,7 @@ internal data class ScanLab(
                 editFromViewer = on("edit_viewer", default.editFromViewer),
                 sheetCheck = on("sheet_check", default.sheetCheck),
                 markupPatch = on("markup_patch", default.markupPatch),
+                noWatermark = on("no_watermark", default.noWatermark),
                 sharedToDocument = on("shared_to_document", default.sharedToDocument),
                 magicProCrisp = on("magic_pro_finish", default.magicProCrisp),
             )
