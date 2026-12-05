@@ -369,6 +369,8 @@ fun SearchBar(
     progressLabel: String? = null,
     onShowAll: (() -> Unit)? = null,
     stepButtons: Boolean = true,
+    onReplace: (() -> Unit)? = null,
+    replaceOpen: Boolean = false,
 ) {
     val c = pdfColors
     val focus = remember { FocusRequester() }
@@ -422,6 +424,8 @@ fun SearchBar(
         }
         BarIcon(LucideIcons.X, stringResource(R.string.common_clear), onClear, size = 40.dp, enabled = query.isNotEmpty())
         if (onShowAll != null) BarIcon(LucideIcons.List, stringResource(R.string.viewer_search_show_all), onShowAll, size = 40.dp)
+        // Replace (#1033) opens a second row under the bar: the replacement and its two buttons
+        if (onReplace != null) BarIcon(LucideIcons.Replace, stringResource(R.string.viewer_replace), onReplace, size = 40.dp, selected = replaceOpen)
         // on a phone, Previous and Next are only in the floating pill at the bottom (#887)
         if (stepButtons) {
             BarIcon(LucideIcons.ChevronLeft, stringResource(R.string.viewer_find_previous), onPrev, enabled = canStep, size = 40.dp)
@@ -440,6 +444,68 @@ fun SearchBar(
         )
     }
     }
+}
+
+/**
+ * Replace under the Find bar (#1033): the text that takes each match's place, then This page and
+ * Replace all. The engine's `text_replace` rewrites each match inside its own paragraph, keeping
+ * the paragraph's fonts, and the whole replacement is one undo step. [enabled] is false while
+ * nothing is searched for or a replacement is still running.
+ */
+@Composable
+fun ReplaceBar(
+    replacement: String,
+    onReplacement: (String) -> Unit,
+    enabled: Boolean,
+    onThisPage: () -> Unit,
+    onAll: () -> Unit,
+) {
+    val c = pdfColors
+    val label = stringResource(R.string.viewer_replace_with)
+    Row(
+        Modifier.fillMaxWidth().height(TopBarHeight).background(c.surface).drawBehind {
+            val line = 1.dp.toPx()
+            drawRect(c.divider, Offset(0f, size.height - line), androidx.compose.ui.geometry.Size(size.width, line))
+        }.padding(bottom = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.width(TopBarBackWidth))
+        Box(
+            Modifier.weight(1f).padding(horizontal = 8.dp).height(40.dp).drawBehind {
+                drawLine(c.textSecondary, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1.5f)
+            },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            BasicTextField(
+                value = replacement,
+                onValueChange = onReplacement,
+                singleLine = true,
+                textStyle = TextStyle(fontFamily = Inter, fontSize = 17.sp, color = c.text),
+                cursorBrush = SolidColor(c.accent),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (replacement.isEmpty()) Text(label, color = c.textSecondary, fontSize = 17.sp, fontStyle = FontStyle.Italic)
+                        inner()
+                    }
+                },
+            )
+        }
+        ReplaceButton(stringResource(R.string.viewer_replace_page), enabled, onThisPage)
+        ReplaceButton(stringResource(R.string.viewer_replace_all), enabled, onAll)
+        Spacer(Modifier.width(6.dp))
+    }
+}
+
+@Composable
+private fun ReplaceButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+    val c = pdfColors
+    Text(
+        text, color = if (enabled) c.accent else c.textSecondary, fontSize = 15.sp, maxLines = 1,
+        modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 8.dp),
+    )
 }
 
 /**

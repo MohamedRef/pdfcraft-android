@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Find and Replace in the viewer's search bar (#1033). -->
+<resources>
+    <string name="viewer_replace">استبدال</string>
+    <string name="viewer_replace_with">استبدال بـ</string>
+    <string name="viewer_replace_page">هذه الصفحة</string>
+    <string name="viewer_replace_all">استبدال الكل</string>
+    <string name="viewer_replaced">تم استبدال %1$d</string>
+    <string name="viewer_replaced_skipped">تم استبدال %1$d، وتعذر تغيير %2$d</string>
+    <string name="viewer_replace_nothing">لم يُستبدل شيء: لا توجد نتيجة قابلة للتعديل هنا</string>
+</resources>

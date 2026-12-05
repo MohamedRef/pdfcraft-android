@@ -76,6 +76,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.text
+import io.github.artcraftandroid.pdfcraft.engine.Diag
+import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.HintToast
 import io.github.artcraftandroid.pdfcraft.ui.OpenDocument
@@ -567,6 +569,11 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                     if (ctl.searching) {
                         // keyed on the query, so Find from a selection (#523) fills a bar that is already open
                         var query by remember(search.query) { mutableStateOf(search.query) }
+                        // Replace (#1033): its row under the bar, the replacement, and whether one is running
+                        var replaceOpen by remember(doc) { mutableStateOf(false) }
+                        var replacement by remember(doc) { mutableStateOf("") }
+                        var replacing by remember(doc) { mutableStateOf(false) }
+                        Column {
                         SearchBar(
                             query = query,
                             onQuery = {
@@ -590,7 +597,25 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             stepButtons = config.smallestScreenWidthDp >= 600,
                             progress = if (search.running && doc.pageCount > 1) search.searched.toFloat() / doc.pageCount else null,
                             progressLabel = if (search.running) stringResource(R.string.viewer_search_progress, search.searched, doc.pageCount) else null,
+                            // a document that can't be changed has nothing to replace
+                            onReplace = if (doc.info.readOnlyReason == null && !doc.info.preparing) ({ replaceOpen = !replaceOpen }) else null,
+                            replaceOpen = replaceOpen,
                         )
+                        if (replaceOpen && doc.info.readOnlyReason == null && !doc.info.preparing) {
+                            val find = query.trim()
+                            val run = { page: Int? ->
+                                replacing = true
+                                replaceText(vm, doc, find, replacement, page) { replacing = false }
+                            }
+                            ReplaceBar(
+                                replacement = replacement,
+                                onReplacement = { replacement = it },
+                                enabled = find.isNotEmpty() && !replacing,
+                                onThisPage = { run(doc.viewer.currentPage + 1) },
+                                onAll = { run(null) },
+                            )
+                        }
+                        }
                     } else {
                         val fa = vm.editor.fieldActions
                         if (fa != null) FieldTopBar(fa) else ViewerTopBar(
@@ -826,6 +851,38 @@ private fun toolHint(tool: ViewerTool, markup: TextMarkup, doc: OpenDocument): S
     ViewerTool.Measure -> text(R.string.viewer_hint_measure)
     ViewerTool.FillSign -> text(if (doc.info.fields > 0u) R.string.viewer_hint_fill_sign_form else R.string.viewer_hint_fill_sign)
     else -> null
+}
+
+/**
+ * Replace every match of [find] with [replacement] (#1033), on [page] (1-based) or in the whole
+ * document, with Find's case and whole-word choices, as one undo step; then say how many were
+ * replaced and search again so the hits left show. [onSettled] runs when the engine has answered.
+ */
+internal fun replaceText(vm: AppViewModel, doc: OpenDocument, find: String, replacement: String, page: Int?, onSettled: () -> Unit) {
+    if (find.isEmpty()) return onSettled()
+    val search = doc.search
+    val args = buildMap<String, Any?> {
+        put("find", find)
+        put("replace", replacement)
+        put("case_sensitive", search.caseSensitive)
+        put("whole_words", search.wholeWords)
+        put("all", true)
+        if (page != null) put("pages", listOf(page))
+    }
+    vm.runTool(doc, "text_replace", args, onSettled = onSettled) { r ->
+        val replaced = r.optInt("replaced")
+        val skipped = r.optInt("skipped")
+        if (Diag.enabled()) {
+            Diag.event(DiagArea.Text, "replace", "scope" to (if (page == null) "all" else "page"), "replaced" to replaced, "skipped" to skipped,
+                "skipped_by" to (r.optJSONObject("skipped_by")?.toString() ?: ""))
+        }
+        when {
+            replaced == 0 -> vm.tell(text(R.string.viewer_replace_nothing))
+            skipped > 0 -> vm.tellUndoable(text(R.string.viewer_replaced_skipped, replaced, skipped), doc)
+            else -> vm.tellUndoable(text(R.string.viewer_replaced, replaced), doc)
+        }
+        runSearch(vm, doc, find)
+    }
 }
 
 internal fun runSearch(vm: AppViewModel, doc: OpenDocument, query: String) {
