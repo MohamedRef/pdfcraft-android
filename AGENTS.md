@@ -6,7 +6,7 @@ For **every new Android build** (preview, alpha, beta, stable, CI, or release), 
 
 **Required format:** `<versionName> (<versionCode>)`
 
-Example: `PdfCraft 2026.12.3 (2026120032)` for an `arm64-v8a` APK, or `PdfCraft 2026.12.3 (2026120031)` for an `armeabi-v7a` APK.
+Example: `PdfCraft 2026.12.4 (2026120042)` for an `arm64-v8a` APK, or `PdfCraft 2026.12.4 (2026120041)` for an `armeabi-v7a` APK.
 
 **Version numbers (owner, 2026-11-30):** since 2026.11.32 releases use calendar versions like the owner's Batna, Steps and Kabar apps: `YEAR.MONTH.N` in Cairo time, N one more than the last release (in a new month N starts at 1). The version is the release title, the tag (`v<version>`), the APK name and the app's versionName. `pdfcraft.versionCode` = (YEAR*100+MONTH)*1000+N; the channel is `pdfcraft.channel` (beta or stable), not part of the number. Releases up to 0.0.61-beta used `0.0.N-beta`.
 
