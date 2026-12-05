@@ -2,7 +2,6 @@
 <!-- Unlock PDF (#517) -->
 <resources>
     <string name="unlock_title">إزالة قفل PDF</string>
-    <string name="home_about_unlock">إزالة كلمة مرور ملف PDF وقيوده</string>
     <string name="toolbar_label_unlock">إزالة القفل</string>
     <string name="unlock_intro">تُحفظ نسخ بلا كلمات مرور ولا قيود في التنزيلات باسم name_unlocked.pdf. تبقى الملفات كما هي. لا تُخمَّن كلمات المرور أبدًا.</string>
     <string name="unlock_add">إضافة ملفات</string>

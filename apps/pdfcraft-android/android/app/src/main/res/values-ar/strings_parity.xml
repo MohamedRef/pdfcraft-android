@@ -77,7 +77,6 @@
     <string name="ocr_review_removed">(محذوفة)</string>
     <string name="ocr_review_was">قُرئت «%1$s»</string>
     <string name="ocr_batch_title">التعرّف على النص في ملفات</string>
-    <string name="ocr_batch_about">اجعل عدة ملفات PDF ممسوحة قابلة للبحث مرة واحدة</string>
     <string name="ocr_batch_add">إضافة ملفات</string>
     <string name="ocr_batch_folder">اختيار مجلد</string>
     <string name="ocr_batch_folder_chosen">الحفظ في %1$s</string>
@@ -161,7 +160,6 @@
         <item quantity="other">%1$d حالة حجب زائف محتملة:</item>
     </plurals>
     <string name="compare_title">مقارنة الملفات</string>
-    <string name="compare_about">اعرف ما تغيّر بين نسختين من ملف PDF</string>
     <string name="compare_with_older">مقارنة بنسخة أقدم</string>
     <string name="compare_busy">جارٍ المقارنة…</string>
     <string name="compare_against">التغييرات منذ %1$s</string>

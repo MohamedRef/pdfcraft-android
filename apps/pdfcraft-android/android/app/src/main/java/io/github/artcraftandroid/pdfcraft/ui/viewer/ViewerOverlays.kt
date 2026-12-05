@@ -658,12 +658,6 @@ fun BoxScope.TextEntry(vm: AppViewModel, prompt: TextPrompt, onDone: (TextPrompt
     }
 }
 
-/** A hairline for menus. */
-@Composable
-fun MenuDivider() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(pdfColors.divider))
-}
-
 /**
  * The selection's two handles: teardrops hanging under its first and last glyph. Dragging one
  * moves that end glyph by glyph; the other end stays.

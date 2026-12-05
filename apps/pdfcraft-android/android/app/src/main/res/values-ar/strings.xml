@@ -81,7 +81,6 @@
     </plurals>
     <string name="home_settings">الإعدادات</string>
     <string name="home_welcome">مرحبًا</string>
-    <string name="home_welcome_back">مرحبًا بعودتك</string>
     <string name="home_start_with_tool">ابدأ بإحدى الأدوات</string>
     <string name="home_list_recent">الأخيرة</string>
     <string name="home_list_starred">المميزة</string>
@@ -149,22 +148,8 @@
     <string name="home_internal_storage">وحدة التخزين الداخلية</string>
     <string name="home_category_all">الكل</string>
     <string name="home_category_read">قراءة</string>
-    <string name="home_category_create">إنشاء</string>
     <string name="home_category_edit">تحرير</string>
     <string name="home_category_convert">تحويل</string>
-    <string name="home_tool_add_comment">إضافة تعليق</string>
-    <string name="home_about_fill_sign">تعبئة النماذج وتوقيعها</string>
-    <string name="home_about_comment">التعليق والتمييز والرسم</string>
-    <string name="home_about_read_aloud">الاستماع إلى ملف PDF</string>
-    <string name="home_about_create">تحويل الصور والنصوص إلى ملفات PDF</string>
-    <string name="home_about_scan">مسح الأوراق بالكاميرا</string>
-    <string name="home_about_combine">دمج عدة ملفات في ملف PDF واحد</string>
-    <string name="home_about_organize">إعادة ترتيب الصفحات وتدويرها وحذفها وإدراجها</string>
-    <string name="home_about_crop">قص الهوامش أو تغيير حجم الصفحة</string>
-    <string name="home_about_edit">تعديل النصوص والصور</string>
-    <string name="home_about_compress">تقليل حجم ملف PDF</string>
-    <string name="home_about_export">حفظ PDF كمستند أو جدول بيانات أو شرائح أو صور</string>
-    <string name="home_about_protect">حماية ملف PDF بكلمة مرور</string>
     <string name="home_search_your_files">ابحث في ملفاتك</string>
     <string name="home_search_empty_body">ابحث عن ملفات PDF على هذا الجهاز بالاسم.</string>
     <string name="home_recent_searches">عمليات البحث الأخيرة</string>
@@ -185,7 +170,6 @@
     <string name="home_no_results">لا توجد نتائج</string>
     <string name="home_no_results_body">تحقق من الكتابة أو جرّب اسمًا أقصر.</string>
     <string name="home_about_app">حول PdfCraft</string>
-    <string name="home_preferences">التفضيلات</string>
     <string name="home_help_support">المساعدة والدعم</string>
     <string name="home_help">المساعدة</string>
     <string name="home_report_problem">الإبلاغ عن مشكلة أو طلب ميزة</string>
@@ -196,10 +180,7 @@
     <string name="home_clear_suggestions">مسح الاقتراحات</string>
     <string name="home_author_title">اسمك في التعليقات</string>
     <string name="home_author_hint">اضغط لإدخال اسمك ليظهر في تعليقاتك</string>
-    <string name="home_keep_screen_on">إبقاء الشاشة مضاءة</string>
     <string name="document_keep_awake">إبقاء الجهاز مستيقظًا</string>
-    <string name="home_keep_screen_on_body">تبقى الشاشة مضاءة أثناء القراءة لمدة تصل إلى ٣٠ دقيقة دون لمسها.</string>
-    <string name="home_section_reading">القراءة</string>
     <string name="home_section_pen">القلم والتعليقات</string>
     <string name="home_section_forms">النماذج</string>
     <string name="home_section_keyboard">لوحة المفاتيح</string>
@@ -228,11 +209,8 @@
     <string name="shortcut_zoom_out">تصغير</string>
     <string name="shortcut_print">طباعة</string>
     <string name="shortcut_help">عرض اختصارات لوحة المفاتيح</string>
-    <string name="home_section_extra">ميزات إضافية</string>
-    <string name="home_extra_body">خيارات إضافية لتخصيص مظهر PdfCraft وطريقة عمله.</string>
     <string name="home_status_bar_in_documents">إظهار شريط الحالة داخل المستندات</string>
     <string name="home_status_bar_in_documents_body">يظهر شريط الحالة مع أشرطة الأدوات. عند الضغط لإخفائها، يستخدم المستند الشاشة كاملة، بما فيها المساحة حول الكاميرا.</string>
-    <string name="home_section_about">حول التطبيق</string>
     <string name="home_version">الإصدار %1$s (المحرك %2$s)</string>
     <string name="home_version_copied">تم نسخ الإصدار</string>
     <string name="home_section_legal">معلومات قانونية</string>
@@ -629,11 +607,9 @@
     <string name="sheet_contents_backup">حفظ نسخة من الفهرس في ملف</string>
     <string name="sheet_contents_restore">استعادة الفهرس من ملف</string>
     <string name="sheet_contents_locked">هذا الملف موقّع أو للقراءة فقط، لذلك لا يمكن تغيير فهرسه هنا. احفظ نسخة قابلة للتعديل أولاً.</string>
-    <string name="sheet_up_level">المستوى الأعلى</string>
     <string name="sheet_expand_entry">توسيع %1$s</string>
     <string name="sheet_collapse_entry">طي %1$s</string>
     <string name="sheet_bookmarks_empty">ستظهر إشاراتك المرجعية هنا.</string>
-    <string name="sheet_add_a_bookmark">إضافة إشارة مرجعية</string>
     <string name="sheet_bookmark_name_invalid">لا يمكن استخدام هذا الاسم.</string>
     <string name="sheet_bookmark_removed">تمت إزالة الإشارة المرجعية %1$s</string>
     <string name="sheet_delete_all">حذف الكل</string>
@@ -733,12 +709,9 @@
     <string name="toolbar_tool_in_more_tools">%1$s، في المزيد من الأدوات</string>
     <string name="toolbar_strikethrough">شطب</string>
     <string name="toolbar_no_text_to_mark">لا يوجد نص قابل للتحديد هنا. اسحب لتظليل منطقة، أو تعرّف على النص أولًا.</string>
-    <string name="toolbar_draw_freeform">رسم حر</string>
     <string name="toolbar_eraser">ممحاة</string>
     <string name="toolbar_line_thickness">سُمك الخط</string>
     <string name="toolbar_snap_to_shape">تحويل الرسم إلى شكل</string>
-    <string name="toolbar_snap_on">تحويل الرسم إلى شكل: مفعّل</string>
-    <string name="toolbar_snap_off">تحويل الرسم إلى شكل: متوقف</string>
     <string name="toolbar_stroke_width">سُمك الخط %1$d</string>
     <string name="toolbar_text_comment">تعليق نصي</string>
     <string name="toolbar_voice_comment">تعليق صوتي</string>
@@ -927,7 +900,6 @@
     <string name="msg_crop_page">تم اقتصاص الصفحة.</string>
     <string name="msg_busy_exporting_to">جارٍ التصدير إلى %1$s…</string>
     <string name="msg_busy_exporting_images">جارٍ تصدير الصور…</string>
-    <string name="msg_busy_exporting_page">جارٍ تصدير الصفحة %1$d من %2$d…</string>
     <plurals name="msg_images_saved">
         <item quantity="zero">لم تُحفظ أي صورة</item>
         <item quantity="one">حُفظت صورة واحدة في Pictures/PdfCraft</item>
@@ -1034,7 +1006,6 @@
     <string name="sheet_import_embedded_bookmarks_done">أُضيفت إشارات PDF المرجعية. يمكن التراجع عن هذا التغيير.</string>
     <string name="sheet_import_embedded_bookmarks_unmapped">%1$d من وجهات الإشارات المرجعية المستوردة لا تقابل أي صفحة في ملف PDF هذا.</string>
     <string name="sheet_import_embedded_bookmarks_truncated">جاء هذا الملف من إشارات مرجعية متداخلة أعمق مما يقرؤه PdfCraft. قد تكون بعض الفروع ناقصة.</string>
-    <string name="sheet_copy_embedded_bookmarks">نسخ الإشارات المرجعية المضمّنة من ملف PDF آخر</string>
     <string name="sheet_copy_embedded_bookmarks_busy">جارٍ نسخ إشارات PDF المرجعية المضمّنة…</string>
     <string name="sheet_copy_embedded_bookmarks_unavailable">لا يمكن إضافة إشارات مرجعية إلى ملف PDF مغلق أو موقّع أو للقراءة فقط. استخدم نسخة قابلة للتعديل بدلًا من ذلك.</string>
     <string name="sheet_copy_embedded_bookmarks_same_source">اختر ملف PDF مختلفًا كمصدر.</string>
@@ -1046,7 +1017,6 @@
     <string name="toolbar_draw_line">خط مستقيم</string>
     <string name="toolbar_draw_rectangle">مستطيل</string>
     <string name="toolbar_draw_oval">شكل بيضاوي</string>
-    <string name="ink_preset_save_short">حفظ %1$d</string>
     <string name="edit_script_title">نص مرتفع ونص منخفض</string>
     <string name="edit_superscript">نص مرتفع (x²)</string>
     <string name="edit_subscript">نص منخفض (H₂O)</string>
@@ -1123,7 +1093,6 @@
     <string name="bates_failed">تعذّر إكمال الترقيم. تحقّق من صلاحية الوصول إلى الملفات وكلمات المرور وأذونات التعديل. لم تتغيّر الملفات الأصلية.</string>
     <string name="bates_source_refused">لا يمكن لهذه الأداة ترقيم ملف PDF موقّع أو للقراءة فقط.</string>
     <string name="bates_export_failed">تعذّر حفظ هذه النسخة الجديدة في التنزيلات.</string>
-    <string name="ink_presets_title">الأقلام المفضّلة</string>
     <string name="ink_presets_help">كل قلم يحتفظ بلونه وسُمكه وشفافيته. انقر على قلم مفضّل لاستعادة إعداداته.</string>
     <string name="ink_highlighter_straight">خطوط مستقيمة</string>
     <string name="ink_highlighter_straight_explanation">كل خط بالهايلايتر يطلع مستقيم.</string>
@@ -1262,9 +1231,7 @@
     <string name="ink_snap_explanation">أبقِ القلم ثابتًا لحظة في نهاية الخط الحر لتحويله إلى شكل منتظم.</string>
     <string name="ink_pen_only_explanation">عند التشغيل: الأصابع للتحريك والتكبير، والرسم بقلم S Pen فقط. عند الإيقاف: استخدم إصبعك أو قلم S Pen.</string>
     <string name="ink_preset_slot">القلم %1$d</string>
-    <string name="ink_preset_selected">القلم %1$d · محدد</string>
     <string name="ink_preset_details">%1$.1f نقطة · شفافية %2$d%%</string>
-    <string name="ink_preset_use">استخدام القلم</string>
     <string name="ink_preset_save">الاستبدال بالقلم الحالي</string>
     <string name="ink_preset_saved">حُفظ القلم المفضّل %1$d.</string>
     <string name="ink_preset_invalid">اختر عرض قلم وشفافية صالحين أولًا.</string>
@@ -1283,8 +1250,6 @@
     <string name="scan_enhance_finished">حُسّنت %1$d صفحة ممسوحة ضوئيًا</string>
     <string name="scan_enhance_no_changes">لم تتغيّر أي صور ممسوحة مؤهلة.</string>
     <string name="toolbar_vertical_mode">شريط أدوات عارض قابل للنقل</string>
-    <string name="toolbar_vertical_right">تثبيت على اليمين</string>
-    <string name="toolbar_vertical_more">أدوات أخرى</string>
     <string name="toolbar_drag_handle">اسحب لنقل شريط الأدوات أو اضغط لاختيار جهة التثبيت</string>
     <string name="updater_title">تحديثات التطبيق</string>
     <string name="updater_description">نزّل التحديثات من إصدارات GitHub المنشورة. يمكن استئناف التنزيلات المتقطعة.</string>
@@ -1318,7 +1283,6 @@
     <string name="updater_installer_error">تعذّر على Android فتح أداة التثبيت.</string>
     <string name="updater_install">ثبّت التحديث</string>
     <string name="updater_install_notice">يطلب التثبيت موافقتك دائمًا. يتحقق PdfCraft أولًا من أن التحديث موقّع من PdfCraft ومطابق للإصدار المنشور.</string>
-    <string name="ink_styles_title">أنماط القلم</string>
     <string name="ink_width_value">%1$.1f نقطة</string>
     <string name="ink_style_ballpoint">قلم جاف</string>
     <string name="ink_style_fountain">قلم حبر</string>
@@ -1349,7 +1313,6 @@
     <string name="ink_toolbar_ballpoint">جاف</string>
     <string name="ocr_review_title">راجع النص المتعرَّف عليه</string>
     <string name="ocr_review_scope">الصفحة الحالية: %1$d</string>
-    <string name="ocr_review_read_only">راجع الكلمات ذات دقة التعرّف المنخفضة. هذه المراجعة لا تعدّل ملف PDF.</string>
     <string name="ocr_review_loading">جارٍ فحص دقة التعرّف…</string>
     <string name="ocr_review_error">مراجعة النص المتعرَّف عليه غير متاحة لهذه الصفحة. تأكد من تثبيت التعرّف على النص ومن السماح بالنسخ.</string>
     <string name="ocr_review_counts">%1$d كلمة معروفة · %2$d تحتاج إلى مراجعة</string>
@@ -2112,7 +2075,6 @@
     <string name="error_engine_internal">أوقف خطأ داخلي هذا الإجراء. إذا بدا المستند غير سليم، فأغلقه ثم افتحه مرة أخرى.</string>
     <!-- Added for #616: strings English had and this language lacked -->
     <string name="home_tool_split">تقسيم PDF</string>
-    <string name="home_about_split">تقسيم ملف PDF إلى عدة ملفات حسب الصفحات أو الإشارات المرجعية أو الحجم</string>
     <string name="key_ctrl">Ctrl</string>
     <string name="key_shift">Shift</string>
     <string name="key_esc">Esc</string>
@@ -2197,9 +2159,6 @@
     <string name="protect_allow_changes">السماح بالتعديلات</string>
     <string name="protect_allow_copying">السماح بنسخ النصوص والصور</string>
     <string name="protect_allow_screen_readers">السماح لقارئات الشاشة</string>
-    <string name="protect_remove">إزالة الحماية</string>
-    <string name="protect_remove_action">إزالة</string>
-    <string name="protect_remove_explain">يحفظ نسخة بدون كلمات مرور أو قيود في التنزيلات. يجب أن يكون المستند قد فُتح بكلمة مرور الأذونات الخاصة به، أو ألا تكون له واحدة.</string>
     <string name="hidden_title">إزالة المعلومات المخفية</string>
     <string name="hidden_explain">معلومات قد لا تظهر على الصفحات. تُزال الفئات المحددة؛ ويمكنك التراجع حتى يُحفظ الملف.</string>
     <string name="hidden_metadata">البيانات الوصفية</string>
@@ -2254,7 +2213,6 @@
     <string name="msg_initial_view_saved">تغيّر عرض الفتح</string>
     <string name="msg_flattened">تم التسطيح</string>
     <string name="msg_hidden_removed">أُزيلت المعلومات المخفية</string>
-    <string name="msg_busy_removing_security">جارٍ إزالة الحماية…</string>
     <string name="msg_attached">أُرفق %1$s</string>
     <string name="msg_attachment_removed">أُزيل %1$s</string>
     <string name="msg_pages_labelled">تغيّرت تسميات الصفحات</string>
@@ -2327,7 +2285,6 @@
         <item quantity="other">تعذّر تصدير %1$d صورة (%2$s).</item>
     </plurals>
     <string name="marks_title">علامات الصفحة</string>
-    <string name="marks_about">إضافة رؤوس وتذييلات وعلامات مائية وخلفيات</string>
     <string name="marks_tab_header_footer">الرأس والتذييل</string>
     <string name="marks_tab_watermark">علامة مائية</string>
     <string name="marks_tab_background">الخلفية</string>

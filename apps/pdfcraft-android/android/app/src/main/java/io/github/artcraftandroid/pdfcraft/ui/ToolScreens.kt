@@ -141,24 +141,6 @@ fun ToolScaffold(
     }
 }
 
-/** A file as the tools show it: an icon, its name and size. */
-@Composable
-fun FileCard(name: String, size: Long?, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
-    val c = pdfColors
-    Row(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(8.dp)).background(c.surfaceRaised).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PdfBadge()
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(name.substringBeforeLast('.'), color = c.text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(name.substringAfterLast('.', "").uppercase().ifEmpty { null }, size?.let { formatSize(it) }).joinToString("  •  "), color = c.textSecondary, fontSize = 13.sp)
-        }
-        trailing?.invoke()
-    }
-}
-
 /** The red document badge with "PDF" on it. */
 @Composable
 fun PdfBadge(size: Int = 36) {

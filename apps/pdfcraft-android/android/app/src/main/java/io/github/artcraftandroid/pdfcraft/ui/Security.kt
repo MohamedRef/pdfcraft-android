@@ -32,7 +32,3 @@ fun protectArgs(open: String, permissions: String?, restrictions: Restrictions):
     }
 }
 
-/** Remove Hidden Information categories, in the engine's order. */
-val HIDDEN_CATEGORIES = listOf(
-    "metadata", "attachments", "comments", "form-fields", "hidden-text", "hidden-layers", "bookmarks", "links-actions-scripts", "private-data",
-)
