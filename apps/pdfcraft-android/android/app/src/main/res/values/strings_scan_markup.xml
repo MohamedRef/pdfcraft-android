@@ -1,41 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Markup on a scanned page: eraser, pen, highlighter, text (#495) -->
 <resources>
-    <string name="scan_lab_markup">Markup on scan pages: erase, pen, highlighter, text</string>
     <string name="scan_markup">Markup</string>
-    <string name="scan_markup_clear">Clear markup</string>
-    <string name="scan_markup_erase">Erase</string>
-    <string name="scan_markup_pen">Pen</string>
-    <string name="scan_markup_highlighter">Highlighter</string>
     <string name="scan_markup_text">Text</string>
     <string name="scan_markup_size_small">Small</string>
     <string name="scan_markup_size_medium">Medium</string>
     <string name="scan_markup_size_large">Large</string>
-    <string name="scan_markup_colour">Color %1$d</string>
     <string name="scan_markup_hint">One finger draws or rubs. Two fingers move and zoom.</string>
     <string name="scan_markup_text_hint">Tap the page to add text. Tap a text to move, change or delete it.</string>
     <string name="scan_markup_add_text">Add text</string>
     <string name="scan_markup_edit_text">Edit text</string>
     <string name="scan_markup_delete_text">Delete text</string>
-    <string name="scan_markup_page_description">Page %1$d with its markup</string>
-    <string name="scan_markup_ask_title">Remove this page\'s markup?</string>
-    <string name="scan_markup_ask_body">New borders or a change of flattening move the page under its markup, so the markup is removed.</string>
-    <string name="scan_markup_ask_keep">Keep</string>
-    <string name="scan_markup_ask_remove">Remove markup</string>
     <!-- #503: colours, the eyedropper and the eraser's fills -->
-    <string name="scan_lab_markup_colours">Markup colors: palettes, custom color, eyedropper, Erase with a color</string>
-    <string name="scan_lab_markup_edge">Erase: Follow the edges (being judged)</string>
     <string name="scan_markup_more_colours">More colors</string>
     <string name="scan_markup_dropper">Pick a color from the page</string>
     <string name="scan_markup_dropper_hint">Touch the page and move to the color you want. Lift your finger to take it.</string>
-    <string name="scan_markup_erase_hint">Rub over something to paint the paper around it over it.</string>
-    <string name="scan_markup_erase_colour_hint">Rub to paint the picked color. The eyedropper picks one from the page.</string>
-    <string name="scan_markup_erase_edge_hint">Rub over something to carry the colors around it over it.</string>
     <string name="scan_markup_fill_paper">Paper around it</string>
     <string name="scan_markup_fill_colour">Color</string>
     <string name="scan_markup_fill_edge">Follow the edges</string>
     <!-- #860: stamps -->
-    <string name="scan_markup_stamp_date">Today\'s date</string>
     <string name="scan_markup_stamp_own">Your own words…</string>
     <string name="scan_markup_stamp_change">Change stamp</string>
     <string name="scan_markup_stamp_delete">Delete stamp</string>

@@ -2,5 +2,4 @@
 <!-- Recent scans, kept to be edited again (#461) -->
 <resources>
     <string name="scan_recent_title">Recent scans</string>
-    <string name="scan_recent_about">Open a saved scan again to change it</string>
 </resources>
