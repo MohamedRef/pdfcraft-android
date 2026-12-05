@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Page editor tools in tabs (#1043)
+
+The page editor (Enhance) shows a tab bar under its tools: Images (the filter strip, Retake, Crop, Extract Text), Markup (Sign, Markup) and Page (Rotate, Page Title). Only Images shows the filter strip; the page picture takes the room on the other two. The chosen tab stays while the editor is open (`EditorSurface.toolsTab`); the lists are in `EditorTabs.tools`. Testing option: Scanner testing, "Editor: tools in tabs" (`editor_tabs`, on; off is every tool in one row, as before). Log: `[scan] editor_tab tab=images|markup|page` when a tab is chosen. JVM test: `EditorTabsTest`. Not yet seen on a phone, nor drawn in a test.
+
 ## Page Title (#1043)
 
 The page editor (Enhance) has Page Title after Markup: a page's own title, one line of at most 80 characters (`PageTitles.clean`), kept in the new `pages.title` column (database version 9; nothing else of the page changes when it is set, and Apply to All leaves it alone). The document grid shows it after the page number on the tile, and the saved PDF gets one bookmark per titled page, in page order, going to the top of that page (`PdfScanDocument` writes the outline after the pages' objects; titles as UTF-16BE so Arabic reads right). A blank title removes it. Testing option: Scanner testing, "Editor: offer Page title" (`page_title`, on; off hides the button, titles already set stay). Log: `[scan] page_title change=set|removed chars`, and `[scan] page_titles_saved pages titled` when a PDF is saved with bookmarks (never the words). JVM test: `PageTitlesTest`. Not yet seen on a phone; the PDF's bookmarks were checked as objects, not opened in a viewer.

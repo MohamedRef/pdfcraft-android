@@ -27,6 +27,8 @@ final class EditorSurface {
   final Store.Page page;
   int screen;
   int channel = 0;
+  /** The page editor's tab (#1043): EditorTabs.IMAGES, MARKUP or PAGE. */
+  int toolsTab = EditorTabs.IMAGES;
   boolean applyAll;
   /** Apply to All Pages was ticked on this visit, so Done may copy an unchanged look (#849). */
   boolean allTickedHere;
@@ -235,6 +237,36 @@ final class EditorSurface {
       bar.addView(item, slot);
     } else bar.addView(item, new LinearLayout.LayoutParams(0, -1, 1));
     return text;
+  }
+
+  /** The editor's tab bar (#1043): Images, Markup, Page; the chosen one underlined in teal. */
+  private void tabBar() {
+    LinearLayout bar = line(BAR);
+    layout.addView(bar, new LinearLayout.LayoutParams(-1, dp(40)));
+    for (int i = 0; i < EditorTabs.NAMES.length; i++) {
+      final int tab = i;
+      TextView t = label(ScanCaption.label(a, EditorTabs.NAMES[i]), 13, i == toolsTab ? TEAL : WHITE);
+      t.setGravity(Gravity.CENTER);
+      t.setFocusable(true);
+      t.setSelected(i == toolsTab);
+      if (i == toolsTab) {
+        GradientDrawable underline = new GradientDrawable();
+        underline.setColor(TEAL);
+        android.graphics.drawable.LayerDrawable marked =
+            new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {underline});
+        marked.setLayerGravity(0, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
+        marked.setLayerHeight(0, dp(2));
+        t.setBackground(marked);
+      }
+      t.setContentDescription(ScanCaption.label(a, EditorTabs.NAMES[i]));
+      t.setOnClickListener(v -> {
+        if (toolsTab == tab) return;
+        toolsTab = tab;
+        EditorTabs.chosen(tab);
+        show();
+      });
+      bar.addView(t, new LinearLayout.LayoutParams(0, -1, 1));
+    }
   }
 
   /** Ask for this page's own title (#1043); blank removes it. */
@@ -1087,46 +1119,67 @@ final class EditorSurface {
     LinearLayout tools = line(BAR);
     tools.setPadding(dp(16), 0, dp(16), 0);
     layout.addView(tools, new LinearLayout.LayoutParams(-1, dp(56)));
-    action(tools, "◉", "Retake", false, () -> a.retake(page));
-    action(
-        tools,
-        "↶",
-        "Left",
-        false,
-        () -> {
-          page.turns = (page.turns + 3) % 4;
-          show();
-        });
-    action(tools, "⌗", cropLabel(), false, () -> {
-      cropReturn=FILTER;
-      draftCurve=page.curvedCrop;
-      draftMagicOptions=page.magicOptions;
-      cropTurns=page.turns;
-      cropOriginal=Images.corners(page.corners);
-      screen=CROP;
-      show();
-    });
-    action(
-        tools,
-        "T",
-        "Extract Text",
-        false,
-        () -> {
-          if (!batchEdit) storeEdit();
-          a.readText(page);
-        });
-    action(
-        tools,
-        "✐",
-        "Sign",
-        false,
-        () -> {
-          if (!batchEdit) storeEdit();
-          PageInk.show(a, page, true, this::show);
-        });
-    action(tools, "✎", a.getString(R.string.scan_caption_markup), false, () -> PageInk.show(a, page, false, this::show));
-    // Page Title (#1043): the page's own title, on its tile and as the PDF's bookmark
-    if (PageTitles.offered(a)) action(tools, "H", "Page Title", false, this::titlePage);
+    if (EditorTabs.offered(a)) tabBar();
+    // Images / Markup / Page (#1043): each tab shows its own tools; off, every tool in one row as before
+    boolean tabs = EditorTabs.offered(a);
+    if (!EditorTabs.showsFilters(toolsTab, tabs)) viewport.setVisibility(View.GONE);
+    for (String tool : EditorTabs.tools(toolsTab, tabs, PageTitles.offered(a))) {
+      switch (tool) {
+        case EditorTabs.RETAKE: action(tools, "◉", "Retake", false, () -> a.retake(page)); break;
+        case EditorTabs.ROTATE:
+          action(
+              tools,
+              "↶",
+              "Left",
+              false,
+              () -> {
+                page.turns = (page.turns + 3) % 4;
+                show();
+              });
+          break;
+        case EditorTabs.CROP:
+          action(tools, "⌗", cropLabel(), false, () -> {
+            cropReturn=FILTER;
+            draftCurve=page.curvedCrop;
+            draftMagicOptions=page.magicOptions;
+            cropTurns=page.turns;
+            cropOriginal=Images.corners(page.corners);
+            screen=CROP;
+            show();
+          });
+          break;
+        case EditorTabs.EXTRACT_TEXT:
+          action(
+              tools,
+              "T",
+              "Extract Text",
+              false,
+              () -> {
+                if (!batchEdit) storeEdit();
+                a.readText(page);
+              });
+          break;
+        case EditorTabs.SIGN:
+          action(
+              tools,
+              "✐",
+              "Sign",
+              false,
+              () -> {
+                if (!batchEdit) storeEdit();
+                PageInk.show(a, page, true, this::show);
+              });
+          break;
+        case EditorTabs.MARKUP_PEN:
+          action(tools, "✎", a.getString(R.string.scan_caption_markup), false, () -> PageInk.show(a, page, false, this::show));
+          break;
+        case EditorTabs.PAGE_TITLE:
+          // Page Title (#1043): the page's own title, on its tile and as the PDF's bookmark
+          action(tools, "H", "Page Title", false, this::titlePage);
+          break;
+        default: break;
+      }
+    }
     done(
         tools,
         () -> {

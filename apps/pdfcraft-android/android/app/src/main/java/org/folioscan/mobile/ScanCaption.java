@@ -29,6 +29,8 @@ final class ScanCaption {
       case "Eco": return context.getString(R.string.scan_caption_eco);
       case "No Watermark": return context.getString(R.string.scan_caption_no_watermark);
       case "Page Title": return context.getString(R.string.scan_caption_page_title);
+      case "Images": return context.getString(R.string.scan_caption_tab_images);
+      case "Page": return context.getString(R.string.scan_caption_tab_page);
       case "Enhance": return context.getString(R.string.scan_caption_enhance_alt);
       case "Extract Text": return context.getString(R.string.scan_caption_extract_text);
       case "Files": return context.getString(R.string.scan_caption_files);

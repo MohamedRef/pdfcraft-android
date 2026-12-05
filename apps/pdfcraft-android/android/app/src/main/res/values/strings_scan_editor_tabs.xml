@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page editor's tools in tabs (#1043) -->
+<resources>
+    <string name="scan_lab_editor_tabs">Editor: tools in tabs (Images, Markup, Page)</string>
+</resources>
