@@ -48,6 +48,8 @@ internal data class ScanLab(
     val editorTabs: Boolean = true,
     /** The page editor offers Edit Text (#1043): a recognized line changed on the page itself. Off: hidden, and lines change only as text. */
     val editText: Boolean = true,
+    /** The document grid: a second long press on the one selected page lifts it to drag to a new place (#1057). Off: long press only selects. */
+    val gridMove: Boolean = true,
 ) {
     /** The options as diagnostics fields: short lowercase words, booleans and numbers only. */
     fun diag(): Array<Pair<String, Any?>> = arrayOf(
@@ -60,6 +62,7 @@ internal data class ScanLab(
         "page_title" to pageTitle,
         "editor_tabs" to editorTabs, "edit_text" to editText,
         "markup_watermark" to markupWatermark,
+        "grid_move" to gridMove,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -76,6 +79,7 @@ internal data class ScanLab(
         "page_title" to pageTitle,
         "editor_tabs" to editorTabs, "edit_text" to editText,
         "markup_watermark" to markupWatermark,
+        "grid_move" to gridMove,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -107,6 +111,7 @@ internal data class ScanLab(
                 pageTitle = on("page_title", default.pageTitle),
                 editorTabs = on("editor_tabs", default.editorTabs),
                 editText = on("edit_text", default.editText),
+                gridMove = on("grid_move", default.gridMove),
             )
         }
     }

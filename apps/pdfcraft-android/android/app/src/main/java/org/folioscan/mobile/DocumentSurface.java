@@ -27,6 +27,15 @@ final class DocumentSurface {
   int dragAnchor = -1;
   float dragX, dragY;
   final Set<Long> dragBase = new LinkedHashSet<>();
+  /**
+   * Moving a page (#1057): a second long press on the one selected page lifts it. [moveAt] is its
+   * place in the grid now (-1 when nothing is lifted), [moveFrom] where it was lifted from, and the
+   * ghost is its picture following the finger, held at the point it was grabbed.
+   */
+  int moveFrom = -1, moveAt = -1;
+  long moveId, moveStarted;
+  float downX, downY, grabX, grabY;
+  android.graphics.drawable.BitmapDrawable ghost;
   static final String PICK = "pick";
 
   DocumentSurface(ScanActivity a) {
@@ -75,6 +84,8 @@ final class DocumentSurface {
       });
       head.addView(all, new LinearLayout.LayoutParams(-2, -1));
       pickAll = all;
+      // the viewer's Organize pages, for scanned pages (#1057)
+      button(head, "⋮", a.getString(R.string.common_tool_organize), 40, this::organize);
       refreshCount();
       return;
     }
@@ -233,7 +244,7 @@ final class DocumentSurface {
             tile.setMinimumHeight(height);
             tile.setLayoutParams(new AbsListView.LayoutParams(-1, height));
             int previewPixels = previewPixels(parent, multi);
-            String token = token(p, i, previewPixels);
+            String token = token(p, previewPixels);
             iv.setTag(token);
             showTile(iv, tile, p, token, previewPixels);
             if (a.tiles.get(token) == null && !TileCache.has(a, token)) {
@@ -266,6 +277,8 @@ final class DocumentSurface {
             }
             tile.setContentDescription(description);
             mark(tile, p.id);
+            // the lifted page's place shows faintly under its picture (#1057)
+            tile.setAlpha(moveAt >= 0 && p.id == moveId ? 0.3f : 1f);
             return tile;
           }
         });
@@ -283,9 +296,12 @@ final class DocumentSurface {
           } else open(i);
         });
     if (multi) {
-      // #853: hold a page to start selecting, then slide over pages to select them too
+      // #853: hold a page to start selecting, then slide over pages to select them too.
+      // #1057: hold the one selected page again to lift it, and slide to move it.
       list.setOnItemLongClickListener((parent, view, i, id) -> {
-        startDrag(i);
+        if (a.picking && a.picked.size() == 1 && a.picked.contains(pages.get(i).id) && PageOrder.dragOffered(a))
+          startMove(i, view);
+        else startDrag(i);
         return true;
       });
       list.setOnTouchListener((v, e) -> dragTouch(e));
@@ -411,9 +427,10 @@ final class DocumentSurface {
     return Math.max(tileHeight(parent, multi), multi ? viewWidth/2 : viewWidth);
   }
 
-  String token(Store.Page p, int i, int previewPixels) {
-    // everything that changes the made page, so an edited page (crop, turn, markup) gets a new tile
-    return p.file + ":" + i + ":" + p.filter + ":" + MagicProOptions.forFilter(p.filter, p.magicOptions) + ":" + p.brightness + ":" + p.contrast + ":" + p.sharpness + ":" + previewPixels
+  String token(Store.Page p, int previewPixels) {
+    // everything that changes the made page, so an edited page (crop, turn, markup) gets a new tile;
+    // not its place, so a moved page keeps its tile (#1057)
+    return p.file + ":" + p.filter + ":" + MagicProOptions.forFilter(p.filter, p.magicOptions) + ":" + p.brightness + ":" + p.contrast + ":" + p.sharpness + ":" + previewPixels
         + ":" + p.corners + ":" + p.turns + ":" + p.curvedCrop + ":" + (p.ink == null ? 0 : p.ink.hashCode()) + ScanModelAssets.renderRecipe(a);
   }
 
@@ -430,7 +447,7 @@ final class DocumentSurface {
     }
     int previewPixels = previewPixels(list, true);
     tokens = new String[pages.size()];
-    for (int i = 0; i < pages.size(); i++) tokens[i] = token(pages.get(i), i, previewPixels);
+    for (int i = 0; i < pages.size(); i++) tokens[i] = token(pages.get(i), previewPixels);
     gridStarted = android.os.SystemClock.uptimeMillis();
     for (int i = 0; i < pages.size(); i++) makeTile(pages.get(i), tokens[i], previewPixels, gridStarted);
     showProgress();
@@ -484,30 +501,118 @@ final class DocumentSurface {
 
   private final Runnable edgeScroll = new Runnable() {
     @Override public void run() {
-      if (dragAnchor < 0 || list == null) return;
+      if ((dragAnchor < 0 && moveAt < 0) || list == null) return;
       int edge = dp(72), step = 0;
       if (dragY < edge) step = -dp(14);
       else if (dragY > list.getHeight() - edge) step = dp(14);
       if (step == 0) return;
       list.scrollListBy(step);
-      dragTo(list.pointToPosition((int) dragX, (int) dragY));
+      follow();
       list.postDelayed(this, 16);
     }
   };
 
-  /** While a slide is selecting, the grid does not scroll by itself; near its edges it scrolls. */
+  /** The finger moved: a lifted page follows it, else the selecting slide reaches its page. */
+  private void follow() {
+    if (moveAt >= 0) {
+      placeGhost();
+      int i = list.pointToPosition((int) dragX, (int) dragY);
+      // below the last page (the grid's empty end) is the last place
+      if (i < 0 && list.getLastVisiblePosition() == pages.size() - 1 && list.getChildCount() > 0
+          && dragY > list.getChildAt(list.getChildCount() - 1).getBottom()) i = pages.size() - 1;
+      moveTo(i);
+    } else dragTo(list.pointToPosition((int) dragX, (int) dragY));
+  }
+
+  /**
+   * Lift page [i] to move it (#1057): its picture follows the finger and the pages make room for
+   * it as it passes; letting go puts it there.
+   */
+  void startMove(int i, View tile) {
+    moveFrom = moveAt = i;
+    moveId = pages.get(i).id;
+    moveStarted = android.os.SystemClock.uptimeMillis();
+    Bitmap shot = Bitmap.createBitmap(Math.max(1, tile.getWidth()), Math.max(1, tile.getHeight()), Bitmap.Config.ARGB_8888);
+    tile.draw(new Canvas(shot));
+    ghost = new android.graphics.drawable.BitmapDrawable(a.getResources(), shot);
+    ghost.setAlpha(230);
+    grabX = downX - tile.getLeft();
+    grabY = downY - tile.getTop();
+    dragX = downX;
+    dragY = downY;
+    placeGhost();
+    list.getOverlay().add(ghost);
+    tile.setAlpha(0.3f);
+    list.requestDisallowInterceptTouchEvent(true);
+    list.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+  }
+
+  /** The lifted picture under the finger, a little bigger than its tile so it reads as held. */
+  private void placeGhost() {
+    if (ghost == null) return;
+    int w = ghost.getBitmap().getWidth(), h = ghost.getBitmap().getHeight();
+    int grow = dp(6);
+    int left = (int) (dragX - grabX), top = (int) (dragY - grabY);
+    ghost.setBounds(left - grow, top - grow * h / Math.max(1, w), left + w + grow, top + h + grow * h / Math.max(1, w));
+    list.invalidate();
+  }
+
+  /** The lifted page takes place [i]; the pages between shift by one. */
+  private void moveTo(int i) {
+    if (i < 0 || i >= pages.size() || i == moveAt) return;
+    List<Store.Page> next = PageOrder.moved(pages, moveAt, i);
+    pages.clear();
+    pages.addAll(next);
+    moveAt = i;
+    ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
+  }
+
+  /** Let go: the new order is saved at once ([keep]), or a cancelled move puts the page back. */
+  private void dropMove(boolean keep) {
+    if (ghost != null) {
+      list.getOverlay().remove(ghost);
+      ghost = null;
+    }
+    int from = moveFrom, to = moveAt;
+    moveFrom = moveAt = -1;
+    if (!keep && from != to) {
+      List<Store.Page> back = PageOrder.moved(pages, to, from);
+      pages.clear();
+      pages.addAll(back);
+    } else if (from != to) {
+      saveOrder();
+      PageOrder.logMoved(from, to, pages.size(), android.os.SystemClock.uptimeMillis() - moveStarted);
+      list.announceForAccessibility(a.getString(R.string.scan_grid_page_moved, to + 1));
+    }
+    ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
+  }
+
+  /** Save the grid's order as the document's, and number the pages 0, 1, 2... as saved. */
+  private void saveOrder() {
+    List<Long> ids = new ArrayList<>();
+    for (Store.Page p : pages) ids.add(p.id);
+    a.store.reorder(a.doc, ids);
+    for (int k = 0; k < pages.size(); k++) pages.get(k).ord = k;
+  }
+
+  /** While a slide is selecting or a page is lifted, the grid does not scroll by itself; near its edges it scrolls. */
   boolean dragTouch(MotionEvent e) {
-    if (dragAnchor < 0) return false;
+    if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+      downX = e.getX();
+      downY = e.getY();
+    }
+    if (dragAnchor < 0 && moveAt < 0) return false;
     switch (e.getActionMasked()) {
       case MotionEvent.ACTION_MOVE:
         dragX = e.getX();
         dragY = e.getY();
-        dragTo(list.pointToPosition((int) dragX, (int) dragY));
+        follow();
         list.removeCallbacks(edgeScroll);
         list.post(edgeScroll);
         return true;
       case MotionEvent.ACTION_UP:
       case MotionEvent.ACTION_CANCEL:
+        if (moveAt >= 0) dropMove(e.getActionMasked() == MotionEvent.ACTION_UP);
         dragAnchor = -1;
         list.removeCallbacks(edgeScroll);
         return false;
@@ -520,6 +625,7 @@ final class DocumentSurface {
     a.picking = false;
     a.picked.clear();
     dragAnchor = -1;
+    if (moveAt >= 0) dropMove(false);
     fillHead();
     fillBar();
     refreshPicks();
@@ -598,6 +704,75 @@ final class DocumentSurface {
       p.ocrLayout = "";
       a.store.edit(p);
     }
+    a.draw();
+  }
+
+  /**
+   * The viewer's Organize pages for the selected pages (#1057), with its names: Insert page
+   * (scan or import, placed after the last selected page), Duplicate, Reverse order and Rotate
+   * left. Delete, Rotate, Share and New scan (the viewer's Extract) are already on the bar.
+   */
+  void organize() {
+    if (a.picked.isEmpty()) return;
+    String[] items = {
+      a.getString(R.string.pages_insert_page),
+      a.getString(R.string.pages_duplicate),
+      a.getString(R.string.pages_reverse_order),
+      a.getString(R.string.pages_rotate_left)
+    };
+    new AlertDialog.Builder(a).setTitle(R.string.common_tool_organize).setItems(items, (d, k) -> {
+      // the saved order numbered 0, 1, 2... first, so places count the same for every action
+      saveOrder();
+      List<Store.Page> chosen = pickedPages();
+      if (chosen.isEmpty()) return;
+      if (k == 0) insertAfter(chosen.get(chosen.size() - 1));
+      else if (k == 1) duplicatePicked(chosen);
+      else if (k == 2) reversePicked();
+      else rotateLeftPicked(chosen);
+    }).show();
+  }
+
+  private void insertAfter(Store.Page last) {
+    a.picking = false;
+    a.picked.clear();
+    a.addMenu(last.id);
+  }
+
+  /** Each selected page gets a copy right after it; the copies are selected after. */
+  private void duplicatePicked(List<Store.Page> chosen) {
+    int total = pages.size();
+    a.job(a.getString(R.string.scan_caption_adding_pages), () -> {
+      List<Long> copies = new ArrayList<>();
+      // last first, so the places of the pages before it stay as they are
+      for (int k = chosen.size() - 1; k >= 0; k--) copies.add(a.store.duplicate(chosen.get(k)));
+      return copies;
+    }, copies -> {
+      PageOrder.logOrganized("duplicate", chosen.size(), total);
+      a.picked.clear();
+      a.picked.addAll(copies);
+      Toast.makeText(a, a.getResources().getQuantityString(R.plurals.msg_pages_duplicated, chosen.size(), chosen.size()), Toast.LENGTH_SHORT).show();
+      a.draw();
+    });
+  }
+
+  /** The selected pages in reverse among their places, or every page when one is selected. */
+  private void reversePicked() {
+    List<Long> ids = new ArrayList<>();
+    for (Store.Page p : pages) ids.add(p.id);
+    a.store.reorder(a.doc, PageOrder.reversed(ids, a.picked));
+    PageOrder.logOrganized("reverse", a.picked.size(), pages.size());
+    Toast.makeText(a, a.getString(R.string.msg_pages_reversed), Toast.LENGTH_SHORT).show();
+    a.draw();
+  }
+
+  private void rotateLeftPicked(List<Store.Page> chosen) {
+    for (Store.Page p : chosen) {
+      p.turns = (p.turns + 3) % 4;
+      p.ocr = "";
+      p.ocrLayout = "";
+      a.store.edit(p);
+    }
+    PageOrder.logOrganized("rotate_left", chosen.size(), pages.size());
     a.draw();
   }
 
