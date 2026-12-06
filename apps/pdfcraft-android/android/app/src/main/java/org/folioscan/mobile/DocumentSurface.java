@@ -733,9 +733,11 @@ final class DocumentSurface {
   }
 
   private void insertAfter(Store.Page last) {
-    a.picking = false;
-    a.picked.clear();
-    a.addMenu(last.id);
+    long after = last.id;
+    // leave selecting through the usual path, so the title row and bar are redrawn even if the
+    // Scan / Import choice is cancelled (Gitar review on #1058)
+    endPicking();
+    a.addMenu(after);
   }
 
   /** Each selected page gets a copy right after it; the copies are selected after. */
