@@ -3,4 +3,5 @@
 <resources>
     <string name="scan_lab_magic_pro_finish">Magic Pro: white paper and darker print</string>
     <string name="scan_lab_magic_pro_sharp">Magic Pro: sharper text edges</string>
+    <string name="scan_lab_magic_pro_shadow_grey">Magic Pro: no colour speckles in shadow</string>
 </resources>

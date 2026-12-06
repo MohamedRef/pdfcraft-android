@@ -42,6 +42,8 @@ internal data class ScanLab(
     val magicProCrisp: Boolean = true,
     /** Magic Pro's finish sharpens text edges first (#1052). Off: the finish reads each pixel alone, as before. */
     val magicProSharp: Boolean = true,
+    /** The portable Magic Pro greys the colour noise that shadowed paper gets from the paper division (#1054). Off: as before. */
+    val magicProShadowGrey: Boolean = true,
     /** The page editor offers Page Title (#1043): a page's own title, on its tile and as the PDF's bookmark. Off: hidden; titles already set stay. */
     val pageTitle: Boolean = true,
     /** The page editor's tools in tabs Images / Markup / Page (#1043). Off: every tool in one row, as before. */
@@ -57,6 +59,7 @@ internal data class ScanLab(
         "no_watermark" to noWatermark,
         "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
         "magic_pro_sharp" to magicProSharp,
+        "magic_pro_shadow_grey" to magicProShadowGrey,
         "page_title" to pageTitle,
         "editor_tabs" to editorTabs, "edit_text" to editText,
         "markup_watermark" to markupWatermark,
@@ -73,6 +76,7 @@ internal data class ScanLab(
         "no_watermark" to noWatermark,
         "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
         "magic_pro_sharp" to magicProSharp,
+        "magic_pro_shadow_grey" to magicProShadowGrey,
         "page_title" to pageTitle,
         "editor_tabs" to editorTabs, "edit_text" to editText,
         "markup_watermark" to markupWatermark,
@@ -104,6 +108,7 @@ internal data class ScanLab(
                 sharedToDocument = on("shared_to_document", default.sharedToDocument),
                 magicProCrisp = on("magic_pro_finish", default.magicProCrisp),
                 magicProSharp = on("magic_pro_sharp", default.magicProSharp),
+                magicProShadowGrey = on("magic_pro_shadow_grey", default.magicProShadowGrey),
                 pageTitle = on("page_title", default.pageTitle),
                 editorTabs = on("editor_tabs", default.editorTabs),
                 editText = on("edit_text", default.editText),

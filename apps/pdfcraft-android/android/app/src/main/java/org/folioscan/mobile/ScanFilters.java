@@ -94,7 +94,7 @@ public final class ScanFilters {
 
     static Bitmap captureCard(Bitmap image, int preset, int brightness, int contrast, int detail, int options) {
         if (preset != 3) return apply(image, preset, brightness, contrast, detail, null, options);
-        FolioRust.applyMagicPro(image, MagicProOptions.removeFingers(preset, options));
+        FolioRust.applyMagicPro(image, MagicProOptions.removeFingers(preset, options), shadowGrey());
         image = finishMagicPro(image);
         return applyAdjustments(image, brightness, contrast, detail, null, false);
     }
@@ -124,6 +124,11 @@ public final class ScanFilters {
         }
     }
 
+    /** Portable Magic Pro greys the colour noise of shadowed paper (#1054) unless Scanner testing turns it off. */
+    static boolean shadowGrey() {
+        return app == null || MagicProFinishOption.shadowGrey(app);
+    }
+
     /** White paper and darker print after Magic Pro (#1041), when Scanner testing leaves it on. */
     static Bitmap finishMagicPro(Bitmap image) {
         if (app == null || !MagicProFinish.on(app)) return image;
@@ -151,7 +156,7 @@ public final class ScanFilters {
                 break;
             case 3:
                 if (learnedAvailable()) image = ProPipeline.magicPro(app, image, magicOptions);
-                else FolioRust.applyMagicPro(image, MagicProOptions.removeFingers(preset, magicOptions));
+                else FolioRust.applyMagicPro(image, MagicProOptions.removeFingers(preset, magicOptions), shadowGrey());
                 image = finishMagicPro(image);
                 break;
             case NO_WATERMARK:

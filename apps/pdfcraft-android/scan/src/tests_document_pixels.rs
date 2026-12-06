@@ -272,3 +272,55 @@ fn a_bright_thumb_on_a_dim_unevenly_lit_photo_is_found_and_filled() {
     assert_eq!(crate::defects::remove_fingers_on_photo(&mut plain).filled, 0);
     assert_eq!(plain.data, before);
 }
+
+#[test]
+fn portable_magic_pro_does_not_colour_the_noise_of_shadowed_paper() {
+    // #1054: paper in deep shadow (luma about 90) with the sensor's noise on each channel, and a
+    // red stamp line and a black text line on it. Dividing by the dark paper multiplied each
+    // channel's noise separately, so the paper came out speckled in colour.
+    const W: usize = 240;
+    const H: usize = 180;
+    let mut seed = 0x2545_f491_4f6c_dd1du64;
+    let mut noise = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % 25) as i32 - 12
+    };
+    let mut data = Vec::with_capacity(W * H * 3);
+    for y in 0..H {
+        for x in 0..W {
+            let base: [i32; 3] = match (x, y) {
+                (40..=199, 60..=62) => [120, 25, 30],
+                (40..=199, 120..=122) => [18, 18, 20],
+                _ => [92, 90, 86],
+            };
+            data.extend(base.map(|v| (v + noise()).clamp(0, 255) as u8));
+        }
+    }
+    let page = Rgb { width: W as u32, height: H as u32, data };
+    let output = folio_apply(&page, Look::MagicPro, 100).unwrap();
+    let at = |x: usize, y: usize| {
+        let i = (y * W + x) * 3;
+        [output[i], output[i + 1], output[i + 2]].map(i32::from)
+    };
+    let chroma = |p: [i32; 3]| p.iter().max().unwrap() - p.iter().min().unwrap();
+    let (mut sum, mut n, mut light) = (0, 0, 0);
+    for y in (10..40).chain(140..170) {
+        for x in 10..230 {
+            let p = at(x, y);
+            sum += chroma(p);
+            light += (p[0] + p[1] + p[2]) / 3;
+            n += 1;
+        }
+    }
+    // The paper stays light and nearly grey: its mean colour spread is a few levels, where the
+    // noise alone spans 24 before the division.
+    assert!(light / n > 200, "paper {}", light / n);
+    assert!(sum / n <= 4, "paper colour {}", sum / n);
+    // The stamp keeps its red and the text stays dark.
+    let stamp = at(120, 61);
+    assert!(stamp[0] > stamp[1] + 60 && stamp[0] > stamp[2] + 60, "stamp {stamp:?}");
+    let text = at(120, 121);
+    assert!(text.iter().all(|&v| v < 90), "text {text:?}");
+}

@@ -203,9 +203,10 @@ internal object FolioRust {
         }
     }
 
-    @JvmStatic fun applyMagicPro(bitmap: Bitmap, removeFingers: Boolean) {
+    /** The portable Magic Pro; [shadowGrey]: shadowed paper loses its colour noise (#1054). */
+    @JvmStatic fun applyMagicPro(bitmap: Bitmap, removeFingers: Boolean, shadowGrey: Boolean) {
         transform(bitmap) { rgb ->
-            io.github.artcraftandroid.pdfcraft.core.folioMagicProRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), removeFingers)
+            io.github.artcraftandroid.pdfcraft.core.folioMagicProRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), removeFingers, shadowGrey)
         }
     }
 
