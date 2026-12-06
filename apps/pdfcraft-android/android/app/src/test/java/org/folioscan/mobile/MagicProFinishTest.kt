@@ -70,4 +70,44 @@ class MagicProFinishTest {
         assertEquals(0xffffffff.toInt(), out.getPixel(200, 300))
         assertEquals(grey(0), out.getPixel(10, 10))
     }
+
+    /** A page 300 wide whose dark stroke (x 100-139) fades to paper over 6 px each side, like a soft photocopy edge. */
+    private fun softStroke(): Bitmap {
+        val page = Bitmap.createBitmap(300, 60, Bitmap.Config.ARGB_8888)
+        for (x in 0 until 300) {
+            val v = when {
+                x in 100..139 -> 30
+                x in 94..99 -> 30 + (100 - x) * 35
+                x in 140..145 -> 30 + (x - 139) * 35
+                else -> 240
+            }.coerceAtMost(240)
+            for (y in 0 until 60) page.setPixel(x, y, grey(v))
+        }
+        return page
+    }
+
+    private fun greyFringe(page: Bitmap): Int =
+        (0 until 300).count { x -> (page.getPixel(x, 30) and 255) in 41..214 }
+
+    @Test
+    fun sharpeningNarrowsASoftEdge() {
+        // #1052: the grey fringe between ink and paper gets narrower; paper and ink stay as they were
+        val plain = MagicProFinish.apply(softStroke(), 0)
+        val sharp = MagicProFinish.apply(softStroke(), 2)
+        assertTrue("fringe ${greyFringe(sharp)} vs ${greyFringe(plain)}", greyFringe(sharp) < greyFringe(plain))
+        assertEquals(0xffffffff.toInt(), sharp.getPixel(20, 30))
+        assertEquals(0xffffffff.toInt(), sharp.getPixel(280, 30))
+        assertEquals(grey(0), sharp.getPixel(120, 30))
+        // the stroke does not swell: its ink is no more than 2 px wider each side
+        val ink = (0 until 300).count { x -> (sharp.getPixel(x, 30) and 255) < 128 }
+        val plainInk = (0 until 300).count { x -> (plain.getPixel(x, 30) and 255) < 128 }
+        assertTrue("ink $ink vs $plainInk", ink <= plainInk + 4)
+    }
+
+    @Test
+    fun theRadiusFollowsThePageSize() {
+        assertEquals(1, MagicProFinish.sharpRadius(300, 400))
+        assertEquals(2, MagicProFinish.sharpRadius(2000, 3000))
+        assertEquals(3, MagicProFinish.sharpRadius(3000, 4500))
+    }
 }
