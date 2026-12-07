@@ -18,6 +18,7 @@ class ScanModelsTest {
         assertEquals(R.string.scan_model_edges, scanModelName("edges"))
         assertEquals(R.string.scan_model_flatten, scanModelName("flatten"))
         assertEquals(R.string.scan_model_upright, scanModelName("upright"))
+        assertEquals(R.string.scan_model_corners, scanModelName("corners"))
         assertNull(scanModelName("later"))
         assertEquals(setOf(R.string.scan_model_ready, R.string.scan_model_missing, R.string.scan_model_corrupt), ScanModelState.entries.map { scanModelStateText(it) }.toSet())
         // an optional model that is not there yet is "Not downloaded", not "Not installed"

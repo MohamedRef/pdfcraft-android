@@ -16,7 +16,7 @@ pub enum ScanModelState {
 /// One model file the scanner can use.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ScanModelInfo {
-    /// `edges`, `flatten` or `upright`.
+    /// `edges`, `flatten`, `upright` or `corners`.
     pub id: String,
     /// The file's name in the models folder.
     pub file: String,
@@ -65,7 +65,7 @@ mod tests {
     fn lists_every_model_in_order_and_ready_from_the_repository() {
         let states = scan_model_states();
         let ids: Vec<&str> = states.iter().map(|m| m.id.as_str()).collect();
-        assert_eq!(ids, ["edges", "flatten", "upright"]);
+        assert_eq!(ids, ["edges", "flatten", "upright", "corners"]);
         for m in &states {
             assert_eq!(m.state, ScanModelState::Ready, "{} should be found in assets/models", m.file);
             assert!(m.bytes > 0 && !m.licence.is_empty() && m.file.ends_with(".onnx"));

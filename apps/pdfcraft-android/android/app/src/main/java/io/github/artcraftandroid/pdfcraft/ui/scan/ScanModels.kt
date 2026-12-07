@@ -44,6 +44,7 @@ internal fun scanModelName(id: String): Int? = when (id) {
     "edges" -> R.string.scan_model_edges
     "flatten" -> R.string.scan_model_flatten
     "upright" -> R.string.scan_model_upright
+    "corners" -> R.string.scan_model_corners
     else -> null
 }
 
