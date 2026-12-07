@@ -10,6 +10,8 @@ Owner request (2026-12-06). In the document grid a long press selects a page and
 
 The selection's title row gets **⋮ Organize pages**, with the viewer's own names (and translations): **Insert page** (scan or import, the new pages placed right after the last selected page; `ScanActivity.insertAfter`, kept across recreation), **Duplicate** (`Store.duplicate`: a copy of the photo and of everything set on the page, right after it), **Reverse order** (the selected pages among their places, or the whole document with one selected, as the viewer) and **Rotate left**. Delete, Rotate, Share and New scan (the viewer's Extract) were already on the bar. Order logic is in `PageOrder` (JVM-tested).
 
+Owner on 2026.12.5 (2026-12-07): the move "cuts" from place to place instead of moving smoothly. Now (#1062) every page on screen glides from its old place to its new one (180 ms, decelerating; `DocumentSurface.glide`, matched by page id) each time the lifted page passes another, and on letting go the lifted picture glides into its tile before it goes (`settle`). A cancel still puts the page back at once. Compiled only; not yet seen on a phone.
+
 Testing option `gridMove` (key `grid_move`, on; Scanner testing › "Document grid: hold the selected page again to drag it"); off, a long press only selects. Log: `grid_page_moved` (`from`, `to`, `pages`, `ms`) and `grid_pages_organized` (`action` = `insert`, `duplicate`, `reverse`, `rotate_left`; `count`, `pages`). JVM tests: `PageOrderTest`, `ScanLabTest.theGridOffersDraggingAPageUnlessSwitchedOff`. Not yet seen on a phone.
 
 ## Magic Pro: no colour speckles on shadowed paper (#1054)
