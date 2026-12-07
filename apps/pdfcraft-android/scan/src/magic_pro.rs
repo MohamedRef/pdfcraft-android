@@ -191,6 +191,12 @@ fn page_tone(pixels: &[Pixel], w: usize, h: usize) -> [i32; 256] {
 }
 
 pub(super) fn apply(pixels: &[Pixel], w: usize, h: usize) -> Vec<u8> {
+    apply_with(pixels, w, h, true)
+}
+
+/// As [`apply`]; `shadow_grey` false leaves the colour of shadowed paper as it comes out of the
+/// division (before #1054).
+pub(super) fn apply_with(pixels: &[Pixel], w: usize, h: usize, shadow_grey: bool) -> Vec<u8> {
     let page = page_tone(pixels, w, h);
     let fine = Grid::estimate(pixels, w, h, 40);
     let coarse = Grid::estimate(pixels, w, h, 8);
@@ -206,28 +212,58 @@ pub(super) fn apply(pixels: &[Pixel], w: usize, h: usize) -> Vec<u8> {
             let f = fine.surrounding(fx, fy);
             let c = coarse.surrounding(cx, cy);
             let neighbours = [row[x.saturating_sub(radius)], row[(x + radius).min(w - 1)], pixels[above + x], pixels[below + x]];
+            let global = coarse.global.map(i32::from);
+            let near: [i32; 3] = std::array::from_fn(|ch| interpolate(f.map(|cell| cell.white[ch]), fx.weight, fy.weight));
+            let far: [i32; 3] = std::array::from_fn(|ch| interpolate(c.map(|cell| cell.white[ch]), cx.weight, cy.weight));
+            let paper: [i32; 3] = std::array::from_fn(|ch| (5 * near[ch] + 2 * far[ch] + global[ch] + 4) / 8);
+            // How dark the paper is here, 0 (lit) to 256 (deep shadow). Where it is dark, dividing
+            // by the paper multiplies each channel's sensor noise several times over, separately,
+            // so grey noise turns into colour speckles (#1054).
+            let paper_luma = (paper[0] * 299 + paper[1] * 587 + paper[2] * 114 + 500) / 1000;
+            let shade = ((DARK_FROM - paper_luma) * 256 / (DARK_FROM - DARK_FULL)).clamp(0, 256);
+            // Only paper loses its colour: a pixel already near its paper's lightness. Print and
+            // a dark photograph's tones keep theirs.
             let luma = (i32::from(p[0]) * 299 + i32::from(p[1]) * 587 + i32::from(p[2]) * 114 + 500) / 1000;
+            let grey = if shadow_grey && shade > 0 {
+                let lightness = luma * 255 / paper_luma.max(40);
+                shade * ((lightness - PAPER_FROM) * 256 / (PAPER_FULL - PAPER_FROM)).clamp(0, 256) / 256
+            } else {
+                0
+            };
+            let mut px = [0i32; 3];
             for ch in 0..3 {
                 let value = i32::from(p[ch]);
-                let near = interpolate(f.map(|cell| cell.white[ch]), fx.weight, fy.weight);
+                let near = near[ch];
                 let mean = interpolate(f.map(|cell| cell.mean[ch]), fx.weight, fy.weight);
-                let far = interpolate(c.map(|cell| cell.white[ch]), cx.weight, cy.weight);
-                let global = i32::from(coarse.global[ch]);
-                let paper = (5 * near + 2 * far + global + 4) / 8;
-                let normalized = ((value * 255 + paper / 2) / paper.max(40)).min(255) as usize;
+                let normalized = ((value * 255 + paper[ch] / 2) / paper[ch].max(40)).min(255) as usize;
                 let neighbourhood = (neighbours.iter().map(|v| i32::from(v[ch])).sum::<i32>() + 2) / 4;
                 let correction = response[0].at(normalized, near)
                     + response[1].at(normalized, near - mean)
                     + response[2].at(normalized, value - luma)
                     + response[3].at(normalized, value - neighbourhood)
-                    + response[4].at(normalized, global - near)
+                    + response[4].at(normalized, global[ch] - near)
                     + page[normalized];
-                out.push((normalized as i32 + ((correction + 32) >> 6)).clamp(0, 255) as u8);
+                px[ch] = (normalized as i32 + ((correction + 32) >> 6)).clamp(0, 255);
             }
+            if grey > 0 {
+                let keep = 256 - grey;
+                let l = (px[0] * 299 + px[1] * 587 + px[2] * 114 + 500) / 1000;
+                px = px.map(|v| (l + ((v - l) * keep + 128).div_euclid(256)).clamp(0, 255));
+            }
+            out.extend(px.map(|v| v as u8));
         }
     }
     out
 }
+
+/// Paper luma (0–255) below which paper counts as shadowed, and at which fully: there the
+/// division by the paper multiplies noise by more than 1.4 and 3.2 times.
+const DARK_FROM: i32 = 180;
+const DARK_FULL: i32 = 80;
+/// Lightness after the paper division (0–255) from which a shadowed pixel starts to count as
+/// paper, and at which it is paper outright.
+const PAPER_FROM: i32 = 150;
+const PAPER_FULL: i32 = 210;
 
 // The fast-device treatment reuses only the paper-grid and interpolation primitives.
 #[path = "magic_color_fast.rs"]

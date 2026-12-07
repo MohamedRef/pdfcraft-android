@@ -108,10 +108,11 @@ pub fn folio_no_watermark_rgb(rgb: Vec<u8>, width: u32, height: u32) -> Result<N
     Ok(NoWatermarkPixels { rgb: out, white: done.white, tone_found: done.tone_found, cleared: done.cleared, photo: done.photo })
 }
 
-/// Apply the portable Magic Pro tone with the editor's per-page finger setting.
+/// Apply the portable Magic Pro tone with the editor's per-page finger setting. `shadow_grey`:
+/// shadowed paper loses its amplified colour noise (#1054); Scanner testing can turn it off.
 #[uniffi::export]
-pub fn folio_magic_pro_rgb(rgb: Vec<u8>, width: u32, height: u32, remove_fingers: bool) -> Result<Vec<u8>, MobileError> {
-    pdfcraft_scan::folio_apply_with_finger_removal(&Rgb { width, height, data: rgb }, Look::MagicPro, 100, remove_fingers)
+pub fn folio_magic_pro_rgb(rgb: Vec<u8>, width: u32, height: u32, remove_fingers: bool, shadow_grey: bool) -> Result<Vec<u8>, MobileError> {
+    pdfcraft_scan::folio_magic_pro(&Rgb { width, height, data: rgb }, remove_fingers, shadow_grey)
         .ok_or_else(|| MobileError::Command("invalid scan image size".into()))
 }
 
