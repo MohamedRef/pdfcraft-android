@@ -621,7 +621,9 @@ final class DocumentSurface {
       PageOrder.logMoved(from, to, pages.size(), android.os.SystemClock.uptimeMillis() - moveStarted);
       list.announceForAccessibility(a.getString(R.string.scan_grid_page_moved, to + 1));
     }
-    ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
+    // through glide, so a tile still sliding keeps sliding from where it is drawn now, and ends
+    // at its laid-out place together with the settling picture (Gitar review on #1063)
+    glide(() -> ((BaseAdapter) list.getAdapter()).notifyDataSetChanged());
   }
 
   /**
