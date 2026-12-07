@@ -36,7 +36,7 @@ pub mod folio_geometry;
 mod tests_document_pixels;
 pub use folio_edges::{backlit_page, clear_backdrop, detect_pixels as folio_detect_pixels};
 pub use folio_filters::{
-    apply as folio_apply, apply_with_finger_removal as folio_apply_with_finger_removal, no_shadow_classifier_sample as folio_no_shadow_sample,
+    apply as folio_apply, apply_with_finger_removal as folio_apply_with_finger_removal, magic_pro as folio_magic_pro, no_shadow_classifier_sample as folio_no_shadow_sample,
     no_shadow_learned as folio_no_shadow_learned,
 };
 pub mod encode;

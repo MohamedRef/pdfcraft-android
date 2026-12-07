@@ -60,6 +60,32 @@ pub fn no_shadow_classifier_sample(page: &Rgb) -> Vec<u8> {
     shadow_scene::classifier_sample(page.data.as_chunks::<3>().0, w, h)
 }
 
+/// Magic Pro at full strength; `shadow_grey` false keeps the colour noise of shadowed paper as
+/// before #1054 (Scanner testing).
+pub fn magic_pro(page: &Rgb, remove_fingers: bool, shadow_grey: bool) -> Option<Vec<u8>> {
+    let (w, h) = (page.width as usize, page.height as usize);
+    if w == 0 || h == 0 || w.checked_mul(h)?.checked_mul(3)? != page.data.len() {
+        return None;
+    }
+    Some(magic_pro_tone(page, remove_fingers, shadow_grey))
+}
+
+fn magic_pro_tone(page: &Rgb, remove_fingers: bool, shadow_grey: bool) -> Vec<u8> {
+    let (w, h) = (page.width as usize, page.height as usize);
+    // Fill fingers on the photo before the look (#826): whitening removes the skin colour the
+    // search needs. The search itself runs on an evened-out copy, as the earlier scanner's did
+    // (#842); on the photo as it is, nothing was found.
+    let mut cleaned = None;
+    if remove_fingers && w.min(h) >= 224 {
+        let mut copy = page.clone();
+        if crate::defects::remove_fingers_on_photo(&mut copy).filled > 0 {
+            cleaned = Some(copy);
+        }
+    }
+    let source = cleaned.as_ref().map_or(&page.data, |c| &c.data);
+    crate::magic_pro::apply_with(source.as_chunks::<3>().0, w, h, shadow_grey)
+}
+
 pub fn apply(page: &Rgb, look: Look, strength: u8) -> Option<Vec<u8>> {
     apply_with_finger_removal(page, look, strength, true)
 }
@@ -87,20 +113,7 @@ pub fn apply_with_finger_removal(page: &Rgb, look: Look, strength: u8, remove_fi
         Look::Eco => crate::eco::apply(pixels, w, h),
         Look::FastMagicColor => crate::magic_pro::fast_color::apply(pixels, w, h),
         Look::MagicColor => crate::magic_color::apply(pixels, w, h),
-        Look::MagicPro => {
-            // Fill fingers on the photo before the look (#826): whitening removes the skin colour
-            // the search needs. The search itself runs on an evened-out copy, as the earlier
-            // scanner's did (#842); on the photo as it is, nothing was found.
-            let mut cleaned = None;
-            if remove_fingers && w.min(h) >= 224 {
-                let mut copy = page.clone();
-                if crate::defects::remove_fingers_on_photo(&mut copy).filled > 0 {
-                    cleaned = Some(copy);
-                }
-            }
-            let source = cleaned.as_ref().map_or(pixels, |c| c.data.as_chunks::<3>().0);
-            crate::magic_pro::apply(source, w, h)
-        }
+        Look::MagicPro => magic_pro_tone(page, remove_fingers, true),
         Look::ShadowBalance => shadow_scene::render(pixels, w, h),
         Look::NoWatermark => crate::no_watermark::apply(pixels, w, h).0,
         _ => return None,

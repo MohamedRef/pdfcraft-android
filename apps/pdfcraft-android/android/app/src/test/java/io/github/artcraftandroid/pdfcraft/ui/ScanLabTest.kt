@@ -50,6 +50,16 @@ class ScanLabTest {
     }
 
     @Test
+    fun magicProShadowGreyIsOnUnlessSwitchedOff() {
+        // #1054: on by default; text saved before the option existed reads as on
+        assertTrue(ScanLab().magicProShadowGrey)
+        assertTrue(ScanLab.decode("keep=1;magic_pro_finish=1;magic_pro_sharp=1").magicProShadowGrey)
+        val off = ScanLab(magicProShadowGrey = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("magic_pro_shadow_grey"))
+    }
+
+    @Test
     fun filtersOfferNoWatermarkUnlessSwitchedOff() {
         // #1043: on by default; text saved before the option existed reads as on
         assertTrue(ScanLab().noWatermark)
