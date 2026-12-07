@@ -69,7 +69,9 @@ class BackupFolder(private val resolver: ContentResolver, private val tree: Uri)
         } ?: emptyList()
     }
 
+    /** Folder [name] in the tree; the empty name is the picked folder itself (#1069). */
     private fun dir(name: String, create: Boolean): String? {
+        if (name.isEmpty()) return rootId
         children(rootId).firstOrNull { it.second == name }?.let { return it.first }
         if (!create) return null
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
@@ -90,6 +92,18 @@ class BackupFolder(private val resolver: ContentResolver, private val tree: Uri)
             runCatching { DocumentsContract.deleteDocument(resolver, target) }
             throw e
         }
+    }
+
+    /**
+     * Write [file] as [name] into [folder] (made when missing), over the same file when it is
+     * there (#1069 sync): a cloud app sees one file changed, not one removed and a new one made.
+     */
+    fun put(folder: String, name: String, mime: String, file: File) {
+        val dirId = dir(folder, create = true) ?: error("cannot create the folder")
+        val existing = children(dirId).firstOrNull { it.second == name }
+        if (existing == null) { write(folder, name, mime, file); return }
+        val target = DocumentsContract.buildDocumentUriUsingTree(tree, existing.first)
+        resolver.openOutputStream(target, "wt")?.use { out -> file.inputStream().use { it.copyTo(out) } } ?: error("cannot write $name")
     }
 
     /** The files in [folder] (name to size). */

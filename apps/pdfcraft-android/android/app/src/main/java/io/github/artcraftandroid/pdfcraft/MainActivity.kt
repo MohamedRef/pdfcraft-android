@@ -90,6 +90,7 @@ class MainActivity : ComponentActivity() {
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm.home::addLocalFolder) }
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> vm.commenting.onMicPermission(granted) }
     private val pickBackupFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { vm.backups.onBackupFolderPicked(it) }
+    private val pickScanSyncFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { vm.scanShelf.onSyncFolderPicked(it) }
     private val pickCardFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { vm.study.onCardFilePicked(it) }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { vm.study.updateFocusTimer(vm.study.focusTimer) }
 
@@ -271,6 +272,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch { for (u in vm.backups.backupFolderRequests) launchSafely { pickBackupFolder.launch(null) } }
+        lifecycleScope.launch { for (u in vm.scanShelf.syncFolderRequests) launchSafely { pickScanSyncFolder.launch(null) } }
         lifecycleScope.launch { for (u in vm.study.cardImportRequests) launchSafely { pickCardFile.launch(arrayOf("text/plain", "text/csv", "text/comma-separated-values", "text/tab-separated-values")) } }
         lifecycleScope.launch {
             for (u in vm.study.notificationRequests) if (android.os.Build.VERSION.SDK_INT >= 33) launchSafely { notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }

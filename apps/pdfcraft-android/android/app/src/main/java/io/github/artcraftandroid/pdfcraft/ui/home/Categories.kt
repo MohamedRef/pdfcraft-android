@@ -121,12 +121,12 @@ fun CategorySheet(vm: AppViewModel, uri: String, name: String, from: String, onD
 
 /** Add, rename, delete and reorder the categories. */
 @Composable
-fun ManageCategories(vm: AppViewModel, onDismiss: () -> Unit) {
+fun ManageCategories(vm: AppViewModel, title: String? = null, onDismiss: () -> Unit) {
     val c = pdfColors
     val cats = vm.study.libraryData.categories
     var naming by remember { mutableStateOf<Pair<String?, String>?>(null) }
     var deleting by remember { mutableStateOf<DocCategory?>(null) }
-    PdfDialog(onDismiss = onDismiss, title = stringResource(R.string.category_edit), confirm = stringResource(R.string.common_done), onConfirm = onDismiss, dismiss = null) {
+    PdfDialog(onDismiss = onDismiss, title = title ?: stringResource(R.string.category_edit), confirm = stringResource(R.string.common_done), onConfirm = onDismiss, dismiss = null) {
         Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
             for ((i, cat) in cats.withIndex()) {
                 val label = categoryName(cat)
