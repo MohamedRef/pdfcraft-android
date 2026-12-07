@@ -2035,6 +2035,7 @@
     <string name="scan_model_edges">العثور على الصفحة</string>
     <string name="scan_model_flatten">فرد الصفحة</string>
     <string name="scan_model_upright">تعديل اتجاه الصفحات</string>
+    <string name="scan_model_corners">باحث ثانٍ عن الصفحة</string>
     <string name="scan_model_ready">مثبّت</string>
     <string name="scan_model_missing">غير مثبّت</string>
     <string name="scan_model_corrupt">تالف، لا يُستخدم</string>

@@ -117,6 +117,7 @@ internal object FolioRust {
             } finally {
                 if (small !== bitmap) small.recycle()
             }
+            var second = false
             val points = if (preview) {
                 val rgba = ByteArray(pixels.size * 4)
                 for ((i, color) in pixels.withIndex()) {
@@ -130,11 +131,15 @@ internal object FolioRust {
             } else {
                 val rgb = ByteArray(pixels.size * 3)
                 pack(pixels, rgb, 0)
-                io.github.artcraftandroid.pdfcraft.core.folioGalleryCorners(rgb, w.toUInt(), h.toUInt())
+                val secondFinder = io.github.artcraftandroid.pdfcraft.ui.ScanLab.decode(
+                    context.getSharedPreferences("app", android.content.Context.MODE_PRIVATE).getString("scanLab", null)).secondFinder
+                val found = io.github.artcraftandroid.pdfcraft.core.folioGalleryCorners(rgb, w.toUInt(), h.toUInt(), secondFinder)
+                second = found.second
+                found.points
             }
             val corners = points?.takeIf { it.size == 8 }?.toFloatArray()?.takeIf(Images::valid)
             if (!preview) io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Scan,
-                "still_corner_model", "found" to (corners != null), "ms" to (android.os.SystemClock.elapsedRealtime() - start))
+                "still_corner_model", "found" to (corners != null), "second_finder" to (corners != null && second), "ms" to (android.os.SystemClock.elapsedRealtime() - start))
             corners
         } catch (e: Exception) {
             android.util.Log.w("PdfCraftScan", "Page corner model unavailable", e)

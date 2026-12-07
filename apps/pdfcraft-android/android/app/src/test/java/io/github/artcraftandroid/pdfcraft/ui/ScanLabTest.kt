@@ -40,6 +40,15 @@ class ScanLabTest {
     }
 
     @Test
+    fun theSecondFinderIsOnUnlessSwitchedOff() {
+        assertTrue(ScanLab().secondFinder)
+        assertTrue(ScanLab.decode("keep=1;sheet_check=0").secondFinder)
+        val off = ScanLab(secondFinder = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("second_finder"))
+    }
+
+    @Test
     fun magicProSharpIsOnUnlessSwitchedOff() {
         // #1052: on by default; text saved before the option existed reads as on
         assertTrue(ScanLab().magicProSharp)

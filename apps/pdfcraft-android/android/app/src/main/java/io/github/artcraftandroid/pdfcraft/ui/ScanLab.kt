@@ -30,6 +30,8 @@ internal data class ScanLab(
     val editFromViewer: Boolean = true,
     /** Outlines whose four corners land on different sheets of a pile are refused. Off: each corner's surest place, as before. */
     val sheetCheck: Boolean = true,
+    /** A still photo whose page the first page finder misses or is unsure of is shown to a second one (#1055). Off: the first finder only, as before. */
+    val secondFinder: Boolean = true,
     /** Markup's eraser offers "Continue lines and patterns" (#506), the patch fill. Off until judged on real pages. */
     val markupPatch: Boolean = false,
     /** The filter strip offers No Watermark (#1043). Off: hidden, except on a page that already uses it. */
@@ -57,7 +59,7 @@ internal data class ScanLab(
     fun diag(): Array<Pair<String, Any?>> = arrayOf(
         "keep" to keep, "remove_fingers" to removeFingers, "book_gutter" to bookGutter, "line_flatten" to lineFlatten,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds, "use_imported_scan_pack" to useImportedScanPack,
-        "edit_from_viewer" to editFromViewer, "sheet_check" to sheetCheck, "markup_patch" to markupPatch,
+        "edit_from_viewer" to editFromViewer, "sheet_check" to sheetCheck, "second_finder" to secondFinder, "markup_patch" to markupPatch,
         "no_watermark" to noWatermark,
         "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
         "magic_pro_sharp" to magicProSharp,
@@ -75,7 +77,7 @@ internal data class ScanLab(
     fun encode(): String = listOf(
         "keep" to keep, "fingers" to removeFingers, "gutter" to bookGutter, "line_flatten" to lineFlatten,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds, "use_imported_scan_pack" to useImportedScanPack,
-        "edit_viewer" to editFromViewer, "sheet_check" to sheetCheck, "markup_patch" to markupPatch,
+        "edit_viewer" to editFromViewer, "sheet_check" to sheetCheck, "second_finder" to secondFinder, "markup_patch" to markupPatch,
         "no_watermark" to noWatermark,
         "shared_to_document" to sharedToDocument, "magic_pro_finish" to magicProCrisp,
         "magic_pro_sharp" to magicProSharp,
@@ -106,6 +108,7 @@ internal data class ScanLab(
                 useImportedScanPack = on("use_imported_scan_pack", default.useImportedScanPack),
                 editFromViewer = on("edit_viewer", default.editFromViewer),
                 sheetCheck = on("sheet_check", default.sheetCheck),
+                secondFinder = on("second_finder", default.secondFinder),
                 markupPatch = on("markup_patch", default.markupPatch),
                 noWatermark = on("no_watermark", default.noWatermark),
                 markupWatermark = on("markup_watermark", default.markupWatermark),

@@ -41,6 +41,9 @@ pub const FLATTEN: &str = "flatten";
 /// The orientation classifier (#339): PP-LCNet x1.0, text image orientation.
 pub const UPRIGHT: &str = "upright";
 
+/// The second page finder (#1055): DocAligner's lcnet100 corner heat maps.
+pub const ALIGNER: &str = "corners";
+
 /// Every model the scanner can use. `assets/models/ATTRIBUTION.txt` says where each is from.
 pub static MODELS: &[ModelSpec] = &[
     ModelSpec {
@@ -66,6 +69,15 @@ pub static MODELS: &[ModelSpec] = &[
         file: "scan-upright.onnx",
         sha256: "96b65002cc0388d4c0e0c07ac6f3aea045ce8d46c1e3fb9e0242624ad75033fd",
         bytes: 3_439_151,
+        licence: "Apache-2.0",
+        bundled: true,
+        url: "",
+    },
+    ModelSpec {
+        id: ALIGNER,
+        file: "scan-corners.onnx",
+        sha256: "2986407066e95f87eca37b442b5b2a06fbac62957507e555eb81fb8a503bfbc2",
+        bytes: 2_474_761,
         licence: "Apache-2.0",
         bundled: true,
         url: "",

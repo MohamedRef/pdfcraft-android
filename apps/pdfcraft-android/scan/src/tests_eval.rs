@@ -142,18 +142,20 @@ fn the_second_look_takes_the_line_detector_s_page_on_two_drawn_photos() {
     let first = Options { second_look: false, ..second };
     let drawn = |seed, kind| Entry { page: None, ..Entry::from_scene("drawn".into(), &generate(SceneSpec::new(seed, kind, 800, 1066))) };
 
-    // the network finds nothing on this receipt; the line detector's page has its sides on edges
+    // the first network finds nothing on this receipt; since #1055 the second network finds it
+    // (the line detector's page was the only one before), with the second look or without
     let receipt = drawn(74, Kind::Receipt);
     let (without, with) = (measure(&receipt, &first), measure(&receipt, &second));
-    assert!(!without.detected && without.get("iou") < 0.5, "iou {}", without.get("iou"));
-    assert!(with.detected && with.second_look == "taken" && with.get("iou") > 0.99, "{} iou {}", with.second_look, with.get("iou"));
+    assert!(without.detected && without.get("iou") > 0.99, "iou {}", without.get("iou"));
+    assert!(with.detected && with.get("iou") > 0.99, "{} iou {}", with.second_look, with.get("iou"));
     assert_eq!(with.get("no_touch"), 1.0);
-    let stages: Vec<&str> = with.timings.iter().map(|(s, _)| *s).collect();
-    assert_eq!(&stages[..4], ["decode", "detect", "second_look", "refine"]);
 
-    // the network is unsure of this page and a corner is off; the line detector's page replaces it
+    // the first network is unsure of this page and a corner is off, and so is the second
+    // network's page (#1055, which counts as unsure); the line detector's page replaces it
     let desk = drawn(6, Kind::Desk);
     let (without, with) = (measure(&desk, &first), measure(&desk, &second));
     assert!(without.detected && without.get("no_touch") == 0.0, "iou {}", without.get("iou"));
     assert!(with.second_look == "taken" && with.get("no_touch") == 1.0 && with.get("iou") > without.get("iou"), "iou {}", with.get("iou"));
+    let stages: Vec<&str> = with.timings.iter().map(|(s, _)| *s).collect();
+    assert_eq!(&stages[..4], ["decode", "detect", "second_look", "refine"]);
 }

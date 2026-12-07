@@ -53,16 +53,31 @@ pub fn folio_foreground_page(rgb: Vec<u8>, width: u32, height: u32, parent: Vec<
     Vec::new()
 }
 
+/// The page corners found in a still photo, and which network found them, for the log.
+#[derive(uniffi::Record)]
+pub struct GalleryCorners {
+    /// Shares of the width and height, top-left first, clockwise; empty when nothing was found.
+    pub points: Vec<f32>,
+    /// The second page finder (#1055) found them, the first being unsure or finding nothing.
+    pub second: bool,
+}
+
 /// Search a gallery thumbnail using the pinned public corner network and its rotated
-/// still-image passes. An unavailable model or an inconclusive result has no proposal.
+/// still-image passes, and, when `second_finder` and that is unsure, the second page finder
+/// (#1055). An unavailable model or an inconclusive result has no proposal.
 #[uniffi::export]
-pub fn folio_gallery_corners(rgb: Vec<u8>, width: u32, height: u32) -> Vec<f32> {
-    use pdfcraft_scan::detect::{Finder, detect_with};
+pub fn folio_gallery_corners(rgb: Vec<u8>, width: u32, height: u32, second_finder: bool) -> GalleryCorners {
+    use pdfcraft_scan::detect::{CornerRule, Finder, LookOrder, QuadSource, detect_full};
+    let none = GalleryCorners { points: Vec::new(), second: false };
     if width.min(height) < 16 || width.max(height) > 350 || rgb.len() != width as usize * height as usize * 3 {
-        return Vec::new();
+        return none;
     }
     let photo = pdfcraft_scan::Photo { width, height, rgb };
-    detect_with(&photo, Finder::Network).quad.map_or_else(Vec::new, |q| q.to_shares(width, height).to_vec())
+    let found = detect_full(&photo, Finder::Network, CornerRule::default(), LookOrder::Fixed, second_finder);
+    match found.quad {
+        Some(q) => GalleryCorners { points: q.to_shares(width, height).to_vec(), second: found.source == QuadSource::Aligner },
+        None => none,
+    }
 }
 
 #[uniffi::export]
@@ -249,11 +264,12 @@ mod gallery_tests {
                 rgb.extend(if text { [40, 40, 40] } else if page { [242, 242, 238] } else { [63, 94, 108] });
             }
         }
-        let q = folio_gallery_corners(rgb, w as u32, h as u32);
+        let q = folio_gallery_corners(rgb.clone(), w as u32, h as u32, true).points;
+        assert_eq!(folio_gallery_corners(rgb, w as u32, h as u32, false).points, q, "a sure first finder is not asked again");
         let truth = [74. / 320., 18. / 200., 246. / 320., 18. / 200., 246. / 320., 185. / 200., 74. / 320., 185. / 200.];
         assert_eq!(q.len(), 8);
         assert!(q.iter().zip(truth).all(|(actual, expected)| (actual - expected).abs() < 0.025), "{q:?}");
-        assert!(folio_gallery_corners(Vec::new(), 320, 200).is_empty());
+        assert!(folio_gallery_corners(Vec::new(), 320, 200, true).points.is_empty());
     }
 }
 

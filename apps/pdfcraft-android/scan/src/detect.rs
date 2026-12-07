@@ -36,6 +36,8 @@ pub enum QuadSource {
     None,
     /// Folio’s model-free still-image detector.
     ColourLines,
+    /// The second network, DocAligner (#1055), when the first found nothing or was unsure.
+    Aligner,
 }
 
 /// Which detector is asked (#288). The scanner's own choice is [`Finder::Auto`]; the others
@@ -634,9 +636,11 @@ pub const SECOND_LOOK_MOST_SIDES: usize = 2;
 /// Whether the line detector is asked after the network's answer `found`, whose page has
 /// `network_sides` of its sides on edges of the photo (0 without a page): when the network found
 /// nothing, or an unsure page (under 0.7) with at most [`SECOND_LOOK_MOST_SIDES`] sides on edges.
-/// Not after the line detector's own answer (no model file).
+/// Not after the line detector's own answer (no model file). The second network's page (#1055)
+/// counts as unsure whatever its peak: it is only there because the first network was unsure.
 pub fn second_look_wanted(found: &Detection, network_sides: usize) -> bool {
-    found.source != QuadSource::Lines && (found.quad.is_none() || (found.confidence < SURE && network_sides <= SECOND_LOOK_MOST_SIDES))
+    let unsure = found.confidence < SURE || found.source == QuadSource::Aligner;
+    found.source != QuadSource::Lines && (found.quad.is_none() || (unsure && network_sides <= SECOND_LOOK_MOST_SIDES))
 }
 
 /// Whether the line detector's page, with `lines_sides` of its sides on edges of the photo, is
@@ -658,10 +662,59 @@ pub fn detect_by(photo: &Photo, finder: Finder, rule: CornerRule) -> Detection {
 
 /// [`detect_by`], the network's turned looks made in `order` (#785).
 pub fn detect_in_order(photo: &Photo, finder: Finder, rule: CornerRule, order: LookOrder) -> Detection {
+    detect_full(photo, finder, rule, order, true)
+}
+
+/// The second network's page is taken over nothing found when its least sure corner is at least
+/// this sure (#1055). On 160 drawn photos of white paper on a light desk 0.4 and
+/// [`ALIGNER_OVER_UNSURE`] 0.6 found 88 % of pages within IoU 0.9 (78 % without the second
+/// network), with one wrong page; 0.5 and 0.8 found 86 %, 0.3 and 0.5 no more than 0.4 and 0.6.
+pub const ALIGNER_OVER_NOTHING: f32 = 0.4;
+/// ...and over the first network's unsure page when at least this sure.
+pub const ALIGNER_OVER_UNSURE: f32 = 0.6;
+
+/// The first network's answer `found`, or the second network's page (#1055) when the first found
+/// nothing or is unsure and the second is sure enough, makes a page big enough and, unless a
+/// corner is on the photo's border, a sheet of paper.
+pub fn with_second_network(photo: &Photo, found: Detection) -> Detection {
+    if found.source != QuadSource::Model && found.source != QuadSource::None || (found.quad.is_some() && found.confidence >= SURE) {
+        return found;
+    }
+    let least = if found.quad.is_none() { ALIGNER_OVER_NOTHING } else { ALIGNER_OVER_UNSURE };
+    let Some(second) = crate::aligner::look(photo) else { return found };
+    if second.peak < least {
+        return found;
+    }
+    let (w, h) = (f64::from(photo.width), f64::from(photo.height));
+    let Some(quad) = crate::aligner::quad(&second, photo).filter(|q| q.area() >= LEAST_AREA * w * h) else { return found };
+    let fit = sheet_of(&quad, photo.width, photo.height);
+    if fit.is_some_and(|f| f.skew > SKEW_MOST) {
+        return found;
+    }
+    Detection {
+        quad: Some(quad),
+        confidence: second.peak,
+        source: QuadSource::Aligner,
+        angle: 0,
+        passes: found.passes + 1,
+        pick: CornerPick::None,
+        skew: fit.map_or(0.0, |f| f.skew as f32),
+        ..found
+    }
+}
+
+/// [`detect_in_order`]; `second_network` false never asks the second network (#1055).
+pub fn detect_full(photo: &Photo, finder: Finder, rule: CornerRule, order: LookOrder, second_network: bool) -> Detection {
     if photo.width < 16 || photo.height < 16 {
         return Detection::NOTHING;
     }
-    let network = || load(EDGES).and_then(|model| with_model(&model, photo, rule, order));
+    let network = || {
+        let found = load(EDGES).and_then(|model| with_model(&model, photo, rule, order));
+        match found {
+            Some(found) if second_network => Some(with_second_network(photo, found)),
+            other => other,
+        }
+    };
     match finder {
         Finder::Auto => network().unwrap_or_else(|| with_lines(photo)),
         Finder::Network => network().unwrap_or(Detection::NOTHING),

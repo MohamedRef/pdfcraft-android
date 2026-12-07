@@ -2724,6 +2724,7 @@
     <string name="scan_model_edges">Page finder</string>
     <string name="scan_model_flatten">Page flattening</string>
     <string name="scan_model_upright">Turning pages upright</string>
+    <string name="scan_model_corners">Second page finder</string>
     <string name="scan_model_ready">Installed</string>
     <string name="scan_model_missing">Not installed</string>
     <string name="scan_model_corrupt">Damaged, not used</string>
