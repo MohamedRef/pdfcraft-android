@@ -54,6 +54,8 @@ internal data class ScanLab(
     val editText: Boolean = true,
     /** The document grid: a second long press on the one selected page lifts it to drag to a new place (#1057). Off: long press only selects. */
     val gridMove: Boolean = true,
+    /** The scanner's screens move from one to the next: in, back, page to page (#1061). Off: they swap at once, as before. */
+    val screenMotion: Boolean = true,
 ) {
     /** The options as diagnostics fields: short lowercase words, booleans and numbers only. */
     fun diag(): Array<Pair<String, Any?>> = arrayOf(
@@ -68,6 +70,7 @@ internal data class ScanLab(
         "editor_tabs" to editorTabs, "edit_text" to editText,
         "markup_watermark" to markupWatermark,
         "grid_move" to gridMove,
+        "screen_motion" to screenMotion,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -86,6 +89,7 @@ internal data class ScanLab(
         "editor_tabs" to editorTabs, "edit_text" to editText,
         "markup_watermark" to markupWatermark,
         "grid_move" to gridMove,
+        "screen_motion" to screenMotion,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -120,6 +124,7 @@ internal data class ScanLab(
                 editorTabs = on("editor_tabs", default.editorTabs),
                 editText = on("edit_text", default.editText),
                 gridMove = on("grid_move", default.gridMove),
+                screenMotion = on("screen_motion", default.screenMotion),
             )
         }
     }

@@ -64,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.Arrangement
@@ -209,6 +210,56 @@ object PdfMotion {
     const val SHEET_IN_MS = 250
     const val SHEET_OUT_MS = 200
     const val BARS_MS = 300
+    /** A whole screen coming in or going back (#1061). */
+    const val SCREEN_IN_MS = 240
+    const val SCREEN_OUT_MS = 200
+}
+
+/** +1 when screens further in come from the right, -1 in a right-to-left language (Arabic). */
+@Composable
+private fun screenEndSide(): Int =
+    if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1 else 1
+
+/**
+ * A full screen over another, shown while [value] is not null (#1061): it slides a little in from
+ * the end side and fades in, and on closing slides back and fades out, showing the last value it had.
+ * Before this such screens popped in and out at once.
+ */
+@Composable
+fun <T : Any> ScreenOver(value: T?, content: @Composable (T) -> Unit) {
+    val last = remember { arrayOfNulls<Any>(1) }
+    if (value != null) last[0] = value
+    val end = screenEndSide()
+    androidx.compose.animation.AnimatedVisibility(
+        visible = value != null,
+        enter = androidx.compose.animation.slideInHorizontally(tween(PdfMotion.SCREEN_IN_MS, easing = LinearOutSlowInEasing)) { end * it / 10 } +
+            fadeIn(tween(PdfMotion.SCREEN_IN_MS, easing = LinearOutSlowInEasing)),
+        exit = androidx.compose.animation.slideOutHorizontally(tween(PdfMotion.SCREEN_OUT_MS, easing = FastOutLinearInEasing)) { end * it / 10 } +
+            fadeOut(tween(PdfMotion.SCREEN_OUT_MS, easing = FastOutLinearInEasing)),
+    ) {
+        @Suppress("UNCHECKED_CAST")
+        (last[0] as T?)?.let { content(it) }
+    }
+}
+
+/** [ScreenOver] for a screen open while [open] is true. */
+@Composable
+fun ScreenOverWhile(open: Boolean, content: @Composable () -> Unit) = ScreenOver(if (open) Unit else null) { content() }
+
+/**
+ * A screen that takes the place of another (Home and a document, #1061) fades and slides a little
+ * in when it first appears. Only the coming screen moves: the one it replaces is gone already, so
+ * no two documents (or a closed one) are ever drawn together.
+ */
+fun Modifier.screenEntrance(): Modifier = composed {
+    val shown = remember { androidx.compose.animation.core.Animatable(0f) }
+    val end = screenEndSide()
+    LaunchedEffect(Unit) { shown.animateTo(1f, tween(PdfMotion.SCREEN_IN_MS, easing = LinearOutSlowInEasing)) }
+    graphicsLayer {
+        val t = shown.value
+        alpha = t
+        translationX = (1f - t) * end * size.width * 0.05f
+    }
 }
 
 /** An icon button of the bars: a 46 dp target with a 24 dp icon (smaller ones get a 48 dp target), a pressed background when [selected]. */
