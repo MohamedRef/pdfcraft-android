@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The scanner's document grid: drag a page to a new place, and Organize pages (#1057) -->
+<resources>
+    <string name="scan_lab_grid_move">Document grid: hold the selected page again to drag it</string>
+    <string name="scan_grid_page_moved">Page moved to %1$d</string>
+</resources>

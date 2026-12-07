@@ -335,6 +335,52 @@ final class Store extends SQLiteOpenHelper {
     }
   }
 
+  /** Give [doc]'s pages the order of [ids], first to last (#1057); ids not in [doc] are left alone. */
+  void reorder(long doc, List<Long> ids) {
+    SQLiteDatabase db = getWritableDatabase();
+    db.beginTransaction();
+    try {
+      for (int i = 0; i < ids.size(); i++)
+        db.execSQL("UPDATE pages SET ord=? WHERE id=? AND doc=?", new Object[] {i, ids.get(i), doc});
+      touch(doc);
+      db.setTransactionSuccessful();
+    } finally {
+      db.endTransaction();
+    }
+  }
+
+  /**
+   * A copy of page [p] with its own photo, everything it has (crop, filter, markup, text, title),
+   * placed right after it (#1057). Returns the copy's id.
+   */
+  long duplicate(Page p) throws java.io.IOException {
+    String ext = p.file.lastIndexOf('.') >= 0 ? p.file.substring(p.file.lastIndexOf('.')) : "";
+    String name = "copy-" + UUID.randomUUID() + ext;
+    File copy = new File(photos, name);
+    java.nio.file.Files.copy(new File(photos, p.file).toPath(), copy.toPath());
+    SQLiteDatabase db = getWritableDatabase();
+    db.beginTransaction();
+    try {
+      db.execSQL("UPDATE pages SET ord=ord+1 WHERE doc=? AND ord>?", new Object[] {p.doc, p.ord});
+      db.execSQL(
+          "INSERT INTO pages(doc,file,ord,turns,filter,corners,ocr,brightness,contrast,sharpness,ink,ocr_layout,curved_crop,batch_render,magic_options,title)"
+              + " SELECT doc,?,ord+1,turns,filter,corners,ocr,brightness,contrast,sharpness,ink,ocr_layout,curved_crop,batch_render,magic_options,title FROM pages WHERE id=?",
+          new Object[] {name, p.id});
+      long id;
+      try (Cursor c = db.rawQuery("SELECT id FROM pages WHERE file=?", new String[] {name})) {
+        id = c.moveToFirst() ? c.getLong(0) : 0;
+      }
+      touch(p.doc);
+      db.setTransactionSuccessful();
+      return id;
+    } catch (RuntimeException e) {
+      copy.delete();
+      throw e;
+    } finally {
+      db.endTransaction();
+    }
+  }
+
   void replace(Page p, String file) {
     getWritableDatabase()
         .execSQL(

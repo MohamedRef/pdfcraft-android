@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The scanner's document grid: drag a page to a new place, and Organize pages (#1057) -->
+<resources>
+    <string name="scan_lab_grid_move">شبكة المستند: اضغط مطولًا على الصفحة المحددة مرة أخرى لسحبها</string>
+    <string name="scan_grid_page_moved">تم نقل الصفحة إلى %1$d</string>
+</resources>

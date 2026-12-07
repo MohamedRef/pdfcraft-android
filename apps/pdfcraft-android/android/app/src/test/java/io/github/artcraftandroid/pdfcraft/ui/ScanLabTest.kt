@@ -126,4 +126,14 @@ class ScanLabTest {
         assertEquals("keep", old.diag().first().first)
         assertTrue(old.json().getBoolean("keep"))
     }
+
+    @Test
+    fun theGridOffersDraggingAPageUnlessSwitchedOff() {
+        // #1057: on by default; text saved before the option existed reads as on
+        assertTrue(ScanLab().gridMove)
+        assertTrue(ScanLab.decode("keep=1").gridMove)
+        val off = ScanLab(gridMove = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("grid_move"))
+    }
 }
