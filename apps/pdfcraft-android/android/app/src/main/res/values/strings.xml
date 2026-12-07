@@ -2771,4 +2771,25 @@
     <string name="sheet_reading_colors_warm">Warm screen</string>
     <string name="sheet_reading_colors_sepia">Sepia</string>
     <string name="sheet_reading_colors_soft_dark">Dark gray</string>
+    <!-- Scanner folders and optional sync (#1069) -->
+    <string name="scan_folder_label">Folder</string>
+    <string name="scan_folder_none">Not in a folder</string>
+    <string name="scan_folders_edit">Edit folders</string>
+    <string name="scan_folders_shared">The same folders as the categories on Home.</string>
+    <string name="scan_options">Folder and sync</string>
+    <string name="scan_sync_title">Sync scans</string>
+    <string name="scan_sync_off">Off</string>
+    <string name="scan_sync_summary">To %1$s · %2$s</string>
+    <string name="scan_sync_never">not synced yet</string>
+    <string name="scan_sync_syncing">Syncing…</string>
+    <string name="scan_sync_failed">%1$d not copied. Tap Sync now to try again.</string>
+    <string name="scan_sync_body">Keeps a PDF of each scan in a folder you pick. Pick a folder of Dropbox, OneDrive, Nextcloud or another app on your phone to keep them in its cloud. Each folder here gets its own folder there; scans not in a folder go in the folder itself.</string>
+    <string name="scan_sync_new">Sync new scans</string>
+    <string name="scan_sync_now">Sync now</string>
+    <string name="scan_sync_change_folder">Change folder</string>
+    <string name="scan_sync_file">Sync this file</string>
+    <string name="scan_sync_kept_note">Copies already in the sync folder stay there.</string>
+    <string name="scan_sync_turn_on_first">Turn on Sync scans to keep a copy of this file in a folder you pick.</string>
+    <string name="scan_sync_state_synced">Synced</string>
+    <string name="scan_sync_state_waiting">Waiting to sync</string>
 </resources>

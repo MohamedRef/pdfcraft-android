@@ -68,6 +68,9 @@ internal fun ScannerTab(vm: AppViewModel) {
     var query by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val thumbnailGate = remember { Semaphore(1) }
+    var folderFilter by remember { mutableStateOf<ScanFolderFilter>(ScanFolderFilter.All) }
+    var syncSheet by remember { mutableStateOf(false) }
+    var placeOf by remember { mutableStateOf<ScanArchive.Entry?>(null) }
     fun refresh() {
         scope.launch {
             entries = withContext(Dispatchers.IO) { ScanArchive.entries(context.applicationContext) }
@@ -82,6 +85,8 @@ internal fun ScannerTab(vm: AppViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 refresh()
+                // a scan made or changed since: its copy is written now (#1069)
+                vm.scanShelf.syncNow("tab")
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -110,6 +115,7 @@ internal fun ScannerTab(vm: AppViewModel) {
                     ScannerAction(LucideIcons.FolderOpen, stringResource(R.string.scanner_import_files), c.surface, false, Modifier.weight(1f)) { launchScanner(ScanActivity.ACTION_FILES) }
                 }
                 ScannerAction(LucideIcons.Settings2, stringResource(R.string.scanner_settings), c.surface, false) { launchScanner(ScanActivity.ACTION_SETTINGS) }
+                ScanSyncRow(vm) { syncSheet = true }
             }
         }
         item {
@@ -127,7 +133,16 @@ internal fun ScannerTab(vm: AppViewModel) {
             )
         }
         val needle = query.trim()
-        val filteredEntries = entries.filter { needle.isEmpty() || it.title.contains(needle, ignoreCase = true) }
+        val shelf = vm.scanShelf
+        val used = entries.map { shelf.folderOf(it.id) }.toSet()
+        if (entries.isNotEmpty()) item { ScanFolderChips(vm, used, folderFilter) { folderFilter = it } }
+        val filteredEntries = entries.filter { e ->
+            (needle.isEmpty() || e.title.contains(needle, ignoreCase = true)) && when (val f = folderFilter) {
+                ScanFolderFilter.All -> true
+                ScanFolderFilter.None -> shelf.folderOf(e.id) == null
+                is ScanFolderFilter.In -> shelf.folderOf(e.id) == f.id
+            }
+        }
         if (loaded && filteredEntries.isEmpty()) {
             item {
                 Text(stringResource(R.string.scanner_archive_empty), color = c.textSecondary, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp))
@@ -156,12 +171,24 @@ internal fun ScannerTab(vm: AppViewModel) {
                 Column(Modifier.weight(1f).padding(start = 13.dp)) {
                     Text(entry.title.takeIf { it.isNotBlank() } ?: stringResource(R.string.scanner_untitled), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(3.dp))
-                    Text(pluralStringResource(R.plurals.scanner_page_count, entry.pageCount, entry.pageCount) + " · " + updated, color = c.textSecondary, fontSize = 12.sp, maxLines = 1)
+                    val folder = shelf.folderOf(entry.id)?.let { id -> vm.study.libraryData.categories.firstOrNull { it.id == id } }
+                    val line = pluralStringResource(R.plurals.scanner_page_count, entry.pageCount, entry.pageCount) + " · " + updated
+                    Text(if (folder != null) categoryName(folder) + " · " + line else line, color = c.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Icon(LucideIcons.ChevronRight, null, tint = c.icon, modifier = Modifier.size(18.dp))
+                if (shelf.syncTree != null && shelf.data.syncs(entry.id) && entry.pageCount > 0) {
+                    val synced = shelf.data.place(entry.id).let { it.syncedName != null && it.syncedAt >= entry.updatedMillis }
+                    Icon(
+                        if (synced) LucideIcons.Cloud else LucideIcons.CloudUpload,
+                        stringResource(if (synced) R.string.scan_sync_state_synced else R.string.scan_sync_state_waiting),
+                        tint = c.textSecondary, modifier = Modifier.padding(start = 6.dp).size(16.dp),
+                    )
+                }
+                io.github.artcraftandroid.pdfcraft.ui.BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.scan_options), { placeOf = entry }, size = 40.dp, iconSize = 20.dp)
             }
         }
     }
+    if (syncSheet) ScanSyncSheet(vm) { syncSheet = false }
+    placeOf?.let { e -> ScanPlaceSheet(vm, e.id, e.title.takeIf { it.isNotBlank() } ?: stringResource(R.string.scanner_untitled)) { placeOf = null } }
 }
 
 @Composable

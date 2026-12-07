@@ -48,6 +48,22 @@ public final class ScanArchive {
     }
   }
 
+  /**
+   * Write draft [id] as a PDF into [out] (#1069 sync): the same writer and original size as Save,
+   * with the draft link (#877). False when the draft has no pages. Call off the UI thread.
+   */
+  public static boolean writePdf(Context context, long id, java.io.OutputStream out) throws IOException {
+    try (Store store = new Store(context.getApplicationContext())) {
+      List<Store.Page> pages = store.pages(id);
+      if (pages.isEmpty()) return false;
+      ScanFilters.initialize(store.context);
+      SuppliedPro.initialize(store.context);
+      SuppliedClassic.initialize(store.context);
+      Images.pdf(store, pages, out);
+      return true;
+    }
+  }
+
   public static final class Entry {
     private final Store.Doc document;
 

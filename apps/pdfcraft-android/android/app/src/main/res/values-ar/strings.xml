@@ -2407,4 +2407,25 @@
     <string name="sheet_reading_colors_warm">الوضع الدافئ</string>
     <string name="sheet_reading_colors_sepia">بني فاتح</string>
     <string name="sheet_reading_colors_soft_dark">رمادي داكن</string>
+    <!-- Scanner folders and optional sync (#1069) -->
+    <string name="scan_folder_label">الفولدر</string>
+    <string name="scan_folder_none">مش في فولدر</string>
+    <string name="scan_folders_edit">تعديل الفولدرات</string>
+    <string name="scan_folders_shared">نفس الفولدرات اللي هي التصنيفات في الرئيسية.</string>
+    <string name="scan_options">الفولدر والمزامنة</string>
+    <string name="scan_sync_title">مزامنة المسح</string>
+    <string name="scan_sync_off">مقفولة</string>
+    <string name="scan_sync_summary">على %1$s · %2$s</string>
+    <string name="scan_sync_never">لسه متزامنتش</string>
+    <string name="scan_sync_syncing">بيزامن…</string>
+    <string name="scan_sync_failed">%1$d متنسخوش. دوس زامن دلوقتي وجرب تاني.</string>
+    <string name="scan_sync_body">بيحفظ نسخة PDF من كل مسح في فولدر انت بتختاره. اختار فولدر من Dropbox أو OneDrive أو Nextcloud أو أي تطبيق تاني على موبايلك علشان يتحفظوا على السحابة بتاعته. كل فولدر هنا ليه فولدر هناك؛ والمسح اللي مش في فولدر بيتحط في الفولدر نفسه.</string>
+    <string name="scan_sync_new">زامن المسح الجديد</string>
+    <string name="scan_sync_now">زامن دلوقتي</string>
+    <string name="scan_sync_change_folder">غيّر الفولدر</string>
+    <string name="scan_sync_file">زامن الملف ده</string>
+    <string name="scan_sync_kept_note">النسخ اللي في فولدر المزامنة بتفضل موجودة.</string>
+    <string name="scan_sync_turn_on_first">شغّل مزامنة المسح علشان تحتفظ بنسخة من الملف ده في فولدر تختاره.</string>
+    <string name="scan_sync_state_synced">متزامن</string>
+    <string name="scan_sync_state_waiting">مستني المزامنة</string>
 </resources>

@@ -2247,6 +2247,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     val backups = BackupController(this)
 
+    // ---- Scanned documents' folders and optional sync (#1069): see ScanShelfController ----
+
+    val scanShelf = ScanShelfController(this)
+
     // ---- The scanner's testing options and scans kept for testing (#288): see ScanLabController ----
 
     internal val scanLab = ScanLabController(this)
