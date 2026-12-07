@@ -92,6 +92,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_editor_tabs, o.editorTabs) { lab.update(o.copy(editorTabs = it)) }
     // Edit Text on the page (#1043)
     Sw(R.string.scan_lab_edit_text, o.editText) { lab.update(o.copy(editText = it)) }
+    // drag the one selected page in the document grid to reorder it (#1057)
+    Sw(R.string.scan_lab_grid_move, o.gridMove) { lab.update(o.copy(gridMove = it)) }
 
     SettingsHeader(stringResource(R.string.scan_lab_group_camera))
     Sw(R.string.scan_lab_capture_card, o.captureCard) { lab.update(o.copy(captureCard = it)) }
