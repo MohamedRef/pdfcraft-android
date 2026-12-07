@@ -143,9 +143,13 @@ class ScanShelfController internal constructor(private val vm: AppViewModel) {
                     scans = drafts.size
                     // read from the file: the screen's copy may not be loaded yet
                     val cats = vm.study.library.load().categories
-                    val plan = ScanSync.plan(drafts, store.load()) { folderDiskName(cats, it) }
-                    if (plan.removals.isEmpty() && plan.copies.isEmpty()) return@withContext
                     val folder = BackupFolder(app.contentResolver, tree)
+                    // the files already there, so a file the person put there is never written over
+                    val listed = HashMap<String, Set<String>>()
+                    val plan = ScanSync.plan(drafts, store.load(), { folderDiskName(cats, it) }) { dir ->
+                        listed.getOrPut(dir) { folder.list(dir).keys.map { it.lowercase() }.toSet() }
+                    }
+                    if (plan.removals.isEmpty() && plan.copies.isEmpty()) return@withContext
                     for ((dir, name) in plan.removals) if (runCatching { folder.delete(dir, listOf(name)) }.isSuccess) removed++
                     val tmpDir = File(app.cacheDir, "scan-sync").apply { mkdirs() }
                     for (copy in plan.copies) {

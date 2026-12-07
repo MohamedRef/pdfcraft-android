@@ -93,17 +93,36 @@ object ScanSync {
      * The copies to write now. [folderName] gives a folder id's name on disk (null when the
      * folder is gone: the scan goes in the picked folder itself). A scan is written when it is
      * synced, has pages, and changed, was renamed or moved since its last copy. Two scans with
-     * the same title in one folder get the newer's id after the name, so neither overwrites the other.
+     * the same title in one folder get the newer's number after the name, so neither overwrites
+     * the other. A name already in the folder that no scan's copy holds is someone else's file
+     * and is never written over: the next number is used. [existing] lists a folder's file names
+     * (lower case); it is asked only when a name is not already one of our copies.
      */
-    fun plan(drafts: List<ScanDraft>, data: ScanShelfData, folderName: (String) -> String?): ScanSyncPlan {
+    fun plan(
+        drafts: List<ScanDraft>, data: ScanShelfData, folderName: (String) -> String?,
+        existing: (String) -> Set<String> = { emptySet() },
+    ): ScanSyncPlan {
         val wanted = drafts.filter { it.pages > 0 && data.syncs(it.id) }
+        val owned = data.places.values.mapNotNull { p -> p.syncedName?.let { (p.syncedFolder ?: "") to it.lowercase() } }.toSet()
         val target = HashMap<Long, Pair<String, String>>()
+        val used = HashSet<Pair<String, String>>()
         val byPlace = wanted.groupBy { d -> (data.folderOf(d.id)?.let(folderName)?.let(BackupNames::base) ?: "") to BackupNames.base(d.title.ifBlank { "Scan" }).lowercase() }
         for ((key, same) in byPlace) {
+            val folder = key.first
             // the oldest keeps the plain name: the copy people already have stays where it is
-            for ((i, d) in same.sortedBy { it.id }.withIndex()) {
+            for (d in same.sortedBy { it.id }) {
                 val base = BackupNames.base(d.title.ifBlank { "Scan" })
-                target[d.id] = key.first to (if (i == 0) "$base.pdf" else "$base ($i).pdf")
+                var i = 0
+                while (true) {
+                    val name = if (i == 0) "$base.pdf" else "$base ($i).pdf"
+                    val k = folder to name.lowercase()
+                    i++
+                    if (k in used) continue
+                    if (k !in owned && k.second in existing(folder)) continue
+                    used += k
+                    target[d.id] = folder to name
+                    break
+                }
             }
         }
         val taken = target.values.map { (f, n) -> f to n.lowercase() }.toSet()

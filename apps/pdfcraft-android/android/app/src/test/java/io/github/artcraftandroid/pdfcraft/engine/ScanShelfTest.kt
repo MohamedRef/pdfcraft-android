@@ -8,7 +8,7 @@ import org.junit.Test
 /** Scan folders and sync (#1069): what a sync writes and removes, and the file round trip. */
 class ScanShelfTest {
     private val names = mapOf("work" to "Work", "personal" to "Personal documents")
-    private fun plan(drafts: List<ScanDraft>, data: ScanShelfData) = ScanSync.plan(drafts, data) { names[it] }
+    private fun plan(drafts: List<ScanDraft>, data: ScanShelfData) = ScanSync.plan(drafts, data, { names[it] })
 
     @Test fun syncedScansAreWrittenIntoTheirFolders() {
         val data = ScanShelfData().withPlace(1) { it.copy(folder = "work") }
@@ -62,6 +62,19 @@ class ScanShelfTest {
     @Test fun namesAFileSystemRefusesAreCleaned() {
         assertEquals("a_b.pdf", plan(listOf(ScanDraft(1, "a/b", 10, 1)), ScanShelfData()).copies.single().name)
         assertEquals("Scan.pdf", plan(listOf(ScanDraft(1, "  ", 10, 1)), ScanShelfData()).copies.single().name)
+    }
+
+    @Test fun aFileThePersonPutInTheFolderIsNeverWrittenOver() {
+        // "Contract.pdf" is already in Work and is not one of our copies
+        val data = ScanShelfData().withPlace(1) { it.copy(folder = "work") }
+        val p = ScanSync.plan(listOf(ScanDraft(1, "Contract", 10, 1)), data, { names[it] }) { if (it == "Work") setOf("contract.pdf", "contract (1).pdf") else emptySet() }
+        assertEquals("Contract (2).pdf", p.copies.single().name)
+    }
+
+    @Test fun ourOwnCopyIsWrittenOverWithoutListingTheFolder() {
+        val data = ScanShelfData().withPlace(1) { it.copy(folder = "work", syncedFolder = "Work", syncedName = "Contract.pdf", syncedAt = 5) }
+        val p = ScanSync.plan(listOf(ScanDraft(1, "Contract", 10, 1)), data, { names[it] }) { error("listed a folder for our own copy") }
+        assertEquals(ScanCopy(1, "Work", "Contract.pdf", 10), p.copies.single())
     }
 
     @Test fun jsonRoundTripKeepsEveryChoice() {
