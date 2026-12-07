@@ -147,6 +147,7 @@ final class DocumentSurface {
     a.theme.bars(a.getWindow());
     container = a.col();
     container.setBackgroundColor(SURFACE);
+    a.screen("document:" + a.docTab, 1, -1);
     a.setContentView(container);
     head = new LinearLayout(a);
     head.setGravity(Gravity.CENTER_VERTICAL);
@@ -561,18 +562,55 @@ final class DocumentSurface {
   private void moveTo(int i) {
     if (i < 0 || i >= pages.size() || i == moveAt) return;
     List<Store.Page> next = PageOrder.moved(pages, moveAt, i);
-    pages.clear();
-    pages.addAll(next);
-    moveAt = i;
-    ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
+    glide(() -> {
+      pages.clear();
+      pages.addAll(next);
+      moveAt = i;
+      ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
+    });
+  }
+
+  static final long GLIDE_MS = 180;
+
+  /**
+   * Runs [change] (a new order in the grid) with every page on screen gliding from where it was
+   * to its new place, instead of jumping there (owner, 2026-12-07). Pages are matched by id.
+   */
+  private void glide(Runnable change) {
+    Map<Long, float[]> before = new HashMap<>();
+    int first = list.getFirstVisiblePosition();
+    for (int c = 0; c < list.getChildCount(); c++) {
+      View v = list.getChildAt(c);
+      before.put(list.getItemIdAtPosition(first + c), new float[] {v.getLeft() + v.getTranslationX(), v.getTop() + v.getTranslationY()});
+    }
+    change.run();
+    list.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+      @Override public boolean onPreDraw() {
+        list.getViewTreeObserver().removeOnPreDrawListener(this);
+        int top = list.getFirstVisiblePosition();
+        for (int c = 0; c < list.getChildCount(); c++) {
+          View v = list.getChildAt(c);
+          v.animate().cancel();
+          float[] was = before.get(list.getItemIdAtPosition(top + c));
+          if (was == null) {
+            v.setTranslationX(0);
+            v.setTranslationY(0);
+            continue;
+          }
+          v.setTranslationX(was[0] - v.getLeft());
+          v.setTranslationY(was[1] - v.getTop());
+          v.animate().translationX(0).translationY(0).setDuration(GLIDE_MS)
+              .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
+        return true;
+      }
+    });
   }
 
   /** Let go: the new order is saved at once ([keep]), or a cancelled move puts the page back. */
   private void dropMove(boolean keep) {
-    if (ghost != null) {
-      list.getOverlay().remove(ghost);
-      ghost = null;
-    }
+    if (ghost != null) settle(ghost, keep ? moveAt : -1);
+    ghost = null;
     int from = moveFrom, to = moveAt;
     moveFrom = moveAt = -1;
     if (!keep && from != to) {
@@ -584,7 +622,41 @@ final class DocumentSurface {
       PageOrder.logMoved(from, to, pages.size(), android.os.SystemClock.uptimeMillis() - moveStarted);
       list.announceForAccessibility(a.getString(R.string.scan_grid_page_moved, to + 1));
     }
-    ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
+    // through glide, so a tile still sliding keeps sliding from where it is drawn now, and ends
+    // at its laid-out place together with the settling picture (Gitar review on #1063)
+    glide(() -> ((BaseAdapter) list.getAdapter()).notifyDataSetChanged());
+  }
+
+  /**
+   * The lifted picture glides down into page [at]'s tile and then goes, so the drop is seen
+   * rather than the picture vanishing; with no tile on screen (or a cancel) it goes at once.
+   */
+  private void settle(android.graphics.drawable.BitmapDrawable picture, int at) {
+    View slot = at < 0 ? null : list.getChildAt(at - list.getFirstVisiblePosition());
+    if (slot == null) {
+      list.getOverlay().remove(picture);
+      return;
+    }
+    Rect from = new Rect(picture.getBounds());
+    Rect to = new Rect(slot.getLeft(), slot.getTop(), slot.getRight(), slot.getBottom());
+    android.animation.ValueAnimator settle = android.animation.ValueAnimator.ofFloat(0f, 1f);
+    settle.setDuration(GLIDE_MS);
+    settle.setInterpolator(new android.view.animation.DecelerateInterpolator());
+    settle.addUpdateListener(an -> {
+      float f = (float) an.getAnimatedValue();
+      picture.setBounds(
+          (int) (from.left + (to.left - from.left) * f), (int) (from.top + (to.top - from.top) * f),
+          (int) (from.right + (to.right - from.right) * f), (int) (from.bottom + (to.bottom - from.bottom) * f));
+      picture.setAlpha((int) (230 + 25 * f));
+      list.invalidate();
+    });
+    settle.addListener(new android.animation.AnimatorListenerAdapter() {
+      @Override public void onAnimationEnd(android.animation.Animator an) {
+        list.getOverlay().remove(picture);
+        list.invalidate();
+      }
+    });
+    settle.start();
   }
 
   /** Save the grid's order as the document's, and number the pages 0, 1, 2... as saved. */

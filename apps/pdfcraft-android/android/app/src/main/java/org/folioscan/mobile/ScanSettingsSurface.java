@@ -19,6 +19,7 @@ final class ScanSettingsSurface {
     a.theme.bars(a.getWindow());
     LinearLayout frame = a.col();
     frame.setBackgroundColor(a.theme.surface);
+    a.screen("settings", 1, -1);
     a.setContentView(frame);
     LinearLayout bar = a.row(frame);
     TextView back = a.text("←", 24, a.theme.ink, false);

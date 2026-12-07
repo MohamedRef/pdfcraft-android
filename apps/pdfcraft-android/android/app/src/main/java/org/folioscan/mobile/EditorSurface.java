@@ -337,6 +337,7 @@ final class EditorSurface {
     a.getWindow().getDecorView().setSystemUiVisibility(0);
     layout = a.col();
     layout.setBackgroundColor(0xff000000);
+    a.screen("editor:" + screen, screen == EDIT ? 2 : 3, index);
     a.setContentView(layout);
     LinearLayout top = line(DARK);
     layout.addView(top, new LinearLayout.LayoutParams(-1, dp(56)));
