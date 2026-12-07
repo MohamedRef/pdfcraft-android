@@ -324,3 +324,70 @@ fn portable_magic_pro_does_not_colour_the_noise_of_shadowed_paper() {
     let text = at(120, 121);
     assert!(text.iter().all(|&v| v < 90), "text {text:?}");
 }
+
+/// #1066: a sheet held over sand in the sun. The light bounced off the sand tints the paper
+/// warm along the bottom (Cr about 11 over the page's paper, the owner's photo), and a thumb
+/// tip comes over that edge. Against the whole page's paper the warm paper passed for skin and
+/// joined the thumb into one region along the edge, too wide for a finger, so 2026.12.6 logged
+/// found=0 and the thumb stayed. Read against the paper beside it, the thumb alone is found and
+/// filled, and the warm paper is not.
+#[test]
+fn a_thumb_on_paper_warmed_by_sunlit_sand_is_found_and_filled() {
+    const W: u32 = 1100;
+    const H: u32 = 1540;
+    // warmth rises over the bottom 40 % of the page, to +20 red and -16 blue at the edge
+    let warm = |y: u32| ((y as f32 / H as f32 - 0.6) / 0.4).clamp(0.0, 1.0);
+    let paper = |y: u32| {
+        let t = warm(y);
+        [(196.0 + 20.0 * t) as u8, 193, (186.0 - 16.0 * t) as u8]
+    };
+    let mut data = vec![0u8; (W * H * 3) as usize];
+    for y in 0..H {
+        for x in 0..W {
+            let i = ((y * W + x) * 3) as usize;
+            data[i..i + 3].copy_from_slice(&paper(y));
+        }
+    }
+    // a table's frame and lines of print above the bottom margin
+    for line in 0..16u32 {
+        let y0 = 150 + line * 75;
+        for yy in y0..y0 + 6 {
+            for x in 120..980 {
+                if (x / 9) % 3 == 0 { continue; }
+                let i = ((yy * W + x) * 3) as usize;
+                data[i..i + 3].copy_from_slice(&[40, 38, 36]);
+            }
+        }
+    }
+    for yy in H - 150..H - 144 {
+        for x in 100..1000 {
+            let i = ((yy * W + x) * 3) as usize;
+            data[i..i + 3].copy_from_slice(&[30, 29, 28]);
+        }
+    }
+    // the thumb tip: 16 % of the short side wide, 120 px deep, in the photo's own skin colour
+    let (cx, a, b) = (330f32, 88f32, 120f32);
+    for y in H - 120..H {
+        for x in 240..420 {
+            let (dx, dy) = ((x as f32 - cx) / a, (H - y) as f32 / b);
+            if dx * dx + dy * dy > 1.0 { continue; }
+            let shade = 1.0 - 0.18 * dx * dx;
+            let i = ((y * W + x) * 3) as usize;
+            data[i..i + 3].copy_from_slice(&[(186.0 * shade) as u8, (134.0 * shade) as u8, (106.0 * shade) as u8]);
+        }
+    }
+    let page = Rgb { width: W, height: H, data };
+    let mut fixed = page.clone();
+    let fill = crate::defects::remove_fingers_on_photo(&mut fixed);
+    assert_eq!((fill.found, fill.filled), (1, 1), "{fill:?}");
+    let reddish = |img: &[u8], x0: u32, x1: u32, y0: u32, y1: u32| {
+        (y0..y1).flat_map(|y| (x0..x1).map(move |x| ((y * W + x) * 3) as usize)).filter(|&i| i32::from(img[i]) - i32::from(img[i + 2]) > 55).count()
+    };
+    assert!(reddish(&page.data, 290, 370, H - 90, H - 5) > 5000);
+    assert_eq!(reddish(&fixed.data, 290, 370, H - 90, H - 5), 0);
+    // the warm paper away from the thumb and the print are left as they were
+    for (x, y) in [(800, H - 20), (60, H - 20), (900, H / 2), (500, 152)] {
+        let i = ((y * W + x) * 3) as usize;
+        assert_eq!(fixed.data[i..i + 3], page.data[i..i + 3], "({x}, {y})");
+    }
+}

@@ -912,17 +912,88 @@ fn even_lit(work: &Work) -> Rgb {
         }
     }
     let flat = f64::from(luma(paper).max(1.0));
+    let lit = |x: usize, y: usize| coef.map_or(flat, |c| c.iter().zip(&terms(x, y)).map(|(a, b)| a * b).sum::<f64>()).max(8.0);
+    let tint = paper_tint(work, paper, &lit, &terms);
     let mut data = Vec::with_capacity(w * h * 3);
     for y in 0..h {
         for x in 0..w {
-            let surface = coef.map_or(flat, |c| c.iter().zip(&terms(x, y)).map(|(a, b)| a * b).sum::<f64>()).max(8.0);
-            let k = f64::from(EVEN_PAPER) / surface;
-            for v in work.rgb[y * w + x] {
-                data.push((f64::from(v) * k).round().clamp(0.0, 255.0) as u8);
+            let k = f64::from(EVEN_PAPER) / lit(x, y);
+            let [r, g, b] = work.rgb[y * w + x];
+            // the paper's own tint here taken off, so the skin test reads every part of the page
+            // against the paper beside it (luminance unchanged)
+            let (db, dr) = tint.map_or((0.0, 0.0), |(cb, cr)| {
+                let t = terms(x, y);
+                let at = |c: &[f64; 6]| c.iter().zip(&t).map(|(a, b)| a * b).sum::<f64>();
+                (at(&cb) - f64::from(chroma(paper).0), at(&cr) - f64::from(chroma(paper).1))
+            });
+            let (r, b) = (f64::from(r) - dr / 0.713, f64::from(b) - db / 0.564);
+            let g = f64::from(g) + (0.299 * dr / 0.713 + 0.114 * db / 0.564) / 0.587;
+            for v in [r, g, b] {
+                data.push((v * k).round().clamp(0.0, 255.0) as u8);
             }
         }
     }
     Rgb { width: w as u32, height: h as u32, data }
+}
+
+/// How far a part of the paper's colour may lean from the page's paper and still be fitted as
+/// paper: sunlight off sand or a warm lamp on one side gives it about 11 (#1066), a thumb 28.
+const TINT_REACH: f32 = 18.0;
+/// After the first fit, a pixel this far from it is something on the paper, not the paper.
+const TINT_KEEP: f64 = 6.0;
+
+/// The paper's tint across the page (#1066): quadratic surfaces of Cb and Cr fitted to the pixels
+/// as bright as the paper there (`lit`) and within [`TINT_REACH`] of the page's paper colour,
+/// refitted twice without what lies more than [`TINT_KEEP`] off. A sheet lit by sun bounced off
+/// sand is warm along one edge; against the whole page's paper that warm paper passed for skin and
+/// joined a thumb into one region too wide to be a finger, so the thumb stayed.
+fn paper_tint(
+    work: &Work,
+    paper: [f32; 3],
+    lit: &dyn Fn(usize, usize) -> f64,
+    terms: &dyn Fn(usize, usize) -> [f64; 6],
+) -> Option<([f64; 6], [f64; 6])> {
+    let (w, h) = (work.w, work.h);
+    let (pb, pr) = chroma(paper);
+    let step = (w.max(h) / 200).max(1);
+    let mut fit: Option<([f64; 6], [f64; 6])> = None;
+    for _ in 0..3 {
+        let mut ata = [[0f64; 6]; 6];
+        let (mut atb, mut atr) = ([0f64; 6], [0f64; 6]);
+        let mut n = 0usize;
+        for y in (0..h).step_by(step) {
+            for x in (0..w).step_by(step) {
+                let c = work.rgb[y * w + x];
+                if f64::from(luma(c)) < 0.85 * lit(x, y) {
+                    continue;
+                }
+                let (cb, cr) = chroma(c);
+                if (cb - pb).abs() > TINT_REACH || (cr - pr).abs() > TINT_REACH {
+                    continue;
+                }
+                let t = terms(x, y);
+                if let Some((fb, fr)) = fit {
+                    let at = |f: &[f64; 6]| f.iter().zip(&t).map(|(a, b)| a * b).sum::<f64>();
+                    if (f64::from(cb) - at(&fb)).abs() > TINT_KEEP || (f64::from(cr) - at(&fr)).abs() > TINT_KEEP {
+                        continue;
+                    }
+                }
+                for r in 0..6 {
+                    atb[r] += t[r] * f64::from(cb);
+                    atr[r] += t[r] * f64::from(cr);
+                    for k in 0..6 {
+                        ata[r][k] += t[r] * t[k];
+                    }
+                }
+                n += 1;
+            }
+        }
+        if n < 50 {
+            break;
+        }
+        fit = Some((solve6(ata, atb)?, solve6(ata, atr)?));
+    }
+    fit
 }
 
 /// Gaussian elimination with partial pivoting for the 6×6 normal equations of [`even_lit`].
