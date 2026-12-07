@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The scanner's screens move from one to the next (#1061) -->
+<resources>
+    <string name="scan_lab_screen_motion">انتقال ناعم بين شاشات الماسح</string>
+</resources>

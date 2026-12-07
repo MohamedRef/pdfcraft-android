@@ -147,6 +147,7 @@ final class DocumentSurface {
     a.theme.bars(a.getWindow());
     container = a.col();
     container.setBackgroundColor(SURFACE);
+    a.screen("document:" + a.docTab, 1, -1);
     a.setContentView(container);
     head = new LinearLayout(a);
     head.setGravity(Gravity.CENTER_VERTICAL);

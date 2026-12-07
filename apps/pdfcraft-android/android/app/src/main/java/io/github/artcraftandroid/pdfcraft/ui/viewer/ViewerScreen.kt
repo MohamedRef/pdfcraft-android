@@ -818,9 +818,9 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         vm.sharing.readAloud?.let { ReadAloudBar(vm, doc, it) }
         if (ctl.goToPage) GoToPageDialog(doc, onDismiss = { ctl.goToPage = false })
         if (vm.sharing.shortcutsHelp) ShortcutsDialog(onDismiss = { vm.sharing.shortcutsHelp = false })
-        if (ctl.pagesOpen) PagesScreen(vm, doc, onClose = { ctl.pagesOpen = false })
+        io.github.artcraftandroid.pdfcraft.ui.ScreenOverWhile(ctl.pagesOpen) { PagesScreen(vm, doc, onClose = { ctl.pagesOpen = false }) }
         // a saved scan's page alone, with Edit (#513)
-        vm.viewerScanEdit.shown?.takeIf { it.first === doc }?.let { (_, page) -> io.github.artcraftandroid.pdfcraft.ui.ViewerScanPage(vm, doc, page) }
+        io.github.artcraftandroid.pdfcraft.ui.ScreenOver(vm.viewerScanEdit.shown?.takeIf { it.first === doc }) { (_, page) -> io.github.artcraftandroid.pdfcraft.ui.ViewerScanPage(vm, doc, page) }
     }
     // which kept scan the PDF was made from, once its information is read (#513)
     LaunchedEffect(doc, doc.info.preparing, doc.info.generation, vm.scanLab.options.editFromViewer) { vm.viewerScanEdit.load(doc) }

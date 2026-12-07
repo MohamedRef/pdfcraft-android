@@ -108,7 +108,7 @@ fun AppRoot(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () -> 
     val fullWidthViewer = doc != null && vm.settings.statusBarInDocuments
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (fullWidthViewer && doc != null) {
-            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))) { androidx.compose.runtime.key(doc) { AdaptiveViewer(vm, doc, onViewerBack) } }
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))) { androidx.compose.runtime.key(doc) { Box(Modifier.fillMaxSize().screenEntrance()) { AdaptiveViewer(vm, doc, onViewerBack) } } }
         }
         Box(
             Modifier.fillMaxSize()
@@ -118,20 +118,20 @@ fun AppRoot(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () -> 
             when {
                 fullWidthViewer -> Unit
                 // keyed on the document: another tab brings a fresh viewer, never this one's remembered state (#138)
-                doc != null -> androidx.compose.runtime.key(doc) { AdaptiveViewer(vm, doc, onViewerBack) }
-                else -> HomeRoot(vm, onBrowse)
+                doc != null -> androidx.compose.runtime.key(doc) { Box(Modifier.fillMaxSize().screenEntrance()) { AdaptiveViewer(vm, doc, onViewerBack) } }
+                else -> Box(Modifier.fillMaxSize().screenEntrance()) { HomeRoot(vm, onBrowse) }
             }
             // documents still open in tabs (#138): HomeRoot shows the way back, above its bottom bar (#615)
             // here rather than in the file's row: a sheet inside a scrolling list has no height to fill
             if (doc == null) vm.home.fileSheet?.let { (r, recent) -> io.github.artcraftandroid.pdfcraft.ui.home.FileSheet(vm, r, recent) { vm.home.fileSheet = null } }
-            vm.tools.toolScreen?.let { ToolScreenHost(vm, it) }
+            ScreenOver(vm.tools.toolScreen) { ToolScreenHost(vm, it) }
             vm.study.reviewing?.let { ReviewScreen(vm, it) }
             vm.study.cardDraft?.let { CardEditor(vm, it) }
             if (vm.study.newNotebookOpen) io.github.artcraftandroid.pdfcraft.ui.home.NewNotebookSheet(vm) { vm.study.newNotebookOpen = false }
             vm.signing.signaturePad?.let { SignaturePadScreen(vm, it, onPickSignatureImage) }
             vm.signing.certSign?.let { CertSignScreen(vm, it) }
             if (vm.signing.idCreate) CreateIdScreen(vm)
-            if (vm.home.settingsOpen) SettingsScreen(vm)
+            ScreenOverWhile(vm.home.settingsOpen) { SettingsScreen(vm) }
             if (vm.home.showLicences) LicencesScreen(vm)
             // every open document as cards (#669), over Home or the viewer; a tool's own screen keeps the front
             if (vm.tabs.overviewOpen && vm.tools.toolScreen == null) io.github.artcraftandroid.pdfcraft.ui.viewer.TabsOverview(vm)

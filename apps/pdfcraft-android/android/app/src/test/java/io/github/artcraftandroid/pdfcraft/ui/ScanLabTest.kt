@@ -136,4 +136,14 @@ class ScanLabTest {
         assertEquals(off, ScanLab.decode(off.encode()))
         assertFalse(off.json().getBoolean("grid_move"))
     }
+
+    @Test
+    fun scannerScreensMoveUnlessSwitchedOff() {
+        // #1061: on by default; text saved before the option existed reads as on
+        assertTrue(ScanLab().screenMotion)
+        assertTrue(ScanLab.decode("keep=1").screenMotion)
+        val off = ScanLab(screenMotion = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("screen_motion"))
+    }
 }

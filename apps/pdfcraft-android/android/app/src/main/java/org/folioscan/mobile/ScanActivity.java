@@ -188,6 +188,11 @@ public final class ScanActivity extends Activity {
     else finish();
   }
 
+  private ScreenMotion.Host screenHost;
+  private View shownScreen;
+  private String shownKey, nextKey;
+  private int shownDepth, nextDepth, shownPage = -1, nextPage = -1;
+
   @Override public void setContentView(View view) {
     if (Build.VERSION.SDK_INT >= 35) {
       view.setOnApplyWindowInsetsListener((v,insets)->{
@@ -197,7 +202,38 @@ public final class ScanActivity extends Activity {
         return insets;
       });
     }
-    super.setContentView(view);
+    if (screenHost == null) {
+      screenHost = new ScreenMotion.Host(this);
+      super.setContentView(screenHost);
+    }
+    int motion = ScreenMotion.enabled() && ScreenMoves.offered(this)
+        ? ScreenMotion.between(shownKey, shownDepth, shownPage, nextKey, nextDepth, nextPage)
+        : ScreenMotion.NONE;
+    String shownKeyBefore = shownKey;
+    shownKey = nextKey;
+    shownDepth = nextDepth;
+    shownPage = nextPage;
+    nextKey = null;
+    nextDepth = 0;
+    nextPage = -1;
+    View old = shownScreen;
+    shownScreen = view;
+    String from = String.valueOf(shownKeyBefore), to = String.valueOf(shownKey);
+    screenHost.onMoved = (kind, ms, planned, frames) -> ScreenMoves.logMoved(from, to, kind, ms, planned, frames);
+    screenHost.show(view, old, motion);
+    view.requestApplyInsets();
+  }
+
+  /**
+   * Names the screen the next {@link #setContentView} shows (#1061): [key] tells screens apart,
+   * a larger [depth] is further in (grid, page, Crop), [page] is the page shown or -1. A new key
+   * moves in or back; the same key on another page slides sideways; the same key and page (a
+   * rebuild) swaps at once.
+   */
+  void screen(String key, int depth, int page) {
+    nextKey = key;
+    nextDepth = depth;
+    nextPage = page;
   }
 
   int dp(float v) {
