@@ -54,6 +54,12 @@ class ScanShelfTest {
         assertEquals(mapOf(3L to "scan.pdf", 5L to "Scan (1).pdf"), p.copies.associate { it.id to it.name })
     }
 
+    @Test fun aTitleEndingInANumberNeverSharesAFileWithANumberedCopy() {
+        val p = plan(listOf(ScanDraft(1, "A", 10, 1), ScanDraft(2, "A", 10, 1), ScanDraft(3, "A (1)", 10, 1)), ScanShelfData())
+        assertEquals(3, p.copies.map { it.name.lowercase() }.toSet().size)
+        assertEquals(mapOf(1L to "A.pdf", 2L to "A (1).pdf", 3L to "A (1) (1).pdf"), p.copies.associate { it.id to it.name })
+    }
+
     @Test fun aDeletedFolderPutsItsScansInThePickedFolderItself() {
         val data = ScanShelfData().withPlace(1) { it.copy(folder = "gone") }
         assertEquals("", plan(listOf(ScanDraft(1, "A", 10, 1)), data).copies.single().folder)

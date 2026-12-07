@@ -23,7 +23,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.folioscan.mobile.ScanArchive
 
@@ -94,9 +93,14 @@ class ScanShelfController internal constructor(private val vm: AppViewModel) {
         syncTree = tree
         vm.settings.appPrefs.edit().putString(TREE, tree.toString()).apply()
         Diag.event(DiagArea.Scan, "scan_sync_on", "provider" to (tree.authority ?: "?"))
-        // a new folder holds none of the copies yet: every synced scan is written there
-        edit { d -> d.copy(places = d.places.mapValues { (_, p) -> p.copy(syncedFolder = null, syncedName = null, syncedAt = 0) }, lastSync = 0, lastFailed = 0) }
-        vm.viewModelScope.launch { sync("folder_picked") }
+        // a new folder holds none of the copies yet: every synced scan is written there (the
+        // reset is stored before the sync plans, in one coroutine)
+        vm.viewModelScope.launch {
+            data = withContext(Dispatchers.IO) {
+                store.update { d -> d.copy(places = d.places.mapValues { (_, p) -> p.copy(syncedFolder = null, syncedName = null, syncedAt = 0) }, lastSync = 0, lastFailed = 0) }
+            }
+            sync("folder_picked")
+        }
     }
 
     /** Sync off: the folder's grant is let go; the copies already there stay. */
@@ -130,10 +134,23 @@ class ScanShelfController internal constructor(private val vm: AppViewModel) {
     /** Write every synced scan that changed since its last copy. [why] is for the log. */
     fun syncNow(why: String) { vm.viewModelScope.launch { sync(why) } }
 
+    /** Set by a sync asked for while one runs: the running one goes round again. */
+    private val pending = java.util.concurrent.atomic.AtomicBoolean(false)
+
     private suspend fun sync(why: String) {
+        syncTree ?: return
+        pending.set(true)
+        if (!mutex.tryLock()) return
+        try {
+            while (pending.getAndSet(false)) syncOnce(why)
+        } finally {
+            mutex.unlock()
+        }
+    }
+
+    private suspend fun syncOnce(why: String) {
         val tree = syncTree ?: return
-        if (mutex.isLocked) return
-        mutex.withLock {
+        run {
             syncing = true
             val started = System.nanoTime()
             var written = 0; var removed = 0; var failed = 0; var bytes = 0L; var scans = 0
@@ -156,10 +173,10 @@ class ScanShelfController internal constructor(private val vm: AppViewModel) {
                         val tmp = File(tmpDir, "${copy.id}.pdf")
                         val ok = runCatching {
                             val made = tmp.outputStream().buffered().use { ScanArchive.writePdf(app, copy.id, it) }
-                            if (made) {
-                                folder.put(copy.folder, copy.name, "application/pdf", tmp)
-                                bytes += tmp.length()
-                            }
+                            // its pages went since the plan: not written, so not recorded as synced
+                            check(made) { "no pages" }
+                            folder.put(copy.folder, copy.name, "application/pdf", tmp)
+                            bytes += tmp.length()
                         }.onFailure { Diag.failure(DiagArea.Scan, "scan_sync_copy", it) }.isSuccess
                         tmp.delete()
                         if (ok) {

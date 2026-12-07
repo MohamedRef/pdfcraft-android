@@ -106,23 +106,21 @@ object ScanSync {
         val owned = data.places.values.mapNotNull { p -> p.syncedName?.let { (p.syncedFolder ?: "") to it.lowercase() } }.toSet()
         val target = HashMap<Long, Pair<String, String>>()
         val used = HashSet<Pair<String, String>>()
-        val byPlace = wanted.groupBy { d -> (data.folderOf(d.id)?.let(folderName)?.let(BackupNames::base) ?: "") to BackupNames.base(d.title.ifBlank { "Scan" }).lowercase() }
-        for ((key, same) in byPlace) {
-            val folder = key.first
-            // the oldest keeps the plain name: the copy people already have stays where it is
-            for (d in same.sortedBy { it.id }) {
-                val base = BackupNames.base(d.title.ifBlank { "Scan" })
-                var i = 0
-                while (true) {
-                    val name = if (i == 0) "$base.pdf" else "$base ($i).pdf"
-                    val k = folder to name.lowercase()
-                    i++
-                    if (k in used) continue
-                    if (k !in owned && k.second in existing(folder)) continue
-                    used += k
-                    target[d.id] = folder to name
-                    break
-                }
+        // the oldest keeps the plain name: the copy people already have stays where it is. Names
+        // come from one set for every scan, so "A" twice and "A (1)" never share a file.
+        for (d in wanted.sortedBy { it.id }) {
+            val folder = data.folderOf(d.id)?.let(folderName)?.let(BackupNames::base) ?: ""
+            val base = BackupNames.base(d.title.ifBlank { "Scan" })
+            var i = 0
+            while (true) {
+                val name = if (i == 0) "$base.pdf" else "$base ($i).pdf"
+                val k = folder to name.lowercase()
+                i++
+                if (k in used) continue
+                if (k !in owned && k.second in existing(folder)) continue
+                used += k
+                target[d.id] = folder to name
+                break
             }
         }
         val taken = target.values.map { (f, n) -> f to n.lowercase() }.toSet()
