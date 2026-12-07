@@ -77,6 +77,16 @@ class ScanShelfTest {
         assertEquals("Contract (2).pdf", p.copies.single().name)
     }
 
+    @Test fun aDeletedOrUnsyncedScansCopyIsNotWrittenOver() {
+        // 1 was synced as Work/Contract.pdf, then set to Don't sync; 2 is gone; 3 is a new "Contract"
+        val data = ScanShelfData()
+            .withPlace(1) { it.copy(folder = "work", sync = false, syncedFolder = "Work", syncedName = "Contract.pdf", syncedAt = 5) }
+            .withPlace(2) { it.copy(folder = "work", syncedFolder = "Work", syncedName = "Contract (1).pdf", syncedAt = 5) }
+            .withPlace(3) { it.copy(folder = "work") }
+        val p = ScanSync.plan(listOf(ScanDraft(1, "Contract", 10, 1), ScanDraft(3, "Contract", 10, 1)), data, { names[it] }) { setOf("contract.pdf", "contract (1).pdf") }
+        assertEquals("Contract (2).pdf", p.copies.single().name)
+    }
+
     @Test fun ourOwnCopyIsWrittenOverWithoutListingTheFolder() {
         val data = ScanShelfData().withPlace(1) { it.copy(folder = "work", syncedFolder = "Work", syncedName = "Contract.pdf", syncedAt = 5) }
         val p = ScanSync.plan(listOf(ScanDraft(1, "Contract", 10, 1)), data, { names[it] }) { error("listed a folder for our own copy") }

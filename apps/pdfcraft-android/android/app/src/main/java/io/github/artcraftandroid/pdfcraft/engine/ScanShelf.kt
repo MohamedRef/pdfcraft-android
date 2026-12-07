@@ -103,7 +103,8 @@ object ScanSync {
         existing: (String) -> Set<String> = { emptySet() },
     ): ScanSyncPlan {
         val wanted = drafts.filter { it.pages > 0 && data.syncs(it.id) }
-        val owned = data.places.values.mapNotNull { p -> p.syncedName?.let { (p.syncedFolder ?: "") to it.lowercase() } }.toSet()
+        // only scans synced now own their copies: a deleted or unsynced scan's copy is left alone
+        val owned = wanted.mapNotNull { d -> data.place(d.id).let { p -> p.syncedName?.let { (p.syncedFolder ?: "") to it.lowercase() } } }.toSet()
         val target = HashMap<Long, Pair<String, String>>()
         val used = HashSet<Pair<String, String>>()
         // the oldest keeps the plain name: the copy people already have stays where it is. Names
