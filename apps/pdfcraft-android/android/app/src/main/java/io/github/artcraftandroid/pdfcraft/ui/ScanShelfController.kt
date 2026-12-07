@@ -140,11 +140,14 @@ class ScanShelfController internal constructor(private val vm: AppViewModel) {
     private suspend fun sync(why: String) {
         syncTree ?: return
         pending.set(true)
-        if (!mutex.tryLock()) return
-        try {
-            while (pending.getAndSet(false)) syncOnce(why)
-        } finally {
-            mutex.unlock()
+        // a request made just as the running sync let go of the lock is run here, not lost
+        while (pending.get()) {
+            if (!mutex.tryLock()) return
+            try {
+                while (pending.getAndSet(false)) syncOnce(why)
+            } finally {
+                mutex.unlock()
+            }
         }
     }
 
