@@ -63,6 +63,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     SettingsHeader(stringResource(R.string.scan_lab_group_finding))
     // corners that cannot be one sheet of paper are refused (a pile of sheets)
     Sw(R.string.scan_lab_sheet_check, o.sheetCheck) { lab.update(o.copy(sheetCheck = it)) }
+    // a still photo the first page finder is unsure of goes to a second one (#1055)
+    Sw(R.string.scan_lab_second_finder, o.secondFinder) { lab.update(o.copy(secondFinder = it)) }
 
     SettingsHeader(stringResource(R.string.scan_lab_group_borders))
     Sw(R.string.scan_lab_book_gutter, o.bookGutter) { lab.update(o.copy(bookGutter = it)) }

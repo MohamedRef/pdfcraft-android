@@ -119,6 +119,42 @@ are put together.
 
 The pages the scanner's orientation tests use are drawn by `tools/scan-eval/text_pages.py`.
 
+## `scan-corners.onnx`: the second page finder (#1055)
+
+DocAligner's small heat map model `lcnet100_h_e_bifpn_256`
+([DocsaidLab/DocAligner](https://github.com/DocsaidLab/DocAligner), Apache-2.0, Ze Yuan). The
+scanner asks it only for a still photo, and only when `scan-edges.onnx` finds nothing or is
+unsure (`apps/pdfcraft-android/scan/src/detect.rs`, `with_second_network`). The package on PyPI
+names the file and the Google Drive file it downloads it from
+(`docaligner/heatmap_reg/infer.py`, `configs['lcnet100']`).
+
+```sh
+pip download --no-deps docaligner-docsaid==1.1.1
+sha256sum docaligner_docsaid-1.1.1-py3-none-any.whl
+# 2565818411a5fb57f854e8e204a460baac936896ddd47a8245581d5a2622877c
+curl -L -o lcnet100_h_e_bifpn_256_fp32.onnx \
+  'https://drive.usercontent.google.com/download?id=1IlbLPkCv-TdaBLOPh_4J97P1_KHYYJ7a&confirm=t'
+sha256sum lcnet100_h_e_bifpn_256_fp32.onnx
+# f4117b786e3a18470f3865c93f3c2bd69d9b998edd60f385574a5c665e79594e   (4,767,987 bytes)
+
+python3 to_fp16.py lcnet100_h_e_bifpn_256_fp32.onnx scan-corners.onnx
+# largest difference: 4.09e-03 (of a heat map value, when ONNX Runtime runs it in half precision)
+# 2986407066e95f87eca37b442b5b2a06fbac62957507e555eb81fb8a503bfbc2   (2,474,761 bytes)
+```
+
+Only the model file is taken; none of the package's code is used or copied. Made with onnx 1.23.2,
+onnxruntime 1.32.0 and onnxconverter-common 1.16.0.
+
+Input `img`: one RGB picture, the photo stretched to 256 × 256, values 0–1, planar
+(`[1, 3, 256, 256]`). Output `heatmap` `[1, 4, 128, 128]`: for each corner (top-left, top-right,
+bottom-right, bottom-left) a likelihood 0–1 per cell. `apps/pdfcraft-android/scan/src/aligner.rs`
+says how the maps are read.
+
+Host check on 160 drawn photos of white paper on a light desk (`scan-eval --finder network
+--no-refine`): within IoU 0.9 78 % without it, 88 % with it, pages missed 16 to 2; on the 897
+SmartDoc 2015 frames two pages changed, both closer to the truth (IoU 0.966 to 0.983 and 0.949
+to 0.987), and no page got worse.
+
 ## DocRes prompts (#304): fixtures only, no model
 
 `docres_prompts.py` makes the fixtures that `scan/src/enhance/learned.rs` is checked against:

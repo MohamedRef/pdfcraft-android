@@ -14,6 +14,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+pub mod aligner;
 pub mod aspect;
 pub mod book;
 pub mod capture;
@@ -119,6 +120,8 @@ mod tests_defects;
 mod tests_inspect;
 #[cfg(test)]
 mod tests_detect;
+#[cfg(test)]
+mod tests_aligner;
 #[cfg(test)]
 mod tests_eval;
 #[cfg(test)]
