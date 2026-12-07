@@ -2783,7 +2783,7 @@
     <string name="scan_sync_never">not synced yet</string>
     <string name="scan_sync_syncing">Syncing…</string>
     <string name="scan_sync_failed">%1$d not copied. Tap Sync now to try again.</string>
-    <string name="scan_sync_body">Keeps a PDF of each scan in a folder you pick. Pick a folder of Dropbox, OneDrive, Nextcloud or another app on your phone to keep them in its cloud. Each folder here gets its own folder there; scans not in a folder go in the folder itself.</string>
+    <string name="scan_sync_body">Keeps a PDF of each scan in a folder you pick, such as one in Dropbox, OneDrive or Nextcloud. Each folder here gets its own folder there.</string>
     <string name="scan_sync_new">Sync new scans</string>
     <string name="scan_sync_now">Sync now</string>
     <string name="scan_sync_change_folder">Change folder</string>

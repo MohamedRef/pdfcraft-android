@@ -2419,7 +2419,7 @@
     <string name="scan_sync_never">لسه متزامنتش</string>
     <string name="scan_sync_syncing">بيزامن…</string>
     <string name="scan_sync_failed">%1$d متنسخوش. دوس زامن دلوقتي وجرب تاني.</string>
-    <string name="scan_sync_body">بيحفظ نسخة PDF من كل مسح في فولدر انت بتختاره. اختار فولدر من Dropbox أو OneDrive أو Nextcloud أو أي تطبيق تاني على موبايلك علشان يتحفظوا على السحابة بتاعته. كل فولدر هنا ليه فولدر هناك؛ والمسح اللي مش في فولدر بيتحط في الفولدر نفسه.</string>
+    <string name="scan_sync_body">بيحفظ نسخة PDF من كل مسح في فولدر انت بتختاره، زي فولدر في Dropbox أو OneDrive أو Nextcloud. كل فولدر هنا ليه فولدر هناك.</string>
     <string name="scan_sync_new">زامن المسح الجديد</string>
     <string name="scan_sync_now">زامن دلوقتي</string>
     <string name="scan_sync_change_folder">غيّر الفولدر</string>
