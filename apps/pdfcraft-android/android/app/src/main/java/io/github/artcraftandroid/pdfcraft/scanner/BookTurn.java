@@ -6,7 +6,7 @@ import android.graphics.Bitmap;
 final class BookTurn {
   private final io.github.artcraftandroid.pdfcraft.core.PortableBookTracker portable = new io.github.artcraftandroid.pdfcraft.core.PortableBookTracker();
 
-  // A 16x16 grey sample of the whole view; the tracker waits until it holds still on a new spread.
+  // A 16x16 grey sample of the whole view; the tracker's page-ready networks say when a turned page lies ready.
   boolean capturePortable(Bitmap image, long now) {
     int w = image.getWidth(), h = image.getHeight();
     byte[] values = new byte[256];

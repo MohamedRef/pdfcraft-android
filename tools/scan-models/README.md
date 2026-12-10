@@ -312,6 +312,46 @@ difference 32.9 dE (42.1). Inside flash spots (8 pages) ink F1 0.643 (0.649), re
 (0.804); on light streaks (5 pages) 0.715 (0.694); outside the spots 0.685 (0.499). About 400 ms
 a page on an M-series Mac.
 
+## `scan-book-ready.onnx`: the book scene's page-ready networks
+
+PdfCraft's own model (MIT OR Apache-2.0, 690,517 bytes, 32-bit floats). In the book scene the
+camera takes a 16 × 16 grey sample of the whole view every 100 ms (`BookTurn.java`), and
+`scan/src/book_ready.rs` asks two small networks, once per sample, how sure they are that a turned
+page lies ready:
+
+- the frame network sees one sample as four maps (the sample less its mean, and how much each
+  cell changed from 1, 3 and 10 samples back), so it knows where the view moves, not only how
+  much: a hand at the edge holding a still page is not a turn;
+- the sequence network (two seeds, averaged) sees the same and remembers the last 30 samples
+  (3 s), so it knows the turn's sweep from the settling after it. Its memories go in and out of
+  the file (`past` `[2, 48, 30]`, `memory` `[2, 48]`); Rust keeps them.
+
+Both also get 25 motion numbers (mean, median and 90th percentile step from 1, 2, 3, 5, 10 and
+20 samples back, the largest and mean step over the last 3, 5 and 8 samples, how much print the
+view shows; each as log(1 + x)), normalised inside the file. The shutter fires when the mean of
+the two chances, smoothed (half the newest), has stayed at 0.7 or more for 4 samples, the view
+differs from the last photo by more than 4, and the chance has dropped under 0.2 since that photo
+(the networks saw a turn), so a hand moving over the same page does not take it twice.
+
+Trained on 27 of the 37 videos of PUCIT Page Turns (people turning the pages of books with a phone
+over them; each video's still spans marked by hand); the other 10 were never trained or tuned on.
+The shutter's settings were chosen on the 27 (each video's chances from networks that did not
+train on it). Run one sample at a time as in the app, on the 10 held-out videos (208 pages):
+
+| | pages caught | photos outside a still span | second photos of one page |
+|---|---|---|---|
+| these networks | 195 (93.8 %) | 7 | 2 |
+| the stillness rule before (0.6 s still) | 155 (74.5 %) | 22 | 5 |
+| a reference scanner's page-turn network, same pace | 97 (46.6 %) | 19 | 1 |
+
+On the 27 training videos, with networks that had not seen each video: 516 of 555 (93.0 %), 12
+outside, 4 second photos. Most photos outside a span are flat pages taken up to half a second
+before or after its marked edge. The median photo comes 0.7 s after a page comes to rest.
+`book_ready.rs` gives the same chances as the training code to within float rounding. Without the
+file the shutter keeps the stillness rule.
+
+The training repository writes the file with `qa/export_book_ready.py FRAME.pt SEQ.pt OUT.onnx`.
+
 ## Remove Shadows: PdfCraft's own, no model file
 
 Remove Shadows (`scan/src/remove_shadows.rs`) needs no network and no learned file. The page's light is

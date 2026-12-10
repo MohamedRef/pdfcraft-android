@@ -52,6 +52,8 @@ pub const PRO_EDGE: &str = "pro-edge";
 
 /// Color Boost's own network: the bilateral grid from a 256 × 256 copy of the page.
 pub const COLOR_GRID: &str = "color-grid";
+/// The book scene's own page-ready networks: when a turned page lies ready ([`crate::book_ready`]).
+pub const BOOK_READY: &str = "book-ready";
 
 /// Every model the scanner can use. `assets/models/ATTRIBUTION.txt` says where each is from.
 pub static MODELS: &[ModelSpec] = &[
@@ -114,6 +116,15 @@ pub static MODELS: &[ModelSpec] = &[
         file: "scan-color-grid.onnx",
         sha256: "bc747e66363537219e739bd77423e305e7465c8564080918bd347a5c23bd42ff",
         bytes: 713_973,
+        licence: "MIT OR Apache-2.0",
+        bundled: true,
+        url: "",
+    },
+    ModelSpec {
+        id: BOOK_READY,
+        file: "scan-book-ready.onnx",
+        sha256: "c467b50e174b6f0daf58d2de31b843fc3bfc82eac3128cb26c1bc9ec85f9457d",
+        bytes: 690_517,
         licence: "MIT OR Apache-2.0",
         bundled: true,
         url: "",
