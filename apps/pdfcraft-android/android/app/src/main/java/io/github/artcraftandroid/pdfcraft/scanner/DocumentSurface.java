@@ -770,12 +770,16 @@ final class DocumentSurface {
   }
 
   void rotatePicked() {
-    for (Store.Page p : pickedPages()) {
-      p.turns = (p.turns + 1) % 4;
-      p.ocr = "";
-      p.ocrLayout = "";
-      a.store.edit(p);
-    }
+    List<Store.Page> picked = pickedPages();
+    // one step: Undo on any of them turns them all back
+    PageHistory.together(() -> {
+      for (Store.Page p : picked) {
+        p.turns = (p.turns + 1) % 4;
+        p.ocr = "";
+        p.ocrLayout = "";
+        a.store.edit(p);
+      }
+    });
     a.draw();
   }
 
@@ -840,12 +844,14 @@ final class DocumentSurface {
   }
 
   private void rotateLeftPicked(List<Store.Page> chosen) {
-    for (Store.Page p : chosen) {
-      p.turns = (p.turns + 3) % 4;
-      p.ocr = "";
-      p.ocrLayout = "";
-      a.store.edit(p);
-    }
+    PageHistory.together(() -> {
+      for (Store.Page p : chosen) {
+        p.turns = (p.turns + 3) % 4;
+        p.ocr = "";
+        p.ocrLayout = "";
+        a.store.edit(p);
+      }
+    });
     PageOrder.logOrganized("rotate_left", chosen.size(), pages.size());
     a.draw();
   }
