@@ -1,227 +1,158 @@
 <p align="center">
-  <img src="assets/app-icon/pdfcraft-1024.png" alt="PdfCraft's app icon" width="128">
+  <img src="assets/app-icon/pdfcraft-1024.png" alt="PdfCraft's app icon" width="112">
 </p>
 
 <h1 align="center">PdfCraft for Android</h1>
 
 <p align="center">
-  <b>An Android native open-source PDF reader and editor written in Rust, built on the same engine as the desktop app, <a href="https://github.com/storytold/pdfcraft">PdfCraft</a>, with a Kotlin/Jetpack Compose UI.</b><br>
-  Many credits to the original maintainers, <a href="https://github.com/storytold">storytold</a>.
+  <b>Write on your PDFs like it's paper.</b><br>
+  A free, open-source PDF reader, annotator, editor and document scanner for Android.<br>
+  Everything runs on your phone: no account, no cloud, no ads, no Google services.
 </p>
 
 <p align="center">
-  <a href="https://github.com/MohamedRef/pdfcraft-android/releases"><img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get this fork on GitHub" height="60"></a>
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/MohamedRef/pdfcraft-android"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Track this fork with Obtainium" height="60"></a>
-  <br><sub>This fork currently publishes one permanently signed <code>arm64-v8a</code> APK per release. The original project's F-Droid listing and APKs are separate and must not be treated as updates for this app.</sub>
+  <a href="https://github.com/MohamedRef/pdfcraft-android/releases/latest"><img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="60"></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/MohamedRef/pdfcraft-android"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="60"></a>
 </p>
 
 <p align="center">
-  <img alt="Rust engine" src="https://img.shields.io/badge/engine-Rust-lightblue?style=flat&logo=rust&logoColor=white">
-  <img alt="Kotlin and Jetpack Compose" src="https://img.shields.io/badge/UI-Kotlin%20%C2%B7%20Jetpack%20Compose-blue?style=flat">
-  <img alt="Minimum: Android 10 (API 29)" src="https://img.shields.io/badge/min-Android%2010%20%28API%2029%29-blue?style=flat">
-  <img alt="Target: Android 16 (API 36)" src="https://img.shields.io/badge/target-Android%2016%20%28API%2036%29-blue?style=flat">
-  <img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue?style=flat">
-  <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-lightblue?style=flat">
+  <a href="https://github.com/MohamedRef/pdfcraft-android/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/MohamedRef/pdfcraft-android?label=release&color=2b6cb0"></a>
+  <a href="https://github.com/MohamedRef/pdfcraft-android/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/MohamedRef/pdfcraft-android/total?color=2b6cb0"></a>
+  <a href="https://github.com/MohamedRef/pdfcraft-android/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/MohamedRef/pdfcraft-android?style=flat&color=2b6cb0"></a>
+  <img alt="Android 10 and newer" src="https://img.shields.io/badge/Android-10%2B-3ddc84?logo=android&logoColor=white">
+  <img alt="Rust engine" src="https://img.shields.io/badge/engine-Rust-b7410e?logo=rust&logoColor=white">
+  <img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue">
 </p>
 
 <p align="center">
-  <a href="#desktop-engine-parity-and-current-release">Engine parity &amp; releases</a> ·
-  <a href="#reading">Reading</a> ·
-  <a href="#navigate-long-documents">Navigate</a> ·
-  <a href="#comments">Comments</a> ·
-  <a href="#forms--fill--sign">Forms &amp; Fill &amp; Sign</a> ·
-  <a href="#edit-pdf">Edit PDF</a> ·
-  <a href="#read-aloud">Read aloud</a> ·
-  <a href="#tools">Tools</a> ·
-  <a href="#home">Home</a> ·
-  <a href="#light-theme">Light theme</a> ·
-  <a href="#architecture">Architecture</a> ·
-  <a href="#planned-features">Planned features</a> ·
-  <a href="#building-instructions">Building</a>
+  <img src="docs/images/readme/pens.gif" alt="Writing on a PDF page with the pens: handwriting, a circled word and a highlighted line appear stroke by stroke" width="240">
+  &nbsp;
+  <img src="docs/images/readme/scanner.gif" alt="The Scanner tab, a photo of a page picked from the gallery, and the page's edges found by the scanner on its own" width="240">
+  &nbsp;
+  <img src="docs/images/readme/arabic.gif" alt="The app in Arabic, right to left: Home, Tools, the Scanner tab, a PDF open and the Draw bar with a highlighter line and a brush tick" width="240">
 </p>
-
-<br>
 
 <p align="center">
-  <img src="docs/images/viewer.png" alt="The PdfCraft Showcase open on its cover: a deep blue and orange gradient with the title Showcase and 'A tour of the page, glyph by glyph.', the page pill at 1, the top bar with back, the Read aloud switch, Find, Share and More, and the quick toolbar: Edit PDF, Comment, Highlight, Draw, Fill & Sign, Export PDF and More tools" width="250">
-  <br>
-  <sub>The PdfCraft Showcase, a 13-page specimen PDF, open on its cover.</sub>
+  <a href="#why-pdfcraft">Why PdfCraft</a> ·
+  <a href="#handwriting-and-annotation">Handwriting</a> ·
+  <a href="#big-books-opened-in-place">Big books</a> ·
+  <a href="#document-scanner">Scanner</a> ·
+  <a href="#everything-else-a-pdf-app-should-do">All features</a> ·
+  <a href="#how-it-compares">Compare</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#build-from-source">Build</a>
 </p>
 
 <br>
 
-## Desktop engine parity and current release
+## Why PdfCraft
 
-**Published Android APKs:** every signed ARM64 build is on [GitHub Releases](https://github.com/MohamedRef/pdfcraft-android/releases), with its `versionName (versionCode)` in the title and a `.sha256` sidecar next to the APK. The newest is always on the [latest release](https://github.com/MohamedRef/pdfcraft-android/releases/latest) page. Each release's notes (also in [`docs/releases`](docs/releases)) list its changes, its source commit and what was not verified on a device. Check that the package ID and permanent signing certificate match an installed build before upgrading.
-
-**Engine baseline:** this branch syncs the mobile Rust engine to [upstream PdfCraft v0.23.0](https://github.com/storytold/pdfcraft/releases/tag/v0.23.0) (since 2026.11.32 (2026110322), [#927](https://github.com/MohamedRef/pdfcraft-android/pull/927)). The [Android engine notes](docs/ANDROID_ENGINE_0.23.0_UPGRADE.md) record the shared dependencies and the mobile-specific parsing, rendering and saving behavior. Released APKs have their own engine baseline in the [release notes](docs/releases).
-
-**Document scanner:** since 0.0.48-beta (48012) the Scanner tab opens the rebuilt scanner; since [#898](https://github.com/MohamedRef/pdfcraft-android/pull/898) it is the only one (the old tracking issue [#286](https://github.com/MohamedRef/pdfcraft-android/issues/286) is closed and kept as history). Where each part stands, what is left and how to continue is in the [scanner handover](docs/ANDROID_SCAN_HANDOVER.md); how to test it on a phone is in [scanner testing](docs/ANDROID_SCAN_TESTING.md). Each release's notes say which scanner changes have not been tried on a device yet.
-
-| Area | Available source behavior | Remaining limitations |
-| --- | --- | --- |
-| S Pen / annotations | Pressure-aware PDF ink; pen profiles with oval tips for the fountain pen and brush (the brush follows the pen's lean), per-pen Tip and an all-pen Steady lines setting, drawing shapes, draft lasso, native Ink eraser with an Erase only highlighter switch | On-device handwriting latency, palm rejection, exported appearance and edit/reopen parity need physical Samsung checks |
-| Update installation | About → Check for updates shows structured release notes and can resume bytes from a persistent private partial APK | Installer confirmation is required; downloading does not continue after force-stop; signing identity must match |
-| Bookmarks and PDF editing | Embedded outline import/export/copy, contents from heading styles plus Suggest headings (v0.23.0 engine, run by hand only), text and scan operations, Bates numbering and OCR review in current development source | Native command availability does not guarantee all content/provider cases or desktop UI equivalence |
-| Large PDF opening and saving | Diagnostic stage timings available; faster drawing of pages with CMYK soft masks ([#918](https://github.com/MohamedRef/pdfcraft-android/pull/918)) and about 1.3 s less work per save of a large linked book on a computer ([#926](https://github.com/MohamedRef/pdfcraft-android/pull/926)) | A same-file, device-measured improvement versus Xodo has **not** been established; each save still rewrites the whole working file ([#595](https://github.com/MohamedRef/pdfcraft-android/issues/595)) |
-
-Release batches must use `versionName (actual Android versionCode)`, retain the existing signing identity, pass all required CI checks, and publish a checksum alongside the owner-signed APK. Do not confuse the upstream desktop/F-Droid APK with this fork's Android updates.
+- ✍️ **Made for the pen.** Pressure-sensitive S Pen ink with ballpoint, fountain, calligraphy, pencil, brush and highlighter, an oval nib that follows how you hold the pen, and a Steady lines setting. The goal is the feel of the best note-taking apps, inside any PDF.
+- 📚 **Big books, opened in place.** A native Rust engine reads the file where it lives, without copying it, and saves your ink back into the original file.
+- 📷 **A real document scanner.** Live page tracking, curved-page flattening, finger removal and clean looks such as Pro Scan, all running on PdfCraft's own models, on the phone.
+- 🔒 **Private by design.** No account, no cloud, no ads, no analytics and no Google Play services. The app works fully offline.
+- 🌍 **English and Arabic.** Every screen is translated into Arabic and laid out right to left, with an in-app language switch.
+- 🆓 **Free and open source.** MIT or Apache-2.0. No paid tier, no watermark, no feature locked behind a subscription.
 
 <br>
 
-## Reading
-
-<p align="center">
-  <img src="docs/images/scripts.png" alt="The Scripts of the World page with the bars hidden: Arabic, Hebrew, Devanagari, Thai, Greek, Cyrillic, Chinese, Korean, IPA, Armenian, Georgian and Tamil samples, vertical Japanese in the margin, mixed-direction text and colour emoji, with the Mathematics page below" width="250">
-  <br>
-  <sub>Twelve writing systems, vertical Japanese and colour emoji, with the bars hidden by a tap.</sub>
-</p>
-
-<br>
+## Handwriting and annotation
 
 <table align="center">
 <tr>
-<td align="center"><img src="docs/images/reading-mode.png" alt="Reading Mode on the foreword: the heading Why a specimen? and its paragraphs reflowed in large type to the width of the screen, under the viewer's top bar" width="250"></td>
-<td align="center"><img src="docs/images/night-mode.png" alt="Night Mode: the Scripts of the World and Mathematics pages shown as light text on black" width="250"></td>
+<td align="center"><img src="docs/images/readme/pens-bar.png" alt="The Draw bar with the pens, eraser, lasso, shapes and colours" width="240"></td>
+<td align="center"><img src="docs/images/comment-panel.png" alt="A sticky note selected on the Review and Markup page, with its comment thread and a Reply box" width="240"></td>
+<td align="center"><img src="docs/images/fill-sign.png" alt="Fill and Sign: a drawn signature placed in a form's signature field" width="240"></td>
 </tr>
 <tr>
-<td align="center"><sub>Reading Mode: text reflowed to the screen</sub></td>
-<td align="center"><sub>Night Mode, from View settings</sub></td>
+<td align="center"><sub>Pens, eraser, lasso and shapes</sub></td>
+<td align="center"><sub>Comments with threads and replies</sub></td>
+<td align="center"><sub>Fill &amp; Sign</sub></td>
 </tr>
 </table>
 
+- **Pens:** ballpoint, fountain, calligraphy, pencil, brush and highlighter, each with its own Tip setting. Fountain and brush use an oval nib, and the brush follows the pen's lean.
+- **Steady lines** smooths shaky strokes, **snap to shape** turns a rough circle or arrow into a clean one, and the **lasso** moves what you drew.
+- **Eraser** that removes whole strokes, or only highlighter strokes when you want to keep your writing.
+- **S Pen** pressure and hover, and hold the pen's button for the highlighter or the eraser. Mouse and keyboard work too, on DeX and Chromebooks.
+- **Text markup:** highlight, underline and strikethrough on the text itself. Sticky notes, voice comments, text boxes and the Comment List.
+- Everything is saved as standard PDF annotations, so other PDF apps can show it.
+
 <br>
 
-## Navigate long documents
+## Big books, opened in place
+
+PdfCraft is built for textbooks and scanned books of hundreds of megabytes.
+
+- The file is opened **where it is**, not copied into the app, and your changes are saved **back into the same file**. Files shared from chat apps such as WhatsApp are copied once, and you can save them to Downloads.
+- Measured on the maintainer's Galaxy S24 Ultra with a 349 MB, 869-page book holding about 28,000 links: after drawing 20 strokes, saving took about 1.4 s (from the app's own diagnostics log, see [#595](https://github.com/MohamedRef/pdfcraft-android/issues/595)).
+- Settings › About › Diagnostics records open and save timings you can share, so speed work is based on real phone measurements, not guesses.
+
+<br>
+
+## Document scanner
 
 <table align="center">
 <tr>
-<td align="center"><img src="docs/images/pages.png" alt="The Pages grid: two columns of page thumbnails numbered 1 to 8, the current page outlined in blue, with Edit PDF and Crop pages in the bar" width="250"></td>
-<td align="center"><img src="docs/images/bookmarks.png" alt="Bookmarks and Table of Contents over the cover: the Contents tab open on the document's outline, from Contents and Why a specimen? to Review and Markup and Interactive Form" width="250"></td>
+<td align="center"><img src="docs/images/readme/scanner-home.png" alt="The Scanner tab: Scan a document, Photos, Import files, Scanner settings, Sync scans and Scan drafts" width="240"></td>
+<td align="center"><img src="docs/images/readme/scanner-crop.png" alt="Crop: a photo of a page on a wooden table, with the page's four corners found by the scanner and handles to adjust them" width="240"></td>
 </tr>
 <tr>
-<td align="center"><sub>Pages: every page at a glance</sub></td>
-<td align="center"><sub>The outline, and bookmarks of your own</sub></td>
+<td align="center"><sub>Scan from the camera, your photos or files</sub></td>
+<td align="center"><sub>The page's edges, found on their own</sub></td>
 </tr>
 </table>
 
+- **Camera** with live page tracking, or **import** photos and files.
+- **Finds the page** with PdfCraft's own corner model, including close-ups and long receipts; fix the corners by hand with a magnifier.
+- **Flattens** curved pages and book spreads along their text lines.
+- **Looks:** Pro Scan, Color Boost, Remove Shadows, Eco, B&amp;W, Remove Watermark and more, for one page or every page at once.
+- **Finger removal**, Markup (pens, highlighter, text, stamps, shapes), Page Title, folders, and optional sync to a folder you choose.
+- **Recognize text** (OCR) with Tesseract: English built in, other languages (Arabic too) from a language file you import.
+- The models are trained by PdfCraft and ship inside the app. Nothing is uploaded.
+
 <br>
 
-## Comments
+## Everything else a PDF app should do
 
 <table align="center">
 <tr>
-<td align="center"><img src="docs/images/comment-panel.png" alt="The Review and Markup page with a sticky note selected and ringed in blue, and the comment panel below it: 3 of 17 with arrows, a thread of two comments by PdfCraft Reviewer and Layout Editor, and a Reply box" width="250"></td>
-<td align="center"><img src="docs/images/comment-list.png" alt="The full-screen comment list titled 17 comment threads, grouped by page: notes, a highlighted phrase with its comment, a threaded note with a reply and a text box, each with Reply" width="250"></td>
+<td align="center"><img src="docs/images/viewer.png" alt="A PDF open on its cover with the top bar and the quick toolbar" width="190"></td>
+<td align="center"><img src="docs/images/reading-mode.png" alt="Reading Mode: text reflowed in large type" width="190"></td>
+<td align="center"><img src="docs/images/edit-pdf.png" alt="Edit PDF: a paragraph selected with the formatting bar" width="190"></td>
+<td align="center"><img src="docs/images/read-aloud.png" alt="Read aloud with the current words marked and the player below" width="190"></td>
 </tr>
 <tr>
-<td align="center"><sub>A comment's thread, ‹ 3 of 17 › and Reply</sub></td>
-<td align="center"><sub>The Comment List, by page</sub></td>
+<td align="center"><sub>Viewer and quick toolbar</sub></td>
+<td align="center"><sub>Reading Mode</sub></td>
+<td align="center"><sub>Edit PDF</sub></td>
+<td align="center"><sub>Read aloud</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/forms.png" alt="An interactive form with every fillable field tinted blue" width="190"></td>
+<td align="center"><img src="docs/images/pages.png" alt="The Pages grid of thumbnails" width="190"></td>
+<td align="center"><img src="docs/images/night-mode.png" alt="Night Mode: light text on black" width="190"></td>
+<td align="center"><img src="docs/images/tools.png" alt="The Tools tab with every tool by what it does" width="190"></td>
+</tr>
+<tr>
+<td align="center"><sub>Forms</sub></td>
+<td align="center"><sub>Organize pages</sub></td>
+<td align="center"><sub>Night Mode</sub></td>
+<td align="center"><sub>All the tools</sub></td>
 </tr>
 </table>
 
-<br>
+- **Read:** continuous or single page, Reading Mode, Night Mode, find and replace, links, bookmarks and contents (also suggested from headings), attachments, and tablets with a side panel.
+- **Read aloud** with the phone's voice, the words marked as they're read.
+- **Forms and signatures:** fill forms (with their calculations), Fill &amp; Sign, and digital signatures with a `.p12` / `.pfx` ID.
+- **Edit:** change text, add text and images, move and resize pictures; organize, rotate, crop, insert and extract pages.
+- **Convert:** compress, combine, password-protect, create PDFs from images, text or office documents, and export to Word, RTF, Excel, PowerPoint, JPEG and PNG.
+- **Updates in the app:** Check for updates downloads the next GitHub release, checks its SHA-256 and signing certificate, and installs it with your approval.
 
-## Forms & Fill & Sign
-
-<table align="center">
-<tr>
-<td align="center"><img src="docs/images/forms.png" alt="The Interactive Form page: text fields, a date, an amount, a multiline comment, checkboxes, radio buttons, a combo box, a multi-select list, a push button and a signature field, every fillable field tinted blue" width="250"></td>
-<td align="center"><img src="docs/images/fill-sign.png" alt="Fill and Sign on the Interactive Form page: a drawn signature placed in the signature field, Done at the top left with undo and redo, and the Sign tool in the bar below" width="250"></td>
-</tr>
-<tr>
-<td align="center"><sub>Every fillable field tinted blue</sub></td>
-<td align="center"><sub>Fill & Sign: a signature placed with a tap</sub></td>
-</tr>
-</table>
+<details>
+<summary><b>Detailed feature status</b> (what works, what is still being improved)</summary>
 
 <br>
-
-## Edit PDF
-
-<p align="center">
-  <img src="docs/images/edit-pdf.png" alt="Edit PDF on the Review and Markup page: a paragraph selected in a blue box with round handles, a menu with Edit text, Select all and Delete above it, and the formatting bar below: bold, italic, underline, size, font, colour and alignment" width="250">
-  <br>
-  <sub>Edit PDF: tap a paragraph to edit its text, change its style, move it or rewrap it.</sub>
-</p>
-
-<br>
-
-## Read aloud
-
-<table align="center">
-<tr>
-<td align="center"><img src="docs/images/read-aloud.png" alt="Read aloud playing on the Code and Images page: the running header washed yellow with the current word stronger, the Read aloud switch turned on, and the player at the bottom with a progress bar, back 15 seconds, pause, forward 15 seconds and 1.0x" width="250"></td>
-<td align="center"><img src="docs/images/read-aloud-player.png" alt="The full Read aloud player: a picture of the page being read, the file name pdfcraft-showcase, a progress bar with 20:20 and -5:03, back 15 seconds, pause and forward 15 seconds, then Voice and 1.0x" width="250"></td>
-</tr>
-<tr>
-<td align="center"><sub>Read aloud, the words marked as they're read</sub></td>
-<td align="center"><sub>The full player: time left, Voice and speed</sub></td>
-</tr>
-</table>
-
-<br>
-
-## Tools
-
-<table align="center">
-<tr>
-<td align="center"><img src="docs/images/more-tools.png" alt="The More tools sheet over the Scripts of the World page: Combine files, Compress PDF, Set password, Organize pages, Crop pages, Recognize text, Create PDF, Text, Scan and Read aloud, then Customize toolbar" width="250"></td>
-<td align="center"><img src="docs/images/compress.png" alt="Compress PDF: the file card for pdfcraft-showcase, PDF, 2.8 MB, then High, Medium and Low compression with Medium chosen, and the Compress button" width="250"></td>
-</tr>
-<tr>
-<td align="center"><sub>More tools, and Customize toolbar</sub></td>
-<td align="center"><sub>Compress PDF, one of the tools that make a new file</sub></td>
-</tr>
-</table>
-
-<br>
-
-## Home
-
-<table align="center">
-<tr>
-<td align="center"><img src="docs/images/home.png" alt="Home: Welcome back, Start with a tool with Open file, Edit PDF, Read aloud, Fill & Sign, Create PDF and Organize pages, then Recent, Starred and On device with application and pdfcraft-showcase listed, the add button, and the Home, Files, Tools and Search tabs" width="250"></td>
-<td align="center"><img src="docs/images/tools.png" alt="The Tools tab: All, Read, Create, Edit and Convert, and cards for Fill & Sign, Add comment, Read aloud, Create PDF, New scan, Combine files, Organize pages, Crop pages, Edit PDF, Compress PDF, Export PDF and Set password" width="250"></td>
-</tr>
-<tr>
-<td align="center"><sub>Home: the tools, Recent, Starred and On device</sub></td>
-<td align="center"><sub>The Tools tab: every tool, by what it does</sub></td>
-</tr>
-</table>
-
-Changes are saved back to the file when you leave it or switch apps, and the top bar shows Saved, Unsaved changes (tap to save now) or Kept in PdfCraft when the file can't be written. Save a copy continues in the copy and leaves the original as you opened it.
-
-<br>
-
-## Light theme
-
-<table align="center">
-<tr>
-<td align="center"><img src="docs/images/light-viewer.png" alt="The viewer in the light theme on the Scripts of the World page, with the white top bar and quick toolbar" width="250"></td>
-<td align="center"><img src="docs/images/light-home.png" alt="Home in the light theme: the tools on pale tiles, Recent with application and pdfcraft-showcase, and the tabs" width="250"></td>
-</tr>
-<tr>
-<td align="center"><sub>The viewer in the light theme</sub></td>
-<td align="center"><sub>Home in the light theme</sub></td>
-</tr>
-</table>
-
-<br>
-
-## Architecture
-
-<p align="center">
-  <img src="docs/images/architecture.png" alt="Architecture diagram: the PDF user chooses a document in the Android experience (Home library, Open document, App state, PDF viewer, Reading tools, Page navigation, Forms and signing, PDF editing, Comment tools), which calls the Rust engine through the Android engine bridge; the document runtime (PDF engine, page rendering, PDF object parser) and its PDF operations (create and extract, document editing, form handling, annotations) and extended capabilities (accessibility checks, automation tools, office export, PDF signatures)" width="700">
-  <br>
-  <sub>How the app and the engine fit together. Generated with <a href="https://gitdiagram.com/artcraft-android/pdfcraft-android">GitDiagram</a>.</sub>
-</p>
-
-<br>
-
-## Planned features
-
-PdfCraft for Android is in beta.
 
 | Area | Status |
 |---|---|
@@ -235,7 +166,7 @@ PdfCraft for Android is in beta.
 | Edit PDF: edit text, add text and images, move, resize and turn pictures | ✅ · cropping a picture ⬜ |
 | Organize and crop pages | ✅ |
 | Compress, combine, set password, create PDF (images, text, office documents) | ✅ |
-| Document scanner: camera with live page tracking, crop with a magnifier, filters (Pro Scan, Color Boost, Remove Shadows, Eco and more), finger removal, Batch Edit and one filter for every page, a page grid for imported photos, an offline model pack you import; Markup with pens, highlighter, text, stamps, shapes, smudge, Remove marks, zoom and erase fills (Continue lines and patterns behind a testing switch) | ✅ · still being improved 🚧; Remove Watermark filter, Markup Watermark, Page Title, Edit Text and editor tabs since 2026.12.4 (2026120042), drag to reorder, Organize pages in the grid and a second page finder for still photos since 2026.12.5 (2026120052), not yet tried on a device; each release's notes list what has not been tried on a device |
+| Document scanner: camera with live page tracking, crop with a magnifier, filters (Pro Scan, Color Boost, Remove Shadows, Eco and more), finger removal, Batch Edit and one filter for every page, a page grid for imported photos, page finding, flattening and looks on PdfCraft's own built-in models; Markup with pens, highlighter, text, stamps, shapes, smudge, Remove marks, zoom and erase fills (Continue lines and patterns behind a testing switch) | ✅ · still being improved 🚧; Remove Watermark filter, Markup Watermark, Page Title, Edit Text and editor tabs since 2026.12.4 (2026120042), drag to reorder, Organize pages in the grid and a second page finder for still photos since 2026.12.5 (2026120052), not yet tried on a device; each release's notes list what has not been tried on a device |
 | Export to Word, RTF, Excel, PowerPoint, JPEG and PNG | ✅ · Word 97 ⬜ |
 | Recognize text | ✅ · in documents: the Latin alphabet without accents · in the scanner: English built in, other languages (Arabic too) from a Tesseract `.traineddata` file you import, not yet tried on a device |
 | A customizable quick toolbar, upright and sideways layouts, light and dark themes | ✅ |
@@ -249,59 +180,91 @@ PdfCraft for Android is in beta.
 
 <sub>✅ works today · 🚧 in progress · ⬜ not started · 🚫 not planned</sub>
 
-<br>
-
-## Building Instructions
-*One Gradle command builds the whole app: it compiles the Rust engine with [cargo-ndk](https://github.com/bbqsrc/cargo-ndk) and generates the Kotlin bindings.*
-
-* Clone this repository
-* Make sure you have at least 3 GB of free disk space
-* Recognize text's models (12 MB, CC-BY-SA-4.0) are in `assets/models/`; `apps/pdfcraft-android/fetch-models.sh` downloads them again if you need to
-* enter `apps/pdfcraft-android/android` and run `./gradlew assembleRelease`, or open that folder in Android Studio and press Run.
-
-Build time dependencies:
-
-<details>
-  <summary>required tools</summary>
-
-  ```
-      rustup (it installs the Rust release and Android targets rust-toolchain.toml names)
-      cargo install cargo-ndk --version 4.1.2 --locked
-      Android SDK (API 37) and NDK 29.0.14206865
-      JDK 17 or newer
-  ```
 </details>
 
-*Rust/provenance and Android JVM checks also run in GitHub Actions. Signed release APKs use this fork's permanent Android signing key. Physical Samsung device and SAF/provider edge-case testing remain separate.*
+<br>
+
+## How it compares
+
+Only facts you can check on each app's own pages. We don't claim speed wins against other apps, because we have not measured them on the same phone and the same file.
+
+| | **PdfCraft** | Xodo | Squid | Flexcil |
+| --- | :---: | :---: | :---: | :---: |
+| Source code you can read and build | ✅ MIT / Apache-2.0 | ❌ | ❌ | ❌ |
+| Price | Free, no paid tier | Free plan with limited tool use and a watermark; paid plans from $11.99 a month <sup>[1]</sup> | Importing PDFs needs Squid Premium, a subscription <sup>[2]</sup> | Free with in-app purchases <sup>[3]</sup> |
+| Works with no account and no internet | ✅ | | | |
+| Needs Google Play services | ❌ No | | | |
+| Ads or analytics | ❌ None | | | |
+| Document scanner | ✅ Built in | ✅ | ❌ | ❌ |
+| Arabic interface | ✅ Full, right to left | | | |
+
+<sub>Blank cells: not checked yet. [1] <a href="https://xodo.com/blog/xodo-plans-explained">Xodo plans explained</a> · [2] <a href="https://help.squidnotes.com/article/697-what-is-squid-premium">What is Squid Premium?</a> · [3] <a href="https://apps.apple.com/us/app/flexcil-note-pdf-reader/id1531466462">Flexcil on the App Store</a>. Checked December 2026.</sub>
 
 <br>
 
-## Translating
+## Install
 
-PdfCraft's interface is in English and Arabic only. Other interface languages are not accepted for now, and
-`TranslationCompletenessTest` fails if a `values-<language>` folder other than `values-ar` comes back.
+**GitHub Releases:** download the APK from the [latest release](https://github.com/MohamedRef/pdfcraft-android/releases/latest). Each release has the APK (`arm64-v8a`, for nearly every phone from the last several years), a `.sha256` file to check it, and notes that say what changed and what has not been tried on a phone yet.
 
-The English text is in
-[`apps/pdfcraft-android/android/app/src/main/res/values/`](apps/pdfcraft-android/android/app/src/main/res/values/)
-(`strings*.xml`) and the Arabic in `values-ar/` beside it. When you add or change an English string:
+**Obtainium:** [add PdfCraft to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/MohamedRef/pdfcraft-android) to get every new release straight from GitHub.
 
-* add the same key to the matching file in `values-ar/`
-* keep each `name`, the placeholders (`%1$s`, `%2$d`, which you may move) and escapes such as `\'`
+**Updates:** once installed, Settings › About › Check for updates finds new releases by itself.
 
-The store listing is in `fastlane/metadata/android/en-US/` (English only). PdfCraft's language can be set inside the app under Settings ▸ App ▸ Language (phone language, English or Arabic) since 2026.12.2;
-on Android 13 and newer it is the same setting as the phone's Settings ▸ Apps ▸ PdfCraft ▸ Language. A few messages from the PDF engine, such as some errors and the names in Undo, are English
-for now.
+> [!NOTE]
+> This app is a fork of the desktop [PdfCraft](https://github.com/storytold/pdfcraft). Its APKs are signed with this fork's own key, so the upstream project's F-Droid builds and APKs are a different app and cannot update this one.
+
+Requirements: Android 10 or newer, 64-bit ARM. On your phone the app shows up as **PdfCraft Custom**.
 
 <br>
 
-## License
+## Build from source
 
-[MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE), at your option. PdfCraft for Android is not affiliated with Adobe;
-Acrobat is a trademark of Adobe Inc.
+One Gradle command builds the whole app: it compiles the Rust engine with [cargo-ndk](https://github.com/bbqsrc/cargo-ndk) and generates the Kotlin bindings with UniFFI.
+
+```sh
+git clone https://github.com/MohamedRef/pdfcraft-android.git
+cd pdfcraft-android/apps/pdfcraft-android/android
+./gradlew assembleRelease        # or open this folder in Android Studio and press Run
+```
+
+<details>
+<summary>Tools you need</summary>
+
+```
+rustup            (installs the Rust version and Android targets that rust-toolchain.toml names)
+cargo install cargo-ndk --version 4.1.2 --locked
+Android SDK (API 37) and NDK 29.0.14206865
+JDK 17 or newer
+about 3 GB of free disk space
+```
+
+The text-recognition models (12 MB, CC-BY-SA-4.0) are in `assets/models/`; `apps/pdfcraft-android/fetch-models.sh` downloads them again if needed.
+</details>
+
+**How it's built:** a Kotlin / Jetpack Compose app on top of the Rust PDF engine shared with the desktop PdfCraft, joined by UniFFI bindings. See the [architecture diagram](docs/images/architecture.png), the [Android engine notes](docs/ANDROID_ENGINE_0.23.0_UPGRADE.md) and [AGENTS.md](AGENTS.md) for the rules every change follows.
 
 <br>
 
-## Misc info for myself
+## Contributing
 
-Try to use [semantic commit](https://kapeli.com/cheat_sheets/Semantic_Commits.docset/Contents/Resources/Documents/index)
-messages. Use `feat:` / `fix:` / `chore:` / `docs:` / etc.
+Bug reports, ideas and pull requests are welcome in [Issues](https://github.com/MohamedRef/pdfcraft-android/issues). The most helpful bug report includes the diagnostics log from Settings › About › Diagnostics › Share.
+
+**Translations:** the interface is in English and Arabic. English text is in [`res/values/`](apps/pdfcraft-android/android/app/src/main/res/values/) and Arabic in `res/values-ar/`; every English string needs its Arabic twin (`TranslationCompletenessTest` checks this). Other interface languages are not planned for now.
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `chore:`…).
+
+<br>
+
+## Credits and license
+
+PdfCraft for Android is built on the Rust engine of **[PdfCraft](https://github.com/storytold/pdfcraft)** by [storytold](https://github.com/storytold). Many thanks to its maintainers. Third-party code and models are listed in [ATTRIBUTION.md](ATTRIBUTION.md) and [NOTICE](NOTICE).
+
+Licensed under [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE), at your option.
+
+PdfCraft is not affiliated with Adobe, Apryse (Xodo), Steadfast Innovation (Squid) or Flexcil. Their names are trademarks of their owners.
+
+<br>
+
+<p align="center">
+  <b>If PdfCraft is useful to you, a ⭐ on GitHub helps other people find it.</b>
+</p>
