@@ -30,9 +30,12 @@ internal object CurvedPage {
     @JvmStatic fun fit(context: Context, file: File, corners: String?, source: Bitmap, quad: FloatArray?, master: Boolean): ClassicRectifier.CurveGrid? {
         val lab = BookScanFacts.options(context)
         val key = "$VERSION|${file.absolutePath}|${file.length()}|${file.lastModified()}|$corners"
+        // a cached grid was made with the models; a new one says whether it was
+        var madeWithModels = true
         val result = cache.get(key) ?: run {
             // the network is found only once the models are prepared (#1080)
             val models = ScanRust.prepareModels(context)
+            madeWithModels = models
             // the corners as ClassicRectifier draws the crop: source pixels; the whole photo without them
             val points = if (quad == null) intArrayOf(source.width, 0, 0, 0, 0, source.height, source.width, source.height)
                 else IntArray(8) { i -> (quad[i] * if (i % 2 == 0) source.width else source.height).roundToInt() }
@@ -43,7 +46,7 @@ internal object CurvedPage {
             fit
         }
         // a kept scan records only a grid made with the models, which a later drawing would not redo
-        if (master && lab.keep && ScanRust.modelsPrepared()) keep(context, file, key, corners, result.reason)
+        if (master && lab.keep && madeWithModels) keep(context, file, key, corners, result.reason)
         return result.grid
     }
 
