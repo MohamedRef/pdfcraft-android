@@ -42,7 +42,8 @@ internal object CurvedPage {
             Diag.event(DiagArea.Scan, "editor_curve", "geometry" to fit.reason, "models" to models)
             fit
         }
-        if (master && lab.keep) keep(context, file, key, corners, result.reason)
+        // a kept scan records only a grid made with the models, which a later drawing would not redo
+        if (master && lab.keep && ScanRust.modelsPrepared()) keep(context, file, key, corners, result.reason)
         return result.grid
     }
 
@@ -96,7 +97,7 @@ internal object CurvedPage {
         val store = ScanTestStore(root)
         val dir = store.newScan(stamp) ?: return
         store.addPage(dir, 0, file, null) {
-            JSONObject().put("operation", "editor_curved_crop").put("geometry", reason)
+            JSONObject().put("operation", "editor_curved_crop").put("geometry", reason).put("models", true)
                 .put("corners", corners).toString()
         }
         store.finish(dir)
