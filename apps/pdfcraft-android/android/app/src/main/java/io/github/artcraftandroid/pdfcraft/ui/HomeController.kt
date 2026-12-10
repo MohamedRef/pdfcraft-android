@@ -173,12 +173,16 @@ class HomeController internal constructor(private val vm: AppViewModel) {
         vm.study.focusTimer = io.github.artcraftandroid.pdfcraft.FocusTimerAlarm.load(app)
     }
 
-    /** What [uri]'s thumbnail is drawn from: the file itself, the app's working copy, or the document. */
+    /**
+     * What [uri]'s thumbnail is drawn from, as the viewer opens it: the file itself, the app's
+     * working copy, the real file under All files access (#491), or the document. The real file
+     * keeps a preview once a file manager's one-visit grant has ended (#1077).
+     */
     internal fun thumbPathFor(uri: String): String? {
         val u = Uri.parse(uri)
         return when (u.scheme) {
             "file" -> u.path
-            else -> vm.files.existingCopy(u)?.absolutePath ?: uri
+            else -> vm.files.existingCopy(u)?.absolutePath ?: runCatching { vm.files.directFile(u) }.getOrNull()?.path ?: uri
         }
     }
 

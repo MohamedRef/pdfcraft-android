@@ -151,6 +151,12 @@ class Thumbnails(private val context: Context) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
 
+    /** Previews that failed while the app runs: not tried (or logged) again until the next start (#1077). */
+    private val failedThisRun = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** The app's private store: working copies there are mapped by the engine at any size. */
+    private val privateRoot: String = runCatching { context.filesDir.canonicalPath }.getOrDefault(context.filesDir.path)
+
     /**
      * File-list thumbnails draw two at a time: each one maps or reads a whole PDF, and a list
      * of large files must not start one native parse per visible cell (#93).
@@ -163,7 +169,7 @@ class Thumbnails(private val context: Context) {
         val bitmap = kotlinx.coroutines.withContext(drawing) { of(path, maxSide) }
         // #93: a file card whose preview took 100 ms or more, waiting for a drawing slot included
         val ms = android.os.SystemClock.elapsedRealtime() - started
-        if (ms >= 100) Diag.event(DiagArea.Home, "slow_thumbnail", "ms" to ms, "drawn" to (bitmap != null), "content" to path.startsWith("content:"))
+        if (ms >= 100) Diag.event(DiagArea.Home, "slow_thumbnail", "ms" to ms, "drawn" to (bitmap != null), "content" to path.startsWith("content:"), "side" to maxSide)
         return bitmap
     }
 
@@ -171,27 +177,38 @@ class Thumbnails(private val context: Context) {
     fun of(path: String, maxSide: Int = 160): Bitmap? {
         if (path.startsWith("content:")) return ofContent(Uri.parse(path), maxSide)
         val f = File(path)
-        // The engine maps a working copy in the app's private store (no copy, so any size it
-        // opens) and reads other files only up to its 100 MiB preview limit.
-        if (!f.isFile || f.length() > MAX_LOCAL) return null
-        return cached(key(path, f.lastModified(), f.length(), maxSide)) { fileThumbnail(path, maxSide.toUInt()).toBitmap() }
+        if (!f.isFile) return failed(path, maxSide, "file", -1, "missing")
+        val size = f.length()
+        if (size > MAX_LOCAL) return failed(path, maxSide, "file", size, "too_large")
+        val private = runCatching { f.canonicalPath.startsWith(privateRoot) }.getOrDefault(false)
+        return cached(path, maxSide, if (private) "copy" else "file", size, f.lastModified(), key(path, f.lastModified(), size, maxSide)) {
+            // The engine maps a working copy in the app's private store (no copy, so any size it
+            // opens) and reads other files only up to its 100 MiB preview limit; a larger real
+            // file (All files access, #491) is mapped from a read-only descriptor instead (#1077).
+            if (private || size <= MAX_COPY) fileThumbnail(path, maxSide.toUInt()).toBitmap()
+            else android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { fileThumbnailLent(it.fd, maxSide.toUInt()).toBitmap() }
+        }
     }
 
     private fun ofContent(uri: Uri, maxSide: Int): Bitmap? {
         val resolver = context.contentResolver
+        val source = uri.toString()
         val (size, modified) = runCatching {
             resolver.query(uri, arrayOf(OpenableColumns.SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)?.use { c ->
                 if (!c.moveToFirst()) null
                 else (if (c.isNull(0)) 0L else c.getLong(0)) to (if (c.columnCount > 1 && !c.isNull(1)) c.getLong(1) else 0L)
             }
-        }.getOrNull() ?: return null
+        }.getOrNull()
+            // a file manager's one-visit grant has ended: the preview drawn while it lasted is
+            // still the file's picture (#1077)
+            ?: return lastDrawn(source, maxSide) ?: failed(source, maxSide, "provider", -1, "no_access")
         // a provider's regular file is drawn in place, at any size the viewer opens (#453)
         if (size in 1..MAX_LOCAL) {
             lentThumbnail(uri, maxSide, modified, size)?.let { return it.getOrNull() }
         }
         // a very large file isn't copied just for its first page
-        if (size > MAX_COPY) return null
-        return cached(key(uri.toString(), modified, size, maxSide)) {
+        if (size > MAX_COPY) return lastDrawn(source, maxSide) ?: failed(source, maxSide, "provider", size, "too_large")
+        return cached(source, maxSide, "provider_copy", size, modified, key(source, modified, size, maxSide)) {
             val tmp = File.createTempFile("thumb", ".pdf", context.cacheDir)
             try {
                 // a provider that reports no size is still held to the limit while copying (#116)
@@ -214,11 +231,26 @@ class Thumbnails(private val context: Context) {
             val stat = runCatching { android.system.Os.fstat(asset.parcelFileDescriptor.fileDescriptor) }.getOrNull()
             val regular = stat != null && android.system.OsConstants.S_ISREG(stat.st_mode)
             if (inPlaceRefusal(true, true, false, asset.startOffset, asset.declaredLength, stat?.st_size ?: -1, regular) != null) return null
-            Result.success(cached(key(uri.toString(), modified, size, maxSide)) { fileThumbnailLent(asset.parcelFileDescriptor.fd, maxSide.toUInt()).toBitmap() })
+            Result.success(cached(uri.toString(), maxSide, "provider", size, modified, key(uri.toString(), modified, size, maxSide)) { fileThumbnailLent(asset.parcelFileDescriptor.fd, maxSide.toUInt()).toBitmap() })
         }
     }
 
-    private fun cached(key: String, draw: () -> Bitmap): Bitmap? {
+    /** The last preview drawn of [source] at [maxSide], whatever version of the file it showed. */
+    private fun lastDrawn(source: String, maxSide: Int): Bitmap? {
+        val key = lastKey(source, maxSide)
+        memory.get(key)?.let { return it }
+        return File(dir, "$key.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.absolutePath) }?.also { memory.put(key, it) }
+    }
+
+    /** Logs a preview that could not be drawn, once per run (#1077); always null. */
+    private fun failed(source: String, maxSide: Int, kind: String, size: Long, reason: String, error: Throwable? = null): Bitmap? {
+        if (failedThisRun.add("$source|$maxSide|$reason")) {
+            Diag.event(DiagArea.Home, "thumbnail_failed", "source" to kind, "bytes" to size, "side" to maxSide, "reason" to reason, "error_class" to error?.let(::DiagClass))
+        }
+        return null
+    }
+
+    private fun cached(source: String, maxSide: Int, kind: String, size: Long, modified: Long, key: String, draw: () -> Bitmap): Bitmap? {
         memory.get(key)?.let { return it }
         val file = File(dir, "$key.png")
         if (file.isFile) {
@@ -227,16 +259,34 @@ class Thumbnails(private val context: Context) {
                 return it
             }
         }
-        // A file that could not be drawn (protected, damaged) is not read and parsed again each
+        if (key in failedThisRun) return null
+        // A file the engine could not draw (protected, damaged) is not read and parsed again each
         // time its cell shows; the key changes with the file, so a fixed file is tried again (#93).
-        val failed = File(dir, "$key.failed")
-        if (failed.isFile) return null
-        val bmp = runCatching(draw).getOrNull()
+        // The mark lasts a day and one app version, so a passing failure or a renderer fix shows
+        // the page again (#1077).
+        val failedMark = File(dir, "$key.failed")
+        val stamp = io.github.artcraftandroid.pdfcraft.BuildConfig.VERSION_CODE.toString()
+        if (failedMark.isFile) {
+            val fresh = System.currentTimeMillis() - failedMark.lastModified() < FAILED_FOR_MS
+            if (fresh && runCatching { failedMark.readText() }.getOrNull() == stamp) return null
+            failedMark.delete()
+        }
+        val drawn = runCatching(draw)
+        val bmp = drawn.getOrNull()
         if (bmp == null) {
-            runCatching { failed.createNewFile() }
+            val e = drawn.exceptionOrNull()
+            failedThisRun.add(key)
+            // only the engine's refusal of a file it could read is remembered; access errors
+            // (a grant that ended, a busy provider) are tried again on the next start, and so is
+            // a file changed in the last minutes, which may still have been being written (a
+            // copy saved into Downloads, whose date and size the provider gives only to the second)
+            val settled = modified <= 0 || System.currentTimeMillis() - modified > SETTLED_AFTER_MS
+            if (e is io.github.artcraftandroid.pdfcraft.core.MobileException && settled) runCatching { failedMark.writeText(stamp) }
+            failed(source, maxSide, kind, size, reasonOf(e), e)
             return null
         }
         runCatching { file.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) } }
+        runCatching { file.copyTo(File(dir, "${lastKey(source, maxSide)}.png"), overwrite = true) }
         memory.put(key, bmp)
         return bmp
     }
@@ -246,6 +296,27 @@ class Thumbnails(private val context: Context) {
         const val MAX_COPY = 100L * 1024 * 1024
         /** The engine's input limit; the engine itself keeps 100 MiB for files it must copy. */
         const val MAX_LOCAL = 512L * 1024 * 1024
+        /** How long a file the engine could not draw is left as a badge before it is tried again. */
+        const val FAILED_FOR_MS = 24L * 60 * 60 * 1000
+        /** A file changed more recently than this may still be being written: its failure isn't remembered. */
+        const val SETTLED_AFTER_MS = 5L * 60 * 1000
+
+        /** The key of [source]'s last drawn preview at [maxSide], shown when the file can't be read now. */
+        fun lastKey(source: String, maxSide: Int): String = "last-" + key(source, 0, -1, maxSide)
+
+        /**
+         * Why a preview could not be drawn, as a word the diagnostics log keeps (it never holds
+         * messages, which may name the file): the engine refused it, access was refused, or reading failed.
+         */
+        fun reasonOf(e: Throwable?): String = when (e) {
+            null -> "unknown"
+            is io.github.artcraftandroid.pdfcraft.core.MobileException -> "engine"
+            is SecurityException -> "access_refused"
+            is java.io.FileNotFoundException -> "not_found"
+            is java.io.IOException -> "read_failed"
+            is OutOfMemoryError -> "out_of_memory"
+            else -> "other"
+        }
 
         /**
          * The cache key of a preview: it changes when the file changes (modified time or size) or
