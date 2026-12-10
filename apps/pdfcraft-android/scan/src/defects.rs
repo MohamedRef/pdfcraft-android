@@ -885,8 +885,10 @@ pub fn remove_fingers_on_photo(page: &mut Rgb) -> FingerFill {
 /// Print the fill covered but the finger did not (#1081): the region a finger is filled over
 /// takes in the shade its hand casts, and a line of print in that shade went with it. Each pixel
 /// the fill changed that was dark, neutral print on the photo (under [`INK_SHARE`] of the
-/// brightest paper near it, Cb and Cr within [`PRINT_NEUTRAL`] of grey) is put back. Skin is
-/// never neutral, so the finger itself stays filled.
+/// brightest paper near it, Cb and Cr within [`PRINT_NEUTRAL`] of grey) is put back, unless its
+/// dark run lies along the skin for [`SHADOW_ALONG`] of its length: that is the line the finger
+/// casts.
+/// Skin is never neutral, so the finger itself stays filled.
 fn keep_print(page: &mut Rgb, before: &[u8], work: &Work) {
     let (pw, ph) = (page.width as usize, page.height as usize);
     if before.len() != page.data.len() || pw == 0 || ph == 0 {
@@ -895,6 +897,9 @@ fn keep_print(page: &mut Rgb, before: &[u8], work: &Work) {
     let step = pw.max(ph).div_ceil(WORK_SIDE).max(1);
     let lumas: Vec<f32> = work.rgb.iter().map(|&c| luma(c)).collect();
     let near = lightest(&lumas, work.w, work.h, ((LOCAL_PAPER * work.w.min(work.h) as f32).round() as usize).max(1));
+    // print the fill took: dark and grey on the original, and changed by the fill
+    let mut print = vec![false; pw * ph];
+    let mut skin = vec![false; pw * ph];
     for y in 0..ph {
         for x in 0..pw {
             let i = (y * pw + x) * 3;
@@ -904,12 +909,63 @@ fn keep_print(page: &mut Rgb, before: &[u8], work: &Work) {
             let c = [f32::from(before[i]), f32::from(before[i + 1]), f32::from(before[i + 2])];
             let paper_here = near[(y / step).min(work.h - 1) * work.w + (x / step).min(work.w - 1)];
             let (cb, cr) = chroma(c);
-            if luma(c) < INK_SHARE * paper_here && cb.abs() < PRINT_NEUTRAL && cr.abs() < PRINT_NEUTRAL {
-                page.data[i..i + 3].copy_from_slice(&before[i..i + 3]);
+            if cb.abs() < PRINT_NEUTRAL && cr.abs() < PRINT_NEUTRAL {
+                print[y * pw + x] = luma(c) < INK_SHARE * paper_here;
+            } else {
+                skin[y * pw + x] = cr >= PRINT_NEUTRAL;
             }
         }
     }
+    // the dark line a finger casts runs along its skin; print meets the skin at a few points at
+    // most: drop every dark run that touches the skin along much of its length
+    let mut seen = vec![false; pw * ph];
+    for start in 0..pw * ph {
+        if !print[start] || seen[start] {
+            continue;
+        }
+        seen[start] = true;
+        let mut run = vec![start];
+        let mut k = 0;
+        let (mut x0, mut x1, mut y0, mut y1) = (pw, 0, ph, 0);
+        let mut along = 0usize;
+        while k < run.len() {
+            let p = run[k];
+            k += 1;
+            let (x, y) = (p % pw, p / pw);
+            (x0, x1, y0, y1) = (x0.min(x), x1.max(x), y0.min(y), y1.max(y));
+            along += usize::from(touches(&skin, p, pw, ph));
+            for (dx, dy) in [(-1i64, 0i64), (1, 0), (0, -1), (0, 1)] {
+                let (nx, ny) = (x as i64 + dx, y as i64 + dy);
+                if nx < 0 || ny < 0 || nx >= pw as i64 || ny >= ph as i64 {
+                    continue;
+                }
+                let q = ny as usize * pw + nx as usize;
+                if print[q] && !seen[q] {
+                    seen[q] = true;
+                    run.push(q);
+                }
+            }
+        }
+        if along as f32 >= SHADOW_ALONG * (x1 - x0 + 1).max(y1 - y0 + 1) as f32 {
+            for p in run {
+                print[p] = false;
+            }
+        }
+    }
+    for p in (0..pw * ph).filter(|&p| print[p]) {
+        page.data[p * 3..p * 3 + 3].copy_from_slice(&before[p * 3..p * 3 + 3]);
+    }
 }
+
+/// Whether any of the eight pixels around `p` is set in `mask`.
+fn touches(mask: &[bool], p: usize, w: usize, h: usize) -> bool {
+    let (x, y) = (p % w, p / w);
+    (y.saturating_sub(1)..(y + 2).min(h)).any(|ny| (x.saturating_sub(1)..(x + 2).min(w)).any(|nx| mask[ny * w + nx]))
+}
+
+/// Share of its length a dark run must lie along the skin to be taken for the finger's own
+/// shadow by [`keep_print`] rather than print.
+const SHADOW_ALONG: f32 = 0.6;
 
 /// How far from grey print may be in Cb and Cr and still be put back by [`keep_print`].
 const PRINT_NEUTRAL: f32 = 10.0;
