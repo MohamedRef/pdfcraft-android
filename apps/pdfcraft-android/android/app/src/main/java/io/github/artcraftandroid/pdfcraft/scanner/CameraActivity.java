@@ -41,6 +41,9 @@ public final class CameraActivity extends Activity {
     private PartialPage portablePage = new PartialPage();
     private boolean outlinePending;
     private static final int SHUTTER_SAMPLE_MS = 550;
+    // the book scene looks every 100 ms: pages lie still for about two seconds between turns
+    private static final int BOOK_SAMPLE_MS = 100;
+    private long nextBookOutline;
     private static final int DOCUMENT_PREVIEW_MS = 160;
     private static final int GUIDE_MAX_AGE_MS = 450;
     private long retryPreviewModelAt, latestPortableFrame;
@@ -1010,14 +1013,17 @@ public final class CameraActivity extends Activity {
                         float scale = 224f / Math.max(1, Math.max(w,h));
                         Bitmap frame=preview.getBitmap(Math.max(1,Math.round(w*scale)), Math.max(1,Math.round(h*scale)));
                         if (frame!=null) try {
-                            float[] quad=PageCorners.detect(frame);
-                            handleOutline(quad,preview.getWidth(),preview.getHeight());
-                            if (scene==CaptureScenes.BOOK) monitorBook(frame,quad);
+                            long now=SystemClock.uptimeMillis();
+                            if (now>=nextBookOutline) {
+                                nextBookOutline=now+SHUTTER_SAMPLE_MS;
+                                handleOutline(PageCorners.detect(frame),preview.getWidth(),preview.getHeight());
+                            }
+                            monitorBook(frame,now);
                         } finally { frame.recycle(); }
                     }
                 } catch (RuntimeException ignored) {}
             }
-            long delay=SHUTTER_SAMPLE_MS;
+            long delay=scene==CaptureScenes.BOOK ? BOOK_SAMPLE_MS : SHUTTER_SAMPLE_MS;
             if (portableDocumentPreview()) {
                 delay=DOCUMENT_PREVIEW_MS;
                 if (outlinePending) {
@@ -1296,12 +1302,13 @@ public final class CameraActivity extends Activity {
         if (guides != null) guides.setOutline(null);
         outlineSession=new Object();
         portablePage=new PartialPage();
+        nextBookOutline=0;
         bookTurn.reset();
     }
 
-    private void monitorBook(Bitmap image, float[] quad) {
+    private void monitorBook(Bitmap image, long now) {
         if(!autoCapture||taking||saving)return;
-        if (bookTurn.capturePortable(image,quad)) capture();
+        if (bookTurn.capturePortable(image,now)) capture();
     }
     private void handleOutline(float[] q,int frameWidth,int frameHeight){
         handleOutline(q,frameWidth,frameHeight,true);

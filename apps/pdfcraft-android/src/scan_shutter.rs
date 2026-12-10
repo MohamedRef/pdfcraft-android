@@ -48,7 +48,7 @@ impl ScanShutterTracker {
     }
 }
 
-/// Independent public book-shutter observer. A complete sample covers the detected paper.
+/// The book scene's shutter: a 16x16 grey sample of the whole view, about every 100 ms.
 #[derive(Default, uniffi::Object)]
 pub struct PortableBookTracker(Mutex<pdfcraft_scan::shutter::PortableBookShutter>);
 
@@ -59,8 +59,9 @@ impl PortableBookTracker {
         Arc::new(Self::default())
     }
 
-    pub fn observe(&self, sample: Vec<u8>, bounds: Vec<i32>) -> bool {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).observe(&sample, &bounds)
+    /// `now` is the frame's time in milliseconds.
+    pub fn observe(&self, sample: Vec<u8>, now: i64) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).observe(&sample, now)
     }
     pub fn reset(&self) {
         *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Default::default();
