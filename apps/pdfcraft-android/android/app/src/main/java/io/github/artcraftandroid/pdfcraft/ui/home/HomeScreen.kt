@@ -227,6 +227,7 @@ private fun BottomNav(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
 
 /** Home: the app's name and Settings, a welcome, the tools carousel, then Recent, Starred and On device. */
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
     val c = pdfColors
     var tab by remember { mutableStateOf(0) }
@@ -297,27 +298,33 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
                     ToolsCarousel(vm, onBrowse)
                     if (vm.study.studyAnyRows || vm.study.dueCounts.values.sum() > 0 || vm.study.studySuggestion != null) ContinueStudying(vm)
                     Spacer(Modifier.height(16.dp))
-                    Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        listOf(R.string.home_list_recent, R.string.home_list_starred, R.string.home_list_on_device).forEachIndexed { i, label ->
-                            Column(Modifier.clickable(role = Role.Tab) { tab = i }.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(stringResource(label), color = if (tab == i) c.text else c.textSecondary, fontSize = 15.sp, fontWeight = if (tab == i) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.padding(vertical = 10.dp))
-                                Box(Modifier.width(48.dp).height(2.dp).background(if (tab == i) c.text else Color.Transparent))
+                }
+                // Recent, Starred and On device stay under the app bar while the list scrolls,
+                // rather than sliding under it half cut (#1077)
+                stickyHeader(key = "home_lists") {
+                    Column(Modifier.fillMaxWidth().background(c.home)) {
+                        Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            listOf(R.string.home_list_recent, R.string.home_list_starred, R.string.home_list_on_device).forEachIndexed { i, label ->
+                                Column(Modifier.clickable(role = Role.Tab) { tab = i }.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(stringResource(label), color = if (tab == i) c.text else c.textSecondary, fontSize = 15.sp, fontWeight = if (tab == i) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.padding(vertical = 10.dp))
+                                    Box(Modifier.width(48.dp).height(2.dp).background(if (tab == i) c.text else Color.Transparent))
+                                }
                             }
-                        }
-                        Spacer(Modifier.weight(1f))
-                        Box {
-                            BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.common_more_options), { menu = true })
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.surface) {
-                                DropdownMenuItem(text = { Text(stringResource(if (vm.home.gridView) R.string.home_list_view else R.string.home_grid_view)) }, onClick = { menu = false; vm.home.gridView = !vm.home.gridView })
-                                if (tab == 0 && vm.recentList.isNotEmpty()) DropdownMenuItem(text = { Text(stringResource(R.string.home_clear_recent)) }, onClick = { menu = false; confirmClear = true })
-                                if (tab == 1) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.home_sort_by_name)) }, onClick = { menu = false; vm.home.starSort = 1 })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.home_sort_by_date)) }, onClick = { menu = false; vm.home.starSort = 0 })
+                            Spacer(Modifier.weight(1f))
+                            Box {
+                                BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.common_more_options), { menu = true })
+                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.surface) {
+                                    DropdownMenuItem(text = { Text(stringResource(if (vm.home.gridView) R.string.home_list_view else R.string.home_grid_view)) }, onClick = { menu = false; vm.home.gridView = !vm.home.gridView })
+                                    if (tab == 0 && vm.recentList.isNotEmpty()) DropdownMenuItem(text = { Text(stringResource(R.string.home_clear_recent)) }, onClick = { menu = false; confirmClear = true })
+                                    if (tab == 1) {
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.home_sort_by_name)) }, onClick = { menu = false; vm.home.starSort = 1 })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.home_sort_by_date)) }, onClick = { menu = false; vm.home.starSort = 0 })
+                                    }
                                 }
                             }
                         }
+                        SheetDivider(inset = 0.dp)
                     }
-                    SheetDivider(inset = 0.dp)
                 }
                 val rows = when (tab) {
                     0 -> vm.home.recentRows()
@@ -466,16 +473,26 @@ fun whenLabel(t: Long): String {
 /** A document's first page, or the PDF badge while it draws (or when it can't). */
 @Composable
 fun FileThumb(vm: AppViewModel, path: String?, width: Int, height: Int) {
-    var img by remember(path) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(path) {
-        if (path != null) img = vm.home.thumbnails.load(path)?.asImageBitmap()
+    // drawn at the cell's real pixel size, so it is never scaled up and blurred (#1077)
+    val side = thumbSide(maxOf(width, height) * androidx.compose.ui.platform.LocalDensity.current.density)
+    var img by remember(path, side) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(path, side) {
+        if (path != null) img = vm.home.thumbnails.load(path, side)?.asImageBitmap()
     }
     val c = pdfColors
     Box(Modifier.size(width.dp, height.dp).clip(RoundedCornerShape(4.dp)).background(if (img != null) Color.White else c.surfaceRaised).border(1.dp, c.divider, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
         val i = img
-        if (i != null) Image(i, null, modifier = Modifier.size(width.dp, height.dp), contentScale = ContentScale.Crop) else PdfBadge((width * 0.55f).toInt())
+        // a wide page (slides, tables) is shown whole rather than cut to its middle and enlarged
+        if (i != null) Image(i, null, modifier = Modifier.size(width.dp, height.dp), contentScale = if (i.width > i.height) ContentScale.Fit else ContentScale.Crop) else PdfBadge((width * 0.55f).toInt())
     }
 }
+
+/**
+ * The longest side, in pixels, a file thumbnail is drawn at for a cell whose longest side is
+ * [cellPx] pixels: half again as large, so a page cropped to the cell's shape still covers it,
+ * in steps of 64 so cells of about the same size share one cached picture (#1077).
+ */
+internal fun thumbSide(cellPx: Float): Int = (((cellPx * 1.5f).toInt() + 63) / 64 * 64).coerceIn(160, 768)
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)

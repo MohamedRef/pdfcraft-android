@@ -28,4 +28,25 @@ class ThumbnailsTest {
         assertEquals(512L * 1024 * 1024, Thumbnails.MAX_LOCAL)
         assertEquals(100L * 1024 * 1024, Thumbnails.MAX_COPY)
     }
+
+    @Test fun theLastDrawnKeyIsPerFileAndSizeOnly() {
+        // #1077: shown when the file can't be read any more, so it ignores the file's date and size
+        val last = Thumbnails.lastKey("content://x/1", 256)
+        assertEquals(last, Thumbnails.lastKey("content://x/1", 256))
+        assertTrue(last.startsWith("last-"))
+        assertNotEquals(last, Thumbnails.lastKey("content://x/2", 256))
+        assertNotEquals(last, Thumbnails.lastKey("content://x/1", 320))
+    }
+
+    @Test fun aFailureReasonIsAWordTheLogKeeps() {
+        // #1077: the diagnostics log names why, never the file (messages may hold its path)
+        assertEquals("access_refused", Thumbnails.reasonOf(SecurityException("/storage/emulated/0/Download/Secret plan.pdf")))
+        assertEquals("not_found", Thumbnails.reasonOf(java.io.FileNotFoundException()))
+        assertEquals("read_failed", Thumbnails.reasonOf(java.io.IOException()))
+        assertEquals("other", Thumbnails.reasonOf(IllegalStateException("unreadable")))
+        assertEquals("unknown", Thumbnails.reasonOf(null))
+        for (r in listOf("access_refused", "not_found", "read_failed", "other", "unknown", "engine", "no_access", "too_large", "missing")) {
+            assertTrue(r, diagValue(r) == r)
+        }
+    }
 }
