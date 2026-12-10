@@ -239,7 +239,12 @@ mod tests {
         let other: [u8; 256] = std::array::from_fn(|i| if i % 5 == 3 { 60 } else { 200 });
         let mut now = 0;
         let mut run = |gate: &mut PortableBookShutter, sample: &[u8], frames: usize| {
-            (0..frames).filter(|_| { now += 100; gate.observe(sample, now) }).count()
+            (0..frames)
+                .filter(|_| {
+                    now += 100;
+                    gate.observe(sample, now)
+                })
+                .count()
         };
         assert_eq!(run(&mut gate, &[128; 256], 20), 0, "a blank view has no print");
         assert_eq!(run(&mut gate, &page, 7), 0, "still for 0.6 s only after the first look");
