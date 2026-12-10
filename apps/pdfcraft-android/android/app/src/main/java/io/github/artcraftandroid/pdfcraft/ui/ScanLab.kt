@@ -50,6 +50,8 @@ internal data class ScanLab(
     val gridMove: Boolean = true,
     /** The scanner's screens move from one to the next: in, back, page to page (#1061). Off: they swap at once, as before. */
     val screenMotion: Boolean = true,
+    /** Photos opens the phone's photo picker or gallery (#1073). Off: the file manager, as before. */
+    val galleryPicker: Boolean = true,
 ) {
     /** The options as diagnostics fields: short lowercase words, booleans and numbers only. */
     fun diag(): Array<Pair<String, Any?>> = arrayOf(
@@ -65,6 +67,7 @@ internal data class ScanLab(
         "markup_watermark" to markupWatermark,
         "grid_move" to gridMove,
         "screen_motion" to screenMotion,
+        "gallery_picker" to galleryPicker,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -84,6 +87,7 @@ internal data class ScanLab(
         "markup_watermark" to markupWatermark,
         "grid_move" to gridMove,
         "screen_motion" to screenMotion,
+        "gallery_picker" to galleryPicker,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -119,6 +123,7 @@ internal data class ScanLab(
                 editText = on("edit_text", default.editText),
                 gridMove = on("grid_move", default.gridMove),
                 screenMotion = on("screen_motion", default.screenMotion),
+                galleryPicker = on("gallery_picker", default.galleryPicker),
             )
         }
     }

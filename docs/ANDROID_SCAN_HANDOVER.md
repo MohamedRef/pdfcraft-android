@@ -1,5 +1,11 @@
 # Scanner: handover
 
+## Photos opens the photo gallery (#1073)
+
+Owner report on 2026.12.9 (2026120092): the Scanner tab's Photos button opened the file manager (DocumentsUI, "Images in Downloads"), not the photo gallery. `ScanActivity.pick(…, "image/*", …)` always sent `ACTION_OPEN_DOCUMENT`. Every image-only pick (Photos, the camera's gallery import, Certificate and Whiteboard from the gallery) now goes through `pickFromGallery`: the system Photo Picker through AndroidX `PickMultipleVisualMedia` (images only, many at once; no Play services, the picker is part of Android) where `isPhotoPickerAvailable`, otherwise `ACTION_PICK` on `MediaStore.Images` (any gallery app), otherwise the file manager as before. `ScanActivity` is a plain `Activity`, so the contract only builds the intent; its `ClipData` result goes through the existing `onActivityResult`. Import files (pictures and PDFs) still opens the file manager.
+
+Testing option `galleryPicker` (key `gallery_picker`, on; Scanner testing › "Photos opens the photo gallery, not the file manager"); off, Photos opens the file manager as before. Log: `import_picker` (`picker` = `photo_picker`, `action_pick` or `documents`; `request` = the request code). JVM test: `ScanLabTest.photosOpenTheGalleryUnlessSwitchedOff`. Checked on an Android 14 emulator: Photos opened `PhotoPickerActivity`, two photos picked came back and were copied into the scan byte for byte. Not yet seen on a phone.
+
 ## The scanner runs only its own code and names (2026-12-10)
 
 - **Removed:** the optional imported scanner data pack and everything that ran it (its networks'

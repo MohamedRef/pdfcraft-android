@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Photos opens the photo picker or a gallery app, not the file manager (#1073) -->
+<resources>
+    <string name="scan_lab_gallery_picker">زر الصور يفتح معرض الصور بدل مدير الملفات</string>
+</resources>
