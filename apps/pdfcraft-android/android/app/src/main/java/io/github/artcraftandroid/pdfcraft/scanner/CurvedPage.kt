@@ -20,7 +20,8 @@ internal object CurvedPage {
     /** The route's grid (null: keep the planar crop) and what it did, or why there is none. */
     class Fit(val reason: String, val grid: ClassicRectifier.CurveGrid? = null)
     private val cache = LruCache<String, Fit>(24)
-    private const val VERSION = "page-grid-v1"
+    /** v2: v1's pages could be made before the models were prepared, without the network (#1080). */
+    private const val VERSION = "page-grid-v2"
     /** The photo's long side for the route, which draws the page at most 2048 pixels long. */
     private const val ROUTE_SIDE = 2560
 
@@ -29,21 +30,31 @@ internal object CurvedPage {
     @JvmStatic fun fit(context: Context, file: File, corners: String?, source: Bitmap, quad: FloatArray?, master: Boolean): ClassicRectifier.CurveGrid? {
         val lab = BookScanFacts.options(context)
         val key = "$VERSION|${file.absolutePath}|${file.length()}|${file.lastModified()}|$corners"
+        // a cached grid was made with the models; a new one says whether it was
+        var madeWithModels = true
         val result = cache.get(key) ?: run {
+            // the network is found only once the models are prepared (#1080)
+            val models = ScanRust.prepareModels(context)
+            madeWithModels = models
             // the corners as ClassicRectifier draws the crop: source pixels; the whole photo without them
             val points = if (quad == null) intArrayOf(source.width, 0, 0, 0, 0, source.height, source.width, source.height)
                 else IntArray(8) { i -> (quad[i] * if (i % 2 == 0) source.width else source.height).roundToInt() }
             val fit = measure(source, points, false)
-            cache.put(key, fit)
-            Diag.event(DiagArea.Scan, "editor_curve", "geometry" to fit.reason)
+            // a grid made without the models is not kept: the next drawing asks again
+            if (models) cache.put(key, fit)
+            Diag.event(DiagArea.Scan, "editor_curve", "geometry" to fit.reason, "models" to models)
             fit
         }
-        if (master && lab.keep) keep(context, file, key, corners, result.reason)
+        // a kept scan records only a grid made with the models, which a later drawing would not redo
+        if (master && lab.keep && madeWithModels) keep(context, file, key, corners, result.reason)
         return result.grid
     }
 
     /** The grid for a book's leaf at `corners` (source pixels, any order of the four). */
-    @JvmStatic fun leaf(source: Bitmap, corners: IntArray): Fit = measure(source, corners, true)
+    @JvmStatic fun leaf(context: Context, source: Bitmap, corners: IntArray): Fit {
+        ScanRust.prepareModels(context)
+        return measure(source, corners, true)
+    }
 
     private fun measure(source: Bitmap, points: IntArray, bookLeaf: Boolean): Fit {
         val ordered = try {
@@ -89,7 +100,7 @@ internal object CurvedPage {
         val store = ScanTestStore(root)
         val dir = store.newScan(stamp) ?: return
         store.addPage(dir, 0, file, null) {
-            JSONObject().put("operation", "editor_curved_crop").put("geometry", reason)
+            JSONObject().put("operation", "editor_curved_crop").put("geometry", reason).put("models", true)
                 .put("corners", corners).toString()
         }
         store.finish(dir)

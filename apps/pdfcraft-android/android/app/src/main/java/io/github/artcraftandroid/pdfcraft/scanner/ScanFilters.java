@@ -56,7 +56,12 @@ public final class ScanFilters {
     public static void initialize(android.content.Context context) {
         app = context.getApplicationContext();
         AdjustmentPreview.initialize(app);
+        // start unpacking the models now; whatever needs them waits for this (#1080)
+        ScanRust.startPreparingModels(app);
     }
+
+    /** The application context given to [initialize], or null before it. */
+    static android.content.Context context() { return app; }
 
     private static long fastestCpuKHz() {
         long fastest = 0;
@@ -148,6 +153,8 @@ public final class ScanFilters {
 
     private static Bitmap applyLook(Bitmap image, int preset, int brightness, int contrast, int detail,
                                     AdjustmentPreview preview, int lookOptions) {
+        // Pro Scan, Color Boost and the others run networks that Rust finds only once prepared (#1080)
+        if (app != null) ScanRust.prepareModels(app);
         boolean packed = preview != null && preview.packed();
         if (packed) PageAdjustments.quantizePreview(image);
         switch (preset) {

@@ -178,11 +178,48 @@ internal object ScanRust {
         }
     }
 
-    /** Whether Pro Scan runs PdfCraft's own network, which needs no finish after it. Checked once. */
-    @JvmStatic val proScanNetwork: Boolean by lazy { runCatching { io.github.artcraftandroid.pdfcraft.core.scanProScanNetwork() }.getOrDefault(false) }
+    /** True once this process has unpacked the bundled models and told Rust where they are. */
+    @Volatile private var modelsPrepared = false
 
-    /** Whether Color Boost runs PdfCraft's own network. Checked once. */
-    @JvmStatic val colorBoostNetwork: Boolean by lazy { runCatching { io.github.artcraftandroid.pdfcraft.core.scanColorBoostNetwork() }.getOrDefault(false) }
+    /**
+     * Unpack the bundled models and point Rust at them ([Engine.prepareModels], once per process)
+     * before anything here uses a model. Rust finds its models only through `PDFCRAFT_MODELS`,
+     * which that call sets: a scan opened again in a new process (Edit, a saved draft) reached the
+     * Curved crop and Pro Scan before the camera or an import had prepared them, so the flatten
+     * network was missing and the page came out "flat" or only turned (#1080). Blocks while the
+     * engine opens, so on the main thread it only reports whether this was done already.
+     */
+    @JvmStatic fun prepareModels(context: Context): Boolean {
+        if (modelsPrepared) return true
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return false
+        val app = context.applicationContext as? io.github.artcraftandroid.pdfcraft.PdfcraftApplication ?: return false
+        val engine = runCatching { kotlinx.coroutines.runBlocking { app.engine.await() }.getOrNull() }.getOrNull() ?: return false
+        if (runCatching { engine.prepareModels(app) }.isFailure) return false
+        modelsPrepared = true
+        return true
+    }
+
+    /** Start [prepareModels]'s work in the background without waiting for it. */
+    @JvmStatic fun startPreparingModels(context: Context) {
+        (context.applicationContext as? io.github.artcraftandroid.pdfcraft.PdfcraftApplication)?.cameraModelPreparation?.start()
+    }
+
+    /** Whether models were prepared (see [prepareModels]); a checked answer made before is not kept. */
+    @JvmStatic fun modelsPrepared(): Boolean = modelsPrepared
+
+    private var proScanNet: Boolean? = null
+    private var colorBoostNet: Boolean? = null
+
+    /** Whether Pro Scan runs PdfCraft's own network, which needs no finish after it. Kept once models are prepared. */
+    @JvmStatic val proScanNetwork: Boolean get() = proScanNet ?: checked { io.github.artcraftandroid.pdfcraft.core.scanProScanNetwork() }.also { if (modelsPrepared) proScanNet = it }
+
+    /** Whether Color Boost runs PdfCraft's own network. Kept once models are prepared. */
+    @JvmStatic val colorBoostNetwork: Boolean get() = colorBoostNet ?: checked { io.github.artcraftandroid.pdfcraft.core.scanColorBoostNetwork() }.also { if (modelsPrepared) colorBoostNet = it }
+
+    private inline fun checked(ask: () -> Boolean): Boolean {
+        ScanFilters.context()?.let { prepareModels(it) }
+        return runCatching { ask() }.getOrDefault(false)
+    }
 
     /** The portable Pro Scan; [shadowGrey]: shadowed paper loses its colour noise (#1054). */
     @JvmStatic fun applyProScan(bitmap: Bitmap, removeFingers: Boolean, shadowGrey: Boolean) {

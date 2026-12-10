@@ -1,5 +1,23 @@
 # Scanner: handover
 
+## Models are prepared before a scan opened again is drawn (#1080, 2026-12-10)
+
+- Rust finds the scanner's models only through `PDFCRAFT_MODELS`, set by `Engine.prepareModels`.
+  The camera, an import and the corner finder called it; the Curved crop (`CurvedPage`), book
+  leaves and the looks (`ScanFilters`) did not. A scan opened again in a new process was drawn
+  without `scan-flatten.onnx` (pages `flat` or only turned) and with Pro Scan's fitted curves
+  plus the finish, and since #1075 that page was kept on disk.
+- Now `ScanRust.prepareModels(context)` runs once per process before any of them uses a model
+  (off the main thread; on it, it only reports). `proScanNetwork`/`colorBoostNetwork` are kept
+  only once the models are prepared, and a Curved crop grid made without them is not cached.
+- Keys bumped so wrong pages are made again: `CurvedPage` `page-grid-v2` (also in the regular
+  master's recipe) and the flattened trim's `|flat-trim-v2`.
+- Log: `editor_curve` has `models` (true when the models were prepared first).
+- Measured: the owner's diagnostics log of 2026.12.10 (first `editor_curve geometry=flat` 4 s
+  after `process_start`, before any `model_files` line) and a host replay of
+  `page::editor_page_grid` on his three photos with the app's corners: with the model the sheets
+  are flattened, without it they are `flat` / level-only, as on his phone. Not run on a phone.
+
 ## Remove fingers next to print, with a strip past the sheet in the crop (#1081)
 
 2026.12.10, the owner's signature page (kept outside the repository): a finger from the left edge just above the signature block stayed. On the phone the log had no `finger_removal` (pages made before the models loaded, #1080). On the host, on the photo cropped as the phone's page, the finger was found but not filled (`ragged` 0.215: a thin strip of the dark lap past the sheet's bottom edge read as the rest of the hand), and once filled the fill took the line of print under the finger with it (the region spread through the hand's shade). Photo route only (`remove_fingers_on_photo`): the raggedness test leaves out `EDGE_STRIP` (2 % of the short side) along the page's edges; "not paper" is measured against the brightest paper within `LOCAL_PAPER` (3 %); and `keep_print` puts back every pixel the fill changed that was dark neutral print on the photo (under `INK_SHARE` of the paper near it, Cb and Cr within 10 of grey), so skin stays filled. Testing option: the existing Scanner testing › Remove fingers (`fingers`). Log: the existing `finger_removal`. Measured on the host on the owner's photo (three crops: found and filled, print kept), on the saved results of #1066 and this page, and the #1066 crops (all filled). Rust test: `tests_document_pixels::a_finger_beside_print_with_a_strip_of_lap_below_is_filled_and_the_print_kept` (fails on main: the print is wiped). Known: the filled patch is a little brighter than shaded paper around it until Magic Pro evens the page. Not yet seen on a phone.
