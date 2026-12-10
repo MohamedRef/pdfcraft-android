@@ -119,7 +119,7 @@ final class CaptureScenes {
           int[] pixels = BorderGeometry.orderForDewarp(
               BorderGeometry.pixels(leaf, source.getWidth(), source.getHeight()));
           // the leaf straightened by the page route, as measured on Book100 and the owner's album
-          CurvedPage.Fit fit = CurvedPage.leaf(source, pixels);
+          CurvedPage.Fit fit = CurvedPage.leaf(context, source, pixels);
           Bitmap out = ClassicRectifier.renderPixels(source, pixels, Integer.MAX_VALUE, fit.getGrid());
           leaves.add(out);
           ScanRust.finishBookLeaf(out, facts, fit.getReason());

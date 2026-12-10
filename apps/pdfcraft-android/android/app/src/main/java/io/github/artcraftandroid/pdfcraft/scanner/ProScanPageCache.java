@@ -87,7 +87,7 @@ final class ProScanPageCache {
         // Store gives each source JPEG its own immutable name. A crop edit selects a different master.
         String key = digest(VERSION + "|" + source.getName() + "|" + source.length() + "|" +
                             source.lastModified() + "|" + page.corners + "|" + ProScanOptions.forFilter(3, page.lookOptions) + ScanFilters.portableRecipe(store.context, 3)
-                            + ProScanFinishOption.recipe(store.context) + (flattened(page) ? "|flat-trim-v1" : ""));
+                            + ProScanFinishOption.recipe(store.context) + (flattened(page) ? "|flat-trim-v2" + CurvedPage.recipe() : ""));
         return new File[] {new File(keyDir, key + "-trim.jpg"), new File(keyDir, key + "-pro.jpg")};
     }
 

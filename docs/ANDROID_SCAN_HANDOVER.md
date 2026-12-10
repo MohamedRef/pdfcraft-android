@@ -1,5 +1,23 @@
 # Scanner: handover
 
+## Models are prepared before a scan opened again is drawn (#1080, 2026-12-10)
+
+- Rust finds the scanner's models only through `PDFCRAFT_MODELS`, set by `Engine.prepareModels`.
+  The camera, an import and the corner finder called it; the Curved crop (`CurvedPage`), book
+  leaves and the looks (`ScanFilters`) did not. A scan opened again in a new process was drawn
+  without `scan-flatten.onnx` (pages `flat` or only turned) and with Pro Scan's fitted curves
+  plus the finish, and since #1075 that page was kept on disk.
+- Now `ScanRust.prepareModels(context)` runs once per process before any of them uses a model
+  (off the main thread; on it, it only reports). `proScanNetwork`/`colorBoostNetwork` are kept
+  only once the models are prepared, and a Curved crop grid made without them is not cached.
+- Keys bumped so wrong pages are made again: `CurvedPage` `page-grid-v2` (also in the regular
+  master's recipe) and the flattened trim's `|flat-trim-v2`.
+- Log: `editor_curve` has `models` (true when the models were prepared first).
+- Measured: the owner's diagnostics log of 2026.12.10 (first `editor_curve geometry=flat` 4 s
+  after `process_start`, before any `model_files` line) and a host replay of
+  `page::editor_page_grid` on his three photos with the app's corners: with the model the sheets
+  are flattened, without it they are `flat` / level-only, as on his phone. Not run on a phone.
+
 ## Photos opens the photo gallery (#1073)
 
 Owner report on 2026.12.9 (2026120092): the Scanner tab's Photos button opened the file manager (DocumentsUI, "Images in Downloads"), not the photo gallery. `ScanActivity.pick(…, "image/*", …)` always sent `ACTION_OPEN_DOCUMENT`. Every image-only pick (Photos, the camera's gallery import, Certificate and Whiteboard from the gallery) now goes through `pickFromGallery`: the system Photo Picker through AndroidX `PickMultipleVisualMedia` (images only, many at once; no Play services, the picker is part of Android) where `isPhotoPickerAvailable`, otherwise `ACTION_PICK` on `MediaStore.Images` (any gallery app), otherwise the file manager as before. `ScanActivity` is a plain `Activity`, so the contract only builds the intent; its `ClipData` result goes through the existing `onActivityResult`. Import files (pictures and PDFs) still opens the file manager.
