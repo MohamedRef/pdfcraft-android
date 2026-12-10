@@ -458,6 +458,7 @@ public final class ScanActivity extends Activity {
 
   private void pick(long dest, String mime, int request) {
     receivingDoc = dest;
+    if (mime.equals("image/*") && pickFromGallery(request)) return;
     Intent pick =
         new Intent(Intent.ACTION_OPEN_DOCUMENT)
             .setType(mime)
@@ -472,6 +473,38 @@ public final class ScanActivity extends Activity {
       startActivityForResult(pick, request);
     } catch (ActivityNotFoundException e) {
       error(e);
+    }
+  }
+
+  /**
+   * Photos open the phone's photo gallery, not the file manager (#1073). The system Photo Picker
+   * comes first (Android 11+ and the module updated through system updates); a gallery app that
+   * answers ACTION_PICK comes next. Both return content URIs read once at import, so no
+   * persistable grant is needed. False sends the caller to the file picker.
+   */
+  private boolean pickFromGallery(int request) {
+    Intent pick;
+    if (androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.isPhotoPickerAvailable(this)) {
+      pick =
+          new androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia()
+              .createIntent(
+                  this,
+                  new androidx.activity.result.PickVisualMediaRequest.Builder()
+                      .setMediaType(
+                          androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+                              .ImageOnly.INSTANCE)
+                      .build());
+    } else {
+      pick =
+          new Intent(Intent.ACTION_PICK)
+              .setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
+              .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+    }
+    try {
+      startActivityForResult(pick, request);
+      return true;
+    } catch (ActivityNotFoundException e) {
+      return false;
     }
   }
 
