@@ -551,3 +551,139 @@ pub(crate) fn baseline_grid(page: &Luma) -> Result<FlattenGrid, &'static str> {
     let grid = FlattenGrid { cols: GRID_COLS, rows: GRID_ROWS, xy };
     (grid.folds() == 0).then_some(grid).ok_or("no_grid")
 }
+
+/// What is left bent in the lines of text on a page that was already flattened, as one smooth
+/// up-and-down shift of the page: `shift(x, y)` is how far below `(x, y)` the page drawn so far
+/// shows what belongs at `(x, y)`. It is a sum of products of a curve across the page (a straight
+/// slope, a bow and an S, the first three Legendre curves on −1…1) and one down the page (the same
+/// everywhere, changing evenly from top to bottom, or bowing), nine numbers in all: too few to
+/// follow one crooked line or a stray mark, enough for the bow and fan the network leaves where a
+/// page curls hard. A line's own height is not part of it, so lines are never moved up or down as
+/// a whole.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LineField {
+    weights: [f64; FIELD_TERMS],
+    width: f64,
+    height: f64,
+    /// Down the page the curves are not carried past the first and last line.
+    top: f64,
+    bottom: f64,
+    /// Lines the field was fitted to.
+    pub lines: usize,
+    /// Root mean square distance, in pixels, of each found point from its line's mean height
+    /// before the field and after it is taken out.
+    pub before: f64,
+    pub after: f64,
+}
+
+/// Terms of [`LineField`]: three curves across times three down.
+const FIELD_TERMS: usize = 9;
+/// Rounds of reweighting the fit so that points far off their line count less (Huber's weights).
+const FIELD_ROUNDS: usize = 6;
+
+fn legendre(n: usize, t: f64) -> f64 {
+    match n {
+        0 => 1.0,
+        1 => t,
+        2 => (3.0 * t * t - 1.0) / 2.0,
+        _ => (5.0 * t * t * t - 3.0 * t) / 2.0,
+    }
+}
+
+impl LineField {
+    fn terms(&self, x: f64, y: f64) -> [f64; FIELD_TERMS] {
+        let u = 2.0 * x / self.width - 1.0;
+        let v = (2.0 * y / self.height - 1.0).clamp(self.top, self.bottom);
+        let mut t = [0.0; FIELD_TERMS];
+        for (i, out) in t.iter_mut().enumerate() {
+            *out = legendre(i / 3 + 1, u) * legendre(i % 3, v);
+        }
+        t
+    }
+
+    /// The shift at `(x, y)`, in the page's pixels.
+    pub fn shift(&self, x: f64, y: f64) -> f64 {
+        self.terms(x, y).iter().zip(&self.weights).map(|(t, w)| t * w).sum()
+    }
+
+    /// The shift at `(x, y)` without the lean all lines share ([`LineField::lean_degrees`]).
+    pub fn shift_without_lean(&self, x: f64, y: f64) -> f64 {
+        self.shift(x, y) - self.weights[0] * (2.0 * x / self.width - 1.0)
+    }
+
+    /// The lean all lines share, as the turn that lays them level, in degrees anticlockwise as
+    /// seen (lines that fall towards the right: more than 0), as [`crate::level::Tilt`] gives it.
+    pub fn lean_degrees(&self) -> f64 {
+        (2.0 * self.weights[0] / self.width).atan().to_degrees()
+    }
+}
+
+/// Fits a [`LineField`] to `lines` (points in the pixels of a `width` × `height` page, as
+/// [`text_lines`] gives them). With `level` false the slope that is the same on every line (the
+/// page's lean) is left out, for [`crate::level`] to turn. `None` with fewer than [`MIN_LINES`]
+/// lines or when the fit does not settle.
+pub fn fit_line_field(lines: &[Vec<Point>], width: f64, height: f64, level: bool) -> Option<LineField> {
+    let lines: Vec<&Vec<Point>> = lines.iter().filter(|l| l.len() >= 3).collect();
+    if lines.len() < MIN_LINES || width <= 1.0 || height <= 1.0 {
+        return None;
+    }
+    let means: Vec<f64> = lines.iter().map(|l| l.iter().map(|p| p[1]).sum::<f64>() / l.len() as f64).collect();
+    let vs: Vec<f64> = means.iter().map(|m| 2.0 * m / height - 1.0).collect();
+    let (top, bottom) = vs.iter().fold((f64::MAX, f64::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+    let mut field = LineField { weights: [0.0; FIELD_TERMS], width, height, top, bottom, lines: lines.len(), before: 0.0, after: 0.0 };
+    // every point's terms less its line's average of them (a line's own height is free), and its
+    // height less its line's mean
+    let mut rows: Vec<([f64; FIELD_TERMS], f64)> = Vec::new();
+    for (line, &mean) in lines.iter().zip(&means) {
+        let terms: Vec<[f64; FIELD_TERMS]> = line.iter().map(|p| field.terms(p[0], mean)).collect();
+        let mut avg = [0.0; FIELD_TERMS];
+        for t in &terms {
+            for (a, v) in avg.iter_mut().zip(t) {
+                *a += v / terms.len() as f64;
+            }
+        }
+        for (p, t) in line.iter().zip(&terms) {
+            let mut row = [0.0; FIELD_TERMS];
+            for i in 0..FIELD_TERMS {
+                row[i] = t[i] - avg[i];
+            }
+            if !level {
+                row[0] = 0.0;
+            }
+            rows.push((row, p[1] - mean));
+        }
+    }
+    let n = rows.len() as f64;
+    field.before = (rows.iter().map(|(_, d)| d * d).sum::<f64>() / n).sqrt();
+    let mut weights = vec![1.0; rows.len()];
+    for _ in 0..FIELD_ROUNDS {
+        let mut a = vec![0.0; FIELD_TERMS * FIELD_TERMS];
+        let mut b = vec![0.0; FIELD_TERMS];
+        for ((row, d), w) in rows.iter().zip(&weights) {
+            for i in 0..FIELD_TERMS {
+                b[i] += w * row[i] * d;
+                for j in 0..FIELD_TERMS {
+                    a[i * FIELD_TERMS + j] += w * row[i] * row[j];
+                }
+            }
+        }
+        // a term with no points (the lean, when left out) is held at zero
+        for i in 0..FIELD_TERMS {
+            a[i * FIELD_TERMS + i] += 1e-9 * n;
+        }
+        let solved = solve(a, b, FIELD_TERMS)?;
+        if solved.iter().any(|v| !v.is_finite()) {
+            return None;
+        }
+        field.weights.copy_from_slice(&solved);
+        let residuals: Vec<f64> = rows.iter().map(|(row, d)| d - row.iter().zip(&field.weights).map(|(r, w)| r * w).sum::<f64>()).collect();
+        let mut abs: Vec<f64> = residuals.iter().map(|r| r.abs()).collect();
+        abs.sort_by(f64::total_cmp);
+        let scale = (1.4826 * abs[abs.len() / 2]).max(0.3);
+        for (w, r) in weights.iter_mut().zip(&residuals) {
+            *w = (1.5 * scale / r.abs().max(1e-12)).min(1.0);
+        }
+        field.after = (residuals.iter().map(|r| r * r).sum::<f64>() / n).sqrt();
+    }
+    Some(field)
+}

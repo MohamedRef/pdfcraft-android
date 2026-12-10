@@ -1,4 +1,4 @@
-use pdfcraft_scan::shutter::{BookObservation, BookShutter, BorderSearch, Phase, Shutter};
+use pdfcraft_scan::shutter::{Phase, Shutter};
 use std::sync::{Arc, Mutex};
 
 #[derive(uniffi::Enum)]
@@ -48,9 +48,6 @@ impl ScanShutterTracker {
     }
 }
 
-#[derive(Default, uniffi::Object)]
-pub struct BookShutterTracker(Mutex<BookShutter>);
-
 /// Independent public book-shutter observer. A complete sample covers the detected paper.
 #[derive(Default, uniffi::Object)]
 pub struct PortableBookTracker(Mutex<pdfcraft_scan::shutter::PortableBookShutter>);
@@ -73,44 +70,3 @@ impl PortableBookTracker {
     }
 }
 
-#[derive(Default, uniffi::Object)]
-pub struct ScanBorderSearch(Mutex<BorderSearch>);
-
-#[uniffi::export]
-impl ScanBorderSearch {
-    #[uniffi::constructor]
-    pub fn new() -> Arc<Self> {
-        Arc::new(Self::default())
-    }
-
-    pub fn begin(&self, width: i32, height: i32, logical_width: i32, logical_height: i32) -> Vec<i32> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).begin(width, height, logical_width, logical_height).to_vec()
-    }
-
-    pub fn found(&self, points: Vec<i32>) {
-        if let Ok(corners) = points.try_into() {
-            self.0.lock().unwrap_or_else(|e| e.into_inner()).found(corners);
-        }
-    }
-}
-
-#[uniffi::export]
-impl BookShutterTracker {
-    #[uniffi::constructor]
-    pub fn new() -> Arc<Self> {
-        Arc::new(Self::default())
-    }
-
-    pub fn reset(&self) {
-        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = BookShutter::default();
-    }
-
-    pub fn released(&self) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).released();
-    }
-
-    pub fn observe(&self, bounds: Vec<i32>, blur: f64, ready: bool, turning: bool) -> bool {
-        let Ok(bounds) = bounds.try_into() else { return false };
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).observe(BookObservation { bounds, blur, ready, turning })
-    }
-}

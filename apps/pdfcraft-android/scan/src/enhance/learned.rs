@@ -23,7 +23,6 @@
 //! `docs/ANDROID_SCAN_MAX_QUALITY.md`.
 
 use crate::warp::Rgb;
-use pdfcraft_engine::camera_edges::border_mask::resize_linear_u8 as resize;
 
 /// The side of the square DocRes computes its prompts on.
 pub const PROMPT_SIDE: usize = 1024;
@@ -276,4 +275,66 @@ fn blur(src: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
     };
     let once = pass(&pass(src, true), false);
     pass(&pass(&once, true), false)
+}
+
+/// Resize a packed grayscale plane with an 8-bit bilinear kernel (the one DocRes's Python resize
+/// uses on bytes).
+/// Pixel-centre positions use single precision, samples outside the image repeat the edge,
+/// and each interpolation coefficient is independently rounded to units of 1/2048. Preserve
+/// the intermediate shifts because a full-precision interpolation may round to another byte.
+///
+/// The caller supplies positive input and output dimensions, with at least sw × sh input bytes.
+fn resize(src: &[u8], (sw, sh): (usize, usize), (dw, dh): (usize, usize)) -> Vec<u8> {
+    if (sw, sh) == (dw, dh) {
+        return src[..sw * sh].to_vec();
+    }
+    let taps = |s: usize, d: usize| -> Vec<(usize, usize, u32, u32)> {
+        let scale = 1.0 / (d as f64 / s as f64);
+        (0..d)
+            .map(|i| {
+                // Clamp indices but retain their original fractional weights at the borders.
+                let f = ((i as f64 + 0.5) * scale - 0.5) as f32;
+                let floor = f.floor();
+                let t = f - floor;
+                let x = floor as i64;
+                let last = s as i64 - 1;
+                (
+                    x.clamp(0, last) as usize,
+                    (x + 1).clamp(0, last) as usize,
+                    ((1.0 - t) * 2048.0).round_ties_even() as u32,
+                    (t * 2048.0).round_ties_even() as u32,
+                )
+            })
+            .collect()
+    };
+    let xs = taps(sw, dw);
+    let horizontal = |y: usize, row: &mut [u32]| {
+        let pixels = &src[y * sw..(y + 1) * sw];
+        for (v, &(x0, x1, c0, c1)) in row.iter_mut().zip(&xs) {
+            *v = (u32::from(pixels[x0]) * c0 + u32::from(pixels[x1]) * c1) >> 4;
+        }
+    };
+    // Adjacent output rows usually share one or both source rows. Keep the partial
+    // sums in place, including their truncation before the vertical multiplication.
+    let mut top = (usize::MAX, vec![0; dw]);
+    let mut bottom = (usize::MAX, vec![0; dw]);
+    let mut out = vec![0; dw * dh];
+    for (row, (y0, y1, b0, b1)) in out.chunks_exact_mut(dw).zip(taps(sh, dh)) {
+        if top.0 != y0 {
+            if bottom.0 == y0 {
+                std::mem::swap(&mut top, &mut bottom);
+            } else {
+                horizontal(y0, &mut top.1);
+                top.0 = y0;
+            }
+        }
+        if bottom.0 != y1 {
+            horizontal(y1, &mut bottom.1);
+            bottom.0 = y1;
+        }
+        for ((pixel, &a), &b) in row.iter_mut().zip(&top.1).zip(&bottom.1) {
+            *pixel = ((((b0 * a) >> 16) + ((b1 * b) >> 16) + 2) >> 2) as u8;
+        }
+    }
+    out
 }

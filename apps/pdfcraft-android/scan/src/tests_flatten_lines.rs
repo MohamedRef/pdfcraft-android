@@ -593,3 +593,283 @@ fn editor_curved_crop_protects_flat_sparse_and_sideways_pages() {
         println!("editor curve {label}: {why}");
     }
 }
+
+/// The network's grid reaches the app as shares of the planar crop: a grid drawn through the quad's
+/// own perspective comes back as the even grid it was made from, the page's top left at 0, 0.
+#[test]
+fn network_grid_in_crop_shares() {
+    use pdfcraft_geom::perspective::Homography;
+    let quad = crate::Quad([[212.0, 95.0], [1630.0, 160.0], [1710.0, 2260.0], [150.0, 2190.0]]);
+    let to_photo = Homography::from_points([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]], quad.0).unwrap();
+    let (cols, rows) = (31usize, 45usize);
+    let mut xy = Vec::new();
+    for r in 0..rows {
+        for c in 0..cols {
+            let [x, y] = to_photo.apply([c as f64 / 30.0, r as f64 / 44.0]).unwrap();
+            xy.extend([x as f32, y as f32]);
+        }
+    }
+    let shares = crate::page::grid_in_shares(&crate::flatten::FlattenGrid { cols, rows, xy }, &quad).unwrap();
+    assert_eq!((shares.cols, shares.rows), (cols, rows));
+    for r in 0..rows {
+        for c in 0..cols {
+            let i = (r * cols + c) * 2;
+            assert!((shares.xy[i] - c as f32 / 30.0).abs() < 1e-4 && (shares.xy[i + 1] - r as f32 / 44.0).abs() < 1e-4, "{c},{r}");
+        }
+    }
+}
+
+/// `text(lines)` printed turned on the sheet, so that a turn of `degrees` anticlockwise lays its
+/// lines level (they fall towards the right for more than 0). The page is 1 wide and 1.4 tall: it
+/// is turned in its own units, about its centre.
+fn text_turned(lines: usize, degrees: f64) -> impl Fn(f64, f64) -> bool {
+    let level = text(lines);
+    let (s, c) = degrees.to_radians().sin_cos();
+    move |u: f64, v: f64| {
+        let (dx, dy) = (u - 0.5, (v - 0.5) * 1.4);
+        level(c * dx + s * dy + 0.5, (-s * dx + c * dy) / 1.4 + 0.5)
+    }
+}
+
+/// The network's page levelled (book mode, [`crate::level`]): text printed turned on a curled
+/// page comes out level only when asked, and the decision's grid draws the same levelled page
+/// again without the network.
+#[test]
+fn the_networks_page_is_levelled_only_when_asked() {
+    let scene = curled(0.4, -0.1, [0.15, 0.0, 0.0]);
+    let bytes = png_of(&scene.photograph(&text_turned(18, 1.5)));
+    let corners = scene.corners().to_shares(scene.photo.0, scene.photo.1);
+    let ask = |level_text| crate::PageRequest { flatten: true, level_text, ..crate::PageRequest::new(&bytes, corners) };
+    let before = crate::page_base(&ask(false)).unwrap();
+    let after = crate::page_base(&ask(true)).unwrap();
+    assert!(before.flattened && after.flattened);
+    let lean = |page: &Rgb| crate::level::page_tilt(page).expect("a page of text is measured").degrees;
+    println!("levelled network page: {:.2}° -> {:.2}°", lean(&before.page), lean(&after.page));
+    assert!(lean(&before.page).abs() > 1.0, "{}", lean(&before.page));
+    assert!(lean(&after.page).abs() <= 0.25, "{}", lean(&after.page));
+    let level_stage = |page: &crate::PageBase| page.timings.iter().any(|&(stage, _)| stage == crate::page::STAGE_FLATTEN_LEVEL);
+    assert!(level_stage(&after) && !level_stage(&before));
+    let known = after.flatten_decision.clone().expect("a decision when flattening is asked");
+    let again = crate::page_base(&crate::PageRequest { flatten_known: Some(&known), ..ask(true) }).unwrap();
+    assert!(again.flatten_reused && again.page == after.page);
+}
+
+/// Points along `lines` lines across a 1000 × 1400 page, each bowed by `bow` pixels in its middle
+/// and leaning by `lean` pixels from its left end to its right, a point every 1/32 of the width.
+fn bent_lines(lines: usize, bow: f64, lean: f64) -> Vec<Vec<Point>> {
+    (0..lines)
+        .map(|i| {
+            let y = 100.0 + 1200.0 * i as f64 / (lines - 1) as f64;
+            (0..32)
+                .map(|k| {
+                    let x = 1000.0 * (f64::from(k) + 0.5) / 32.0;
+                    let t = x / 1000.0;
+                    [x, y + bow * (1.0 - (2.0 * t - 1.0).powi(2)) + lean * t]
+                })
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn the_line_field_takes_out_a_bow_and_a_lean() {
+    let lines = bent_lines(20, 12.0, 8.0);
+    let field = crate::flatten_lines::fit_line_field(&lines, 1000.0, 1400.0, true).unwrap();
+    println!("bow and lean: {:.3} px -> {:.3} px over {} lines", field.before, field.after, field.lines);
+    assert!(field.before > 3.0 && field.after < 0.05 * field.before, "{field:?}");
+    // the page drawn at (x, y) is taken from (x, y + shift): a line's middle comes from 16 px lower
+    // than its left end (its bow, 12, and half its lean, 4)
+    let (left, middle) = (field.shift(0.0, 700.0), field.shift(500.0, 700.0));
+    assert!((middle - left - 16.0).abs() < 1.0, "left {left:.2} middle {middle:.2}");
+}
+
+#[test]
+fn the_line_field_leaves_the_lean_to_levelling_when_asked() {
+    let lines = bent_lines(20, 0.0, 10.0);
+    let field = crate::flatten_lines::fit_line_field(&lines, 1000.0, 1400.0, false).unwrap();
+    println!("lean only, lean kept: {:.3} px -> {:.3} px", field.before, field.after);
+    assert!(field.after > 0.95 * field.before, "{field:?}");
+    let bowed = crate::flatten_lines::fit_line_field(&bent_lines(20, 10.0, 10.0), 1000.0, 1400.0, false).unwrap();
+    // the bow goes, the lean stays: what is left is the lean alone (10 px across: about 2.9 px)
+    assert!((bowed.after - field.before).abs() < 0.2, "{bowed:?} against {field:?}");
+}
+
+#[test]
+fn fewer_than_six_lines_give_no_line_field() {
+    assert!(crate::flatten_lines::fit_line_field(&bent_lines(5, 10.0, 0.0), 1000.0, 1400.0, true).is_none());
+}
+
+#[test]
+fn straightening_the_text_takes_most_of_the_curl_out_of_a_plain_crop() {
+    for (alpha, beta, turn) in [(0.45, -0.1, [0.25, 0.0, 0.0]), (0.3, -0.3, [0.35, 0.2, 0.0])] {
+        let scene = curled(alpha, beta, turn);
+        let photo = scene.photograph(&text(18));
+        let quad = scene.corners();
+        let (w, h) = (700, 980);
+        let plain = rectify_with_threads(&photo, &quad, w, h, 1).unwrap();
+        let grid = crate::flatten::flat_grid(&quad, 31, 45).unwrap();
+        let done = crate::flatten::straighten_text(&photo, &grid, (w, h), 1, crate::flatten::Lean::Shear).expect("a curled page is straightened");
+        let drawn = unwarp(&photo, &done.grid, w, h, 1).unwrap();
+        let before = line_straightness(&grey(&plain)).unwrap().px;
+        let after = line_straightness(&grey(&drawn)).unwrap().px;
+        println!("alpha {alpha} beta {beta}: {before:.2} px -> {after:.2} px ({} lines, fitted {:.2} -> {:.2})", done.lines, done.before, done.after);
+        assert!(after <= 0.5 * before, "{before:.2} px -> {after:.2} px");
+        assert_eq!(done.grid.folds(), 0);
+    }
+}
+
+#[test]
+fn straightening_leaves_a_flat_page_alone() {
+    let scene = curled(0.0, 0.0, [0.3, 0.15, 0.0]);
+    let photo = scene.photograph(&text(18));
+    let grid = crate::flatten::flat_grid(&scene.corners(), 31, 45).unwrap();
+    assert!(crate::flatten::straighten_text(&photo, &grid, (700, 980), 1, crate::flatten::Lean::Shear).is_none());
+}
+
+#[test]
+fn straightening_turns_a_page_whose_lines_all_lean() {
+    let scene = curled(0.0, 0.0, [0.15, 0.0, 0.0]);
+    let photo = scene.photograph(&text_turned(18, 1.5));
+    let grid = crate::flatten::flat_grid(&scene.corners(), 31, 45).unwrap();
+    let done = crate::flatten::straighten_text(&photo, &grid, (700, 980), 1, crate::flatten::Lean::Turn).expect("leaning lines are straightened");
+    println!("lines leaning 1.5°: found {:.2}°", done.lean);
+    assert!((done.lean - 1.5).abs() < 0.2, "{done:?}");
+    let drawn = unwarp(&photo, &done.grid, 700, 980, 1).unwrap();
+    let after = crate::level::page_tilt(&drawn).expect("a page of text is measured").degrees;
+    assert!(after.abs() <= 0.15, "{after}°");
+}
+
+/// A grid in shares of the planar crop of `quad` ([`crate::page::grid_in_shares`]) back in the
+/// photo's pixels.
+fn in_photo(grid: &crate::flatten::FlattenGrid, quad: &Quad) -> crate::flatten::FlattenGrid {
+    let to_photo = Homography::from_points([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]], quad.0).unwrap();
+    let xy = grid
+        .xy
+        .chunks_exact(2)
+        .flat_map(|p| {
+            let [x, y] = to_photo.apply([f64::from(p[0]), f64::from(p[1])]).unwrap();
+            [x as f32, y as f32]
+        })
+        .collect();
+    crate::flatten::FlattenGrid { cols: grid.cols, rows: grid.rows, xy }
+}
+
+#[test]
+fn the_curved_crop_flattens_a_curled_page_and_leaves_a_flat_one() {
+    let (w, h) = (700, 980);
+    let scene = curled(0.45, -0.1, [0.25, 0.0, 0.0]);
+    let photo = scene.photograph(&text(18));
+    let quad = scene.corners();
+    let (grid, route) = crate::page::editor_page_grid(&photo, &quad, false).expect("a curled page is flattened");
+    println!("curled single page: {route:?}");
+    // the network or the lines' own field, whichever the page needs: never a second look for it
+    assert!((route.network || route.lines) && !route.second_look, "{route:?}");
+    assert_eq!(grid.folds(), 0);
+    let drawn = unwarp(&photo, &in_photo(&grid, &quad), w, h, 1).unwrap();
+    let plain = rectify_with_threads(&photo, &quad, w, h, 1).unwrap();
+    let (before, after) = (line_straightness(&grey(&plain)).unwrap().px, line_straightness(&grey(&drawn)).unwrap().px);
+    println!("curled single page: {before:.2} px -> {after:.2} px");
+    assert!(after <= 0.5 * before, "{before:.2} px -> {after:.2} px");
+    let flat = curled(0.0, 0.0, [0.15, 0.0, 0.0]);
+    assert_eq!(crate::page::editor_page_grid(&flat.photograph(&text_turned(18, 0.0)), &flat.corners(), false).err(), Some("flat"));
+}
+
+#[test]
+fn the_curved_crop_levels_a_flat_page_printed_turned_and_looks_twice_at_a_leaf() {
+    let (w, h) = (700, 980);
+    let scene = curled(0.0, 0.0, [0.15, 0.0, 0.0]);
+    let quad = scene.corners();
+    let photo = scene.photograph(&text_turned(18, 1.5));
+    let (grid, route) = crate::page::editor_page_grid(&photo, &quad, false).expect("text printed turned is levelled");
+    let drawn = unwarp(&photo, &in_photo(&grid, &quad), w, h, 1).unwrap();
+    let lean = crate::level::page_tilt(&drawn).expect("a page of text is measured").degrees;
+    println!("flat page printed 1.5° turned: {route:?}, {lean:.2}° after");
+    assert!(lean.abs() <= 0.15, "{lean}°");
+    let (_, leaf) = crate::page::editor_page_grid(&photo, &quad, true).expect("a book's leaf takes the network's grid");
+    assert!(leaf.network && leaf.second_look, "{leaf:?}");
+}
+
+/// Printed rules leaning `degrees` across the page: one every 24th of its height, a 16th of that
+/// thick.
+fn rules_turned(degrees: f64) -> impl Fn(f64, f64) -> bool {
+    let (s, c) = degrees.to_radians().sin_cos();
+    move |u: f64, v: f64| {
+        let (dx, dy) = (u - 0.5, (v - 0.5) * 1.4);
+        let across = (-s * dx + c * dy) / 1.4 + 0.5;
+        (0.02..0.98).contains(&u) && (0.04..0.96).contains(&across) && (across * 24.0).fract() < 1.0 / 16.0
+    }
+}
+
+#[test]
+fn the_curved_crop_levels_a_ruled_page_by_its_rules_not_its_writing() {
+    let (w, h) = (700, 980);
+    let scene = curled(0.0, 0.0, [0.15, 0.0, 0.0]);
+    let quad = scene.corners();
+    let (rules, writing) = (rules_turned(1.2), text_turned(18, -1.0));
+    let photo = scene.photograph(&|u, v| rules(u, v) || writing(u, v));
+    let (grid, route) = crate::page::editor_page_grid(&photo, &quad, false).expect("a leaning ruled page is levelled");
+    println!("ruled page, rules 1.2°, writing -1.0°: {route:?}");
+    assert!(route.rules && route.turned, "{route:?}");
+    let drawn = unwarp(&photo, &in_photo(&grid, &quad), w, h, 1).unwrap();
+    let after = crate::level::page_tilt_with(&drawn, true).expect("the rules are still there");
+    println!("rules after: {after:?}");
+    assert!(after.rules > 0 && after.degrees.abs() <= 0.1, "{after:?}");
+    // a ruled leaf of a book: the second look is kept only while the rules keep their length (on
+    // the owner's ruled leaves the rules leaned 0.22° with it, 0.24° without), and the rules come
+    // out within twice the least turn of level (measured at 768 long, turned, drawn at 980)
+    let (grid, leaf) = crate::page::editor_page_grid(&photo, &quad, true).expect("a ruled leaf is levelled");
+    assert!(leaf.rules && leaf.network && leaf.turned, "{leaf:?}");
+    let drawn = unwarp(&photo, &in_photo(&grid, &quad), w, h, 1).unwrap();
+    let after = crate::level::page_tilt_with(&drawn, true).expect("the rules are still there");
+    println!("ruled leaf: {leaf:?}, rules after {after:?}");
+    assert!(after.rules > 0 && after.degrees.abs() <= 2.0 * crate::level::MIN_DEGREES, "{leaf:?} {after:?}");
+}
+
+/// The mean grey of rows `rows` of `page`.
+fn rows_grey(page: &Rgb, rows: std::ops::Range<u32>) -> f64 {
+    let w = page.width as usize * 3;
+    let n = rows.len() as f64 * w as f64;
+    rows.map(|y| page.data[y as usize * w..(y as usize + 1) * w].iter().map(|&v| f64::from(v)).sum::<f64>()).sum::<f64>() / n
+}
+
+#[test]
+fn a_strip_of_table_along_the_pages_top_is_trimmed_off() {
+    let (w, h) = (700, 980);
+    let scene = curled(0.0, 0.0, [0.15, 0.0, 0.0]);
+    let (pw, ph) = scene.page;
+    let photo = scene.photograph(&text(18));
+    // corners a little above the page's top: a strip of table along the top of the page drawn
+    let quad = Quad::new([[0.0, -0.015 * ph], [pw, -0.015 * ph], [pw, ph], [0.0, ph]].map(|p| scene.to_photo(p))).unwrap();
+    let grid = crate::flatten::flat_grid(&quad, 31, 45).unwrap();
+    let before = unwarp(&photo, &grid, w, h, 1).unwrap();
+    let trimmed = crate::flatten::trimmed_grid(&photo, &grid, (w, h), 1).expect("the strip is found");
+    let after = unwarp(&photo, &trimmed, w, h, 1).unwrap();
+    let (a, b) = (rows_grey(&before, 0..6), rows_grey(&after, 0..6));
+    println!("top rows grey {a:.0} -> {b:.0}");
+    assert!(a < 100.0 && b > 220.0, "{a} -> {b}");
+    assert_eq!(trimmed.folds(), 0);
+    // a page drawn without background keeps its grid
+    let clean = crate::flatten::flat_grid(&scene.corners(), 31, 45).unwrap();
+    assert!(crate::flatten::trimmed_grid(&photo, &clean, (w, h), 1).is_none());
+}
+
+/// A page cut by the photo's top edge, its corners set above the photo: the page is drawn white
+/// where it runs past the photo (on one of the owner's booklet pages, in a wave the line measure
+/// took for a line bent 25 px). The trimmed grid stays on the photo.
+#[test]
+fn the_white_past_the_photos_edge_is_trimmed_off() {
+    let (w, h) = (700, 980);
+    let scene = curled(0.0, 0.0, [0.0, 0.0, 0.0]);
+    let photo = scene.photograph(&text(18));
+    let mut corners = scene.corners().0;
+    let over = 0.03 * (corners[3][1] - corners[0][1]);
+    corners[0][1] = -over;
+    corners[1][1] = -over;
+    let quad = Quad::new(corners).unwrap();
+    let grid = crate::flatten::flat_grid(&quad, 31, 45).unwrap();
+    let top = |g: &crate::flatten::FlattenGrid| g.xy[..g.cols * 2].iter().skip(1).step_by(2).map(|&y| f64::from(y)).fold(f64::INFINITY, f64::min);
+    let trimmed = crate::flatten::trimmed_grid(&photo, &grid, (w, h), 1).expect("the white is found");
+    println!("top of the grid {:.1} -> {:.1} px (photo from 0)", top(&grid), top(&trimmed));
+    assert!(top(&grid) < -10.0 && top(&trimmed) > -2.0, "{} -> {}", top(&grid), top(&trimmed));
+    assert_eq!(trimmed.folds(), 0);
+}

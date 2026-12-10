@@ -1,6 +1,7 @@
 PdfCraft's text recognition (Scan & OCR) uses the two text models, unmodified. Its scanner finds
 the page in a photo with scan-edges.onnx (and, when that is unsure, scan-corners.onnx), turns it the right way up with scan-upright.onnx and,
-when asked to, flattens a curled page with scan-flatten.onnx.
+when asked to, flattens a curled page with scan-flatten.onnx. Pro Scan's look comes from scan-pro-grid.onnx and scan-pro-edge.onnx,
+Color Boost's from scan-color-grid.onnx.
 
 text-detection.rten
   Ocrs text detection model
@@ -18,16 +19,16 @@ scan-edges.onnx
   DocQuadNet-256, the document corner detection model of MakeACopy
   by Christian Kierdorf (Copyright 2026; trained on UVDoc, SmartDoc 2015, DTD backgrounds and CORD, none of which is redistributed)
   from https://github.com/egdels/makeacopy at commit 7f2edaca025944194309328d9c6f69b7337e0533, file app/src/main/assets/docquad/docquadnet256_trained_opset17.ort (SHA-256 f0f2f52d7d79ff02d346c8f9d0c9e903407366aeea1747cdcff160c401e3e72a)
-  changed: the same network and weights, stored differently. The upstream file is in ONNX Runtime's own format; tools/scan-models/ort_to_onnx.py writes it back as plain ONNX (outputs equal to 2e-5) and tools/scan-models/to_fp16.py stores the weights as 16-bit floats.
-  sha256: f5bf500c0ab7482ebd9e949c7cfcd3c9f43dcef619baa8e41e0f83e88a3f9880
+  changed: the same network, its weights fine-tuned by PdfCraft on 39,000 drawn photos, 32,000 of a page (most of them close-ups that the frame cuts, some long and narrow) and 7,000 with none (clean pages from DocLayNet v1.2, CDLA-Permissive-1.0, and IRS prior-year forms, placed on drawn backgrounds; none redistributed), the weights after 1,750 of 2,000 steps kept. The upstream file is in ONNX Runtime's own format; tools/scan-models/ort_to_onnx.py writes it back as plain ONNX (outputs equal to 2e-5), tools/scan-models/to_fp16.py stores the weights as 16-bit floats, and tools/scan-models/export_docquad.py puts the fine-tuned weights back into that file.
+  sha256: 8b5488425f8ab6ccc0186abcbe9492967afb64c1c20a08d6c6f40cd9a4e9c1e7
   licence: Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0.txt; full text in scan-edges.onnx.LICENCE.txt)
 
 scan-flatten.onnx
   UVDoc, a network that flattens a photographed page ("UVDoc: Neural Grid-based Document Unwarping", SIGGRAPH Asia 2023)
   by Tanguy Magne (Copyright 2023; with Floor Verhoeven and Olga Sorkine-Hornung; trained on the UVDoc and Doc3D datasets, neither of which is redistributed)
   from https://github.com/tanguymagne/UVDoc at commit 4c9b82b537057aff2526e6dd118a847cdd072e82, file model/best_model.pkl (SHA-256 7e90861b8a516eb4bc51f84bd889cb77275743d2d1d3ca8091951ec9f2b7da23)
-  changed: the same network and weights, stored differently. The upstream file is a PyTorch checkpoint; tools/scan-models/export_uvdoc.py writes the part that predicts the 2D grid as plain ONNX with each batch normalisation folded into the convolution before it (outputs equal to 3e-7; the 3D grid, used only in training, is left out) and tools/scan-models/to_fp16.py stores the weights as 16-bit floats.
-  sha256: 13fc4e8322de53f2d8b74ed43d996ba8e70e3b875fc5e88766c30943ada2fb1b
+  changed: the same network, its weights fine-tuned by PdfCraft for 4,000 steps on pairs of phone photos and flat scans of the same pages (the Real5 set; not redistributed), each pair's grid target fitted to the original network's frame, and the original network kept as a teacher (weight 0.1). The fine-tuned PyTorch checkpoint is written as plain ONNX by tools/scan-models/export_uvdoc.py, which folds each batch normalisation into the convolution before it (outputs equal to 5e-7; the 3D grid, used only in training, is left out), and tools/scan-models/to_fp16.py stores the weights as 16-bit floats.
+  sha256: 19ce8e512df220c948295c4f1b3aa3d144ed4486ec3fb6452fce7f46139416f6
   licence: MIT (the repository's licence file, which the checkpoint is published under; the repository states no separate licence for the weights. https://opensource.org/license/mit; full text in scan-flatten.onnx.LICENCE.txt)
 
 scan-upright.onnx
@@ -45,3 +46,15 @@ scan-corners.onnx
   changed: the same network and weights; tools/scan-models/to_fp16.py stores the weights as 16-bit floats.
   sha256: 2986407066e95f87eca37b442b5b2a06fbac62957507e555eb81fb8a503bfbc2
   licence: Apache-2.0 (the package and repository both; neither states a separate licence for the weights. https://www.apache.org/licenses/LICENSE-2.0.txt; full text in scan-corners.onnx.LICENCE.txt)
+
+scan-pro-grid.onnx, scan-pro-edge.onnx
+  Pro Scan's own network: a bilateral grid (16 x 16 places, 8 brightness levels, a 3 x 4 colour matrix each) from a 256 x 256 copy of the page, and three 3 x 3 layers that sharpen stroke edges; see scan/src/pro_model.rs
+  by the PdfCraft authors; trained on pairs of phone photos and flat-bed scans of the same pages (the Real5 set; not redistributed). The goal of every pair is the flat scan: no other scanner app's output or weights were used.
+  sha256: f897c4df76f42ec20ca1b0ad313b8c962a27a643a859551b6e7ef646eaac92be (grid), 4426523a590f7e25b3ea6575649ffb344d867d65d63861dc6fdcf0b00a26b0f7 (edge)
+  licence: MIT OR Apache-2.0, as PdfCraft itself (LICENSE-MIT and LICENSE-APACHE at the root of the repository; full texts in scan-pro-grid.onnx.LICENCE.txt)
+
+scan-color-grid.onnx
+  Color Boost's own network: the same bilateral grid as Pro Scan's, without the edge layers, trained for a colour scan (white paper, the page's colours kept); see scan/src/pro_model.rs
+  by the PdfCraft authors; trained on pairs of phone photos and flat-bed scans of the same pages (the Real5 set; not redistributed). The goal of every pair is the flat scan: no other scanner app's output or weights were used.
+  sha256: bc747e66363537219e739bd77423e305e7465c8564080918bd347a5c23bd42ff
+  licence: MIT OR Apache-2.0, as PdfCraft itself (LICENSE-MIT and LICENSE-APACHE at the root of the repository; full texts in scan-color-grid.onnx.LICENCE.txt)

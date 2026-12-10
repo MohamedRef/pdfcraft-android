@@ -367,6 +367,34 @@ print is flattened with the same check as before.
 
 Not measured: the time on a phone, and how often the three cases occur on other scans.
 
+## The Curved crop and book leaves: the page route
+
+The scanner editor's Curved crop (`CurvedPage.fit`: a page with Flatten on) and each leaf of a
+book capture (`CaptureScenes.bookPages`) take their grid from one Rust function,
+`page::editor_page_grid`, through `scan_editor_page_grid`:
+
+1. The network's grid: always for a book's leaf; for a single page when the network finds it bent
+   past `NETWORK_BEND`, or when the network's page's lines bend at most half as much as the
+   planar crop's (`UNDER_GATE_SHARE`). Otherwise the planar crop.
+2. A book's leaf looked at again by the network.
+3. What is left bent in the lines of text taken out.
+4. The page turned level by its printed rules when it has them, else by its text.
+5. White from past the photo's edge trimmed off.
+
+On a page with printed rules, steps 2 and 3 are kept only if the rules keep 90 % of their
+length. A page none of the steps changed keeps its planar crop (`flat`). Android sends the photo
+at most 2560 pixels long: the route draws the page at most 2048 long.
+
+On Real5's 77 test photos the route's pages had a median dot bend of 1.70 pixels (the reference
+scanner 1.97), aligned displacement LD-H 9.11 (11.55), MS-SSIM 0.603 (0.544) and character error
+0.367 (0.487). Leaf cutting at the gutter is unchanged; the old line fit of a cut leaf
+(`page::straighten_leaf_checked`) and the `line_flatten` testing option are gone from the app.
+
+- Log: `editor_curve` (`geometry`) and `book_leaf` (`geometry`, `fingers_filled`) name the
+  steps taken, joined by `+` (`network`, else `planar`; `again`, `lines`, `rules` or `level`,
+  `trim`), or why the planar crop was kept.
+- Not measured: the time on a phone; nothing of this has run on a device yet.
+
 ## Not done
 
 - The automatic mode is on by default since #466 (above); the figures are from the owner's ten

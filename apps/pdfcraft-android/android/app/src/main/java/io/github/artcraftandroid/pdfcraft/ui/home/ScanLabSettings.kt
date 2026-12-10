@@ -70,20 +70,19 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_book_gutter, o.bookGutter) { lab.update(o.copy(bookGutter = it)) }
 
     SettingsHeader(stringResource(R.string.scan_lab_group_flattening))
-    Sw(R.string.scan_lab_line_flatten, o.lineFlatten) { lab.update(o.copy(lineFlatten = it)) }
 
     SettingsHeader(stringResource(R.string.scan_lab_group_looks))
     Sw(R.string.scan_lab_remove_fingers, o.removeFingers) { lab.update(o.copy(removeFingers = it)) }
-    // Magic Pro's last step: white paper, darker print (#1041)
-    Sw(R.string.scan_lab_magic_pro_finish, o.magicProCrisp) { lab.update(o.copy(magicProCrisp = it)) }
-    // Magic Pro's finish sharpens text edges first (#1052)
-    Sw(R.string.scan_lab_magic_pro_sharp, o.magicProSharp) { lab.update(o.copy(magicProSharp = it)) }
-    // Shadowed paper loses its colour noise in the portable Magic Pro (#1054)
-    Sw(R.string.scan_lab_magic_pro_shadow_grey, o.magicProShadowGrey) { lab.update(o.copy(magicProShadowGrey = it)) }
+    // Pro Scan's last step: white paper, darker print (#1041)
+    Sw(R.string.scan_lab_pro_scan_finish, o.proScanCrisp) { lab.update(o.copy(proScanCrisp = it)) }
+    // Pro Scan's finish sharpens text edges first (#1052)
+    Sw(R.string.scan_lab_pro_scan_sharp, o.proScanSharp) { lab.update(o.copy(proScanSharp = it)) }
+    // Shadowed paper loses its colour noise in the portable Pro Scan (#1054)
+    Sw(R.string.scan_lab_pro_scan_shadow_grey, o.proScanShadowGrey) { lab.update(o.copy(proScanShadowGrey = it)) }
     // Markup's eraser: continue lines and patterns, patch by patch (#506)
     Sw(R.string.scan_lab_markup_patch, o.markupPatch) { lab.update(o.copy(markupPatch = it)) }
-    // The No Watermark filter (#1043)
-    Sw(R.string.scan_lab_no_watermark, o.noWatermark) { lab.update(o.copy(noWatermark = it)) }
+    // The Remove Watermark filter (#1043)
+    Sw(R.string.scan_lab_remove_watermark, o.removeWatermark) { lab.update(o.copy(removeWatermark = it)) }
     // Markup's Watermark tool (#1043)
     Sw(R.string.scan_lab_markup_watermark, o.markupWatermark) { lab.update(o.copy(markupWatermark = it)) }
     // a picture shared from another app: Enhance's tick opens the document (#1042)
@@ -101,7 +100,6 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     SettingsHeader(stringResource(R.string.scan_lab_group_camera))
     Sw(R.string.scan_lab_capture_card, o.captureCard) { lab.update(o.copy(captureCard = it)) }
     Sw(R.string.scan_lab_model_camera_bounds, o.modelCameraBounds) { lab.update(o.copy(modelCameraBounds = it)) }
-    Sw(R.string.scan_lab_use_imported_scan_pack, o.useImportedScanPack) { lab.update(o.copy(useImportedScanPack = it)) }
     // a PDF's page edited again in the scanner from the viewer (#513, #877)
     Sw(R.string.scan_lab_edit_viewer, o.editFromViewer) { lab.update(o.copy(editFromViewer = it)) }
 

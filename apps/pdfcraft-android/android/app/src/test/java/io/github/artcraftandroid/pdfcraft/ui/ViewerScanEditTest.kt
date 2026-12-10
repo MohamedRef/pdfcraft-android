@@ -9,12 +9,12 @@ import org.junit.Test
 class ViewerScanEditTest {
     @Test
     fun a_pdf_names_a_scanner_draft_or_an_earlier_scan_and_nothing_else() {
-        assertEquals("folio-42", scanLinkId(listOf(SCAN_LINK_KEY to " folio-42 ")))
+        assertEquals("draft-42", scanLinkId(listOf(SCAN_LINK_KEY to " draft-42 ")))
         assertEquals("scan-1731571200000-4242", scanLinkId(listOf(SCAN_LINK_KEY to "scan-1731571200000-4242")))
-        assertNull(scanLinkId(listOf(SCAN_LINK_KEY to "folio-")))
-        assertNull(scanLinkId(listOf(SCAN_LINK_KEY to "folio-12/../x")))
-        assertNull(scanLinkId(listOf(SCAN_LINK_KEY to "folio-1234567890123456789")))
-        assertNull(scanLinkId(listOf("Other" to "folio-1")))
+        assertNull(scanLinkId(listOf(SCAN_LINK_KEY to "draft-")))
+        assertNull(scanLinkId(listOf(SCAN_LINK_KEY to "draft-12/../x")))
+        assertNull(scanLinkId(listOf(SCAN_LINK_KEY to "draft-1234567890123456789")))
+        assertNull(scanLinkId(listOf("Other" to "draft-1")))
     }
 
     @Test

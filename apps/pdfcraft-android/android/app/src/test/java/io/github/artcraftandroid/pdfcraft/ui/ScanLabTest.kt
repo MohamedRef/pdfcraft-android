@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import io.github.artcraftandroid.pdfcraft.scanner.StoredNames
 
 /** The scanner's testing options (#288) as the scanner reads them (#877). */
 class ScanLabTest {
@@ -12,7 +13,7 @@ class ScanLabTest {
         val d = ScanLab()
         assertFalse(d.keep)
         assertFalse(d.markupPatch)
-        assertTrue(d.removeFingers && d.bookGutter && d.lineFlatten && d.captureCard && d.modelCameraBounds && d.useImportedScanPack && d.editFromViewer && d.sheetCheck)
+        assertTrue(d.removeFingers && d.bookGutter && d.captureCard && d.modelCameraBounds && d.editFromViewer && d.sheetCheck)
         assertEquals(d, ScanLab.decode(null))
         assertEquals(d, ScanLab.decode("nonsense"))
         val changed = ScanLab(keep = true, removeFingers = false, editFromViewer = false, sheetCheck = false, markupPatch = true)
@@ -30,13 +31,13 @@ class ScanLabTest {
     }
 
     @Test
-    fun magicProFinishIsOnUnlessSwitchedOff() {
+    fun proScanFinishIsOnUnlessSwitchedOff() {
         // #1041: on by default; text saved before the option existed reads as on
-        assertTrue(ScanLab().magicProCrisp)
-        assertTrue(ScanLab.decode("keep=1").magicProCrisp)
-        val off = ScanLab(magicProCrisp = false)
+        assertTrue(ScanLab().proScanCrisp)
+        assertTrue(ScanLab.decode("keep=1").proScanCrisp)
+        val off = ScanLab(proScanCrisp = false)
         assertEquals(off, ScanLab.decode(off.encode()))
-        assertFalse(off.json().getBoolean("magic_pro_finish"))
+        assertFalse(off.json().getBoolean("pro_scan_finish"))
     }
 
     @Test
@@ -49,33 +50,33 @@ class ScanLabTest {
     }
 
     @Test
-    fun magicProSharpIsOnUnlessSwitchedOff() {
+    fun proScanSharpIsOnUnlessSwitchedOff() {
         // #1052: on by default; text saved before the option existed reads as on
-        assertTrue(ScanLab().magicProSharp)
-        assertTrue(ScanLab.decode("keep=1;magic_pro_finish=1").magicProSharp)
-        val off = ScanLab(magicProSharp = false)
+        assertTrue(ScanLab().proScanSharp)
+        assertTrue(ScanLab.decode("keep=1;pro_scan_finish=1").proScanSharp)
+        val off = ScanLab(proScanSharp = false)
         assertEquals(off, ScanLab.decode(off.encode()))
-        assertFalse(off.json().getBoolean("magic_pro_sharp"))
+        assertFalse(off.json().getBoolean("pro_scan_sharp"))
     }
 
     @Test
-    fun magicProShadowGreyIsOnUnlessSwitchedOff() {
+    fun proScanShadowGreyIsOnUnlessSwitchedOff() {
         // #1054: on by default; text saved before the option existed reads as on
-        assertTrue(ScanLab().magicProShadowGrey)
-        assertTrue(ScanLab.decode("keep=1;magic_pro_finish=1;magic_pro_sharp=1").magicProShadowGrey)
-        val off = ScanLab(magicProShadowGrey = false)
+        assertTrue(ScanLab().proScanShadowGrey)
+        assertTrue(ScanLab.decode("keep=1;pro_scan_finish=1;pro_scan_sharp=1").proScanShadowGrey)
+        val off = ScanLab(proScanShadowGrey = false)
         assertEquals(off, ScanLab.decode(off.encode()))
-        assertFalse(off.json().getBoolean("magic_pro_shadow_grey"))
+        assertFalse(off.json().getBoolean("pro_scan_shadow_grey"))
     }
 
     @Test
-    fun filtersOfferNoWatermarkUnlessSwitchedOff() {
+    fun filtersOfferRemoveWatermarkUnlessSwitchedOff() {
         // #1043: on by default; text saved before the option existed reads as on
-        assertTrue(ScanLab().noWatermark)
-        assertTrue(ScanLab.decode("keep=1").noWatermark)
-        val off = ScanLab(noWatermark = false)
+        assertTrue(ScanLab().removeWatermark)
+        assertTrue(ScanLab.decode("keep=1").removeWatermark)
+        val off = ScanLab(removeWatermark = false)
         assertEquals(off, ScanLab.decode(off.encode()))
-        assertFalse(off.json().getBoolean("no_watermark"))
+        assertFalse(off.json().getBoolean("remove_watermark"))
     }
 
     @Test
@@ -122,9 +123,17 @@ class ScanLabTest {
     fun textSavedBeforeTheOldScannerWentIsStillRead() {
         // keys the Compose scanner's options used are skipped; the ones still read keep their names
         val old = ScanLab.decode("keep=1;finder=lines;steps=0;fingers=0;gutter=0;line_flatten=0;edit_viewer=0;sheet_check=0;use_imported_scan_pack=0")
-        assertEquals(ScanLab(keep = true, removeFingers = false, bookGutter = false, lineFlatten = false, editFromViewer = false, sheetCheck = false, useImportedScanPack = false), old)
+        assertEquals(ScanLab(keep = true, removeFingers = false, bookGutter = false, editFromViewer = false, sheetCheck = false), old)
         assertEquals("keep", old.diag().first().first)
         assertTrue(old.json().getBoolean("keep"))
+    }
+
+    @Test
+    fun optionsSavedUnderTheirOldKeysAreStillRead() {
+        val old = ScanLab.decode(StoredNames.OLD_OPTION_KEYS.joinToString(";") { it[0] + "=0" })
+        assertEquals(ScanLab(removeWatermark = false, proScanCrisp = false, proScanSharp = false, proScanShadowGrey = false), old)
+        // a key saved under its new name wins over the old one
+        assertTrue(ScanLab.decode(StoredNames.OLD_OPTION_KEYS[2][0] + "=0;" + StoredNames.OLD_OPTION_KEYS[2][1] + "=1").proScanSharp)
     }
 
     @Test

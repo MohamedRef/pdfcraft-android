@@ -261,41 +261,8 @@ abstract class ScanAndOcrModels : DefaultTask() {
     }
 }
 
-/** Runs scripts/build_android_opencv.sh, which skips the build when its stamp matches (#832). */
-abstract class BuildOpenCv : DefaultTask() {
-    @get:Inject abstract val execOperations: ExecOperations
-    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val script: RegularFileProperty
-    @get:Input abstract val ndkDir: Property<String>
-    @get:OutputDirectory abstract val outputDir: DirectoryProperty
-
-    @TaskAction
-    fun build() {
-        execOperations.exec {
-            environment("ANDROID_NDK_HOME", ndkDir.get())
-            commandLine("bash", script.get().asFile.absolutePath, outputDir.get().asFile.absolutePath)
-        }
-    }
-}
-
-val openCvDir = rootDir.resolve("build/opencv-4.14.0")
-
 android {
-    // The checked-out project's locally prepared ARM64 codecs and models serve every scan entry point.
-    // A checkout without a prepared pack continues to build with the portable scanner.
-    if ("arm64-v8a" in rustAbis) {
-        val runtime = rootDir.resolve("local-scan-runtime/bbca24041956")
-        sourceSets.getByName("main").assets.srcDir(runtime.resolve("assets"))
-        sourceSets.getByName("debug").assets.srcDir(runtime.resolve("debug-assets"))
-        sourceSets.getByName("main").jniLibs.srcDir(runtime.resolve("jni"))
-    }
-    providers.gradleProperty("pdfcraftLocalDebugScanRuntime").orNull?.let { path ->
-        val runtime = file(path)
-        require(runtime.resolve("assets/pro-graphs/page-border.onnx").isFile) { "Missing converted page-border model" }
-        require("arm64-v8a" in rustAbis) { "The local comparison pack requires ARM64" }
-        sourceSets.getByName("debug").assets.srcDir(runtime.resolve("assets"))
-        sourceSets.getByName("debug").jniLibs.srcDir(runtime.resolve("jni"))
-    }
-    // The OCR AAR and the optional ARM64 scanner pack supply the same JPEG library.
+    // Keep one copy of the JPEG library the OCR AAR brings.
     packaging.jniLibs.pickFirsts.add("lib/arm64-v8a/libjpeg.so")
     buildFeatures.buildConfig = true
     // Native libraries are stored compressed in the APK (#832): the download is about half the
@@ -327,9 +294,6 @@ android {
         versionName = appVersion
         ndk { abiFilters.addAll(rustAbis) }
         externalNativeBuild.ndkBuild.arguments += "APP_STL=c++_static"
-        externalNativeBuild.ndkBuild.arguments += "PDFCRAFT_OPENCV_DIR=${openCvDir.absolutePath}"
-        val preparedCv = rootDir.resolve("local-scan-runtime/bbca24041956/jni/arm64-v8a/libopencv.so")
-        if (preparedCv.isFile) externalNativeBuild.ndkBuild.arguments += "PDFCRAFT_WARP_OPENCV=${preparedCv.absolutePath}"
     }
 
     signingConfigs {
@@ -345,11 +309,6 @@ android {
 
     buildTypes {
         debug {
-            providers.gradleProperty("pdfcraftLocalDebugScanRuntime").orNull?.let { path ->
-                val cv = file(path).resolve("jni/arm64-v8a/libopencv.so")
-                require(cv.isFile) { "Missing comparison pack OpenCV" }
-                externalNativeBuild.ndkBuild.arguments += "PDFCRAFT_WARP_OPENCV=${cv.absolutePath}"
-            }
             applicationIdSuffix = ".debug"
             // the pseudo-languages (English with accents, mirrored text) show any text not yet in strings.xml
             isPseudoLocalesEnabled = true
@@ -445,16 +404,6 @@ androidComponents {
 // reproducible builds: no baseline profile in the APK (its bytes vary from one build to the next)
 tasks.configureEach {
     if (name.contains("ArtProfile")) enabled = false
-}
-
-// The scanner's C++ pixel code links a small static OpenCV built from the pinned source (#832).
-val buildOpenCv = tasks.register<BuildOpenCv>("buildOpenCv") {
-    script.set(cargoWorkspaceDir.resolve("scripts/build_android_opencv.sh"))
-    ndkDir.set(androidComponents.sdkComponents.ndkDirectory.map { it.asFile.absolutePath })
-    outputDir.set(openCvDir)
-}
-tasks.configureEach {
-    if (name.startsWith("configureNdkBuild") || name.startsWith("buildNdkBuild")) dependsOn(buildOpenCv)
 }
 
 dependencies {

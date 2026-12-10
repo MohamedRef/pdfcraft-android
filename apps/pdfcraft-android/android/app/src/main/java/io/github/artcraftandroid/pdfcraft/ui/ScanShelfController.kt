@@ -24,7 +24,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
-import org.folioscan.mobile.ScanArchive
+import io.github.artcraftandroid.pdfcraft.scanner.ScanArchive
 
 /**
  * Folders for scanned documents and their optional sync (#1069). A scan's folder is one of the

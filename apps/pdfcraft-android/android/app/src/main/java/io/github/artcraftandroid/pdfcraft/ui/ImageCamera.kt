@@ -14,7 +14,7 @@ import java.io.File
  * The photo for Edit PDF's Add image, taken with the phone's camera app. Android refuses
  * IMAGE_CAPTURE to an app that declares the camera permission without having it, so the
  * permission is asked for first. Made while the activity is created: it registers the activity
- * results it needs. (Scanning has its own camera in org.folioscan.mobile, #877.)
+ * results it needs. (Scanning has its own camera in io.github.artcraftandroid.pdfcraft.scanner, #877.)
  */
 internal class ImageCamera(private val activity: ComponentActivity, private val vm: () -> AppViewModel) {
     private var pending: File? = null

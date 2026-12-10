@@ -27,11 +27,11 @@ pub enum ScanLook {
     NeutralGrey,
     Invert,
     ShadowBalance,
-    MagicPro,
-    MagicColor,
+    ProScan,
+    ColorBoost,
     Eco,
     Ink,
-    NoShadow,
+    RemoveShadows,
 }
 
 /// The format a page image was written in.
@@ -214,7 +214,7 @@ pub struct ScanPageRequest {
     #[uniffi(default = false)]
     pub flatten_foresee: bool,
     #[uniffi(default = None)]
-    pub document_adjustments: Option<crate::scan_folio::DocumentAdjustments>,
+    pub document_adjustments: Option<crate::scan_editor::DocumentAdjustments>,
 }
 
 /// How a page was stored (#505). Short words and numbers only: it goes into the log as it is.

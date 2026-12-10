@@ -9,11 +9,6 @@
 //! the quadrilaterals whose four sides lie on edges, and choose the largest.
 
 mod aperture;
-pub mod border_decode;
-pub mod border_input;
-pub mod border_refine;
-pub mod border_mask;
-pub mod border_network;
 pub mod colour;
 pub mod foreground;
 pub mod outline_motion;

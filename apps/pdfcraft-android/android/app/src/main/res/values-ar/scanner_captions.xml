@@ -125,16 +125,6 @@
     <string name="scan_caption_import_images_from_gallery">استيراد صور من المعرض</string>
     <string name="scan_caption_import_images_or_pdf">استيراد صور أو ملف PDF</string>
     <string name="scan_caption_import_local_language_model">استيراد نموذج لغة محلي…</string>
-    <string name="scan_caption_local_scan_pack">بيانات المسح دون اتصال</string>
-    <string name="scan_caption_import_local_scan_pack">اختيار حزمة بيانات المسح…</string>
-    <string name="scan_caption_choose_local_scan_pack">اختيار حزمة بيانات مسح دون اتصال</string>
-    <string name="scan_caption_importing_local_scan_pack">جارٍ استيراد بيانات المسح…</string>
-    <string name="scan_caption_checking_scan_pack">جارٍ التحقق من بيانات المسح…</string>
-    <string name="scan_caption_scan_pack_installed_status">بيانات المسح دون اتصال مثبّتة</string>
-    <string name="scan_caption_scan_pack_not_installed">لا توجد حزمة بيانات مسح مثبّتة</string>
-    <string name="scan_caption_scan_pack_installed">تم تثبيت بيانات المسح دون اتصال بنجاح.</string>
-    <string name="scan_caption_could_not_open_scan_pack">تعذّر فتح الملف المحدد.</string>
-    <string name="scan_caption_scan_pack_install_incomplete">تعذّر إكمال تثبيت حزمة بيانات المسح.</string>
     <string name="scan_caption_import_pdf">استيراد PDF</string>
     <string name="scan_caption_importing_local_language_model">جارٍ استيراد نموذج اللغة…</string>
     <string name="scan_caption_insert_saved">إدراج توقيع محفوظ</string>
@@ -145,8 +135,8 @@
     <string name="scan_caption_large">كبير</string>
     <string name="scan_caption_left">يسار</string>
     <string name="scan_caption_lighten">تفتيح</string>
-    <string name="scan_caption_magic_color">Magic Color</string>
-    <string name="scan_caption_magic_pro">Magic Pro</string>
+    <string name="scan_caption_color_boost">تعزيز الألوان</string>
+    <string name="scan_caption_pro_scan">مسح احترافي</string>
     <string name="scan_caption_markup">تعليق</string>
     <string name="scan_caption_me">حسابي</string>
     <string name="scan_caption_medium">متوسط</string>
@@ -163,8 +153,8 @@
     <string name="scan_caption_next_page">الصفحة التالية</string>
     <string name="scan_caption_no_camera">لا توجد كاميرا</string>
     <string name="scan_caption_no_camera_application_is_available_you_can_import_images_instead">تعذّر العثور على تطبيق كاميرا. يمكنك استيراد الصور من المعرض.</string>
-    <string name="scan_caption_no_shadow">إزالة الظلال</string>
-    <string name="scan_caption_no_watermark">إزالة العلامة المائية</string>
+    <string name="scan_caption_remove_shadows">إزالة الظلال</string>
+    <string name="scan_caption_remove_watermark">إزالة العلامة المائية</string>
     <string name="scan_caption_page_title">عنوان الصفحة</string>
     <string name="scan_caption_edit_text">تعديل النص</string>
     <string name="scan_caption_tab_images">الصور</string>
@@ -271,7 +261,6 @@
     <string name="scan_caption_live_filter">معاينة الفلتر أثناء التصوير</string>
     <string name="scan_lab_capture_card">عرض الصفحة بعد القص وتطبيق الفلتر عند التصوير</string>
     <string name="scan_lab_model_camera_bounds">استخدام نموذج كشف الورق في إطار الكاميرا والقص</string>
-    <string name="scan_lab_use_imported_scan_pack">استخدام حزمة المسح المستوردة</string>
     <string name="scan_caption_flatten_page">فرد الصفحة</string>
     <string name="scan_caption_fill_margins">ملء الحواف</string>
     <string name="scan_caption_remove_fingers">إزالة الإصبع</string>

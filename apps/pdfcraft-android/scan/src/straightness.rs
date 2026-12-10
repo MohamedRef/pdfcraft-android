@@ -13,7 +13,8 @@
 //!    of mass of its ink.
 //! 3. Runs are followed from strip to strip. Within a strip the pairs of an open line and a run
 //!    are taken nearest first, and a pair joins when the two heights are within 60 % of the usual
-//!    gap between lines (the median gap of that strip). A line seen in at least 8 strips is kept.
+//!    gap between lines (the median gap of that strip, or of the whole page when that is smaller).
+//!    A line seen in at least 8 strips is kept.
 //! 4. `px` is the root mean square distance of each height from its line's mean, pooled over all
 //!    kept lines. `bowed_px` is the same after each line's straight-line fit is taken out.
 //!
@@ -248,7 +249,13 @@ fn median(mut v: Vec<f64>) -> Option<f64> {
 fn follow(strips: &[Vec<f64>], page_gap: Option<f64>) -> Vec<Track> {
     let mut tracks: Vec<Track> = Vec::new();
     for (s, runs) in strips.iter().enumerate() {
-        let reach = median(gaps(runs)).or(page_gap).map(|g| JOIN_GAP_SHARE * g);
+        // never wider than the page's usual gap: a strip at the page's edge can hold just a line
+        // and a shadow far below it, and its own gap would let a line jump to the shadow
+        let reach = match (median(gaps(runs)), page_gap) {
+            (Some(strip), Some(page)) => Some(strip.min(page)),
+            (strip, page) => strip.or(page),
+        }
+        .map(|g| JOIN_GAP_SHARE * g);
         let joined = reach.map_or_else(Vec::new, |r| match_runs(&tracks, runs, s, r));
         let mut run_used = vec![false; runs.len()];
         for (ti, ri) in joined {

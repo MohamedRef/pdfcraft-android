@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- مسح احترافي's last step: white paper and darker print (#1041) -->
+<resources>
+    <string name="scan_lab_pro_scan_finish">مسح احترافي: ورق أبيض وكتابة أغمق</string>
+    <string name="scan_lab_pro_scan_sharp">مسح احترافي: حواف كتابة أحد</string>
+    <string name="scan_lab_pro_scan_shadow_grey">مسح احترافي: بدون نقط ملونة في الظل</string>
+</resources>

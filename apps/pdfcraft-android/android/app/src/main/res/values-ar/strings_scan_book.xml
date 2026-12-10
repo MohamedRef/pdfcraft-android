@@ -2,5 +2,4 @@
 <!-- Scanner book mode (#303), kept apart from strings.xml so parallel scanner work merges cleanly. -->
 <resources>
     <string name="scan_lab_book_gutter">وضع الكتاب: القص عند ثنية الكتاب الظاهرة في الصورة</string>
-    <string name="scan_lab_line_flatten">تسوية الصفحة من سطور النص عندما لا تعطي الشبكة نتيجة أفضل</string>
 </resources>

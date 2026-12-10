@@ -61,10 +61,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.PdfCraft">
 
-        <activity android:name="org.folioscan.mobile.ScanActivity" android:theme="@style/PdfCraftScanTheme" android:exported="false" android:enableOnBackInvokedCallback="false" />
-        <activity android:name="org.folioscan.mobile.CameraActivity" android:theme="@style/PdfCraftScanTheme" android:exported="false" android:screenOrientation="portrait" android:enableOnBackInvokedCallback="false" />
-        <provider android:name="org.folioscan.mobile.TransferProvider" android:authorities="${applicationId}.scan.transfer" android:exported="false" android:grantUriPermissions="true" />
-        <provider android:name="org.folioscan.mobile.ProEngineProvider" android:authorities="${applicationId}.scan.proengine" android:process=":scanengine" android:exported="false" />
+        <activity android:name="io.github.artcraftandroid.pdfcraft.scanner.ScanActivity" android:theme="@style/PdfCraftScanTheme" android:exported="false" android:enableOnBackInvokedCallback="false" />
+        <activity android:name="io.github.artcraftandroid.pdfcraft.scanner.CameraActivity" android:theme="@style/PdfCraftScanTheme" android:exported="false" android:screenOrientation="portrait" android:enableOnBackInvokedCallback="false" />
+        <provider android:name="io.github.artcraftandroid.pdfcraft.scanner.TransferProvider" android:authorities="${applicationId}.scan.transfer" android:exported="false" android:grantUriPermissions="true" />
 
         <activity
             android:name=".MainActivity"

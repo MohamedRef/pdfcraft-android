@@ -15,8 +15,7 @@ Only when all of these hold:
 - the page is being flattened (the scan screen's Flatten switch, or the `flatten_auto` testing
   option);
 - the network's page was not kept: its model file is not installed, the network gave no usable
-  grid, or #302's guard found the network's page not straighter;
-- the `line_flatten` testing option is on (it is by default).
+  grid, or #302's guard found the network's page not straighter.
 
 Its page is then put through the same guard as the network's (#302): it is kept only when its
 lines of text are at least 10 % straighter than on the page straightened by its corners. When
@@ -55,8 +54,8 @@ Following Matt Zucker's page dewarping (2016,
 
 ## Testing option, log, kept scans
 
-- **Testing option:** `line_flatten` ("Flatten from the lines of text when the network gives
-  nothing better"), on by default. Off leaves such a page straightened by its corners, as before.
+- **Testing option:** none. The `line_flatten` option was removed with the old editor route: the
+  editor's Curved crop and book leaves now use the page route (`ANDROID_SCAN_FLATTEN.md`).
 - **Log:** every `page` and `preview` line has `line_flatten` (the option), `line_ran`,
   `line_gave_up` (`few_lines`, `no_fit`, `folds`, or `none`), `line_kept`, `line_why` (the
   guard's word, or `none`), `line_lines`, `line_points`, `line_steps`, `line_alpha`, `line_beta`,

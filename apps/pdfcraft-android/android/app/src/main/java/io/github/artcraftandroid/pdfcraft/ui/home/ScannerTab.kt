@@ -53,8 +53,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import org.folioscan.mobile.ScanActivity
-import org.folioscan.mobile.ScanArchive
+import io.github.artcraftandroid.pdfcraft.scanner.ScanActivity
+import io.github.artcraftandroid.pdfcraft.scanner.ScanArchive
 import java.text.DateFormat
 import java.util.Date
 
