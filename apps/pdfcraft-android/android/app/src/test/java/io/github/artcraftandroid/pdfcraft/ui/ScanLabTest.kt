@@ -155,4 +155,14 @@ class ScanLabTest {
         assertEquals(off, ScanLab.decode(off.encode()))
         assertFalse(off.json().getBoolean("screen_motion"))
     }
+
+    @Test
+    fun photosOpenTheGalleryUnlessSwitchedOff() {
+        // #1073: on by default; text saved before the option existed reads as on
+        assertTrue(ScanLab().galleryPicker)
+        assertTrue(ScanLab.decode("keep=1").galleryPicker)
+        val off = ScanLab(galleryPicker = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("gallery_picker"))
+    }
 }
