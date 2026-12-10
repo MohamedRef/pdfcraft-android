@@ -18,9 +18,13 @@ final class ProScanPageCache {
     private static final String VERSION = "trim3000-prewarp-q3-trellis-pointer-size-fingers-even-v16-lookopts";
     private ProScanPageCache() {}
 
+    /** Every cut-out page, flattened or not, is made once and then only read (opening, Enhance, save, PDF). */
     static boolean useMaster(Store store, Store.Page page) {
-        boolean flattenPage = ProScanOptions.flattenGeometry(page.filter, page.curvedCrop, page.lookOptions);
-        return !flattenPage && !CaptureScenes.preserveSource(page.corners);
+        return !CaptureScenes.preserveSource(page.corners);
+    }
+
+    private static boolean flattened(Store.Page page) {
+        return ProScanOptions.flattenGeometry(page.filter, page.curvedCrop, page.lookOptions);
     }
 
     static Bitmap before(Store store, Store.Page neutral, int limit) throws IOException {
@@ -83,7 +87,7 @@ final class ProScanPageCache {
         // Store gives each source JPEG its own immutable name. A crop edit selects a different master.
         String key = digest(VERSION + "|" + source.getName() + "|" + source.length() + "|" +
                             source.lastModified() + "|" + page.corners + "|" + ProScanOptions.forFilter(3, page.lookOptions) + ScanFilters.portableRecipe(store.context, 3)
-                            + ProScanFinishOption.recipe(store.context));
+                            + ProScanFinishOption.recipe(store.context) + (flattened(page) ? "|flat-trim-v1" : ""));
         return new File[] {new File(keyDir, key + "-trim.jpg"), new File(keyDir, key + "-pro.jpg")};
     }
 
@@ -129,6 +133,7 @@ final class ProScanPageCache {
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
                 if (!wanted.isFile()) {
+                    if (!trim.isFile() && flattened(page)) writeFlatTrim(store, page, trim);
                     float[] corners = Images.corners(page.corners == null ? Store.FULL : page.corners);
                     if (prepare(corners, PageJpeg.describe(source), trim, pro, enhanced, page.lookOptions))
                         ProMasterFacts.record(store.context, source, corners, trim, pro);
@@ -209,6 +214,18 @@ final class ProScanPageCache {
         Bitmap image = android.graphics.BitmapFactory.decodeFile(file.getPath(), options);
         if (image == null) throw new IOException("Cannot decode rectified page");
         return image;
+    }
+
+    /** A flattened page's trim: cut out along its text lines at full size, the base its looks start from. */
+    private static void writeFlatTrim(Store store, Store.Page page, File trim) throws IOException {
+        File temp = File.createTempFile("encode-", ".jpg", trim.getParentFile());
+        try {
+            Bitmap flat = Images.renderFlatTrim(store, page);
+            try { Files.write(temp.toPath(), ScanRust.encodePageJpeg(flat, 95, false)); }
+            finally { flat.recycle(); }
+            Files.move(temp.toPath(), trim.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                       StandardCopyOption.REPLACE_EXISTING);
+        } finally { Files.deleteIfExists(temp.toPath()); }
     }
 
     /** Makes the trimmed page and, when `enhanced`, its look; true when a new look was saved. */

@@ -183,6 +183,11 @@ final class Images {
     return orientPage(rectify(store, p, 0, null), p.turns);
   }
 
+  /** The page cut out (and flattened when chosen) at full size, before any look or turn. */
+  static Bitmap renderFlatTrim(Store store, Store.Page p) throws IOException {
+    return rectify(store, p, 0, null);
+  }
+
   private static Bitmap rectify(Store store, Store.Page p, int limit, AdjustmentPreview preview) throws IOException {
     File file = new File(store.photos, p.file);
     Bitmap source = scanInput(store.context, file, PageJpeg.describe(file));
