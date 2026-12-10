@@ -2,5 +2,4 @@
 <!-- Scanner book mode (#303), kept apart from strings.xml so parallel scanner work merges cleanly. -->
 <resources>
     <string name="scan_lab_book_gutter">Book mode: cut at the gutter found in the photo</string>
-    <string name="scan_lab_line_flatten">Flatten from the lines of text when the network gives nothing better</string>
 </resources>

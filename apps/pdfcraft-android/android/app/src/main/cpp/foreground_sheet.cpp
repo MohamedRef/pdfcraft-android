@@ -1,6 +1,6 @@
 // Android bitmap sampling glue for the Rust foreground-sheet scanner. Keep the full
 // bitmap in place and copy only the bounded rectified luminance tile across UniFFI.
-#include "pro/pro_cpu.hpp"
+#include "bitmap_pixels.hpp"
 #include <array>
 
 namespace {
@@ -68,9 +68,9 @@ bool selectSheet(JNIEnv* env, jclass bridge, const uint8_t* rgba, int w, int h, 
 } // namespace
 
 extern "C" JNIEXPORT jfloatArray JNICALL
-Java_org_folioscan_mobile_ForegroundSheet_select(JNIEnv* env,jclass bridge,jobject image,jfloatArray proposed) {
+Java_io_github_artcraftandroid_pdfcraft_scanner_ForegroundSheet_select(JNIEnv* env,jclass bridge,jobject image,jfloatArray proposed) {
     try {
-        folio::BitmapPixels pixels(env,image);
+        pdfcraft::BitmapPixels pixels(env,image);
         Quad parent{},output{};
         if (!proposed || env->GetArrayLength(proposed)!=8) return nullptr;
         env->GetFloatArrayRegion(proposed,0,8,parent.data());
@@ -79,7 +79,7 @@ Java_org_folioscan_mobile_ForegroundSheet_select(JNIEnv* env,jclass bridge,jobje
         if (result) env->SetFloatArrayRegion(result,0,8,output.data());
         return result;
     } catch (const std::exception& error) {
-        folio::report(env,error.what());
+        pdfcraft::report(env,error.what());
         return nullptr;
     }
 }

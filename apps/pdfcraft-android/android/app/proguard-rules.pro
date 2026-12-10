@@ -9,5 +9,5 @@
 # readable in release builds instead of R8's short ones (#596). Members are still shrunk.
 -keepnames class * extends java.lang.Throwable
 
-# Folio JNI also resolves Java callbacks by their original names.
--keep class org.folioscan.mobile.** { *; }
+# The scanner's JNI also resolves Java callbacks by their original names.
+-keep class io.github.artcraftandroid.pdfcraft.scanner.** { *; }

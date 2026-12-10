@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pro Scan's last step: white paper and darker print (#1041) -->
+<resources>
+    <string name="scan_lab_pro_scan_finish">Pro Scan: white paper and darker print</string>
+    <string name="scan_lab_pro_scan_sharp">Pro Scan: sharper text edges</string>
+    <string name="scan_lab_pro_scan_shadow_grey">Pro Scan: no color speckles in shadow</string>
+</resources>

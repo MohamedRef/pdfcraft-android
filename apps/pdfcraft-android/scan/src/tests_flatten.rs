@@ -339,3 +339,55 @@ fn the_network_flattens_a_curled_page_and_leaves_a_flat_one() {
     // the same grid every time
     assert_eq!(predict_grid(&photo, &quad).unwrap(), grid);
 }
+
+/// A grid on the page a grid draws, taken through that grid to the photo: the drawing's own
+/// frame, as a grid, gives back the grid it was drawn with.
+#[test]
+fn a_grid_on_the_drawn_page_is_taken_through_to_the_photo() {
+    let first = Bent::new(QUAD, 30.0, 12.0).grid(COLS, ROWS);
+    let (dw, dh) = (600, 848);
+    let frame = flat_grid(&Quad::new([[0.0, 0.0], [600.0, 0.0], [600.0, 848.0], [0.0, 848.0]]).unwrap(), COLS, ROWS).unwrap();
+    let through = crate::flatten::through(&first, &frame, (dw, dh)).unwrap();
+    assert_eq!((through.cols, through.rows), (COLS, ROWS));
+    let off = first.xy.iter().zip(&through.xy).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    assert!(off < 1e-2, "{off}");
+    // the middle of the drawing is where the first grid draws the middle of the page from
+    let half = flat_grid(&Quad::new([[150.0, 212.0], [450.0, 212.0], [450.0, 636.0], [150.0, 636.0]]).unwrap(), 3, 3).unwrap();
+    let middle = crate::flatten::through(&first, &half, (dw, dh)).unwrap();
+    let want = crate::flatten::photo_point(&first, dw, dh, [300.0, 424.0]);
+    assert!((f64::from(middle.xy[8]) - want[0]).abs() < 1e-3 && (f64::from(middle.xy[9]) - want[1]).abs() < 1e-3, "{:?} {want:?}", &middle.xy[8..10]);
+    // a grid reaching 20 pixels past the drawing's right edge reaches past the page's right edge
+    // in the photo, and does not fold there
+    let wide = flat_grid(&Quad::new([[0.0, 0.0], [620.0, 0.0], [620.0, 848.0], [0.0, 848.0]]).unwrap(), COLS, ROWS).unwrap();
+    let past = crate::flatten::through(&first, &wide, (dw, dh)).unwrap();
+    let i = ((ROWS / 2) * COLS + COLS - 1) * 2;
+    let edge = crate::flatten::photo_point(&first, dw, dh, [600.0, f64::from(wide.xy[i + 1])]);
+    assert!(f64::from(past.xy[i]) > edge[0] + 10.0, "{} against the edge at {}", past.xy[i], edge[0]);
+    assert_eq!(past.folds(), 0);
+}
+
+/// The network's second look leaves a curled page as flat as its first did, to within a pixel of
+/// the frame's measure (whole pixels), and a flat page within two pixels and still read as flat.
+/// Shown the page edge to edge, with no photo around it, the network bent the first page's frame to
+/// 23.5 pixels. On the flat page the frame comes out 1.5 pixels wavier (3.0 to 4.5): this is why
+/// only a book's leaf, which curves along its gutter, is looked at twice
+/// ([`crate::page::editor_page_grid`]).
+#[test]
+fn the_networks_second_look_keeps_a_curled_page_flat_and_a_flat_one_nearly_flat() {
+    let page = printed(600, 848);
+    let quad = Quad::new(QUAD).unwrap();
+    for (bow, sag) in [(30.0, 0.0), (24.0, 20.0), (0.0, 0.0)] {
+        let photo = Bent::new(QUAD, bow, sag).photograph(&page, 1200, 1600);
+        let once = predict_grid(&photo, &quad).unwrap();
+        let twice = crate::flatten::predict_grid_again(&photo, &once, (600, 848), 2).expect("the second look gave no grid");
+        assert_eq!((twice.cols, twice.rows), (COLS, ROWS));
+        let (a, b) = (waviness(&unwarp(&photo, &once, 600, 848, 2).unwrap()), waviness(&unwarp(&photo, &twice, 600, 848, 2).unwrap()));
+        println!("bow {bow}, sag {sag}: frame waviness {a:.2} px after one look, {b:.2} px after two; bend {:.2} % then {:.2} %", 100.0 * once.bend(), 100.0 * twice.bend());
+        if bow == 0.0 {
+            assert!(b <= a + 2.0, "{b} against {a}");
+            assert!(twice.bend() < 2.0 * BENT, "{}", twice.bend());
+        } else {
+            assert!(b <= a + 1.0, "{b} against {a}");
+        }
+    }
+}

@@ -828,7 +828,7 @@ pub fn remove_fingers(page: &mut Rgb) -> FingerFill {
     remove_fingers_where(page, false, |_, _, _, _| true)
 }
 
-/// Fingers on a straightened photo whose light has not been evened out yet (#842): the Magic Pro
+/// Fingers on a straightened photo whose light has not been evened out yet (#842): the Pro Scan
 /// master and the new scanner's other looks fill fingers before their look. [`find`]'s rules are
 /// measured on a page whose light the Auto look evened out and whose paper it drew white, where
 /// the earlier scanner searched (`page.rs`, #466). On the photo itself the paper is a dim grey
@@ -1021,26 +1021,26 @@ fn solve6(mut a: [[f64; 6]; 6], mut b: [f64; 6]) -> Option<[f64; 6]> {
     Some(x)
 }
 
-/// The Magic Pro optional cleanup is more conservative at page corners: candidates must enter
+/// The Pro Scan optional cleanup is more conservative at page corners: candidates must enter
 /// through exactly one page edge. A connected color patch at a corner can be a folded sheet or
 /// colored desk accidentally retained by crop; leaving it is safer than erasing page content.
-pub fn remove_fingers_magic_pro(page: &mut Rgb) -> FingerFill {
+pub fn remove_fingers_pro_scan(page: &mut Rgb) -> FingerFill {
     remove_fingers_where(page, true, |region, found, work, paper_luma| {
-        work.is_some_and(|w| magic_pro_candidate_work(region, found, w, paper_luma))
+        work.is_some_and(|w| pro_scan_candidate_work(region, found, w, paper_luma))
     })
 }
 
-/// Candidate regions that pass Magic Pro's optional-correction safety gate.
-pub fn magic_pro_candidates(page: &Rgb, found: &Defects) -> Vec<Region> {
+/// Candidate regions that pass Pro Scan's optional-correction safety gate.
+pub fn pro_scan_candidates(page: &Rgb, found: &Defects) -> Vec<Region> {
     let Some(work) = Work::new(page) else { return Vec::new() };
     let paper_luma = luma(paper(&work)).max(1.0);
-    found.fingers.iter().filter(|r| magic_pro_candidate_work(r, found, &work, paper_luma)).cloned().collect()
+    found.fingers.iter().filter(|r| pro_scan_candidate_work(r, found, &work, paper_luma)).cloned().collect()
 }
 
 /// Require a single edge attachment and a warm color less yellow than the measured highlighter
 /// false positive (mean G−B 51); the target finger proxy measured 30 and the field finger 8.
 /// This narrows optional cleanup to likely skin while leaving corner color patches and markers.
-fn magic_pro_candidate_work(region: &Region, found: &Defects, work: &Work, paper_luma: f32) -> bool {
+fn pro_scan_candidate_work(region: &Region, found: &Defects, work: &Work, paper_luma: f32) -> bool {
     let (w, h) = (found.work_width, found.work_height);
     if w == 0 || h == 0 || region.pixels.is_empty() || (work.w, work.h) != (w, h) { return false; }
     let (mut left, mut top, mut right, mut bottom) = (w, h, 0, 0);

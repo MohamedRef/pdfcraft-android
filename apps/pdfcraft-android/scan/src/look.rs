@@ -43,17 +43,17 @@ pub enum Look {
     Invert,
     ShadowBalance,
     /// Multiscale paper illumination and locally conditioned colour and stroke response.
-    MagicPro,
+    ProScan,
     /// Classic local-paper colour response with fine-stroke sharpening.
-    MagicColor,
-    /// Portable fast-device Magic Color response, fitted to its separate native route.
-    FastMagicColor,
+    ColorBoost,
+    /// Portable fast-device Color Boost response, fitted to its separate native route.
+    FastColorBoost,
     /// Local paper and green-channel ink response from the document editor.
     Ink,
     /// Monochrome printing with a gradient mask and illumination correction.
     Eco,
-    /// Magic Color with a light watermark taken off the page (#1043).
-    NoWatermark,
+    /// Color Boost with a light watermark taken off the page (#1043).
+    RemoveWatermark,
 }
 
 impl Look {
@@ -70,12 +70,12 @@ impl Look {
             | Look::NeutralGrey
             | Look::Invert
             | Look::ShadowBalance
-            | Look::MagicPro
-            | Look::FastMagicColor
-            | Look::MagicColor
+            | Look::ProScan
+            | Look::FastColorBoost
+            | Look::ColorBoost
             | Look::Ink
             | Look::Eco
-            | Look::NoWatermark => None,
+            | Look::RemoveWatermark => None,
         }
     }
 }
@@ -224,12 +224,12 @@ pub fn apply_prepared(page: &Rgb, look: Look, params: &LookParams, photos: Optio
             | Look::NeutralGrey
             | Look::Invert
             | Look::ShadowBalance
-            | Look::MagicPro
-            | Look::FastMagicColor
-            | Look::MagicColor
+            | Look::ProScan
+            | Look::FastColorBoost
+            | Look::ColorBoost
             | Look::Ink
             | Look::Eco
-            | Look::NoWatermark => plain(Pixels::Rgb(crate::folio_filters::apply(page, look, strength)?)),
+            | Look::RemoveWatermark => plain(Pixels::Rgb(crate::filters::apply(page, look, strength)?)),
             Look::BlackWhite => plain(Pixels::Bilevel(black_white(page, &BwParams { strength, dither_photos: true, dpi: params.dpi, threads })?)),
             _ => {
                 let made = auto_prepared(page, &auto_params(params), photos, prepared)?;

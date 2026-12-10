@@ -2,7 +2,7 @@ package io.github.artcraftandroid.pdfcraft.ui.scan
 
 import android.content.SharedPreferences
 
-// What the new scanner (org.folioscan.mobile) still uses from the former Compose scanner (#877).
+// What the new scanner (io.github.artcraftandroid.pdfcraft.scanner) still uses from the former Compose scanner (#877).
 
 /**
  * The mean colour (0xRRGGBB) of the disc of radius [radius] around ([cx], [cy]) of a picture

@@ -33,17 +33,9 @@ uniffi::setup_scaffolding!();
 
 pub mod scan;
 pub mod scan_book;
-pub mod scan_folio;
-pub mod scan_border_input;
-mod scan_border_mask;
-mod scan_border_network;
-mod scan_border_refine;
+pub mod scan_editor;
 pub mod scan_outline_motion;
 mod scan_page_appearance;
-mod scan_radar;
-mod scan_illumination;
-mod scan_image_network;
-mod scan_book_network;
 pub mod scan_preview_pixels;
 pub mod scan_shutter;
 pub mod scan_models;

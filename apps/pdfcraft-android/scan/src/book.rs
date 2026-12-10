@@ -319,7 +319,7 @@ pub fn detect_spread(photo: &crate::Photo, look_for_gutter: bool) -> Option<Book
         return None;
     }
     let pyramid = crate::Pyramid::new(photo.luma());
-    if let Some((quad, _)) = crate::folio_edges::detect(photo) {
+    if let Some((quad, _)) = crate::edges::detect(photo) {
         let [top, right, bottom, left] = quad.side_lengths();
         if top.max(bottom) >= left.max(right)
             && let Some(result) = split_photo(&pyramid, &quad, look_for_gutter)

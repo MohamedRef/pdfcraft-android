@@ -1,4 +1,4 @@
-use crate::{Look, Rgb, folio_adjust, folio_apply, folio_detect_pixels, folio_geometry::offset_border};
+use crate::{Look, Rgb, adjust, apply_filter, detect_pixels, geometry::offset_border};
 use sha2::{Digest, Sha256};
 
 fn digest(pixels: &[u8]) -> String {
@@ -14,15 +14,25 @@ fn opaque_rgb_matches_the_reference_presets_and_adjustments() {
         (Look::Lighten, "a8ed5783becb0a912b6bd8c4966a904210dbf5df5a33bbfc2f88b4668055eae4"),
         (Look::Ink, "93dd23c6013febf288edcbad3b26f83d0789e37bceed1051c608f1893207c851"),
         (Look::Eco, "0365f3a6ea3f2c62b7d325d1ba3a56920492b617e70a82442ffd9a908ce5508e"),
-        (Look::FastMagicColor, "fe40036e18d9da80db48874106da84641a8d228ba865c254956528ea5973262b"),
-        (Look::MagicColor, "75e1c2742997584b86ffc5903afaa3658346b32bd7fc7ba511da256bbebea07b"),
         (Look::NeutralGrey, "ec9caaf5b40cf70641e8f9f996d0e8a7657cdc1def4945ec3b141ea1dd4b3812"),
         (Look::Invert, "d5756dd70b1d82f77cba22732f05cffafb0c785dafe44a0dd23e3eb0c6ab825d"),
-        // The original pointer call leaves the colour ramp unchanged in class 4.
-        (Look::ShadowBalance, "9575b02add3c039399d3efc3c8fdedc533f6688200573883d8a7b4c00e0c7d5c"),
+        // PdfCraft's own Remove Shadows (`remove_shadows`)
+        (Look::ShadowBalance, "74359e4d73439664564807efd029c0984498ec527e22f2f0feabf58df3bdef17"),
     ] {
-        assert_eq!(digest(&folio_apply(&page, look, 100).unwrap()), expected);
-        assert_eq!(folio_apply(&page, look, 0).unwrap(), page.data);
+        assert_eq!(digest(&apply_filter(&page, look, 100).unwrap()), expected);
+        assert_eq!(apply_filter(&page, look, 0).unwrap(), page.data);
+    }
+    // Color Boost's fitted looks, used without its network's file, are unchanged
+    let px = page.data.as_chunks::<3>().0;
+    let fast = crate::pro_scan::fast_color::apply(px, 48, 36);
+    let classic = crate::color_boost::apply(px, 48, 36);
+    assert_eq!(digest(&fast), "fe40036e18d9da80db48874106da84641a8d228ba865c254956528ea5973262b");
+    assert_eq!(digest(&classic), "75e1c2742997584b86ffc5903afaa3658346b32bd7fc7ba511da256bbebea07b");
+    // what Color Boost does, the network or the fitted looks
+    for (look, fitted) in [(Look::FastColorBoost, fast), (Look::ColorBoost, classic)] {
+        let expected = crate::pro_model::color(px, 48, 36).unwrap_or(fitted);
+        assert_eq!(apply_filter(&page, look, 100).unwrap(), expected);
+        assert_eq!(apply_filter(&page, look, 0).unwrap(), page.data);
     }
     for (brightness, contrast, detail, packed, expected) in [
         (0, 0, 100, false, "293110074a3a993b133f3b62317c43824d180b634c17f0d07151707bfe02fee8"),
@@ -30,7 +40,7 @@ fn opaque_rgb_matches_the_reference_presets_and_adjustments() {
         (50, -50, 20, true, "8b4e82cc025219814345b3b844946b0ea201eea618a15812f79654c0b6e366dd"),
     ] {
         let mut out = page.data.clone();
-        folio_adjust::apply(out.as_chunks_mut::<3>().0, brightness, contrast, detail, packed);
+        adjust::apply(out.as_chunks_mut::<3>().0, brightness, contrast, detail, packed);
         assert_eq!(digest(&out), expected);
     }
 }
@@ -38,19 +48,19 @@ fn opaque_rgb_matches_the_reference_presets_and_adjustments() {
 #[test]
 fn paper_and_blank_return_the_reference_corners() {
     let mut pixels = vec![[33, 42, 50]; 48 * 36];
-    assert!(folio_detect_pixels(&pixels, 48, 36).is_none());
+    assert!(detect_pixels(&pixels, 48, 36).is_none());
     for y in 4..=30 {
         for x in 7..=39 {
             pixels[y * 48 + x] = [220, 224, 231];
         }
     }
-    let (q, _) = folio_detect_pixels(&pixels, 48, 36).unwrap();
+    let (q, _) = detect_pixels(&pixels, 48, 36).unwrap();
     assert_eq!(q, [7. / 47., 4. / 35., 39. / 47., 4. / 35., 39. / 47., 30. / 35., 7. / 47., 30. / 35.]);
     assert_eq!(offset_border([0, 0, 100, 0, 100, 80, 0, 80], 5.), [5, 5, 95, 5, 95, 75, 5, 75]);
 }
 
 #[test]
-fn portable_magic_balances_shaded_paper_and_preserves_coloured_and_fine_marks() {
+fn portable_pro_scan_balances_shaded_paper_and_preserves_coloured_and_fine_marks() {
     let mut data = Vec::new();
     for _ in 0..64 {
         for x in 0..160 {
@@ -65,21 +75,24 @@ fn portable_magic_balances_shaded_paper_and_preserves_coloured_and_fine_marks() 
         }
     }
     let page = Rgb { width: 160, height: 64, data };
-    let output = folio_apply(&page, Look::MagicPro, 100).unwrap();
-    assert_eq!(digest(&output), "7322b0f50f4255506c786f026b6ffdf984c44fa81cc999d15409e9a0936a472e");
+    // the fitted tone curves, Pro Scan without the network's files, are unchanged
+    let fitted = crate::pro_scan::apply_with(page.data.as_chunks::<3>().0, 160, 64, true);
+    assert_eq!(digest(&fitted), "7322b0f50f4255506c786f026b6ffdf984c44fa81cc999d15409e9a0936a472e");
+    // what Pro Scan does, the network or the curves
+    let output = apply_filter(&page, Look::ProScan, 100).unwrap();
     let p = |x: usize| &output[(160 * 30 + x) * 3..(160 * 30 + x) * 3 + 3];
     assert!(p(12)[0] > 228 && p(151)[0] > 228);
     assert!(p(28)[0] < 70);
     assert!(p(69)[2] > p(69)[0] + 55);
     assert!(p(121)[0] > p(121)[1] + 55);
-    assert_eq!(folio_apply(&page, Look::MagicPro, 0).unwrap(), page.data);
-    assert!(folio_apply(&Rgb { width: 1, height: 1, data: vec![] }, Look::MagicPro, 100).is_none());
+    assert_eq!(apply_filter(&page, Look::ProScan, 0).unwrap(), page.data);
+    assert!(apply_filter(&Rgb { width: 1, height: 1, data: vec![] }, Look::ProScan, 100).is_none());
     let tiny = Rgb { width: 1, height: 1, data: vec![4, 4, 4] };
-    assert_eq!(crate::look::apply(&tiny, Look::MagicPro, 100), Some(crate::look::Pixels::Rgb(folio_apply(&tiny, Look::MagicPro, 100).unwrap())));
+    assert_eq!(crate::look::apply(&tiny, Look::ProScan, 100), Some(crate::look::Pixels::Rgb(apply_filter(&tiny, Look::ProScan, 100).unwrap())));
 }
 
 #[test]
-fn portable_magic_pro_fills_a_thumb_that_loses_its_colour_after_whitening() {
+fn portable_pro_scan_fills_a_thumb_that_loses_its_colour_after_whitening() {
     const W: u32 = 1200;
     const H: u32 = 1600;
     let mut data = vec![212u8; (W * H * 3) as usize];
@@ -109,18 +122,22 @@ fn portable_magic_pro_fills_a_thumb_that_loses_its_colour_after_whitening() {
     let mut found = crate::defects::find(&page, None).unwrap();
     assert_eq!(found.fingers.len(), 1);
     assert!(found.fingers[0].fills_clean());
-    let tone = crate::magic_pro::apply(page.data.as_chunks::<3>().0, W as usize, H as usize);
+    // Pro Scan is the network when its model files are there, else the fitted tone curves.
+    let look =
+        |px: &[[u8; 3]]| crate::pro_model::apply(px, W as usize, H as usize).unwrap_or_else(|| crate::pro_scan::apply(px, W as usize, H as usize));
+    let fitted = crate::pro_scan::apply(page.data.as_chunks::<3>().0, W as usize, H as usize);
     // Whitening removes the skin colour, so the thumb is no longer found on the toned page.
-    let mut toned = Rgb { width: W, height: H, data: tone.clone() };
-    assert_eq!(crate::defects::remove_fingers_magic_pro(&mut toned).filled, 0);
+    let mut toned = Rgb { width: W, height: H, data: fitted.clone() };
+    assert_eq!(crate::defects::remove_fingers_pro_scan(&mut toned).filled, 0);
     // #826: the look fills the thumb on the photo first; #842: found on an evened-out copy.
     let mut source = page.clone();
     assert_eq!(crate::defects::remove_fingers_on_photo(&mut source).filled, 1);
-    let expected = crate::magic_pro::apply(source.data.as_chunks::<3>().0, W as usize, H as usize);
-    let actual = folio_apply(&page, Look::MagicPro, 100).unwrap();
+    let tone = look(page.data.as_chunks::<3>().0);
+    let expected = look(source.data.as_chunks::<3>().0);
+    let actual = apply_filter(&page, Look::ProScan, 100).unwrap();
     assert_eq!(actual, expected);
     assert_ne!(actual, tone);
-    assert_eq!(crate::folio_apply_with_finger_removal(&page, Look::MagicPro, 100, false).unwrap(), tone);
+    assert_eq!(crate::apply_filter_with_finger_removal(&page, Look::ProScan, 100, false).unwrap(), tone);
     // The thumb's area comes out as bright as the paper beside it; the printed border stays dark.
     let mean = |img: &[u8], x0: u32, x1: u32, y0: u32, y1: u32| {
         let mut sum = 0u64;
@@ -137,15 +154,17 @@ fn portable_magic_pro_fills_a_thumb_that_loses_its_colour_after_whitening() {
     let thumb = mean(&actual, 280, 320, H - 120, H - 20);
     let paper = mean(&actual, 600, 640, H - 120, H - 20);
     assert!(thumb + 12 >= paper, "thumb {thumb} paper {paper}");
-    assert!(mean(&tone, 280, 320, H - 120, H - 20) + 12 < paper);
+    // without the thumb filled first, the curves leave it darker than the paper
+    assert!(mean(&fitted, 280, 320, H - 120, H - 20) + 12 < mean(&fitted, 600, 640, H - 120, H - 20));
     let printed_line = (((H - 200) * W + 750) * 3) as usize;
     assert!(actual[printed_line..printed_line + 120].iter().all(|&v| v < 128));
 }
 
 /// Java portable RGB goldens span partial tiles, 32x32 histogram smoothing, and each
-/// size of the replicated-edge detail box. Pixel data are generated entirely here.
+/// size of the replicated-edge detail box. Pixel data are generated entirely here. They hold for
+/// the fitted look; Color Boost is its network when the file is there.
 #[test]
-fn portable_magic_color_matches_classic_across_tile_and_detail_boundaries() {
+fn portable_color_boost_matches_classic_across_tile_and_detail_boundaries() {
     for (width, height, expected) in [
         (1u32, 1u32, "709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c"),
         (7u32, 2u32, "a5b729b884b46b494e9e5486bb6690101b4ac04bf385111b3573fde1df7b4319"),
@@ -156,9 +175,13 @@ fn portable_magic_color_matches_classic_across_tile_and_detail_boundaries() {
         let data =
             (0..height).flat_map(|y| (0..width).flat_map(move |x| [(13 * x + 5 * y) as u8, (5 * x + 7 * y) as u8, (17 * x + 3 * y) as u8])).collect();
         let page = Rgb { width, height, data };
-        let out = folio_apply(&page, Look::MagicColor, 100).unwrap();
-        assert_eq!(digest(&out), expected, "{width}x{height}");
-        assert_eq!(crate::look::apply(&page, Look::MagicColor, 100), Some(crate::look::Pixels::Rgb(out)));
+        // the fitted look, Color Boost without its network's file
+        let (w, h) = (width as usize, height as usize);
+        let fitted = crate::color_boost::apply(page.data.as_chunks::<3>().0, w, h);
+        assert_eq!(digest(&fitted), expected, "{width}x{height}");
+        let out = apply_filter(&page, Look::ColorBoost, 100).unwrap();
+        assert_eq!(out, crate::pro_model::color(page.data.as_chunks::<3>().0, w, h).unwrap_or(fitted));
+        assert_eq!(crate::look::apply(&page, Look::ColorBoost, 100), Some(crate::look::Pixels::Rgb(out)));
     }
 }
 
@@ -175,7 +198,7 @@ fn eco_matches_both_illumination_kernel_boundaries_on_odd_sized_pages() {
         let data =
             (0..height).flat_map(|y| (0..width).flat_map(move |x| [(13 * x + 5 * y) as u8, (5 * x + 7 * y) as u8, (17 * x + 3 * y) as u8])).collect();
         let page = Rgb { width, height, data };
-        assert_eq!(digest(&folio_apply(&page, Look::Eco, 100).unwrap()), expected, "{width}x{height}");
+        assert_eq!(digest(&apply_filter(&page, Look::Eco, 100).unwrap()), expected, "{width}x{height}");
     }
 }
 
@@ -187,7 +210,7 @@ fn eco_matches_reference_on_ink_at_the_right_paper_edge() {
     let (width, height) = pixels.dimensions();
     let page = Rgb { width, height, data: pixels.into_raw() };
     assert_eq!(digest(&page.data), "88a6a3d47b0773dd4b7954079f16c9779104a536cd4be6a5fafdf2261571afde");
-    assert_eq!(digest(&folio_apply(&page, Look::Eco, 100).unwrap()), "ad32f0cd5381f1adfdad17f9a70bf0b9add96fa077914f911eebd123fa3ec095");
+    assert_eq!(digest(&apply_filter(&page, Look::Eco, 100).unwrap()), "ad32f0cd5381f1adfdad17f9a70bf0b9add96fa077914f911eebd123fa3ec095");
 }
 
 /// #842: a straightened photo as the camera gives it: dim grey paper lit unevenly (darker at the
@@ -274,7 +297,7 @@ fn a_bright_thumb_on_a_dim_unevenly_lit_photo_is_found_and_filled() {
 }
 
 #[test]
-fn portable_magic_pro_does_not_colour_the_noise_of_shadowed_paper() {
+fn portable_pro_scan_does_not_colour_the_noise_of_shadowed_paper() {
     // #1054: paper in deep shadow (luma about 90) with the sensor's noise on each channel, and a
     // red stamp line and a black text line on it. Dividing by the dark paper multiplied each
     // channel's noise separately, so the paper came out speckled in colour.
@@ -299,7 +322,7 @@ fn portable_magic_pro_does_not_colour_the_noise_of_shadowed_paper() {
         }
     }
     let page = Rgb { width: W as u32, height: H as u32, data };
-    let output = folio_apply(&page, Look::MagicPro, 100).unwrap();
+    let output = apply_filter(&page, Look::ProScan, 100).unwrap();
     let at = |x: usize, y: usize| {
         let i = (y * W + x) * 3;
         [output[i], output[i + 1], output[i + 2]].map(i32::from)

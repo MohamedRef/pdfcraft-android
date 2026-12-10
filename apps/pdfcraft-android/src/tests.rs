@@ -1612,25 +1612,24 @@ fn a_file_thumbnail_fits_the_asked_size_and_keeps_the_page_shape() {
 }
 
 #[test]
-fn android_no_shadow_preserves_the_colour_ramp_and_treats_uneven_paper() {
+fn android_remove_shadows_is_pdfcraft_s_own_and_treats_uneven_paper() {
     let (w, h) = (48, 36);
     let rgb: Vec<_> =
         (0..h).flat_map(|y| (0..w).flat_map(move |x| [(13 * x + 5 * y) as u8, (5 * x + 7 * y) as u8, (17 * x + 3 * y) as u8])).collect();
-    let actual = crate::scan_folio::folio_filter_rgb(rgb.clone(), w, h, 7).unwrap();
+    let actual = crate::scan_editor::scan_filter_rgb(rgb.clone(), w, h, 7).unwrap();
     let page = pdfcraft_scan::Rgb { width: w, height: h, data: rgb };
-    let reference = pdfcraft_scan::folio_apply(&page, pdfcraft_scan::Look::ShadowBalance, 100).unwrap();
+    let reference = pdfcraft_scan::apply_filter(&page, pdfcraft_scan::Look::ShadowBalance, 100).unwrap();
     assert_eq!(actual, reference);
-    // The original pointer wrapper keeps all source pixels for this scene.
-    assert_eq!(actual, page.data);
+    assert_eq!(actual, pdfcraft_scan::remove_shadows::render(&page.data, w as usize, h as usize).unwrap());
 
     let paper = pdfcraft_scan::Rgb {
         width: 64,
         height: 64,
         data: (0..64).flat_map(|y| (0..64).flat_map(move |x| [((4 * x + 8 * y) % 192 + 32) as u8; 3])).collect(),
     };
-    let treated = crate::scan_folio::folio_filter_rgb(paper.data.clone(), paper.width, paper.height, 7).unwrap();
+    let treated = crate::scan_editor::scan_filter_rgb(paper.data.clone(), paper.width, paper.height, 7).unwrap();
     assert_ne!(treated, paper.data);
-    assert_eq!(treated, pdfcraft_scan::folio_apply(&paper, pdfcraft_scan::Look::ShadowBalance, 100).unwrap());
+    assert_eq!(treated, pdfcraft_scan::apply_filter(&paper, pdfcraft_scan::Look::ShadowBalance, 100).unwrap());
 }
 
 #[test]
@@ -1641,9 +1640,9 @@ fn android_fast_color_ink_and_eco_use_their_distinct_rgb_recipes() {
         height: h,
         data: (0..h).flat_map(|y| (0..w).flat_map(move |x| [(13 * x + 5 * y) as u8, (5 * x + 7 * y) as u8, (17 * x + 3 * y) as u8])).collect(),
     };
-    for (preset, look) in [(-11, pdfcraft_scan::Look::FastMagicColor), (5, pdfcraft_scan::Look::Ink), (8, pdfcraft_scan::Look::Eco)] {
-        let via_android = crate::scan_folio::folio_filter_rgb(page.data.clone(), w, h, preset).unwrap();
-        assert_eq!(via_android, pdfcraft_scan::folio_apply(&page, look, 100).unwrap());
+    for (preset, look) in [(-11, pdfcraft_scan::Look::FastColorBoost), (5, pdfcraft_scan::Look::Ink), (8, pdfcraft_scan::Look::Eco)] {
+        let via_android = crate::scan_editor::scan_filter_rgb(page.data.clone(), w, h, preset).unwrap();
+        assert_eq!(via_android, pdfcraft_scan::apply_filter(&page, look, 100).unwrap());
     }
 }
 

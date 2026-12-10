@@ -24,21 +24,23 @@ pub mod clean_eval;
 pub mod clean_pages;
 pub mod defects;
 pub mod detect;
-pub mod folio_adjust;
-mod folio_edges;
+pub mod adjust;
+mod edges;
 pub use pdfcraft_engine::camera_edges::{foreground, shutter};
-mod folio_filters;
+mod filters;
 mod eco;
-mod magic_color;
-mod magic_pro;
-pub mod no_watermark;
-pub mod folio_geometry;
+mod color_boost;
+mod pro_scan;
+mod pro_light;
+pub mod pro_model;
+pub mod remove_shadows;
+pub mod remove_watermark;
+pub mod geometry;
 #[cfg(test)]
 mod tests_document_pixels;
-pub use folio_edges::{backlit_page, clear_backdrop, detect_pixels as folio_detect_pixels};
-pub use folio_filters::{
-    apply as folio_apply, apply_with_finger_removal as folio_apply_with_finger_removal, magic_pro as folio_magic_pro, no_shadow_classifier_sample as folio_no_shadow_sample,
-    no_shadow_learned as folio_no_shadow_learned,
+pub use edges::{backlit_page, clear_backdrop, detect_pixels};
+pub use filters::{
+    apply as apply_filter, apply_with_finger_removal as apply_filter_with_finger_removal, pro_scan as filter_pro_scan,
 };
 pub mod encode;
 pub mod enhance;
@@ -54,6 +56,7 @@ pub mod flatten_guard;
 pub mod inspect;
 pub mod jpeg;
 pub mod flatten_lines;
+pub mod level;
 pub mod live;
 pub mod look;
 pub mod markup;
@@ -72,7 +75,6 @@ pub mod photo_mask;
 pub mod preset;
 mod quad;
 pub mod refine;
-pub mod shadow_network;
 pub mod sharpness;
 pub mod size;
 pub mod straightness;
@@ -92,7 +94,7 @@ pub use detect::{
 pub use encode::Format;
 pub use enhance::{AutoOutput, AutoParams, DEFAULT_SHARPEN, PaperMode, auto};
 pub use error::ScanError;
-pub use flatten::{FlattenGrid, flat_grid, predict_grid, unwarp};
+pub use flatten::{FlattenGrid, Lean, Straightened, flat_grid, predict_grid, predict_grid_again, straighten_text, trimmed_grid, trimmed_grid_with, unwarp};
 pub use live::{LiveQuad, MAX_FRAME_PIXELS, detect_frame, detect_frame_at, detect_frame_by};
 pub use look::Look;
 pub use page::{FlattenCheck, PageBase, PageRequest, PageResult, compare_flattened, page_base, page_look, process_page};
@@ -137,6 +139,8 @@ mod tests_flatten_guard;
 #[cfg(test)]
 mod tests_flatten_lines;
 #[cfg(test)]
+mod tests_level;
+#[cfg(test)]
 mod tests_merge;
 #[cfg(test)]
 mod tests_model_timing;
@@ -155,7 +159,7 @@ mod tests_look_reuse;
 #[cfg(test)]
 mod tests_markup;
 #[cfg(test)]
-mod tests_no_watermark;
+mod tests_remove_watermark;
 #[cfg(test)]
 mod tests_markup_patch;
 #[cfg(test)]

@@ -136,8 +136,9 @@ fn the_second_look_is_the_app_s_and_is_off_unless_asked_for() {
 
 #[test]
 fn the_second_look_takes_the_line_detector_s_page_on_two_drawn_photos() {
-    // Two of `scan-eval --synthetic 200` (800 × 1066, seeds from 0) where the app's default path
-    // and the path without the second look part ways: measured for #779's baseline.
+    // Two drawn photos (800 × 1066) where the app's default path and the path without the second
+    // look part ways: the receipt one of `scan-eval --synthetic 200` (seeds from 0), measured for
+    // #779's baseline, the shadow one of `--synthetic 1000 --seed 200`.
     let second = Options { second_look: true, look_found_page: false, ..Options::default() };
     let first = Options { second_look: false, ..second };
     let drawn = |seed, kind| Entry { page: None, ..Entry::from_scene("drawn".into(), &generate(SceneSpec::new(seed, kind, 800, 1066))) };
@@ -150,10 +151,11 @@ fn the_second_look_takes_the_line_detector_s_page_on_two_drawn_photos() {
     assert!(with.detected && with.get("iou") > 0.99, "{} iou {}", with.second_look, with.get("iou"));
     assert_eq!(with.get("no_touch"), 1.0);
 
-    // the first network is unsure of this page and a corner is off, and so is the second
-    // network's page (#1055, which counts as unsure); the line detector's page replaces it
-    let desk = drawn(6, Kind::Desk);
-    let (without, with) = (measure(&desk, &first), measure(&desk, &second));
+    // the first network is unsure of this page and a corner is off; the line detector's page
+    // replaces it (the desk of seed 6 was this case until the corner network was fine-tuned, which
+    // now finds that page itself)
+    let shadow = drawn(300, Kind::Shadow);
+    let (without, with) = (measure(&shadow, &first), measure(&shadow, &second));
     assert!(without.detected && without.get("no_touch") == 0.0, "iou {}", without.get("iou"));
     assert!(with.second_look == "taken" && with.get("no_touch") == 1.0 && with.get("iou") > without.get("iou"), "iou {}", with.get("iou"));
     let stages: Vec<&str> = with.timings.iter().map(|(s, _)| *s).collect();

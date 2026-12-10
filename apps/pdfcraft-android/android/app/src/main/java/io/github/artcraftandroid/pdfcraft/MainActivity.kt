@@ -54,13 +54,13 @@ class MainActivity : ComponentActivity() {
     private val scanWorkspace = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
         // Older scanner screens finish with this action to request the in-app archive.
-        if (data?.action == org.folioscan.mobile.ScanActivity.ACTION_LIBRARY) {
+        if (data?.action == io.github.artcraftandroid.pdfcraft.scanner.ScanActivity.ACTION_LIBRARY) {
             vm.openScanLibrary()
             return@registerForActivityResult
         }
         val uri = data?.data.takeIf { result.resultCode == RESULT_OK }
-        val inserting = data?.getBooleanExtra(org.folioscan.mobile.ScanActivity.EXTRA_INSERT, false) == true
-        val reopenScanner = data?.getBooleanExtra(org.folioscan.mobile.ScanActivity.EXTRA_REOPEN_SCANNER_ON_VIEWER_EXIT, false) == true
+        val inserting = data?.getBooleanExtra(io.github.artcraftandroid.pdfcraft.scanner.ScanActivity.EXTRA_INSERT, false) == true
+        val reopenScanner = data?.getBooleanExtra(io.github.artcraftandroid.pdfcraft.scanner.ScanActivity.EXTRA_REOPEN_SCANNER_ON_VIEWER_EXIT, false) == true
         // Insert remains an edit of the existing document and never arms a reader follow-up.
         if (uri != null && !inserting && reopenScanner) {
             reopenScannerForUri = uri
@@ -183,7 +183,7 @@ class MainActivity : ComponentActivity() {
     /** The view model's requests that need the activity: other apps, pickers, the camera, printing. */
     private fun collectRequests() {
         lifecycleScope.launch { for (i in vm.intents) launchSafely {
-            if (i.component?.className == org.folioscan.mobile.ScanActivity::class.java.name) scanWorkspace.launch(i)
+            if (i.component?.className == io.github.artcraftandroid.pdfcraft.scanner.ScanActivity::class.java.name) scanWorkspace.launch(i)
             else startActivity(i)
         } }
         // a document another app opened was closed: back to that app, not Home (#47)

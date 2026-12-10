@@ -1794,9 +1794,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     internal fun startScan(photos: Boolean = false) {
         Diag.event(DiagArea.Scan, "scan_start", "picker" to photos)
         home.showScanner()
-        val intent = Intent(getApplication<Application>(), org.folioscan.mobile.ScanActivity::class.java)
-        intent.putExtra(org.folioscan.mobile.ScanActivity.EXTRA_INSERT, insertScanAt != null)
-        intent.action = if (photos) org.folioscan.mobile.ScanActivity.ACTION_PHOTOS else org.folioscan.mobile.ScanActivity.ACTION_CAMERA
+        val intent = Intent(getApplication<Application>(), io.github.artcraftandroid.pdfcraft.scanner.ScanActivity::class.java)
+        intent.putExtra(io.github.artcraftandroid.pdfcraft.scanner.ScanActivity.EXTRA_INSERT, insertScanAt != null)
+        intent.action = if (photos) io.github.artcraftandroid.pdfcraft.scanner.ScanActivity.ACTION_PHOTOS else io.github.artcraftandroid.pdfcraft.scanner.ScanActivity.ACTION_CAMERA
         intents.trySend(intent)
     }
 
@@ -1828,7 +1828,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (uris.size > SCAN_SHARED_MAX) tell(text(R.string.scan_shared_first, SCAN_SHARED_MAX))
         if (uris.isEmpty()) return
         val items = ArrayList(uris.take(SCAN_SHARED_MAX))
-        val intent = Intent(getApplication<Application>(), org.folioscan.mobile.ScanActivity::class.java)
+        val intent = Intent(getApplication<Application>(), io.github.artcraftandroid.pdfcraft.scanner.ScanActivity::class.java)
         intent.type = "image/*"
         if (items.size == 1) {
             intent.action = Intent.ACTION_SEND

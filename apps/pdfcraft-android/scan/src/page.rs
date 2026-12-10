@@ -37,6 +37,9 @@ pub const STAGE_FLATTEN_LINES: &str = "scan_flatten_lines";
 /// Measuring the lines of text on the page straightened by its corners, to skip flattening a page
 /// that is already flat (#549); only there when that was asked.
 pub const STAGE_FLATTEN_FLAT: &str = "scan_flatten_flat";
+/// Measuring the lean of the text on the network's flattened page and drawing it again turned
+/// level ([`crate::level`]); only there when that was asked and the network's page was kept.
+pub const STAGE_FLATTEN_LEVEL: &str = "scan_flatten_level";
 /// The orientation classifier's run and the turn; only there when turning upright was asked for.
 pub const STAGE_UPRIGHT: &str = "scan_upright";
 pub const STAGE_LOOK: &str = "scan_look";
@@ -184,6 +187,11 @@ pub struct PageRequest<'a> {
     /// are not run (#785). The page is the same either way; the measure is also taken once
     /// instead of again for the text lines. False runs them and throws their page away, as before.
     pub flatten_foresee: bool,
+    /// The network's flattened page levelled (book mode): the lean of its lines of text is
+    /// measured on it and, when sure and at least a tenth of a degree, its grid is turned by it
+    /// and the page drawn again from the photo ([`crate::level`]). The turned grid is the one the
+    /// decision keeps, so a page made again from it is turned too. False: as before.
+    pub level_text: bool,
 }
 
 /// The weakest Clean scan strength at which fingers are looked for (#466): below it the paper is
@@ -236,6 +244,7 @@ impl<'a> PageRequest<'a> {
             skip_flat: false,
             photo_tone: false,
             flatten_foresee: false,
+            level_text: false,
         }
     }
 }
@@ -1060,6 +1069,20 @@ fn decide_flattening(
             }
         },
     };
+    let bend = grid.as_ref().map_or(0.0, |g| g.bend() as f32);
+    // the network's page levelled: the lean of its text measured on it, and the grid turned by it
+    let (grid, page) = match grid {
+        Some(network) if flattened && request.level_text => {
+            let turned = crate::level::page_tilt(&page).filter(crate::level::Tilt::worth_turning).map(|t| network.turned(t.degrees, w, h));
+            let drawn = turned.and_then(|g| unwarp(photo, &g, w, h, request.threads).ok().map(|p| (g, p)));
+            lap(STAGE_FLATTEN_LEVEL, timings);
+            match drawn {
+                Some((turned, level)) => (Some(turned), level),
+                None => (Some(network), page),
+            }
+        }
+        other => (other, page),
+    };
     // a flattened page can keep a thin strip of table along an edge: drawn again without it (#302)
     let (page, trim) = match grid.as_ref() {
         Some(grid) if flattened && request.flatten_trim => {
@@ -1069,7 +1092,6 @@ fn decide_flattening(
         }
         _ => (page, None),
     };
-    let bend = grid.as_ref().map_or(0.0, |g| g.bend() as f32);
     let network = flattened;
     let mut kept_grid = if flattened { grid } else { None };
     // the network was not there or not kept: the page's lines of text may still flatten it
@@ -1198,9 +1220,9 @@ fn flatten_by_lines_grid(
     (check.kept.then_some((lined, grid)), outcome)
 }
 
-/// Fit the regular editor's explicit Curved crop on its bounded planar preview. The accepted
-/// grid maps output shares back to the planar crop's shares; Android composes it with its
-/// source homography so filtered thumbnails and the saved master sample the same geometry.
+/// A Curved crop fitted to the lines of text alone, on a planar crop: the accepted grid maps the
+/// output's shares back to the crop's. The app uses [`editor_page_grid`]; this fit stays for
+/// measuring against it.
 pub fn editor_curve_grid(page: Rgb) -> Result<crate::flatten::FlattenGrid, &'static str> {
     let (w, h) = (page.width, page.height);
     if w.min(h) < 48 || w.max(h) > 768 || page.data.len() != w as usize * h as usize * 3 {
@@ -1248,6 +1270,140 @@ pub fn editor_curve_grid(page: Rgb) -> Result<crate::flatten::FlattenGrid, &'sta
     Ok(crate::flatten::FlattenGrid { cols, rows, xy })
 }
 
+/// How bent the flatten network must find a page before the editor's Curved crop takes the network's
+/// grid: [`crate::flatten::FlattenGrid::bend`], a share of the page's diagonal. Below it the page is
+/// left straightened by its corners: a page photographed at an angle but lying flat reads below it,
+/// and the network's small bends there do more harm than good. Chosen on 190 Real5 photos the
+/// network was not trained on and that share no page with the test photos (curved and skewed
+/// pages); on the 77 test photos it is the best of the thresholds too.
+pub const NETWORK_BEND: f64 = 0.010;
+
+/// A page under [`NETWORK_BEND`] takes the network's grid when the network's page's lines bend at
+/// most this share as much as the planar crop's ([`editor_page_grid`]). On the owner's album 40 of
+/// the 109 single pages the gate called flat were curled and were taken (their lines bend about
+/// half as much as cropped), and on Real5's flat pages 1 of 46.
+pub const UNDER_GATE_SHARE: f64 = 0.5;
+/// Width the pages are drawn at for [`UNDER_GATE_SHARE`]'s measure.
+const UNDER_GATE_WIDTH: f64 = 1200.0;
+
+/// Share of their length the printed rules on a page must keep for [`editor_page_grid`] to keep a
+/// step (the second look, straightening the text).
+pub const RULES_KEPT: f64 = 0.9;
+
+/// What [`editor_page_grid`] made the page's grid of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PageRoute {
+    /// The flatten network's grid (else the planar crop's).
+    pub network: bool,
+    /// The network looked again at the page it drew (a book's leaf).
+    pub second_look: bool,
+    /// What was left bent in the lines of text was taken out ([`crate::flatten::straighten_text`]).
+    pub lines: bool,
+    /// The page was turned level ([`crate::level`]).
+    pub turned: bool,
+    /// The page has printed rules: it was levelled by them.
+    pub rules: bool,
+    /// The grid reached past the photo's edge and was trimmed back ([`crate::flatten::trimmed_grid_with`]).
+    pub trimmed: bool,
+}
+
+/// The page's lines bend when drawn from `grid` (the planar crop when `None`), at
+/// [`UNDER_GATE_WIDTH`] wide.
+fn drawn_bend(photo: &Photo, quad: &Quad, grid: Option<&crate::flatten::FlattenGrid>, (w, h): (u32, u32)) -> Option<f64> {
+    let scale = UNDER_GATE_WIDTH / f64::from(w.max(1));
+    let (mw, mh) = (UNDER_GATE_WIDTH as u32, ((f64::from(h) * scale).round() as u32).max(16));
+    let page = match grid {
+        Some(g) => unwarp(photo, g, mw, mh, 2).ok()?,
+        None => rectify_with_threads(photo, quad, mw, mh, 2).ok()?,
+    };
+    line_straightness(&evened_grey(&page)).map(|s| s.px)
+}
+
+/// The Curved crop's grid for the page at `quad` in `photo`, made as measured against a reference
+/// scanner on the owner's album (174 single pages, 92 notebook and book leaves), the 30 test books of
+/// Book100 and Real5's 77 test photos, in shares of the planar crop of `quad` ([`grid_in_shares`]):
+/// 1. The flatten network's grid. A book's leaf (`book_leaf`) takes it always; a single page when
+///    the network finds it bent past [`NETWORK_BEND`], or when the network's page's lines bend at
+///    most [`UNDER_GATE_SHARE`] as much as the planar crop's; otherwise the planar crop's grid.
+/// 2. A book's leaf looked at again by the network ([`crate::flatten::predict_grid_again`]).
+/// 3. What is left bent in the lines of text taken out, their shared lean with it, by shifting the
+///    page up and down ([`crate::flatten::straighten_text`]): turning it would bring corners of
+///    the table into the page.
+/// 4. The page turned level by its printed rules when it has them, else by its text
+///    ([`crate::level::leveled_grid_with`]).
+/// 5. Where the grid reaches past the photo's edge (a page cut by the photo's edge, the network
+///    carrying it on), that white wave trimmed off ([`crate::flatten::trimmed_grid_with`]); the
+///    dark strip of table along an edge is left, trimming it cost a little likeness to the scan
+///    on Real5 and lean on notebook rules.
+///
+/// On a page with printed rules (a notebook's) the second look and the straightening are each
+/// kept only if the rules keep at least [`RULES_KEPT`] of their length
+/// ([`crate::level::rule_length`]): writing need not follow the rules, and straightening it, or
+/// the second look, bent them.
+///
+/// Refused `flat` when none of them changed the planar crop (keep it), `no_grid` when the grid
+/// cannot be put in shares.
+pub fn editor_page_grid(photo: &Photo, quad: &Quad, book_leaf: bool) -> Result<(crate::flatten::FlattenGrid, PageRoute), &'static str> {
+    let [top, right, bottom, left] = quad.side_lengths();
+    let size = (((top + bottom) / 2.0).round().max(2.0) as u32, ((left + right) / 2.0).round().max(2.0) as u32);
+    let mut route = PageRoute::default();
+    let network = match predict_grid(photo, quad) {
+        Some(first) if book_leaf || first.bend() > NETWORK_BEND => Some(first),
+        Some(first) => {
+            let (plain, net) = (drawn_bend(photo, quad, None, size), drawn_bend(photo, quad, Some(&first), size));
+            matches!((plain, net), (Some(a), Some(b)) if b <= UNDER_GATE_SHARE * a).then_some(first)
+        }
+        None => None,
+    };
+    route.network = network.is_some();
+    let base = match network {
+        Some(grid) => grid,
+        None => crate::flatten::flat_grid(quad, crate::flatten_lines::GRID_COLS, crate::flatten_lines::GRID_ROWS).ok_or("no_grid")?,
+    };
+    // a step is kept on a ruled page only if the rules keep most of their length
+    let rules = crate::level::rule_length(photo, &base, size, 2);
+    let keeps = |before: Option<f64>, after: &crate::flatten::FlattenGrid| {
+        before.is_none_or(|b| crate::level::rule_length(photo, after, size, 2).is_some_and(|a| a >= RULES_KEPT * b))
+    };
+    let again = if route.network && book_leaf { crate::flatten::predict_grid_again(photo, &base, size, 2).filter(|a| keeps(rules, a)) } else { None };
+    let rules = match &again {
+        Some(a) if rules.is_some() => crate::level::rule_length(photo, a, size, 2),
+        _ => rules,
+    };
+    route.second_look = again.is_some();
+    let base = again.unwrap_or(base);
+    let grid = match crate::flatten::straighten_text(photo, &base, size, 2, crate::flatten::Lean::Shear).filter(|s| keeps(rules, &s.grid)) {
+        Some(done) => {
+            route.lines = true;
+            done.grid
+        }
+        None => base,
+    };
+    let (turned, tilt) = crate::level::leveled_grid_with(photo, &grid, size, 2, true);
+    route.rules = tilt.is_some_and(|t| t.rules > 0);
+    route.turned = turned.is_some();
+    let grid = turned.unwrap_or(grid);
+    let trimmed = crate::flatten::trimmed_grid_with(photo, &grid, size, 2, false);
+    route.trimmed = trimmed.is_some();
+    if !route.network && !route.lines && !route.turned && !route.trimmed {
+        return Err("flat");
+    }
+    Ok((grid_in_shares(trimmed.as_ref().unwrap_or(&grid), quad).ok_or("no_grid")?, route))
+}
+
+/// A grid in photo pixels as shares of the planar crop of `quad` (0, 0 its first corner, 1, 0 its
+/// second, 1, 1 its third, 0, 1 its fourth), the frame ClassicRectifier draws a Curved crop in.
+pub(crate) fn grid_in_shares(grid: &crate::flatten::FlattenGrid, quad: &Quad) -> Option<crate::flatten::FlattenGrid> {
+    let unit = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let to_page = pdfcraft_geom::perspective::Homography::from_points(quad.0, unit)?;
+    let mut xy = Vec::with_capacity(grid.xy.len());
+    for p in grid.xy.chunks_exact(2) {
+        let [x, y] = to_page.apply([f64::from(p[0]), f64::from(p[1])])?;
+        xy.extend([x as f32, y as f32]);
+    }
+    Some(crate::flatten::FlattenGrid { cols: grid.cols, rows: grid.rows, xy })
+}
+
 /// Straighten an already rectified book leaf. Fit and check a small image first, then sample
 /// the full resolution pixels once if the change measurably improves the text lines.
 pub fn straighten_book_leaf(page: Rgb) -> Rgb {
@@ -1289,6 +1445,12 @@ pub fn straighten_leaf_checked(page: Rgb) -> (Rgb, &'static str) {
         Ok(flat) => (flat, "straightened"),
         Err(_) => (Rgb { width: w, height: h, data: original.rgb }, "no_grid"),
     }
+}
+
+/// The lines of text the straightness measure would find on `page`, for looking at by hand.
+#[doc(hidden)]
+pub fn measured_lines(page: &Rgb, strips: usize) -> Option<Vec<Vec<[f64; 2]>>> {
+    crate::straightness::text_lines(&evened_grey(page), strips, 0.0)
 }
 
 /// Measures the lines of text on the page straightened by its corners and on the flattened one,

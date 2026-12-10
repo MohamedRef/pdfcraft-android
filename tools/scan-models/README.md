@@ -24,8 +24,9 @@ sha256sum app/src/main/assets/docquad/docquadnet256_trained_opset17.ort
 
 python3 ort_to_onnx.py docquadnet256_trained_opset17.ort docquad.onnx
 # 173 nodes, largest difference from the .ort file: 2.29e-05
-python3 to_fp16.py docquad.onnx scan-edges.onnx
-# f5bf500c0ab7482ebd9e949c7cfcd3c9f43dcef619baa8e41e0f83e88a3f9880   (6,700,744 bytes)
+python3 to_fp16.py docquad.onnx docquad-fp16.onnx
+# f5bf500c0ab7482ebd9e949c7cfcd3c9f43dcef619baa8e41e0f83e88a3f9880   (6,700,744 bytes; the
+# upstream weights, before the fine-tuning below)
 ```
 
 Made with onnx 1.23.2, onnxruntime 1.29.0 and onnxconverter-common 1.16.0. Other versions may
@@ -42,6 +43,63 @@ the one in `assets/models/`.
 Input: one 256 × 256 RGB picture, values 0–1, planar (`[1, 3, 256, 256]`), the photo letterboxed
 on black. Outputs, both logits: `corner_heatmaps` `[1, 4, 64, 64]` (top-left, top-right,
 bottom-right, bottom-left) and `mask_logits` `[1, 1, 64, 64]` (the page).
+
+### Fine-tuned for close-ups
+
+The upstream network was taught on pages seen whole. On close-ups, where the frame cuts the page,
+it often took a table, a picture or a coloured panel printed on the page for the page itself. On
+the owner's 24 validation close-ups (corners tapped on a phone, or conservative crops of the paper
+reviewed by eye) its pages scored a mean IoU of 0.855, against 0.964 for the whole photo.
+
+PdfCraft fine-tuned the same network, every weight, from the upstream weights, on 39,000 drawn
+photos with exact corners: 32,000 of a page and 7,000 with none. The pages are clean DocLayNet
+v1.2 pages (CDLA-Permissive-1.0) and IRS prior-year forms, some with coloured panels, frames and
+pictures printed on them, about 3,000 made long and narrow (1.8 to 3.6 times as tall as wide,
+like a receipt: squeezed across, or one column with blank paper either side), placed in
+perspective on drawn desks, cloth, wood, other papers and clutter, then lit unevenly, shadowed,
+blurred, noised and JPEG-compressed. Most stand nearly upright; about one in five is turned by up
+to 45°, and one in eight by a further quarter turn. Half are close-ups cut by the frame, 15 %
+pages that cover the whole frame and 35 % whole pages, so it does not forget what it knew. A
+corner outside the frame is taught at the nearest point of the page's visible outline. The
+photos with no page are desks, cloth, wood and clutter, and frames of one colour (plain, finely
+patterned or grainy), of two halves or of a gradient: there the maps must stay empty. Three
+photos in ten are shown as `detect.rs`'s turned looks show them (turned by ±30°, ±60° or ±90°
+about the centre, shrunk to fit, on black), since the app turns a photo when its first look is
+unsure: taught without them, the network took a plain frame turned on black for a page. Loss:
+binary cross-entropy against Gaussian corner maps (σ 1.5 cells, peaks weighted 21 times) plus
+half the page map's; AdamW, learning rate 2e-4 with a cosine decay, batch 32, 2,000 steps,
+photos flipped left to right half the time. Of the checkpoints kept every 250 steps from step
+1,000 on, step 1,750 scored best on the 24 validation close-ups and was kept; it finds a page in
+some turned look of 3 of 150 drawn check photos with no page (the upstream network: 2).
+`export_docquad.py` writes it into the pinned file.
+
+```sh
+python3 export_docquad.py docquad-fp16.onnx step-1750.pt scan-edges.onnx
+# 8b5488425f8ab6ccc0186abcbe9492967afb64c1c20a08d6c6f40cd9a4e9c1e7   (6,700,744 bytes)
+```
+
+`detect.rs` also puts a corner within 3 % of the photo's border on the border (`ONTO_BORDER`):
+when the page runs past the frame the network sets its corners about 1 % inside it. And a turned
+look whose page is the whole photo finds nothing (`whole_photo`): turned, the photo is a rectangle
+on black whose outline is a sheet's, and on one drawn receipt of the gate the fine-tuned network
+took it at confidence 0.71, ending the search before the look that found the receipt.
+
+| Mean IoU (share ≥ 0.9) | upstream | fine-tuned | a reference scanner's finder | the whole photo |
+| --- | --- | --- | --- | --- |
+| 24 validation close-ups | 0.855 (58 %) | 0.964 (83 %) | 0.961 (88 %) | 0.964 (88 %) |
+| 24 test close-ups | 0.853 (58 %) | 0.972 (92 %) | 0.949 (88 %) | 0.945 (75 %) |
+| 12 test photos of open books | 0.805 (17 %) | 0.809 (25 %) | 0.811 (25 %) | 0.864 (25 %) |
+| 67 SmartDoc 2015 frames | 0.958 | 0.956 | 0.874 | |
+| `scan-eval --synthetic 200 --size 800x1066 --second-look` | 0.987 | 0.991 | | |
+
+The whole photo is what the app keeps when nothing is found. The close-ups' corners were tapped on
+a phone or are conservative crops of the paper reviewed by eye. On the 200 drawn photos 15 pages
+came out better by more than 0.01 and 7 worse, one of them a receipt (IoU 1.0 to 0.38); by kind,
+receipts 0.987 to 0.978, light 1.000 to 0.998, shadows 0.973 to 0.987, books 0.975 to
+0.987, desks 0.988 to 0.999.
+
+Test photos were never used for training or for choosing; the pages drawn for training are kept
+apart, by file hash, from those of the 600 drawn check photos with a page.
 
 ## `scan-flatten.onnx`: the page flattener (#302)
 
@@ -68,6 +126,22 @@ python3 export_uvdoc.py model/best_model.pkl uvdoc.onnx
 python3 to_fp16.py uvdoc.onnx scan-flatten.onnx
 # 13fc4e8322de53f2d8b74ed43d996ba8e70e3b875fc5e88766c30943ada2fb1b   (15,803,619 bytes)
 ```
+
+The bundled file is that network fine-tuned: 4,000 steps on pairs of phone photos and flat scans
+of the same pages (the Real5 set), each pair's target grid fitted to the original network's
+frame, with the original network kept as a teacher (L1 weight 0.1). The fine-tuned checkpoint is
+written by the same two scripts:
+
+```sh
+python3 export_uvdoc.py uvdoc-real5-last.pkl uvdoc.onnx
+# largest difference between the ONNX graph and the NumPy forward pass: 4.76e-07
+python3 to_fp16.py uvdoc.onnx scan-flatten.onnx
+# 19ce8e512df220c948295c4f1b3aa3d144ed4486ec3fb6452fce7f46139416f6   (15,803,619 bytes)
+```
+
+On 77 held-out photos (never trained on), with the page found by its true corners and every
+result lined up with the real flat scan: text-line bend 1.76 px (the original network 1.94),
+leftover curl after alignment 9.35 px (9.61) and MS-SSIM 0.716 (0.706).
 
 Made with numpy 2.5.3, onnx 1.23.2, onnxruntime 1.29.0 and onnxconverter-common 1.16.0.
 
@@ -174,16 +248,102 @@ authors. The script writes the network at a fixed 1 × 6 × 512 × 384 so it can
 ScanLab's **Time a document model from a file** on the developer's own phone; see
 `docs/ANDROID_SCAN_MAX_QUALITY.md`. It checks the weights' SHA-256 before exporting.
 
-## Reproducing the portable Magic Pro tone tables
+## Reproducing the portable Pro Scan tone tables
 
 Use a JSON manifest containing only training pages. Each row supplies `id`, `document`, and the path to its `samples` NPZ relative to the manifest. Keep different views of one source document together. The measured split used 56 training views, seven tuning views and 37 test views.
 
-Each archive contains `features` (int16, N×3×6), the prior registered `target` (RGB8, N×3), a boolean `valid` registration mask (N), the enhancement-only `aligned_target` (RGB8, N×3), and a `page_context` vector of three integers. Both targets use the same input sample coordinates. The enhancement-only target is observed before the final geometric deformation. The script docstring specifies the six per-channel features. The three page features come from the 48×48 pixel-centre sample grid in `magic_pro.rs`. In order, they are mean RGB range, the fraction of pixels below luma 110 scaled to 255, and mean horizontal/vertical absolute luma difference. They use integer rounding to nearest.
+Each archive contains `features` (int16, N×3×6), the prior registered `target` (RGB8, N×3), a boolean `valid` registration mask (N), the enhancement-only `aligned_target` (RGB8, N×3), and a `page_context` vector of three integers. Both targets use the same input sample coordinates. The enhancement-only target is observed before the final geometric deformation. The script docstring specifies the six per-channel features. The three page features come from the 48×48 pixel-centre sample grid in `pro_scan.rs`. In order, they are mean RGB range, the fraction of pixels below luma 110 scaled to 255, and mean horizontal/vertical absolute luma difference. They use integer rounding to nearest.
 
 With NumPy and SciPy installed, run the calibration locally.
 
 ```sh
-python3 tools/scan-models/fit_magic_tone.py TRAINING.json magic_pro_tone.rs --aligned-magic-pro
+python3 tools/scan-models/fit_pro_scan_tone.py TRAINING.json pro_scan_tone.rs --aligned-pro-scan
 ```
 
 The script fits the earlier five-surface response to the registered outputs and an eight-surface response to the aligned outputs, with extra weight for ink and colour. It averages the two quantized fits using the blend selected on the tuning documents. The release contains 330 fitted coefficients and computes the three page-dependent corrections once per signal level.
+
+
+## `scan-pro-grid.onnx`, `scan-pro-edge.onnx`: Pro Scan's own network
+
+PdfCraft's own model (MIT OR Apache-2.0), trained on pairs of phone photos and flat-bed scans of
+the same pages; the goal of every pair is the flat scan, never another scanner app's output. The
+page's light is evened out first (`scan/src/pro_light.rs`); the grid network then reads a
+256 × 256 copy and answers with a bilateral grid (`grid` `[1, 96, 16, 16]`: 12 matrix entries ×
+8 brightness levels, 16 × 16 places), and the edge network (`luma` `[1, 1, H, W]` → `residual`
+of the same size, three 3 × 3 layers) sharpens stroke edges. `scan/src/pro_model.rs` runs both and
+holds the guide's constants, which belong to these two files. Both are stored as 16-bit floats and
+were checked in rten 0.26 against the 32-bit network (largest difference 0.0011).
+
+On the 40 held-out test pages, against a reference scanner's matching filter in brackets:
+words read 0.637 word F1 (0.589), stroke match with the scan 0.745 ink F1 (0.657), paper noise
+0.117 (0.830), grey paper 1.0 % (4.6 %). No finish runs after the network (`ScanFilters`): its
+curve cost 0.05 ink F1 and greyed coloured marks (colour kept 0.73 → 0.45).
+
+## `scan-color-grid.onnx`: Color Boost's own network
+
+PdfCraft's own model (MIT OR Apache-2.0), the same design as Pro Scan's grid network and trained
+the same way, on phone photos paired with flat-bed scans of the same pages (Real5), never on
+another scanner app's output. It keeps colour where Pro Scan makes print black. There is no edge
+network: the light-evened page (`pro_light.rs`) is read at 256 × 256, the grid
+(`[1, 96, 16, 16]`) is sliced with the colour guide held in `pro_model.rs` (`COLOR_GUIDE`), and the
+result is rounded half to even, as the training render does. Stored as 16-bit floats (713,973
+bytes) and checked in rten against the 32-bit network; the Rust page differs from the training
+render by 0.12 of a level on average.
+
+The training repository exports it with `qa/export_color.py CKPT OUT_DIR` (checkpoint
+`color-boost-hot-v3`, step 1000), which writes the ONNX file and a `manifest.json` with the guide.
+
+Flash spots. A strong flash spot (light over 1.6 × the paper level, fully from 1.8 ×) flattens the
+print under it, and the network turns much of that print into paper. Inside such a spot only,
+`keep_flash_ink` reads each stroke back from the light-evened photo: a pixel's place between the
+darkest and lightest light within 0.4 % of the page's long side sets how dark it should be, where
+the light there spans more than a fifth of the lightest. A grain guard stops a glittering spot's
+grain from turning into grey blobs round the print: the pixel must be darker than the paper next
+to it by over twice the photo's grain (what a 3 × 3 median takes away, measured over twice that
+reach). That paper is found as a closing over three times the reach (the lightest near, then the
+darkest near that): a stroke has paper on both sides, but the dark side of a beam of light's sharp
+edge does not, so no dark line is drawn along it. Every setting was chosen on held-out Real5 pages
+the network never trained on, 38 with strong flash spots and 39 brightly lit, never the test pages
+(the closing also on 40 with shadows, with Remove Shadows).
+
+On the 40 held-out test pages, against a reference scanner's matching filter in brackets:
+character errors 0.143 (0.231), ink F1 0.732 (0.736), paper noise 0.067 (0.788), colour
+difference 32.9 dE (42.1). Inside flash spots (8 pages) ink F1 0.643 (0.649), recall 0.878
+(0.804); on light streaks (5 pages) 0.715 (0.694); outside the spots 0.685 (0.499). About 400 ms
+a page on an M-series Mac.
+
+## Remove Shadows: PdfCraft's own, no model file
+
+Remove Shadows (`scan/src/remove_shadows.rs`) needs no network and no learned file. The page's light is
+found as Pro Scan's light removal finds it (`pro_light.rs`, on a 512 × 512 copy): from the
+brightest channel for its brightness, and from each of red, green and blue over the same paper
+for its colour, read only at a coarse scale (a 128 × 128 copy blurred by 10 pixels) so that a
+coloured box on the page is not taken for a coloured light. Each channel is divided by its light
+(lifted up to 10 times, a channel's lift within 30 % of the brightness's), and paper at 75 % of its
+level or lighter comes out white.
+
+A photo's print is greyer than a scan's (the lens's blur and stray light), unevenly over the page.
+So last, in each square of 1/16 of the page's longer side, the darkest print (the mean of red,
+green and blue, blurred by one pixel) is taken towards 15 % of white by scaling every pixel's
+distance from white, at most 3 times. That distance is the brightest channel's, so a strong colour
+(a red bar, dark by its mean) keeps its colour.
+
+Where a flash lit the page (its light over 1.6 times the paper's), dividing the light out fades
+the print inside the spot. There the print is kept as Color Boost keeps it
+(`pro_model::keep_flash_ink`), with the light already found: on 38 held-out flash photos the
+print's F1 inside the spot goes from 0.43 to 0.63, the rest of the page unchanged.
+
+Every setting was chosen on 40 held-out Real5 photos with shadows and 38 with a flash spot (one
+page per document, none that any of our models trained on, never the test pages), against
+flat-bed scans of the same pages. Keeping photographs on the page out of the white point and of
+the print's darkening (`photo_mask`) was tried and made the words read worse, so it is not used.
+The reference scanner's shadow removal, and an earlier one that followed it step by step
+(`shadow_features.rs`, removed), no longer take part.
+
+On the 40 held-out test pages, against a reference scanner's matching filter in brackets:
+ink F1 0.801 (0.751), paper noise 0.003 (0.662), grey paper's colour 0.67 (1.20), colour
+difference 28.6 dE (37.0); inside flash spots (8 pages) ink F1 0.670 (0.648), on light streaks
+(5 pages) 0.664 (0.690); words read 0.596 word F1 (0.641), most of the gap on one newspaper page
+whose small text the 75 % white point thins. About 230 ms a page of 1.8 megapixels on an M-series
+Mac; the light's blurs and medians were made faster for it (the same results to the bit, Pro
+Scan's light removal included).

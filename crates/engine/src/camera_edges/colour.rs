@@ -1,4 +1,4 @@
-//! Folio's independent PageCorners detector, evaluated on a thumbnail of at most 224 pixels per side.
+//! The scanner's independent PageCorners detector, evaluated on a thumbnail of at most 224 pixels per side.
 //! Rank proposals from paper-colour components and from pairs of near-parallel Sobel/Hough lines.
 
 type Point = [i32; 2];

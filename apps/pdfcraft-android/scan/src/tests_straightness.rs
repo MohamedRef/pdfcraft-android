@@ -265,3 +265,26 @@ fn data_that_does_not_match_the_size_gives_none_without_panicking() {
     assert_eq!(line_straightness(&empty), None);
     assert_eq!(line_straightness(&thin), None);
 }
+
+/// A strip at the page's edge that holds only the first line and a shadow below the last line:
+/// its own gap between runs is most of the page, and a line must not jump to the shadow (#288).
+#[test]
+fn a_shadow_in_the_last_strip_is_not_joined_to_a_line() {
+    let mut page = full_page(&level);
+    let x0 = W * 15 / 16;
+    let first_bottom = (FIRST_TOP + BAR) as usize + 1;
+    for y in first_bottom..H {
+        for x in x0..W {
+            page.data[y * W + x] = PAPER;
+        }
+    }
+    let shadow = (FIRST_TOP + (LINES - 1) as f64 * PITCH + 100.0) as usize;
+    for y in shadow..shadow + BAR as usize {
+        for x in x0..W {
+            page.data[y * W + x] = INK;
+        }
+    }
+    let s = measure(&page);
+    println!("shadow in the last strip: px {:.3} bowed_px {:.3} lines {}", s.px, s.bowed_px, s.lines);
+    assert!(s.px < 0.6, "px {} is not under 0.6: a line was joined to the shadow", s.px);
+}

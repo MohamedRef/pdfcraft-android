@@ -44,12 +44,21 @@ pub const UPRIGHT: &str = "upright";
 /// The second page finder (#1055): DocAligner's lcnet100 corner heat maps.
 pub const ALIGNER: &str = "corners";
 
+/// Pro Scan's own network: the bilateral grid from a 256 × 256 copy of the page.
+pub const PRO_GRID: &str = "pro-grid";
+
+/// Pro Scan's own network: the residual that sharpens stroke edges, at full size.
+pub const PRO_EDGE: &str = "pro-edge";
+
+/// Color Boost's own network: the bilateral grid from a 256 × 256 copy of the page.
+pub const COLOR_GRID: &str = "color-grid";
+
 /// Every model the scanner can use. `assets/models/ATTRIBUTION.txt` says where each is from.
 pub static MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: EDGES,
         file: "scan-edges.onnx",
-        sha256: "f5bf500c0ab7482ebd9e949c7cfcd3c9f43dcef619baa8e41e0f83e88a3f9880",
+        sha256: "8b5488425f8ab6ccc0186abcbe9492967afb64c1c20a08d6c6f40cd9a4e9c1e7",
         bytes: 6_700_744,
         licence: "Apache-2.0",
         bundled: true,
@@ -58,7 +67,7 @@ pub static MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: FLATTEN,
         file: "scan-flatten.onnx",
-        sha256: "13fc4e8322de53f2d8b74ed43d996ba8e70e3b875fc5e88766c30943ada2fb1b",
+        sha256: "19ce8e512df220c948295c4f1b3aa3d144ed4486ec3fb6452fce7f46139416f6",
         bytes: 15_803_619,
         licence: "MIT",
         bundled: true,
@@ -82,6 +91,33 @@ pub static MODELS: &[ModelSpec] = &[
         bundled: true,
         url: "",
     },
+    ModelSpec {
+        id: PRO_GRID,
+        file: "scan-pro-grid.onnx",
+        sha256: "f897c4df76f42ec20ca1b0ad313b8c962a27a643a859551b6e7ef646eaac92be",
+        bytes: 713_973,
+        licence: "MIT OR Apache-2.0",
+        bundled: true,
+        url: "",
+    },
+    ModelSpec {
+        id: PRO_EDGE,
+        file: "scan-pro-edge.onnx",
+        sha256: "4426523a590f7e25b3ea6575649ffb344d867d65d63861dc6fdcf0b00a26b0f7",
+        bytes: 2_936,
+        licence: "MIT OR Apache-2.0",
+        bundled: true,
+        url: "",
+    },
+    ModelSpec {
+        id: COLOR_GRID,
+        file: "scan-color-grid.onnx",
+        sha256: "bc747e66363537219e739bd77423e305e7465c8564080918bd347a5c23bd42ff",
+        bytes: 713_973,
+        licence: "MIT OR Apache-2.0",
+        bundled: true,
+        url: "",
+    },
 ];
 
 /// Whether a model can be used.
@@ -100,9 +136,13 @@ fn spec(id: &str) -> Option<&'static ModelSpec> {
 }
 
 fn search_dirs() -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = std::env::var_os("PDFCRAFT_MODELS").map(PathBuf::from).into_iter().collect();
-    dirs.push(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets/models"));
-    dirs
+    let chosen = std::env::var_os("PDFCRAFT_MODELS").map(PathBuf::from);
+    // the source tree's models, for tests and tools on a computer; never built into the app
+    #[cfg(not(target_os = "android"))]
+    let source = Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets/models"));
+    #[cfg(target_os = "android")]
+    let source = None;
+    chosen.into_iter().chain(source).collect()
 }
 
 fn hex(bytes: &[u8]) -> String {

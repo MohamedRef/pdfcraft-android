@@ -1,0 +1,318 @@
+package io.github.artcraftandroid.pdfcraft.scanner
+
+import android.content.Context
+import android.graphics.Bitmap
+import io.github.artcraftandroid.pdfcraft.core.scanDetectRgb
+import io.github.artcraftandroid.pdfcraft.core.scanFilterRgb
+import io.github.artcraftandroid.pdfcraft.core.scanRemoveFingersRgb
+import io.github.artcraftandroid.pdfcraft.core.scanUprightTurn
+
+/** Bridge Android's packed ARGB pixels to the Rust scanner's interleaved, opaque RGB input. */
+internal object ScanRust {
+    private fun pack(row: IntArray, rgb: ByteArray, offset: Int) {
+        var pos = offset
+        for (p in row) {
+            rgb[pos++] = (p ushr 16).toByte()
+            rgb[pos++] = (p ushr 8).toByte()
+            rgb[pos++] = p.toByte()
+        }
+    }
+
+    @JvmStatic fun autoUprightEnabled(context: Context): Boolean =
+        io.github.artcraftandroid.pdfcraft.ui.scan.ScanUprightSetting.get(context.getSharedPreferences("app", Context.MODE_PRIVATE))
+
+    /** Classify an already cropped page, leaving its source pixels and corners unchanged. */
+    @JvmStatic fun uprightTurn(context: Context, bitmap: Bitmap): Int {
+        if (bitmap.width < 16 || bitmap.height < 16) return -1
+        return try {
+            val app = context.applicationContext as? io.github.artcraftandroid.pdfcraft.PdfcraftApplication ?: return -1
+            val engine = kotlinx.coroutines.runBlocking { app.engine.await() }.getOrNull() ?: return -1
+            engine.prepareModels(app)
+            val scale = minOf(1f, 1120f / maxOf(bitmap.width, bitmap.height))
+            val w = Math.max(1, Math.round(bitmap.width * scale))
+            val h = Math.max(1, Math.round(bitmap.height * scale))
+            val small = Bitmap.createScaledBitmap(bitmap, w, h, true)
+            val pixels = IntArray(w * h)
+            try { small.getPixels(pixels, 0, w, 0, 0, w, h) }
+            finally { if (small !== bitmap) small.recycle() }
+            val rgb = ByteArray(pixels.size * 3)
+            pack(pixels, rgb, 0)
+            scanUprightTurn(rgb, w.toUInt(), h.toUInt()).takeIf { it in 0..3 } ?: -1
+        } catch (e: Exception) {
+            android.util.Log.w("PdfCraftScan", "Could not classify page reading orientation", e)
+            -1
+        } catch (e: LinkageError) {
+            android.util.Log.w("PdfCraftScan", "Could not classify page reading orientation", e)
+            -1
+        }
+    }
+
+    @JvmStatic fun corners(pixels: IntArray, width: Int, height: Int): FloatArray? {
+        if (width !in 12..224 || height !in 12..224 || pixels.size != width * height) return null
+        val rgb = ByteArray(pixels.size * 3)
+        pack(pixels, rgb, 0)
+        return scanDetectRgb(rgb, width.toUInt(), height.toUInt()).takeIf { it.size == 8 }?.toFloatArray()
+    }
+
+    class SheetPixels(private val rgb: ByteArray, private val width: UInt, private val height: UInt) {
+        fun outerSheet(): FloatArray? = io.github.artcraftandroid.pdfcraft.core.scanOuterSheet(rgb, width, height)
+            .takeIf { it.size == 8 }?.toFloatArray()?.takeIf(Images::valid)
+
+        fun isAperture(corners: FloatArray): Boolean =
+            io.github.artcraftandroid.pdfcraft.core.scanPreviewAperture(rgb, width, height, corners.asList())
+    }
+
+    @JvmStatic fun sheetPixels(frame: Bitmap): SheetPixels? {
+        val w = frame.width
+        val h = frame.height
+        if (minOf(w, h) < 16 || maxOf(w, h) > 2048) return null
+        val pixels = IntArray(w * h)
+        frame.getPixels(pixels, 0, w, 0, 0, w, h)
+        val rgb = ByteArray(pixels.size * 3)
+        pack(pixels, rgb, 0)
+        return SheetPixels(rgb, w.toUInt(), h.toUInt())
+    }
+
+    @JvmStatic fun outerSheet(frame: Bitmap): FloatArray? = sheetPixels(frame)?.outerSheet()
+
+    @JvmStatic fun foregroundPage(frame: Bitmap, parent: FloatArray?, live: Boolean): FloatArray? {
+        val scale = minOf(1f, 224f / maxOf(frame.width, frame.height))
+        val w = Math.round(frame.width * scale)
+        val h = Math.round(frame.height * scale)
+        if (minOf(w, h) < 12) return null
+        val small = Bitmap.createScaledBitmap(frame, w, h, true)
+        val pixels = IntArray(w * h)
+        try {
+            small.getPixels(pixels, 0, w, 0, 0, w, h)
+        } finally {
+            if (small !== frame) small.recycle()
+        }
+        val rgb = ByteArray(w * h * 3)
+        pack(pixels, rgb, 0)
+        return io.github.artcraftandroid.pdfcraft.core.scanForegroundPage(rgb, w.toUInt(), h.toUInt(),
+            parent?.asList().orEmpty(), live).takeIf { it.size == 8 }?.toFloatArray()?.takeIf(Images::valid)
+    }
+
+    @JvmStatic fun previewModelReady(context: android.content.Context): Boolean {
+        val app = context.applicationContext as? io.github.artcraftandroid.pdfcraft.PdfcraftApplication ?: return false
+        return app.cameraModelPreparation.isCompleted
+    }
+
+    /** Coordinates are shares of the upright input. Still images may retry rotated looks.
+     * The viewfinder spends at most one network pass per frame. Both run on scanner workers. */
+    @JvmStatic fun modelCorners(context: android.content.Context, bitmap: Bitmap, preview: Boolean): FloatArray? {
+        val scale = minOf(1f, 350f / maxOf(bitmap.width, bitmap.height))
+        val w = Math.round(bitmap.width * scale)
+        val h = Math.round(bitmap.height * scale)
+        if (minOf(w, h) < 16) return null
+        return try {
+            val app = context.applicationContext as? io.github.artcraftandroid.pdfcraft.PdfcraftApplication ?: return null
+            val engine = kotlinx.coroutines.runBlocking { app.engine.await() }.getOrNull() ?: return null
+            engine.prepareModels(app)
+            val start = android.os.SystemClock.elapsedRealtime()
+            val pixels = IntArray(w * h)
+            val small = Bitmap.createScaledBitmap(bitmap, w, h, true)
+            try {
+                small.getPixels(pixels, 0, w, 0, 0, w, h)
+            } finally {
+                if (small !== bitmap) small.recycle()
+            }
+            var second = false
+            val points = if (preview) {
+                val rgba = ByteArray(pixels.size * 4)
+                for ((i, color) in pixels.withIndex()) {
+                    rgba[4*i] = (color ushr 16).toByte()
+                    rgba[4*i+1] = (color ushr 8).toByte()
+                    rgba[4*i+2] = color.toByte()
+                    rgba[4*i+3] = -1
+                }
+                val result = io.github.artcraftandroid.pdfcraft.core.scanDetectFrame(rgba, w.toUInt(), h.toUInt(), 0u)
+                result.points.takeIf { result.found }
+            } else {
+                val rgb = ByteArray(pixels.size * 3)
+                pack(pixels, rgb, 0)
+                val secondFinder = io.github.artcraftandroid.pdfcraft.ui.ScanLab.decode(
+                    context.getSharedPreferences("app", android.content.Context.MODE_PRIVATE).getString("scanLab", null)).secondFinder
+                val found = io.github.artcraftandroid.pdfcraft.core.scanGalleryCorners(rgb, w.toUInt(), h.toUInt(), secondFinder)
+                second = found.second
+                found.points
+            }
+            val corners = points?.takeIf { it.size == 8 }?.toFloatArray()?.takeIf(Images::valid)
+            if (!preview) io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Scan,
+                "still_corner_model", "found" to (corners != null), "second_finder" to (corners != null && second), "ms" to (android.os.SystemClock.elapsedRealtime() - start))
+            corners
+        } catch (e: Exception) {
+            android.util.Log.w("PdfCraftScan", "Page corner model unavailable", e)
+            null
+        } catch (e: LinkageError) {
+            android.util.Log.w("PdfCraftScan", "Page corner model unavailable", e)
+            null
+        }
+    }
+
+    @JvmStatic fun apply(bitmap: Bitmap, preset: Int) {
+        transform(bitmap) { rgb -> scanFilterRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), preset) }
+    }
+
+    /** Remove Watermark (#1043): Color Boost with a light watermark taken off; a full page's decisions go to the log. */
+    @JvmStatic fun applyRemoveWatermark(bitmap: Bitmap) {
+        val started = android.os.SystemClock.uptimeMillis()
+        var white = 0
+        var toneFound = false
+        var cleared = 0f
+        var photo = 0f
+        transform(bitmap) { rgb ->
+            val result = io.github.artcraftandroid.pdfcraft.core.scanRemoveWatermarkRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt())
+            white = result.white.toInt()
+            toneFound = result.toneFound
+            cleared = result.cleared
+            photo = result.photo
+            result.rgb
+        }
+        // thumbnails of the filter strip are not logged
+        if (minOf(bitmap.width, bitmap.height) >= 600) {
+            io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Scan, "remove_watermark",
+                "width" to bitmap.width, "height" to bitmap.height, "white" to white, "tone_found" to toneFound,
+                "cleared_pct" to Math.round(cleared * 1000f) / 10f, "photo_pct" to Math.round(photo * 1000f) / 10f,
+                "ms" to android.os.SystemClock.uptimeMillis() - started)
+        }
+    }
+
+    /** Whether Pro Scan runs PdfCraft's own network, which needs no finish after it. Checked once. */
+    @JvmStatic val proScanNetwork: Boolean by lazy { runCatching { io.github.artcraftandroid.pdfcraft.core.scanProScanNetwork() }.getOrDefault(false) }
+
+    /** Whether Color Boost runs PdfCraft's own network. Checked once. */
+    @JvmStatic val colorBoostNetwork: Boolean by lazy { runCatching { io.github.artcraftandroid.pdfcraft.core.scanColorBoostNetwork() }.getOrDefault(false) }
+
+    /** The portable Pro Scan; [shadowGrey]: shadowed paper loses its colour noise (#1054). */
+    @JvmStatic fun applyProScan(bitmap: Bitmap, removeFingers: Boolean, shadowGrey: Boolean) {
+        transform(bitmap) { rgb ->
+            io.github.artcraftandroid.pdfcraft.core.scanProScanRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), removeFingers, shadowGrey)
+        }
+    }
+
+    /** Return a private, cleaned copy only when the core's finger/raggedness policy filled one. */
+    @JvmStatic fun removeFingersCopy(bitmap: Bitmap): Bitmap? {
+        if (bitmap.config != Bitmap.Config.ARGB_8888 || bitmap.width < 1 || bitmap.height < 1) return null
+        return try {
+            val started = android.os.SystemClock.uptimeMillis()
+            val result = scanRemoveFingersRgb(rgbPixels(bitmap), bitmap.width.toUInt(), bitmap.height.toUInt())
+            io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Scan, "finger_removal",
+                "width" to bitmap.width, "height" to bitmap.height, "found" to (result?.found ?: 0u).toInt(), "filled" to (result?.filled ?: 0u).toInt(),
+                "ms" to android.os.SystemClock.uptimeMillis() - started)
+            if (result == null) return null
+            if (result.filled == 0u || result.rgb.size != Math.multiplyExact(Math.multiplyExact(bitmap.width, bitmap.height), 3)) return null
+            val copy = bitmap.copy(Bitmap.Config.ARGB_8888, true) ?: throw OutOfMemoryError("Unable to allocate finger-cleaned page")
+            try {
+                writeRgb(copy, result.rgb)
+                copy
+            } catch (failure: RuntimeException) {
+                copy.recycle()
+                throw failure
+            } catch (failure: Error) {
+                copy.recycle()
+                throw failure
+            }
+        } catch (failure: Exception) {
+            android.util.Log.w("PdfCraftScan", "Safe page-finger removal unavailable", failure)
+            null
+        } catch (failure: LinkageError) {
+            android.util.Log.w("PdfCraftScan", "Safe page-finger removal unavailable", failure)
+            null
+        } catch (failure: OutOfMemoryError) {
+            // This optional cleanup must never make a page fail to save under memory pressure.
+            android.util.Log.w("PdfCraftScan", "Skipping page-finger removal under memory pressure")
+            null
+        }
+    }
+
+    @JvmStatic fun adjust(bitmap: Bitmap, brightness: Int, contrast: Int, detail: Int, packed: Boolean, quantizeOnly: Boolean) {
+        transform(bitmap) { rgb -> io.github.artcraftandroid.pdfcraft.core.scanAdjustRgb(rgb, brightness, contrast, detail, packed, quantizeOnly) }
+    }
+
+    @JvmStatic fun encodeTrimJpeg(bitmap: Bitmap, geometry: IntArray): ByteArray =
+        io.github.artcraftandroid.pdfcraft.core.scanEncodeTrimJpeg(rgbPixels(bitmap), bitmap.width.toUInt(), bitmap.height.toUInt(), geometry.toList())
+
+    @JvmStatic fun encodePageJpeg(bitmap: Bitmap, quality: Int, saved: Boolean): ByteArray =
+        io.github.artcraftandroid.pdfcraft.core.scanEncodePageJpeg(rgbPixels(bitmap), bitmap.width.toUInt(), bitmap.height.toUInt(), quality.toUByte(), saved)
+
+    private fun rgbPixels(bitmap: Bitmap): ByteArray {
+        val w = bitmap.width
+        val h = bitmap.height
+        val row = IntArray(w)
+        val rgb = ByteArray(Math.multiplyExact(Math.multiplyExact(w, h), 3))
+        for (y in 0 until h) {
+            bitmap.getPixels(row, 0, w, 0, y, w, 1)
+            pack(row, rgb, y * w * 3)
+        }
+        return rgb
+    }
+
+    private fun writeRgb(bitmap: Bitmap, rgb: ByteArray) {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (rgb.size != Math.multiplyExact(Math.multiplyExact(w, h), 3)) throw IllegalArgumentException("Invalid cleaned RGB size")
+        val row = IntArray(w)
+        var p = 0
+        for (y in 0 until h) {
+            for (x in row.indices) {
+                val r = rgb[p++].toInt() and 255
+                val g = rgb[p++].toInt() and 255
+                val b = rgb[p++].toInt() and 255
+                row[x] = (255 shl 24) or (r shl 16) or (g shl 8) or b
+            }
+            bitmap.setPixels(row, 0, w, 0, y, w, 1)
+        }
+    }
+
+    private inline fun transform(bitmap: Bitmap, process: (ByteArray) -> ByteArray) {
+        val w = bitmap.width
+        val h = bitmap.height
+        val row = IntArray(w)
+        val out = process(rgbPixels(bitmap))
+        var p = 0
+        for (y in 0 until h) {
+            for (x in row.indices) {
+                val r = out[p++].toInt() and 255
+                val g = out[p++].toInt() and 255
+                val b = out[p++].toInt() and 255
+                row[x] = (255 shl 24) or (r shl 16) or (g shl 8) or b
+            }
+            bitmap.setPixels(row, 0, w, 0, y, w, 1)
+        }
+    }
+
+    @JvmStatic fun bookLeaves(image: Bitmap, w: Int, h: Int, gutter: Boolean): Array<FloatArray>? {
+        val sample = Bitmap.createScaledBitmap(image, w, h, true)
+        val rgb = ByteArray(w * h * 3)
+        val row = IntArray(w)
+        try {
+            for (y in 0 until h) {
+                sample.getPixels(row, 0, w, 0, y, w, 1)
+                pack(row, rgb, y * w * 3)
+            }
+        } finally {
+            if (sample !== image) sample.recycle()
+        }
+        val q = io.github.artcraftandroid.pdfcraft.core.scanBookLeavesRgb(rgb, w.toUInt(), h.toUInt(), gutter)
+        return if (q.size == 16) arrayOf(q.subList(0, 8).toFloatArray(), q.subList(8, 16).toFloatArray()) else null
+    }
+
+    /** Fingers taken out of a cut leaf when Scan testing asks; `geometry` is what straightened it. */
+    @JvmStatic fun finishBookLeaf(image: Bitmap, facts: BookScanFacts, geometry: String) {
+        if (!facts.lab.removeFingers) {
+            facts.processed(geometry, 0)
+            return
+        }
+        transform(image) { rgb ->
+            val result = io.github.artcraftandroid.pdfcraft.core.scanBookFinishRgb(rgb, image.width.toUInt(), image.height.toUInt())
+            facts.processed(geometry, result.fingersFilled.toInt())
+            result.rgb
+        }
+    }
+
+    @JvmStatic fun offsetBorder(points: IntArray, distance: Float) {
+        io.github.artcraftandroid.pdfcraft.core.scanOffsetBorder(points.toList(), distance).forEachIndexed { i, value -> points[i] = value }
+    }
+
+}

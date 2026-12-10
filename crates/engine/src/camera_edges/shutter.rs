@@ -174,57 +174,6 @@ impl PortableBookShutter {
     }
 }
 
-/// Search the last neighborhood only after five of the six prior outlines agree with this one.
-#[derive(Default)]
-pub struct BorderSearch {
-    history: std::collections::VecDeque<Corners>,
-    dimensions: [i32; 4],
-    region: [i32; 4],
-}
-
-impl BorderSearch {
-    pub fn begin(&mut self, width: i32, height: i32, logical_width: i32, logical_height: i32) -> [i32; 4] {
-        let dimensions = [width, height, logical_width, logical_height];
-        if self.dimensions != dimensions {
-            self.history.clear();
-            self.dimensions = dimensions;
-            self.region = [0, 0, width, height];
-        }
-        // A miss restores the full field on the next frame while retaining the successful history.
-        std::mem::replace(&mut self.region, [0, 0, width, height])
-    }
-
-    pub fn found(&mut self, corners: [i32; 8]) {
-        let [width, height, logical_width, logical_height] = self.dimensions;
-        if width <= 0 || height <= 0 {
-            return;
-        }
-        let observed: Corners = std::array::from_fn(|i| {
-            let (size, logical) = if i % 2 == 0 { (width, logical_width) } else { (height, logical_height) };
-            pixel(corners[i] as f32 / size as f32, logical)
-        });
-        if self.history.len() == 7 {
-            self.history.pop_front();
-            let nearby = self.history.iter().filter(|previous| previous.iter().zip(observed).all(|(a, b)| a.abs_diff(b) <= 150)).count();
-            if nearby >= 5 {
-                let mut region = [0; 4];
-                for (axis, limit) in [width, height].into_iter().enumerate() {
-                    let coords = corners.chunks_exact(2).map(|p| p[axis]);
-                    let low = coords.clone().min().unwrap_or(0);
-                    let high = coords.max().unwrap_or(0);
-                    let pad = (f64::from(high) - f64::from(low)) * 0.3;
-                    region[axis] = ((f64::from(low) - pad) as i32).max(0);
-                    region[axis + 2] = ((f64::from(high) + pad) as i32).min(limit);
-                }
-                if region[0] < region[2] && region[1] < region[3] {
-                    self.region = region;
-                }
-            }
-        }
-        self.history.push_back(observed);
-    }
-}
-
 impl Default for BookShutter {
     fn default() -> Self {
         Self { frames: std::collections::VecDeque::with_capacity(10), armed: true }
@@ -279,21 +228,6 @@ mod tests {
         assert!(!(0..20).any(|_| gate.observe(&brighter, &bounds)));
         assert!(!(0..15).any(|_| gate.observe(&[], &[])));
         assert_eq!((0..24).filter(|_| gate.observe(&other, &bounds)).count(), 1);
-    }
-
-    #[test]
-    fn search_region_recovers_full_frame_after_a_miss_or_rotation() {
-        let mut search = BorderSearch::default();
-        let corners = [200, 150, 800, 150, 800, 650, 200, 650];
-        let full = [0, 0, 1000, 800];
-        for _ in 0..8 {
-            assert_eq!(search.begin(1000, 800, 500, 400), full);
-            search.found(corners);
-        }
-        assert_eq!(search.begin(1000, 800, 500, 400), [20, 0, 980, 800]);
-        assert_eq!(search.begin(1000, 800, 500, 400), full);
-        search.found(corners);
-        assert_eq!(search.begin(800, 1000, 400, 500), [0, 0, 800, 1000]);
     }
 
     #[test]

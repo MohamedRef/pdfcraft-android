@@ -19,14 +19,14 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.folioscan.mobile.ScanActivity
-import org.folioscan.mobile.ScanArchive
+import io.github.artcraftandroid.pdfcraft.scanner.ScanActivity
+import io.github.artcraftandroid.pdfcraft.scanner.ScanArchive
 
 /** The custom document property (/Info) naming the scan a PDF was made from. */
 internal const val SCAN_LINK_KEY = ScanArchive.LINK_KEY
 
-/** A PDF that names a scanner draft (`folio-<id>`), or one saved by the earlier scanner (`scan-<millis>-<n>`). */
-private val SCAN_LINK = Regex("folio-[0-9]{1,18}|scan-[0-9]{1,19}-[0-9]{1,9}")
+/** A PDF that names a scanner draft ([ScanArchive.LINK_PATTERN]), or one saved by the earlier scanner (`scan-<millis>-<n>`). */
+private val SCAN_LINK = Regex("${ScanArchive.LINK_PATTERN}|scan-[0-9]{1,19}-[0-9]{1,9}")
 
 /** The scan [custom] (a PDF's custom properties, name to value) names; null for a PDF that is not one. */
 internal fun scanLinkId(custom: List<Pair<String, String>>): String? =

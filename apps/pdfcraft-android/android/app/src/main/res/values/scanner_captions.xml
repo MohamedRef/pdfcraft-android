@@ -125,16 +125,6 @@
     <string name="scan_caption_import_images_from_gallery">Import images from gallery</string>
     <string name="scan_caption_import_images_or_pdf">Import images or PDF</string>
     <string name="scan_caption_import_local_language_model">Import local language model…</string>
-    <string name="scan_caption_local_scan_pack">Offline scan data</string>
-    <string name="scan_caption_import_local_scan_pack">Choose scan data pack…</string>
-    <string name="scan_caption_choose_local_scan_pack">Choose an offline scan data pack</string>
-    <string name="scan_caption_importing_local_scan_pack">Importing offline scan data…</string>
-    <string name="scan_caption_checking_scan_pack">Checking offline scan data…</string>
-    <string name="scan_caption_scan_pack_installed_status">Offline scan data is installed</string>
-    <string name="scan_caption_scan_pack_not_installed">No offline scan data pack is installed</string>
-    <string name="scan_caption_scan_pack_installed">Offline scan data was installed successfully.</string>
-    <string name="scan_caption_could_not_open_scan_pack">Could not open the selected file.</string>
-    <string name="scan_caption_scan_pack_install_incomplete">The scan data pack could not be installed completely.</string>
     <string name="scan_caption_import_pdf">Import PDF</string>
     <string name="scan_caption_importing_local_language_model">Importing local language model…</string>
     <string name="scan_caption_insert_saved">Insert saved</string>
@@ -145,8 +135,8 @@
     <string name="scan_caption_large">Large</string>
     <string name="scan_caption_left">Left</string>
     <string name="scan_caption_lighten">Lighten</string>
-    <string name="scan_caption_magic_color">Magic Color</string>
-    <string name="scan_caption_magic_pro">Magic Pro</string>
+    <string name="scan_caption_color_boost">Color Boost</string>
+    <string name="scan_caption_pro_scan">Pro Scan</string>
     <string name="scan_caption_markup">Markup</string>
     <string name="scan_caption_me">Me</string>
     <string name="scan_caption_medium">Medium</string>
@@ -163,8 +153,8 @@
     <string name="scan_caption_next_page">Next page</string>
     <string name="scan_caption_no_camera">No camera</string>
     <string name="scan_caption_no_camera_application_is_available_you_can_import_images_instead">No camera application is available. You can import images instead.</string>
-    <string name="scan_caption_no_shadow">No Shadow</string>
-    <string name="scan_caption_no_watermark">No Watermark</string>
+    <string name="scan_caption_remove_shadows">Remove Shadows</string>
+    <string name="scan_caption_remove_watermark">Remove Watermark</string>
     <string name="scan_caption_page_title">Page Title</string>
     <string name="scan_caption_edit_text">Edit Text</string>
     <string name="scan_caption_tab_images">Images</string>
@@ -271,7 +261,6 @@
     <string name="scan_caption_live_filter">Live filter preview</string>
     <string name="scan_lab_capture_card">Show the cropped and filtered page after capture</string>
     <string name="scan_lab_model_camera_bounds">Use the page model for camera framing and cropping</string>
-    <string name="scan_lab_use_imported_scan_pack">Use the imported scanner pack</string>
     <string name="scan_caption_flatten_page">Flatten page</string>
     <string name="scan_caption_fill_margins">Fill margins</string>
     <string name="scan_caption_remove_fingers">Remove fingers</string>

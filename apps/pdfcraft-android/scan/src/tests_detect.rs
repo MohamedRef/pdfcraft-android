@@ -531,7 +531,7 @@ fn ordering_the_looks_changes_the_search_only_where_a_sure_look_ends_it() {
 /// the same to the pixel wherever the search ends on the same look. Where two turned looks are
 /// sure the ordered search may end on the other one: the same sheet, its corners a little apart.
 #[test]
-fn a_slanted_sheet_is_found_the_same_in_fewer_looks() {
+fn a_slanted_sheet_is_found_the_same_in_no_more_looks() {
     use crate::detect::{CornerRule, LookOrder, detect_by, detect_in_order};
     let (mut fixed, mut by_first, mut by_outline, mut other_look) = (0u32, 0u32, 0u32, 0u32);
     for degrees in [0.0, 12.0, 30.0, -30.0, 45.0, 60.0, -60.0, 90.0, 150.0, -120.0] {
@@ -545,6 +545,8 @@ fn a_slanted_sheet_is_found_the_same_in_fewer_looks() {
             before.passes, before.angle, before.confidence, first.passes, outline.passes
         );
         assert!(before.quad.is_some(), "turned {degrees}: not found");
+        let off_sheet = corners_apart(&before.quad.unwrap(), &Quad::new(truth).unwrap());
+        assert!(off_sheet < 0.03 * 900.0, "turned {degrees}: {off_sheet} px from the sheet");
         for ordered in [&first, &outline] {
             if ordered.angle == before.angle {
                 assert_eq!((ordered.quad, ordered.confidence), (before.quad, before.confidence), "turned {degrees}");
@@ -575,5 +577,8 @@ fn a_slanted_sheet_is_found_the_same_in_fewer_looks() {
     println!(
         "looks on the ten sheets: {fixed} in the fixed order, {by_first} by the first look's corners, {by_outline} by the outline; {other_look} ended on another sure look"
     );
-    assert!(by_outline < fixed, "{by_outline} looks against {fixed}");
+    // Fine-tuned with turned photos (tools/scan-models/README.md), the network finds nine of the
+    // ten sheets in its first look and the one at 45 degrees in its second, so the order has no
+    // look left to save here; it must not cost one. The drawn photos above show it saving looks.
+    assert!(by_outline <= fixed && by_first <= fixed, "{by_outline} and {by_first} looks against {fixed}");
 }

@@ -16,7 +16,7 @@ fn a_bundled_model_is_timed() {
     assert_eq!(t.input_shape.len(), 4, "{t:?}");
     assert_eq!(t.runs_ms.len(), 2);
     assert!(!t.output_shape.is_empty() && t.output_finite, "{t:?}");
-    assert_eq!(t.sha256_16, "f5bf500c0ab7482e");
+    assert_eq!(t.sha256_16, "8b5488425f8ab6cc");
     assert_eq!(t.bytes, 6_700_744);
     assert_eq!(t.threads, 1);
     // Linux keeps resident-memory counts per thread and folds them in late, so with other tests

@@ -42,10 +42,6 @@ Android app (apps/pdfcraft-android):
 - JNA (https://github.com/java-native-access/jna) — Apache-2.0 (dual-licensed with LGPL-2.1; used
   under Apache-2.0).
 - AndroidX, Jetpack Compose, ExifInterface and kotlinx.coroutines — Apache-2.0.
-- OpenCV 4.14.0 (https://github.com/opencv/opencv) — Apache-2.0. The Android app links its core,
-  imgproc, calib3d, photo and imgcodecs modules (with libjpeg-turbo, libpng and the carotene and
-  KleidiCV HALs), built from source by scripts/build_android_opencv.sh, for the scanner.
-  Licence and third-party notices are included in the APK under assets/licenses/.
 - Ocrs text-recognition models (assets/models, committed so the build downloads nothing;
   apps/pdfcraft-android/fetch-models.sh fetches them again) by Robert Knight — CC-BY-SA-4.0. The app
   ships them unmodified with their licence.

@@ -34,7 +34,7 @@ pub enum QuadSource {
     Lines,
     /// Nothing convincing was found.
     None,
-    /// Folio’s model-free still-image detector.
+    /// The scanner's model-free still-image detector.
     ColourLines,
     /// The second network, DocAligner (#1055), when the first found nothing or was unsure.
     Aligner,
@@ -53,7 +53,7 @@ pub enum Finder {
     Lines,
     /// Nothing is looked for: the page is the whole photo.
     Off,
-    /// Folio’s model-free still-image detector.
+    /// The scanner's model-free still-image detector.
     ColourLines,
 }
 
@@ -433,12 +433,40 @@ pub(crate) fn maps(model: &rten::Model, planes: Vec<f32>) -> Option<(Vec<f32>, V
 }
 
 /// The quad the corners of the square `corners` make in the photo: clamped to its borders (a
-/// corner the network puts just outside the photo is on its border), `None` when they make no
-/// convex quad there or one too small to be a page.
+/// corner the network puts just outside the photo, or within [`ONTO_BORDER`] of its border, is on
+/// the border), `None` when they make no convex quad there or one too small to be a page.
 fn in_photo(photo: &Photo, place: &Placement, scale: f64, corners: &[Point; 4]) -> Option<Quad> {
     let (w, h) = (f64::from(photo.width), f64::from(photo.height));
     let corners = corners.map(|p| place.in_small(p).map(|v| v / scale));
-    Quad::new(corners.map(|[x, y]| [x.clamp(0.0, w), y.clamp(0.0, h)])).ok().filter(|q| q.area() >= LEAST_AREA * w * h)
+    Quad::new(corners.map(|[x, y]| [onto_border(x, w), onto_border(y, h)])).ok().filter(|q| q.area() >= LEAST_AREA * w * h)
+}
+
+/// Whether `quad` is the whole photo, every corner on one of the photo's own corners. A turned look
+/// shows the photo as a turned rectangle on black, whose outline is a sheet's: a turned look that
+/// answers the whole photo has seen the photo, not a page, and finds nothing. On a drawn receipt of
+/// the gate (synth-0314) the turned look at -30 degrees took the photo's frame at confidence 0.71 and
+/// ended the search before the look at 30 degrees found the receipt.
+fn whole_photo(quad: &Quad, photo: &Photo) -> bool {
+    let (w, h) = (f64::from(photo.width), f64::from(photo.height));
+    quad.0.iter().all(|[x, y]| (*x == 0.0 || *x == w) && (*y == 0.0 || *y == h))
+}
+
+/// A corner the network puts within this share of the photo's border is on the border. When the
+/// page runs past the frame the network sets its corners about 1 % inside it. On 24 validation
+/// close-ups 0.03 was the best share (0.025 to 0.04 within 0.001 of it), and no SmartDoc 2015
+/// page changed.
+const ONTO_BORDER: f64 = 0.03;
+
+/// One coordinate of a corner on a side `side` long: clamped to the photo and, within
+/// [`ONTO_BORDER`] of either end, put on that end.
+fn onto_border(v: f64, side: f64) -> f64 {
+    if v < ONTO_BORDER * side {
+        0.0
+    } else if v > (1.0 - ONTO_BORDER) * side {
+        side
+    } else {
+        v
+    }
 }
 
 /// How `quad` fits a rectangular sheet in a `width` × `height` photo, for the sheet check (a fit
@@ -476,7 +504,7 @@ fn pass(model: &rten::Model, photo: &Photo, small: &Picture, scale: f64, degrees
             read_sheet(&heat, &page, |corners| in_photo(photo, &place, scale, corners).map(|quad| sheet_of(&quad, photo.width, photo.height)))
         }
     };
-    let quad = in_photo(photo, &place, scale, &choice.reading.corners);
+    let quad = in_photo(photo, &place, scale, &choice.reading.corners).filter(|q| degrees == 0 || !whole_photo(q, photo));
     let confidence = if quad.is_some() { choice.reading.surest_less * choice.reading.agreement } else { 0.0 };
     let pick = if confidence > 0.0 { choice.pick } else { CornerPick::None };
     Some(Look { quad, confidence, pick, refused: choice.refused, skew: if confidence > 0.0 { choice.skew } else { 0.0 } })
@@ -719,7 +747,7 @@ pub fn detect_full(photo: &Photo, finder: Finder, rule: CornerRule, order: LookO
         Finder::Auto => network().unwrap_or_else(|| with_lines(photo)),
         Finder::Network => network().unwrap_or(Detection::NOTHING),
         Finder::Lines => with_lines(photo),
-        Finder::ColourLines => crate::folio_edges::detect(photo).map_or(Detection::NOTHING, |(quad, confidence)| Detection {
+        Finder::ColourLines => crate::edges::detect(photo).map_or(Detection::NOTHING, |(quad, confidence)| Detection {
             quad: Some(quad),
             confidence,
             source: QuadSource::ColourLines,
