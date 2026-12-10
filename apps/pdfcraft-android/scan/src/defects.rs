@@ -68,6 +68,12 @@ pub const RAGGED_BAND: f32 = 0.012;
 /// owner's two thumbs over a form's frame: 0.00 with the whole thumb found; 0.16 and 0.68 with
 /// its skin alone, which left a dark streak beside one patch and a dark flank beside the other).
 pub const FINGER_RAGGED: f32 = 0.10;
+/// On a photo, the band along the page's own edges that the raggedness test leaves out, as a
+/// share of the short side (#1081): the strip of background a crop can take in past the sheet.
+pub const EDGE_STRIP: f32 = 0.02;
+/// On a photo, the paper a pixel is measured against is the brightest within this share of the
+/// short side (#1081): wider than a finger's dark rim, narrower than the shade a hand casts.
+pub const LOCAL_PAPER: f32 = 0.03;
 /// Print touches a finger when more than [`TOUCH_INK`] of the band this wide around it, as a
 /// share of the page's width, is ink.
 pub const TOUCH_BAND: f32 = 0.008;
@@ -333,7 +339,17 @@ fn fingers(work: &Work, paper: [f32; 3], ink: &[bool], ceiling: f32) -> Vec<Regi
         // paper are the finger too, and a fill that leaves them leaves a smear
         let reach = (FINGER_SHADOW * width as f32).round() as usize;
         let (dull, solid) = around.get_or_insert_with(|| {
-            let dull: Vec<bool> = work.rgb.iter().map(|&c| luma(c) < FINGER_PAPER * paper_luma).collect();
+            let dull: Vec<bool> = if ceiling > SKIN_CEILING {
+                // on a photo the hand shades the paper around the finger, broadly: against the
+                // whole page's paper that shade was part of the finger, and the fill ran on
+                // through it over print the finger never covered (#1081); against the brightest
+                // paper near it, shade is paper and only the finger and its own dark rim are not
+                let lumas: Vec<f32> = work.rgb.iter().map(|&c| luma(c)).collect();
+                let near = lightest(&lumas, w, h, ((LOCAL_PAPER * short).round() as usize).max(1));
+                lumas.iter().zip(&near).map(|(&l, &n)| l < FINGER_PAPER * n.min(paper_luma)).collect()
+            } else {
+                work.rgb.iter().map(|&c| luma(c) < FINGER_PAPER * paper_luma).collect()
+            };
             let solid = opened(&dull, w, h, ((FINGER_SOLID_PRINT * short).round() as usize).max(1));
             (dull, solid)
         });
@@ -344,7 +360,11 @@ fn fingers(work: &Work, paper: [f32; 3], ink: &[bool], ceiling: f32) -> Vec<Regi
             own[i] = true;
         }
         let covers_ink = covers_ink || touches_ink(&pixels, w, h, ink, &own);
-        let ragged = ragged(&pixels, solid, w, h);
+        // on a photo the crop can take in a thin strip of what lies past the sheet's edge (the
+        // table, a lap): beside a finger that reaches the edge it read as the rest of the hand
+        // and the finger was left (#1081); a sleeve or hand is wider than that strip
+        let edge = if ceiling > SKIN_CEILING { ((EDGE_STRIP * short).round() as usize).max(1) } else { 0 };
+        let ragged = ragged(&pixels, solid, w, h, edge);
         out.push(Region { pixels, area, covers_ink, ragged });
     }
     out
@@ -401,11 +421,15 @@ fn spread(inside: &mut [bool], mut front: Vec<usize>, allowed: &[bool], w: usize
 /// print: the share of [`RAGGED_BAND`] around it, past the pixel a fill grows by and its feather.
 /// A finger found whole has paper and print there; one whose sleeve, hand or shadow goes on past
 /// what was found has the rest of it.
-fn ragged(pixels: &[usize], solid: &[bool], w: usize, h: usize) -> f32 {
+fn ragged(pixels: &[usize], solid: &[bool], w: usize, h: usize, edge: usize) -> f32 {
     let near = dilate(pixels, w, h, 2);
     let far = dilate(pixels, w, h, 2 + ((RAGGED_BAND * w.min(h) as f32).round() as usize).max(2));
     let (mut count, mut dark) = (0usize, 0usize);
     for i in 0..w * h {
+        let (x, y) = (i % w, i / w);
+        if x < edge || y < edge || x + edge >= w || y + edge >= h {
+            continue;
+        }
         if far[i] && !near[i] {
             count += 1;
             dark += usize::from(solid[i]);
@@ -845,7 +869,11 @@ pub fn remove_fingers_on_photo(page: &mut Rgb) -> FingerFill {
     let Some(work) = Work::new(page) else { return FingerFill { ms: ms(clock), ..FingerFill::default() } };
     let even = even_lit(&work);
     let Some(found) = find_with(&even, None, PHOTO_SKIN_CEILING) else { return FingerFill { ms: ms(clock), ..FingerFill::default() } };
+    let before = (!found.fingers.is_empty()).then(|| page.data.clone());
     let filled = if found.fingers.is_empty() { 0 } else { fill_fingers(page, &found) };
+    if let (Some(before), true) = (before, filled > 0) {
+        keep_print(page, &before, &work);
+    }
     FingerFill {
         found: u32::try_from(found.fingers.len()).unwrap_or(u32::MAX),
         over_print: u32::try_from(found.fingers_over_print()).unwrap_or(u32::MAX),
@@ -853,6 +881,38 @@ pub fn remove_fingers_on_photo(page: &mut Rgb) -> FingerFill {
         ms: ms(clock),
     }
 }
+
+/// Print the fill covered but the finger did not (#1081): the region a finger is filled over
+/// takes in the shade its hand casts, and a line of print in that shade went with it. Each pixel
+/// the fill changed that was dark, neutral print on the photo (under [`INK_SHARE`] of the
+/// brightest paper near it, Cb and Cr within [`PRINT_NEUTRAL`] of grey) is put back. Skin is
+/// never neutral, so the finger itself stays filled.
+fn keep_print(page: &mut Rgb, before: &[u8], work: &Work) {
+    let (pw, ph) = (page.width as usize, page.height as usize);
+    if before.len() != page.data.len() || pw == 0 || ph == 0 {
+        return;
+    }
+    let step = pw.max(ph).div_ceil(WORK_SIDE).max(1);
+    let lumas: Vec<f32> = work.rgb.iter().map(|&c| luma(c)).collect();
+    let near = lightest(&lumas, work.w, work.h, ((LOCAL_PAPER * work.w.min(work.h) as f32).round() as usize).max(1));
+    for y in 0..ph {
+        for x in 0..pw {
+            let i = (y * pw + x) * 3;
+            if page.data[i..i + 3] == before[i..i + 3] {
+                continue;
+            }
+            let c = [f32::from(before[i]), f32::from(before[i + 1]), f32::from(before[i + 2])];
+            let paper_here = near[(y / step).min(work.h - 1) * work.w + (x / step).min(work.w - 1)];
+            let (cb, cr) = chroma(c);
+            if luma(c) < INK_SHARE * paper_here && cb.abs() < PRINT_NEUTRAL && cr.abs() < PRINT_NEUTRAL {
+                page.data[i..i + 3].copy_from_slice(&before[i..i + 3]);
+            }
+        }
+    }
+}
+
+/// How far from grey print may be in Cb and Cr and still be put back by [`keep_print`].
+const PRINT_NEUTRAL: f32 = 10.0;
 
 /// The paper's grey on the evened-out copy: low enough that a thumb half again as bright as the
 /// paper keeps its colour below 255.

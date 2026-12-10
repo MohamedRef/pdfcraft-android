@@ -414,3 +414,65 @@ fn a_thumb_on_paper_warmed_by_sunlit_sand_is_found_and_filled() {
         assert_eq!(fixed.data[i..i + 3], page.data[i..i + 3], "({x}, {y})");
     }
 }
+
+/// #1081: a finger from the left edge lies just above a line of print, and the hand shades the
+/// paper around it. The crop took in a thin strip of the dark lap past the sheet's bottom edge.
+/// 2026.12.10 found the finger but left it: the strip and the shade read as the rest of a hand
+/// ("ragged"). Now the strip along the page's own edge is not counted, the finger is filled,
+/// and the line of print in the shade is still there.
+#[test]
+fn a_finger_beside_print_with_a_strip_of_lap_below_is_filled_and_the_print_kept() {
+    const W: u32 = 1050;
+    const H: u32 = 1500;
+    let mut data = vec![0u8; (W * H * 3) as usize];
+    for y in 0..H {
+        for x in 0..W {
+            // the hand's shade: darker towards the bottom left
+            let shade = 1.0 - 0.14 * ((1.0 - x as f32 / W as f32) * ((y as f32 / H as f32 - 0.6) / 0.4).clamp(0.0, 1.0));
+            let i = ((y * W + x) * 3) as usize;
+            data[i..i + 3].copy_from_slice(&[(214.0 * shade) as u8, (212.0 * shade) as u8, (206.0 * shade) as u8]);
+        }
+    }
+    let mut paint = |x0: u32, x1: u32, y0: u32, y1: u32, c: [u8; 3]| {
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let i = ((y * W + x) * 3) as usize;
+                data[i..i + 3].copy_from_slice(&c);
+            }
+        }
+    };
+    // a table above, a line of print under where the finger lies, and the lap past the edge
+    for k in 0..12u32 {
+        paint(60, 990, 120 + k * 80, 124 + k * 80, [40, 40, 42]);
+    }
+    for x0 in (40..560).step_by(26) {
+        paint(x0, x0 + 18, 1252, 1266, [38, 37, 36]);
+    }
+    paint(0, W, H - 16, H, [35, 30, 28]);
+    // the finger's shadow on the paper just below it
+    paint(0, 400, 1240, 1250, [150, 148, 144]);
+    // the finger: from the left edge to x 420, y 1130..1240, rounded at its tip
+    for y in 1130..1240u32 {
+        for x in 0..420u32 {
+            let (dx, dy) = ((x as f32 - 365.0).max(0.0) / 55.0, (y as f32 - 1185.0) / 55.0);
+            if dx * dx + dy * dy > 1.0 { continue; }
+            let k = 1.0 - 0.18 * dy * dy;
+            let i = ((y * W + x) * 3) as usize;
+            data[i..i + 3].copy_from_slice(&[(214.0 * k) as u8, (150.0 * k) as u8, (122.0 * k) as u8]);
+        }
+    }
+    let page = Rgb { width: W, height: H, data };
+    let mut fixed = page.clone();
+    let fill = crate::defects::remove_fingers_on_photo(&mut fixed);
+    assert_eq!((fill.found, fill.filled), (1, 1), "{fill:?}");
+    let skin = |img: &[u8]| {
+        (1150..1220u32).flat_map(|y| (40..380u32).map(move |x| ((y * W + x) * 3) as usize)).filter(|&i| i32::from(img[i]) - i32::from(img[i + 2]) > 50).count()
+    };
+    assert!(skin(&page.data) > 15_000);
+    assert_eq!(skin(&fixed.data), 0);
+    // the line of print under the finger is still print
+    for x in [50u32, 180, 310, 440] {
+        let i = ((1259 * W + x) * 3) as usize;
+        assert_eq!(fixed.data[i..i + 3], page.data[i..i + 3], "print at x {x}");
+    }
+}
