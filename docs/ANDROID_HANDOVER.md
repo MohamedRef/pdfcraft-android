@@ -3,7 +3,7 @@
 ## CURRENT STATE — 2026-12-03
 
 - Engine: upstream PdfCraft v0.23.0 ([`ANDROID_ENGINE_0.23.0_UPGRADE.md`](ANDROID_ENGINE_0.23.0_UPGRADE.md)). Upstream v0.23.2 is out; whether to sync is #1025.
-- Latest release: 2026.12.9 (2026120092), stable channel. Next release: 2026.12.10.
+- Latest release: 2026.12.10 (2026120102), stable channel. Next release: 2026.12.11.
 - Scanner: the scanner in `io.github.artcraftandroid.pdfcraft.scanner` (app code under `apps/pdfcraft-android/android/app/src/main/java/io/github/artcraftandroid/pdfcraft/scanner`, Rust in `apps/pdfcraft-android/scan`). The old Compose scanner was deleted in #898, and its tracking issue #286 was closed on 2026-11-30; it stays only as history. Scanner state and rules: [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md).
 - Sections below are newest first within each kind, and record what was true on their date.
 
@@ -23,6 +23,12 @@
 - The scanner was being rebuilt under tracking issue #286 (`Scan S01`–`S22`). Its own handover is [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md): the state of every issue, the remaining work in order, the rules, and what was learned. Read that file for scanner work; this one does not repeat it.
 - Merged so far: the `pdfcraft-scan` crate and single-pass pipeline (#331, #346), the Auto look (#346), true proportions (#353), edge refinement (#356), 1-bit black and white (#359), the detector network (#360), Flatten page (#365), testing options and kept scans (#367), upright pages (#370), grain and sharpening (#373), the native preview (#376).
 - **The scanner has run on the owner's phone since 13 November 2026** (0.0.27 and 0.0.28-beta, SM-S928B); what his logs showed is in [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md#1a-what-has-run-on-the-owners-phone). He tests with the options and kept scans described in [`ANDROID_SCAN_TESTING.md`](ANDROID_SCAN_TESTING.md). Release 0.0.25-beta (25012) is the first to contain it.
+
+## RELEASE 2026.12.10 (2026120102) — 2026-12-10 (the owner asked: "ريليز جديد بقا")
+
+- Release PR publishes `2026.12.10` / ARM64 build `2026120102` (`pdfcraft.versionCode=202612010`), same package ID and signer, stable channel. Trigger matches only `chore(release): publish 2026.12.10 (2026120102)`.
+- Included since 2026.12.9: #1074 (#1073) Photos opens the system photo picker or a gallery app instead of the file manager; #1075 a flattened page is flattened and enhanced once, then only read.
+- #1074 was tried on an emulator only; #1075 has unit tests only. Next release: 2026.12.11.
 
 ## RELEASE 2026.12.9 (2026120092) — 2026-12-10 (the owner asked: "اعمل push لكل حاجة للريبو العام … وخليه يعملي ريليز جديد على جيتهب")
 
