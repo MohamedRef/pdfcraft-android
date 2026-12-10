@@ -3,7 +3,7 @@
 ## CURRENT STATE — 2026-12-03
 
 - Engine: upstream PdfCraft v0.23.0 ([`ANDROID_ENGINE_0.23.0_UPGRADE.md`](ANDROID_ENGINE_0.23.0_UPGRADE.md)). Upstream v0.23.2 is out; whether to sync is #1025.
-- Latest release: 2026.12.10 (2026120102), stable channel. Next release: 2026.12.11.
+- Latest release: 2026.12.11 (2026120112), stable channel. Next release: 2026.12.12.
 - Scanner: the scanner in `io.github.artcraftandroid.pdfcraft.scanner` (app code under `apps/pdfcraft-android/android/app/src/main/java/io/github/artcraftandroid/pdfcraft/scanner`, Rust in `apps/pdfcraft-android/scan`). The old Compose scanner was deleted in #898, and its tracking issue #286 was closed on 2026-11-30; it stays only as history. Scanner state and rules: [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md).
 - Sections below are newest first within each kind, and record what was true on their date.
 
@@ -23,6 +23,12 @@
 - The scanner was being rebuilt under tracking issue #286 (`Scan S01`–`S22`). Its own handover is [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md): the state of every issue, the remaining work in order, the rules, and what was learned. Read that file for scanner work; this one does not repeat it.
 - Merged so far: the `pdfcraft-scan` crate and single-pass pipeline (#331, #346), the Auto look (#346), true proportions (#353), edge refinement (#356), 1-bit black and white (#359), the detector network (#360), Flatten page (#365), testing options and kept scans (#367), upright pages (#370), grain and sharpening (#373), the native preview (#376).
 - **The scanner has run on the owner's phone since 13 November 2026** (0.0.27 and 0.0.28-beta, SM-S928B); what his logs showed is in [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md#1a-what-has-run-on-the-owners-phone). He tests with the options and kept scans described in [`ANDROID_SCAN_TESTING.md`](ANDROID_SCAN_TESTING.md). Release 0.0.25-beta (25012) is the first to contain it.
+
+## RELEASE 2026.12.11 (2026120112) — 2026-12-10 (the owner asked: "ادمج الجاهز على طول وصلح واعمل ريليز لو كله تمام")
+
+- Release PR publishes `2026.12.11` / ARM64 build `2026120112` (`pdfcraft.versionCode=202612011`), same package ID and signer, stable channel. Trigger matches only `chore(release): publish 2026.12.11 (2026120112)`.
+- Included since 2026.12.10: #1083 (#1077) Home thumbnails drawn from the same source the viewer opens, sharp at the cell's size, tab row sticky; #1082 (#1081) Remove fingers fills a finger beside print and keeps the print; #1084 (#1080) the scanner's models are prepared before a reopened scan is flattened or enhanced.
+- #1083 tried on an emulator; #1082 and #1084 measured on the host on the owner's photos and log. None run on a phone. Next release: 2026.12.12.
 
 ## RELEASE 2026.12.10 (2026120102) — 2026-12-10 (the owner asked: "ريليز جديد بقا")
 
