@@ -128,7 +128,8 @@ private fun Info(vm: AppViewModel, row: FileRow, recent: io.github.artcraftandro
             ) { vm.settings.setStarred(row.key, !row.starred) }
             PaneAction(LucideIcons.Printer, stringResource(R.string.home_print), Modifier.weight(1f)) { vm.home.printFile(row) }
             PaneAction(LucideIcons.EllipsisVertical, stringResource(R.string.home_more_options_for, row.name), Modifier.weight(1f)) {
-                vm.home.fileSheet = row to (vm.home.homeTab == HomeTab.Home)
+                // Remove from recent only for a file that is in Recent (an On device file can be shown here too)
+                vm.home.fileSheet = row to (recent != null)
             }
         }
     }
