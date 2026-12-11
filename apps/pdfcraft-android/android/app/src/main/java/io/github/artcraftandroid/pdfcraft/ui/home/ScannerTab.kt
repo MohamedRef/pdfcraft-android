@@ -178,7 +178,7 @@ internal fun ScannerTab(vm: AppViewModel) {
                 if (shelf.syncTree != null && shelf.data.syncs(entry.id) && entry.pageCount > 0) {
                     val synced = shelf.data.place(entry.id).let { it.syncedName != null && it.syncedAt >= entry.updatedMillis }
                     Icon(
-                        if (synced) LucideIcons.Cloud else LucideIcons.CloudUpload,
+                        if (synced) LucideIcons.CloudCheck else LucideIcons.CloudUpload,
                         stringResource(if (synced) R.string.scan_sync_state_synced else R.string.scan_sync_state_waiting),
                         tint = c.textSecondary, modifier = Modifier.padding(start = 6.dp).size(16.dp),
                     )

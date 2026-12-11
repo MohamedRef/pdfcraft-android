@@ -2581,6 +2581,72 @@ usage = "UI icon of the Android app, turned into Kotlin path data at build time 
 sha256 = "56b6c22f91045d4ee2bd5529668e454bfdc13760f82f89fb868a9e08a875bf26"
 
 [[asset]]
+path = "assets/icons/zap.svg"
+title = "Lucide icon \"zap\""
+author = "Lucide Contributors (portions Cole Bemis, Feather)"
+source = "https://github.com/lucide-icons/lucide (npm lucide-static 1.49.0, icons/zap.svg)"
+licence = "ISC"
+licence_file = "assets/icons/LICENSE-lucide.txt"
+kind = "icon"
+usage = "UI icon of the Android app scanner camera, path data copied into scanner/LineIcon.java"
+sha256 = "b1e2a7dd80d820df431bdcdc3e7591c3f794e67e916d17d6906335ca43574184"
+
+[[asset]]
+path = "assets/icons/zap-off.svg"
+title = "Lucide icon \"zap-off\""
+author = "Lucide Contributors (portions Cole Bemis, Feather)"
+source = "https://github.com/lucide-icons/lucide (npm lucide-static 1.49.0, icons/zap-off.svg)"
+licence = "ISC"
+licence_file = "assets/icons/LICENSE-lucide.txt"
+kind = "icon"
+usage = "UI icon of the Android app scanner camera, path data copied into scanner/LineIcon.java"
+sha256 = "7332d0eec01bac3f340b8618b096f1a2ba8b31bd7744b76d30be99df9cd60bd9"
+
+[[asset]]
+path = "assets/icons/circle-stop.svg"
+title = "Lucide icon \"circle-stop\""
+author = "Lucide Contributors (portions Cole Bemis, Feather)"
+source = "https://github.com/lucide-icons/lucide (npm lucide-static 1.49.0, icons/circle-stop.svg)"
+licence = "ISC"
+licence_file = "assets/icons/LICENSE-lucide.txt"
+kind = "icon"
+usage = "UI icon of the Android app, turned into Kotlin path data at build time (apps/pdfcraft-android/android/app/build.gradle.kts)"
+sha256 = "402f9b2f24d5764420eabd182936dee05fc8853731b2979a4ee728b2fea6c16f"
+
+[[asset]]
+path = "assets/icons/cloud-check.svg"
+title = "Lucide icon \"cloud-check\""
+author = "Lucide Contributors (portions Cole Bemis, Feather)"
+source = "https://github.com/lucide-icons/lucide (npm lucide-static 1.49.0, icons/cloud-check.svg)"
+licence = "ISC"
+licence_file = "assets/icons/LICENSE-lucide.txt"
+kind = "icon"
+usage = "UI icon of the Android app, turned into Kotlin path data at build time (apps/pdfcraft-android/android/app/build.gradle.kts)"
+sha256 = "73830a96f91567ca601408f794bcc7876329be711d91988259641d60e3472347"
+
+[[asset]]
+path = "assets/icons/rewind.svg"
+title = "Lucide icon \"rewind\""
+author = "Lucide Contributors (portions Cole Bemis, Feather)"
+source = "https://github.com/lucide-icons/lucide (npm lucide-static 1.49.0, icons/rewind.svg)"
+licence = "ISC"
+licence_file = "assets/icons/LICENSE-lucide.txt"
+kind = "icon"
+usage = "UI icon of the Android app, turned into Kotlin path data at build time (apps/pdfcraft-android/android/app/build.gradle.kts)"
+sha256 = "b5ed8e92e7990f5d5fdaad06268dbf72f67291a1766899f91ddc4b680143703f"
+
+[[asset]]
+path = "assets/icons/fast-forward.svg"
+title = "Lucide icon \"fast-forward\""
+author = "Lucide Contributors (portions Cole Bemis, Feather)"
+source = "https://github.com/lucide-icons/lucide (npm lucide-static 1.49.0, icons/fast-forward.svg)"
+licence = "ISC"
+licence_file = "assets/icons/LICENSE-lucide.txt"
+kind = "icon"
+usage = "UI icon of the Android app, turned into Kotlin path data at build time (apps/pdfcraft-android/android/app/build.gradle.kts)"
+sha256 = "587bf6292445f21ab971cc8e5cd3ccee529f3a801a4bcb2429ebd9a81111a286"
+
+[[asset]]
 path = "assets/icons/activity.svg"
 title = "Lucide icon \"activity\""
 author = "Lucide Contributors (portions Cole Bemis, Feather)"

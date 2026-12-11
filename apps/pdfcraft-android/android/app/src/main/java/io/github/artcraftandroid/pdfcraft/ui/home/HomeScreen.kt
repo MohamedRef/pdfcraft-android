@@ -443,10 +443,8 @@ fun tint(hue: Color, dark: Boolean): Color =
 fun EmptyState(icon: ImageVector, title: String, body: String, action: String? = null, onAction: (() -> Unit)? = null) {
     val c = pdfColors
     Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(72.dp).clip(CircleShape).background(c.surfaceRaised), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = c.textSecondary, modifier = Modifier.size(34.dp))
-        }
-        Spacer(Modifier.height(16.dp))
+        EmptyArt(icon)
+        Spacer(Modifier.height(12.dp))
         Text(title, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         Text(body, color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
