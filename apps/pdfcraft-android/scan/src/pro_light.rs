@@ -4,7 +4,8 @@
 //! on), from each pixel's brightest channel so that bright colour counts as lit paper. Text is
 //! removed by a closing, the result smoothed by a median (keeps the sharp edge of a beam of light)
 //! and a small blur. Pictures and dark blocks are not light: they are found (darker than the paper
-//! around them, or busy with texture) and filled from the paper around them. Each pixel is then
+//! around them, or busy with texture) and filled from the paper around them; for Pro Scan so are
+//! printed fills, grey patches enclosed by sharp edges ([`fills`]). Each pixel is then
 //! multiplied by `paper level / light`, within 0.6 and 2.
 //!
 //! The steps, sizes and border rules are those of the training code (OpenCV's `INTER_AREA`
@@ -23,6 +24,19 @@ const CONTENT_REL: f32 = 0.45;
 const TEXTURE: f32 = 0.06;
 /// Busy areas narrower than this (the edge of a beam of light) still count as light.
 const OPEN: usize = 31;
+/// A step in the text-free light is sharp where its slope (per pixel) is over this share of the
+/// spread of the light within 4 pixels, and that spread is over `FILL_FLOOR` (of 255).
+const FILL_SHARP: f32 = 0.25;
+const FILL_FLOOR: f32 = 12.0;
+/// An enclosed patch is a printed fill when its light is under this share of the light just
+/// outside it.
+const FILL_REL: f32 = 0.93;
+/// Patches smaller than this many pixels (of the 512 × 512 copy) are left to the closing.
+const FILL_AREA: usize = 15 * 15;
+/// Patches larger than this share of the page are left as they were: nothing inside one says how
+/// the light falls across it, and paper far around it is a poor guess (a picture's background
+/// covering a third of the page came out darker than the scan).
+const FILL_MAX: f64 = 0.03;
 const GAIN_MIN: f32 = 0.6;
 const GAIN_MAX: f32 = 2.0;
 /// The paper level the light is evened to: the median of the paper.
@@ -296,8 +310,9 @@ fn weighted_blur(values: &Plane, weight: &Plane, den: &Plane, sigma: f64) -> Pla
     gaussian(&values.zip(weight, |v, w| v * w), sigma).zip(den, |n, d| n / d.max(1e-4))
 }
 
-/// Where the page is not lit paper: darker than the paper near it, or busy with a picture.
-fn content(smooth: &Plane) -> Plane {
+/// Where the page is not lit paper: darker than the paper near it, or busy with a picture, and
+/// with `printed_fills` a printed fill.
+fn content(smooth: &Plane, printed_fills: bool) -> Plane {
     let nearby = gaussian(&morph(smooth, &ellipse(61), true), 20.0);
     let dark = smooth.zip(&nearby, |s, n| f32::from(s < CONTENT_REL * n));
     let mean = box_mean(smooth, 9);
@@ -306,16 +321,111 @@ fn content(smooth: &Plane) -> Plane {
     // pictures: dense busy networks become solid after a closing; a lone edge of light stays a
     // thin band and opens away
     let busy = open(&close(&busy, &ellipse(15)), &ellipse(OPEN));
-    let found = dark.zip(&busy, f32::max);
+    let mut found = dark.zip(&busy, f32::max);
+    if printed_fills {
+        found = found.zip(&fills(smooth), f32::max);
+    }
     morph(&open(&found, &rect(9)), &rect(5), true)
 }
 
+/// Printed fills: a grey band or a shaded table column wider than the closing stays in the
+/// text-free light as a dim patch, and as light it would be lifted to white. A fill is a patch
+/// enclosed all round by sharp steps, darker than the light just outside it, and clear of the
+/// page's edge. A shadow's edge is soft and leaves no step, so a shadow joins the rest of the
+/// page; a beam of light has sharp edges but runs to the page's edge.
+fn fills(smooth: &Plane) -> Plane {
+    let (w, h) = (smooth.w, smooth.h);
+    let near = ellipse(9);
+    let spread = morph(smooth, &near, true).zip(&morph(smooth, &near, false), |a, b| a - b);
+    let at = |x: isize, y: isize| smooth.v[reflect(y, h) * w + reflect(x, w)];
+    let mut step = Plane::new(w, h, 0.0);
+    for y in 0..h as isize {
+        for x in 0..w as isize {
+            let gx = (at(x + 1, y - 1) + 2.0 * at(x + 1, y) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2.0 * at(x - 1, y) - at(x - 1, y + 1)) / 8.0;
+            let gy = (at(x - 1, y + 1) + 2.0 * at(x, y + 1) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2.0 * at(x, y - 1) - at(x + 1, y - 1)) / 8.0;
+            let i = y as usize * w + x as usize;
+            step.v[i] = f32::from(gx.hypot(gy) > FILL_SHARP * spread.v[i] && spread.v[i] > FILL_FLOOR);
+        }
+    }
+    let step = morph(&step, &rect(3), true);
+    let mut out = Plane::new(w, h, 0.0);
+    let mut seen: Vec<bool> = step.v.iter().map(|&s| s > 0.0).collect();
+    let ring_rows = ellipse(15);
+    let reach = ring_rows.len() / 2;
+    for start in 0..w * h {
+        if seen[start] {
+            continue;
+        }
+        // one patch: the 4-connected pixels without a step
+        seen[start] = true;
+        let (mut patch, mut todo) = (Vec::new(), vec![start]);
+        let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+        while let Some(i) = todo.pop() {
+            let (x, y) = (i % w, i / w);
+            patch.push(i);
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+            let mut visit = |j: usize| {
+                if !seen[j] {
+                    seen[j] = true;
+                    todo.push(j);
+                }
+            };
+            if x > 0 {
+                visit(i - 1);
+            }
+            if x + 1 < w {
+                visit(i + 1);
+            }
+            if y > 0 {
+                visit(i - w);
+            }
+            if y + 1 < h {
+                visit(i + w);
+            }
+        }
+        if patch.len() < FILL_AREA || patch.len() as f64 > FILL_MAX * (w * h) as f64 || x0 == 0 || y0 == 0 || x1 + 1 == w || y1 + 1 == h {
+            continue;
+        }
+        // the light just outside it: within the 15 × 15 ellipse of the patch, not on a step
+        let (bx0, by0) = (x0.saturating_sub(reach), y0.saturating_sub(reach));
+        let (bx1, by1) = ((x1 + reach).min(w - 1), (y1 + reach).min(h - 1));
+        let (bw, bh) = (bx1 - bx0 + 1, by1 - by0 + 1);
+        let mut mask = Plane::new(bw, bh, 0.0);
+        for &i in &patch {
+            mask.v[(i / w - by0) * bw + (i % w - bx0)] = 1.0;
+        }
+        let grown = morph(&mask, &ring_rows, true);
+        let mut outside: Vec<f32> = Vec::new();
+        for y in 0..bh {
+            for x in 0..bw {
+                let (k, i) = (y * bw + x, (y + by0) * w + (x + bx0));
+                if grown.v[k] > 0.0 && mask.v[k] == 0.0 && step.v[i] == 0.0 {
+                    outside.push(smooth.v[i]);
+                }
+            }
+        }
+        if outside.len() < 20 {
+            continue;
+        }
+        let mut inside: Vec<f32> = patch.iter().map(|&i| smooth.v[i]).collect();
+        let (inside, outside) = (percentile(&mut inside, 50.0) as f32, percentile(&mut outside, 50.0) as f32);
+        if inside < FILL_REL * outside {
+            for &i in &patch {
+                out.v[i] = 1.0;
+            }
+        }
+    }
+    out
+}
+
 /// The light on each pixel of the 512 × 512 copy (0–255) and the paper level it is evened to.
-fn light_field(rgb: &[[u8; 3]], w: usize, h: usize) -> (Plane, f32) {
+/// Printed fills are kept out of the light for Pro Scan only: Color Boost's network turns a kept
+/// grey fill darker than the scan.
+fn light_field(rgb: &[[u8; 3]], w: usize, h: usize, printed_fills: bool) -> (Plane, f32) {
     let small = area_resize_rgb(rgb, w, h, WORK, WORK);
     let bright = Plane { w: WORK, h: WORK, v: small.iter().map(|p| f32::from(*p.iter().max().unwrap_or(&0))).collect() };
     let smooth = median(&close(&bright, &ellipse(CLOSE)), MEDIAN);
-    let paper = Paper::new(content(&smooth).map(|c| 1.0 - c));
+    let paper = Paper::new(content(&smooth, printed_fills).map(|c| 1.0 - c));
     paper_field(&smooth, &paper)
 }
 
@@ -327,7 +437,7 @@ pub(crate) fn light_fields_rgb(rgb: &[[u8; 3]], w: usize, h: usize) -> ((Plane, 
     let small = area_resize_rgb(rgb, w, h, WORK, WORK);
     let bright = Plane { w: WORK, h: WORK, v: small.iter().map(|p| f32::from(*p.iter().max().unwrap_or(&0))).collect() };
     let smooth = median(&close(&bright, &ellipse(CLOSE)), MEDIAN);
-    let paper = Paper::new(content(&smooth).map(|c| 1.0 - c));
+    let paper = Paper::new(content(&smooth, false).map(|c| 1.0 - c));
     let channel = |c: usize| {
         let plane = Plane { w: WORK, h: WORK, v: small.iter().map(|p| f32::from(p[c])).collect() };
         paper_field(&median(&close(&plane, &ellipse(CLOSE)), MEDIAN), &paper)
@@ -392,21 +502,21 @@ pub(crate) fn linear_table(src: usize, dst: usize) -> Vec<(usize, f32)> {
         .collect()
 }
 
-/// The page with its light evened out.
+/// The page with its light evened out, printed fills kept (Pro Scan's).
 pub(crate) fn flatten(rgb: &[[u8; 3]], w: usize, h: usize) -> Vec<[u8; 3]> {
-    let (field, level) = light_field(rgb, w, h);
+    let (field, level) = light_field(rgb, w, h, true);
     even(rgb, w, h, &gain_map(&field, level))
 }
 
 /// The page with its light evened out, and for each pixel how far it sits in a flash spot: 0
 /// where the light is under `low` × the paper level, 1 from `high` × (between, in proportion).
 pub(crate) fn flatten_with_spot(rgb: &[[u8; 3]], w: usize, h: usize, low: f32, high: f32) -> (Vec<[u8; 3]>, Vec<f32>) {
-    let (field, level) = light_field(rgb, w, h);
+    let (field, level) = light_field(rgb, w, h, false);
     flatten_with_spot_in(rgb, w, h, &field, level, low, high)
 }
 
-/// [`flatten_with_spot`] with the light already found ([`light_field`], or the brightness of
-/// [`light_fields_rgb`], which is the same).
+/// [`flatten_with_spot`] with the light already found ([`light_field`] without printed fills, or
+/// the brightness of [`light_fields_rgb`], which is the same).
 pub(crate) fn flatten_with_spot_in(rgb: &[[u8; 3]], w: usize, h: usize, field: &Plane, level: f32, low: f32, high: f32) -> (Vec<[u8; 3]>, Vec<f32>) {
     let flat = even(rgb, w, h, &gain_map(field, level));
     let level = level.max(1.0);
@@ -479,5 +589,26 @@ mod tests {
         let lit = flat[400 * w + 500];
         let shaded = flat[400 * w + 50];
         assert!((i32::from(lit[0]) - i32::from(shaded[0])).abs() < 12, "{lit:?} {shaded:?}");
+    }
+
+    #[test]
+    fn a_printed_grey_band_stays_grey_and_a_soft_shadow_lifts() {
+        let (w, h) = (600, 800);
+        let page: Vec<[u8; 3]> = (0..w * h)
+            .map(|i| {
+                let (x, y) = (i % w, i / w);
+                // a grey band with sharp edges, inside the paper (as a shaded table column)
+                if (380..420).contains(&x) && (250..490).contains(&y) {
+                    return [140, 140, 140];
+                }
+                // a soft shadow fading in over the left half
+                let v = if x < 300 { 130.0 + 70.0 * x as f32 / 300.0 } else { 200.0 };
+                [v as u8; 3]
+            })
+            .collect();
+        let flat = flatten(&page, w, h);
+        let (band, paper, shaded) = (flat[370 * w + 400][0], flat[370 * w + 520][0], flat[370 * w + 60][0]);
+        assert!(f32::from(band) < 0.8 * f32::from(paper), "band {band} paper {paper}");
+        assert!((i32::from(paper) - i32::from(shaded)).abs() < 15, "paper {paper} shaded {shaded}");
     }
 }

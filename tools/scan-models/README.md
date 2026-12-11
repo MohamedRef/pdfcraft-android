@@ -317,6 +317,20 @@ that comes out coloured stays at 0.3 %; character errors on the 13 readable page
 on the photos and 0.077 → 0.071 on the phone-like copies; page 4's textured patch 0.35 % → 0.11 %.
 Plain paper left grey goes 0.50 % → 0.59 % of its area (0.87 % before these networks).
 
+Printed fills. The light step closes away anything narrower than 15 pixels of its 512 × 512 copy;
+a grey band or a shaded table column wider than that stayed in the light as a dim patch, was taken
+for shadow and lifted to white, or to a white blotch inside a grey box. For Pro Scan the light step
+now also keeps out of the light every patch enclosed all round by sharp steps in the text-free
+light, darker than the light just outside it (under 93 %), clear of the page's edge and no larger
+than 3 % of the page, and fills it from the paper around it, as it does pictures. A shadow's edge
+is soft and a beam of light runs to the page's edge, so neither is enclosed. On the test pages it
+changes four pages, on the fills only (characters, dots and faint print unchanged): colour
+difference from the scan there 33.7 → 23.7 (a drawing's pale shirt), 30.2 → 24.6 (grey boxes),
+25.1 → 18.3 and 25.0 → 29.6 (a grey square, phone-like and photo). Larger patches are left as they
+were: nothing inside one says how the light falls across it, and a picture's background covering a
+third of a page came out darker than the scan. Color Boost and Remove Shadows keep the light step
+without it (Color Boost's network turned the kept fills darker than the scan).
+
 On the 40 held-out test pages (`benchmark/score.py`), against a reference scanner's matching filter
 in brackets: character errors 0.172 (0.237), stroke match with the scan 0.759 ink F1 (0.657), paper
 noise 0.013 (0.830). No finish runs after the network (`ScanFilters`): its curve cost 0.05 ink F1
