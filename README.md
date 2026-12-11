@@ -28,14 +28,6 @@
   <img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue">
 </p>
 
-<p align="center">
-  <img src="docs/images/readme/pens.gif" alt="Writing on a PDF page: handwriting, a circled word, an arrow and a highlighted line appear stroke by stroke" width="240">
-  &nbsp;
-  <img src="docs/images/readme/scanner.gif" alt="A photo of a page on a table, the page found by the scanner, then the straightened page in Original, Pro Scan, Color Boost, Remove Shadows and B&W" width="240">
-  &nbsp;
-  <img src="docs/images/readme/arabic.gif" alt="The app in Arabic, right to left: Home, Tools, the Scanner tab, a PDF open and the Draw bar" width="240">
-</p>
-
 | | |
 |---|---|
 | **Release** | [Latest release](https://github.com/MohamedRef/pdfcraft-android/releases/latest) · [All releases and notes](https://github.com/MohamedRef/pdfcraft-android/releases) · [Release notes in the repository](docs/releases) |
@@ -47,14 +39,69 @@
 
 <br>
 
-## Strengths
+## Main features
 
 - **Handwriting first.** Pressure-sensitive stylus ink with six pens (ballpoint, fountain, calligraphy, pencil, brush, highlighter), an oval nib on the fountain pen and brush that follows the pen's lean, a Tip setting per pen and a Steady lines setting for all of them.
 - **Large books, opened in place.** A 352 MB, 869-page book opens straight from where it is stored, with no copy into the app, and edits are saved back into the same file.
 - **A full document scanner.** Live page tracking, a page-corner finder, curved-page flattening, finger removal and looks such as Pro Scan, Color Boost and Remove Shadows, all on models trained for this app and running on the device.
+- **Made for tablets too.** Three columns with a file preview, a floating pen case and side panels on a wide screen. See [Tablet layout](#tablet-layout).
 - **Private by design.** No network is needed to read, write, edit or scan. Releases are signed with one permanent key, and the in-app updater checks each APK's SHA-256 and signing certificate before installing.
 - **Arabic and English.** Every string is translated into Arabic and the whole interface mirrors right to left. New languages need only a folder of translated strings.
 - **Free and open source.** MIT or Apache-2.0, no paid tier, no watermark, no locked features.
+
+<br>
+
+## Screens
+
+<table align="center">
+<tr>
+<td align="center"><img src="docs/images/readme/viewer.png" alt="A PDF open on its cover with the top bar and the quick toolbar" width="190"><br><sub>Viewer and quick toolbar</sub></td>
+<td align="center"><img src="docs/images/readme/pages.png" alt="The Pages grid of thumbnails, with Edit PDF, Crop pages and Split" width="190"><br><sub>Pages</sub></td>
+<td align="center"><img src="docs/images/readme/reading-mode.png" alt="Reading Mode: text reflowed in large type" width="190"><br><sub>Reading Mode</sub></td>
+<td align="center"><img src="docs/images/readme/night-mode.png" alt="Night Mode: light text on black" width="190"><br><sub>Night Mode</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/readme/pens-bar.png" alt="The Draw bar with the six standing pens, eraser, lasso, shapes, colour and pen settings, over a page with handwriting and a highlighted line" width="190"><br><sub>Pens, eraser, lasso and shapes</sub></td>
+<td align="center"><img src="docs/images/readme/comment-panel.png" alt="A sticky note selected, with its comment thread and a Reply box" width="190"><br><sub>Comments with replies</sub></td>
+<td align="center"><img src="docs/images/readme/fill-sign.png" alt="Fill and Sign: a drawn signature placed in a form's signature field" width="190"><br><sub>Fill &amp; Sign</sub></td>
+<td align="center"><img src="docs/images/readme/scanner-crop.png" alt="Crop: a photo of a page on a wooden table, with the page's four corners found by the scanner and handles to adjust them" width="190"><br><sub>Scanner: page edges found</sub></td>
+</tr>
+</table>
+
+<br>
+
+## Features in motion
+
+<table align="center">
+<tr>
+<td align="center"><img src="docs/images/readme/pens.gif" alt="Writing on a PDF page: a highlighted line, handwriting, a circled word, an arrow and an underline appear stroke by stroke" width="240"><br><sub>Pens and highlighter</sub></td>
+<td align="center"><img src="docs/images/readme/scanner.gif" alt="A photo of a page on a table, the page found by the scanner, then the straightened page in Original, Pro Scan, Color Boost, Remove Shadows and B&W" width="240"><br><sub>Document scanner</sub></td>
+<td align="center"><img src="docs/images/readme/arabic.gif" alt="The app in Arabic, right to left: Home, Tools, the Scanner tab, a PDF open and the Draw bar" width="240"><br><sub>Arabic, right to left</sub></td>
+</tr>
+</table>
+
+<p align="center">
+  <img src="docs/images/readme/scanner-before-after.png" alt="Left: a photo of a printed page on a wooden table, lit unevenly. Right: the same page after the scanner, straightened, with white paper and dark print (Pro Scan)" width="600">
+  <br>
+  <sub>A photo and its Pro Scan page, made by the app's own scanner code and models.</sub>
+</p>
+
+<br>
+
+## Tablet layout
+
+On a tablet the app uses the wide screen: the navigation rail, the file list and a preview of the selected file side by side, with columns that can be resized. In a document, the pens sit in a floating pen case, and file actions and pen settings open in a panel beside the page instead of covering it.
+
+<table align="center">
+<tr>
+<td align="center"><img src="docs/images/readme/tablet-home.png" alt="Tablet Home: navigation rail, Start with a tool, Continue reading and Recent files, with a preview of the selected PDF and an Open button" width="420"><br><sub>Home with a file preview</sub></td>
+<td align="center"><img src="docs/images/readme/tablet-pen-case.png" alt="A document on a tablet with the floating pen case at the bottom: pens, highlighter, eraser, lasso and text markup tools" width="420"><br><sub>Floating pen case</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/readme/tablet-file-panel.png" alt="Tablet Home with the file's actions in a side panel: category, Edit PDF, Read aloud, Export, Compress, Share and more" width="420"><br><sub>File actions in a side panel</sub></td>
+<td align="center"><img src="docs/images/readme/tablet-home-dark-arabic.png" alt="Tablet Home in Arabic and dark mode, mirrored right to left" width="420"><br><sub>Arabic and dark mode</sub></td>
+</tr>
+</table>
 
 <br>
 
@@ -79,22 +126,9 @@ The same work timed on a computer (4-core Linux, release build) with a 331 MB, 8
 
 <br>
 
-## Features
+## Full feature list
 
 ### Handwriting and annotation
-
-<table align="center">
-<tr>
-<td align="center"><img src="docs/images/readme/pens-bar.png" alt="The Draw bar with the six pens, eraser, lasso, shapes, colour and pen settings, over a page with handwriting and a highlighted line" width="240"></td>
-<td align="center"><img src="docs/images/readme/comment-panel.png" alt="A sticky note selected, with its comment thread and a Reply box" width="240"></td>
-<td align="center"><img src="docs/images/readme/fill-sign.png" alt="Fill and Sign: a drawn signature placed in a form's signature field" width="240"></td>
-</tr>
-<tr>
-<td align="center"><sub>Pens, eraser, lasso and shapes</sub></td>
-<td align="center"><sub>Comments with threads and replies</sub></td>
-<td align="center"><sub>Fill &amp; Sign</sub></td>
-</tr>
-</table>
 
 | Feature | State |
 |---|---|
@@ -108,28 +142,13 @@ The same work timed on a computer (4-core Linux, release build) with a 331 MB, 8
 
 ### Reading and navigation
 
-<table align="center">
-<tr>
-<td align="center"><img src="docs/images/readme/viewer.png" alt="A PDF open on its cover with the top bar and the quick toolbar" width="190"></td>
-<td align="center"><img src="docs/images/readme/reading-mode.png" alt="Reading Mode: text reflowed in large type" width="190"></td>
-<td align="center"><img src="docs/images/readme/pages.png" alt="The Pages grid of thumbnails, with Edit PDF, Crop pages and Split" width="190"></td>
-<td align="center"><img src="docs/images/readme/night-mode.png" alt="Night Mode: light text on black" width="190"></td>
-</tr>
-<tr>
-<td align="center"><sub>Viewer and quick toolbar</sub></td>
-<td align="center"><sub>Reading Mode</sub></td>
-<td align="center"><sub>Pages</sub></td>
-<td align="center"><sub>Night Mode</sub></td>
-</tr>
-</table>
-
 | Feature | State |
 |---|---|
 | Continuous and single-page views, Reading Mode, Night Mode, links, attachments, tabs | ✓ |
 | Find, and Find and Replace across a page or the whole document | ✓ Replace since 2026.12.3 |
 | Bookmarks of your own; the document's outline imported, exported and copied | ✓ |
 | Contents from heading styles, or Suggest headings from tags or text size, with levels, a folding tree and a flash on the heading after a jump | ✓ since 2026.11.32–2026.11.35 |
-| Tablets: Pages, Contents and Bookmarks in a side panel beside the page | ✓ since 0.0.42-beta |
+| Tablets: Pages, Contents and Bookmarks in a side panel beside the page; see [Tablet layout](#tablet-layout) | ✓ since 0.0.42-beta |
 | Read aloud with the device's voice, the words marked as they are read | ✓ |
 | Mouse and keyboard: wheel scroll and zoom, drag to select, shortcuts | ✓ |
 
@@ -147,23 +166,6 @@ The same work timed on a computer (4-core Linux, release build) with a 331 MB, 8
 | Rename the open file and edit its title, author, subject and keywords | ✓ since 2026.11.32 |
 
 ### Document scanner
-
-<table align="center">
-<tr>
-<td align="center"><img src="docs/images/readme/scanner-home.png" alt="The Scanner tab: Scan a document, Photos, Import files, Scanner settings, Sync scans and Scan drafts" width="240"></td>
-<td align="center"><img src="docs/images/readme/scanner-crop.png" alt="Crop: a photo of a page on a wooden table, with the page's four corners found by the scanner and handles to adjust them" width="240"></td>
-</tr>
-<tr>
-<td align="center"><sub>Camera, photos or files</sub></td>
-<td align="center"><sub>Page edges found automatically</sub></td>
-</tr>
-</table>
-
-<p align="center">
-  <img src="docs/images/readme/scanner-before-after.png" alt="Left: a photo of a printed page on a wooden table, lit unevenly. Right: the same page after the scanner, straightened, with white paper and dark print (Pro Scan)" width="600">
-  <br>
-  <sub>A photo and its Pro Scan page, made by the app's own scanner code and models.</sub>
-</p>
 
 | Feature | State |
 |---|---|
