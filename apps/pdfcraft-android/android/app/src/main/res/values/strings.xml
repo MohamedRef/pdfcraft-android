@@ -560,7 +560,7 @@
     <string name="pages_select_action">Select</string>
     <string name="pages_select_all">Select all</string>
     <string name="pages_select_none">Select none</string>
-    <string name="pages_drag_hint">Hold a page and drag it to move it</string>
+    <string name="pages_drag_hint">Hold a page and drag it to move it. Select several pages, then hold one, to move them together</string>
     <plurals name="pages_deleted">
         <item quantity="one">Deleted %1$d page</item>
         <item quantity="other">Deleted %1$d pages</item>
