@@ -22,8 +22,14 @@ class ReadOnlyNoticeTest {
     /** A chat or mail app's file says it is not in the phone's files, until closed for the visit (#881). */
     @Test
     fun onlyInAppNoticeShownForAChatAppsFileUntilClosed() {
-        assertTrue(showOnlyInAppNotice(onlyInApp = true, closed = false))
-        assertFalse(showOnlyInAppNotice(onlyInApp = true, closed = true))
-        assertFalse(showOnlyInAppNotice(onlyInApp = false, closed = false))
+        assertTrue(showOnlyInAppNotice(onlyInApp = true, closed = false, seenBefore = false))
+        assertFalse(showOnlyInAppNotice(onlyInApp = true, closed = true, seenBefore = false))
+        assertFalse(showOnlyInAppNotice(onlyInApp = false, closed = false, seenBefore = false))
+    }
+
+    /** Said for the first such file only: later files open without it (#1079). */
+    @Test
+    fun onlyInAppNoticeNotShownAgainOnceSeen() {
+        assertFalse(showOnlyInAppNotice(onlyInApp = true, closed = false, seenBefore = true))
     }
 }
