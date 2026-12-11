@@ -408,6 +408,7 @@
     <!-- Shared controls -->
     <!-- Accessibility label of the area behind a bottom sheet -->
     <string name="ui_close_sheet">Close sheet</string>
+    <string name="ui_resize_columns">Drag to resize the columns</string>
     <string name="ui_show_password">Show password</string>
     <string name="ui_hide_password">Hide password</string>
 

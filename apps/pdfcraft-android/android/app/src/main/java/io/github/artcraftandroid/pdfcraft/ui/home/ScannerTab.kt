@@ -184,13 +184,17 @@ internal fun ScannerTab(vm: AppViewModel) {
 
     if (io.github.artcraftandroid.pdfcraft.ui.useSidePanels()) {
         // Studio (#1095): the ways to scan in a column of their own, the saved scans as a grid of pages beside it
+        // the column's width is the person's: its divider drags (#1095)
+        val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+        val sideMax = screen - 80.dp - io.github.artcraftandroid.pdfcraft.ui.PaneDividerTouch - 380.dp
+        val side = io.github.artcraftandroid.pdfcraft.ui.rememberPaneWidth("scanner_actions", 360.dp, 260.dp, sideMax)
         Row(Modifier.fillMaxSize().background(c.home).statusBarsPadding()) {
-            Column(Modifier.width(360.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp)) {
+            Column(Modifier.width(side.value).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp)) {
                 title()
                 Spacer(Modifier.height(12.dp))
                 actions()
             }
-            Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
+            io.github.artcraftandroid.pdfcraft.ui.PaneDivider(side, "scanner_actions", 360.dp, 260.dp, sideMax)
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(168.dp),
                 modifier = Modifier.weight(1f).fillMaxHeight(),

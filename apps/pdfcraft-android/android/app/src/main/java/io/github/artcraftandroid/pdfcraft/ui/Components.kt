@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -474,14 +475,14 @@ private fun SidePanel(
             enter = androidx.compose.animation.slideInHorizontally(tween(PdfMotion.SHEET_IN_MS, easing = LinearOutSlowInEasing)) { if (rtl) -it else it },
             exit = androidx.compose.animation.slideOutHorizontally(tween(PdfMotion.SHEET_OUT_MS, easing = FastOutLinearInEasing)) { if (rtl) -it else it },
         ) {
-            val divider = c.divider
+            // the panel's width is the person's: its edge drags (#1095)
+            val panelMax = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp * 0.6f
+            val panelWidth = rememberPaneWidth("side_panel", SidePanelWidth, 320.dp, panelMax)
+            Row(Modifier.fillMaxHeight()) {
+            PaneDivider(panelWidth, "side_panel", SidePanelWidth, 320.dp, panelMax, fromEnd = true)
             Column(
-                Modifier.width(SidePanelWidth).fillMaxHeight()
+                Modifier.width(panelWidth.value).fillMaxHeight()
                     .background(background ?: c.surface)
-                    .drawBehind {
-                        val x = if (rtl) size.width - 1.dp.toPx() else 0f
-                        drawRect(divider, topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height))
-                    }
                     .pointerInput(Unit) { detectTapGestures() }
                     .then(if (topReserve == 0.dp) Modifier.safeTopPadding() else Modifier)
                     // the bottom sheet's [modifier] lifts it over a bottom bar; a side panel runs past
@@ -494,6 +495,7 @@ private fun SidePanel(
                     BarIcon(LucideIcons.X, closeLabel, onDismiss)
                 }
                 Column(Modifier.weight(1f, fill = false)) { content() }
+            }
             }
         }
     }
@@ -806,6 +808,63 @@ val ListMaxWidth = 840.dp
  * stretched. A phone on its side (under 840 dp on most) keeps the phone's sheets.
  */
 val StudioMinWidth = 840.dp
+
+/**
+ * The width of a resizable Studio column (#1095), [default] until the person drags its divider,
+ * then theirs, kept across launches under [key] and held between [min] and [max].
+ */
+@Composable
+fun rememberPaneWidth(key: String, default: Dp, min: Dp, max: Dp): androidx.compose.runtime.MutableState<Dp> {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("studio_panes", android.content.Context.MODE_PRIVATE) }
+    val state = remember(key) { mutableStateOf(prefs.getFloat(key, default.value).dp) }
+    // a narrower window (split screen, rotation) still leaves the other column its room
+    val upper = if (max < min) min else max
+    if (state.value > upper || state.value < min) state.value = state.value.coerceIn(min, upper)
+    return state
+}
+
+/**
+ * The line between two Studio columns (#1095), with a grip in its middle: drag it to make the
+ * column on its start side ([fromEnd] false) or end side ([fromEnd] true, a side panel's edge)
+ * wider or narrower, between [min] and [max]; the other column takes the rest as it moves. The
+ * width is kept under [key]. A double tap puts it back to [default].
+ */
+@Composable
+fun PaneDivider(width: androidx.compose.runtime.MutableState<Dp>, key: String, default: Dp, min: Dp, max: Dp, fromEnd: Boolean = false) {
+    val c = pdfColors
+    val density = LocalDensity.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    var dragging by remember { mutableStateOf(false) }
+    val upper = if (max < min) min else max
+    fun save() = context.getSharedPreferences("studio_panes", android.content.Context.MODE_PRIVATE).edit().putFloat(key, width.value.value).apply()
+    val label = stringResource(R.string.ui_resize_columns)
+    Box(
+        Modifier.width(PaneDividerTouch).fillMaxHeight()
+            .pointerInput(key, fromEnd, rtl) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dragging = true },
+                    onDragEnd = { dragging = false; save() },
+                    onDragCancel = { dragging = false; save() },
+                ) { change, dx ->
+                    change.consume()
+                    // towards the end widens a start column; a panel on the end side grows the other way
+                    val toward = (if (rtl) -dx else dx) * (if (fromEnd) -1 else 1)
+                    width.value = (width.value + with(density) { toward.toDp() }).coerceIn(min, upper)
+                }
+            }
+            .pointerInput(key) { detectTapGestures(onDoubleTap = { width.value = default.coerceIn(min, upper); save() }) }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.width(if (dragging) 2.dp else 1.dp).fillMaxHeight().background(if (dragging) c.accent else c.divider))
+        Box(Modifier.size(width = if (dragging) 6.dp else 4.dp, height = 40.dp).clip(CircleShape).background(if (dragging) c.accent else c.handle))
+    }
+}
+
+/** How wide a column divider's touch area is (#1095): wide enough for a finger, drawn as a line. */
+val PaneDividerTouch = 12.dp
 
 /** How wide a side panel is (#1095). */
 val SidePanelWidth = 400.dp

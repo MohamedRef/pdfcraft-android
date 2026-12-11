@@ -124,15 +124,19 @@ fun SettingsScreen(vm: AppViewModel) {
         // Studio (#1095): the list of pages beside the page itself, rather than one after the other
         val shown = if (stack.size > 1) page else SettingsPage.Reading
         val pick = { p: SettingsPage -> stack = listOf(SettingsPage.Root.name, p.name) }
+        // the list's width is the person's: its divider drags (#1095)
+        val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+        val listMax = screen - io.github.artcraftandroid.pdfcraft.ui.PaneDividerTouch - 400.dp
+        val listWidth = io.github.artcraftandroid.pdfcraft.ui.rememberPaneWidth("settings_list", 380.dp, 280.dp, listMax)
         Row(Modifier.fillMaxSize().background(c.surface).safeTopPadding().navigationBarsPadding()) {
-            Column(Modifier.width(380.dp).fillMaxHeight()) {
+            Column(Modifier.width(listWidth.value).fillMaxHeight()) {
                 SettingsTitleBar(stringResource(SettingsPage.Root.title)) { vm.home.settingsOpen = false }
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                     androidx.compose.runtime.CompositionLocalProvider(LocalSettingsShown provides stringResource(shown.title)) { RootPage(vm, pick) }
                     Spacer(Modifier.height(24.dp))
                 }
             }
-            Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
+            io.github.artcraftandroid.pdfcraft.ui.PaneDivider(listWidth, "settings_list", 380.dp, 280.dp, listMax)
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 // a page within a page (Diagnostics' Scanner testing) comes back to its parent
                 SettingsTitleBar(stringResource(shown.title), if (stack.size > 2) back else null)

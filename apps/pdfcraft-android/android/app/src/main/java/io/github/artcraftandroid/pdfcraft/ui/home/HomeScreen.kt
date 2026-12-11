@@ -136,9 +136,13 @@ fun HomeRoot(vm: AppViewModel, onBrowse: () -> Unit) {
         var previewKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
         val recent = vm.home.recentRows()
         val row = previewKey?.let { k -> (recent + vm.home.localRows()).firstOrNull { it.key == k } } ?: recent.firstOrNull()
+        // the list's width is the person's: its divider drags (#1095)
+        val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+        val listMax = screen - 80.dp - io.github.artcraftandroid.pdfcraft.ui.PaneDividerTouch - 360.dp
+        val listWidth = io.github.artcraftandroid.pdfcraft.ui.rememberPaneWidth("home_list", 440.dp, 320.dp, listMax)
         Row(Modifier.fillMaxSize().background(c.home)) {
             SideRail(vm.home.homeTab, selectTab)
-            Column(Modifier.width(440.dp).fillMaxHeight().navigationBarsPadding()) {
+            Column(Modifier.width(listWidth.value).fillMaxHeight().navigationBarsPadding()) {
                 Box(Modifier.weight(1f)) {
                     androidx.compose.runtime.CompositionLocalProvider(LocalFilePreview provides FilePreview(row?.key) { previewKey = it.key }) {
                         HomeTabScreen(vm, onBrowse)
@@ -146,7 +150,7 @@ fun HomeRoot(vm: AppViewModel, onBrowse: () -> Unit) {
                 }
                 OpenTabsLine(vm)
             }
-            Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
+            io.github.artcraftandroid.pdfcraft.ui.PaneDivider(listWidth, "home_list", 440.dp, 320.dp, listMax)
             HomePreviewPane(vm, row, onBrowse, Modifier.weight(1f))
         }
     } else if (wide) {
