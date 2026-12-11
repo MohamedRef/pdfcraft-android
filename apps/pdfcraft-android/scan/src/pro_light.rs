@@ -6,7 +6,10 @@
 //! and a small blur. Pictures and dark blocks are not light: they are found (darker than the paper
 //! around them, or busy with texture) and filled from the paper around them; for Pro Scan so are
 //! printed fills, grey patches enclosed by sharp edges ([`fills`]). Each pixel is then
-//! multiplied by `paper level / light`, within 0.6 and 2.
+//! multiplied by `paper level / light`, within 0.6 and 2. In Pro Scan a flash spot, lit brighter
+//! than that can bring down, has its glare taken away instead: the glare lies on the ink as on
+//! the paper, so each channel's light outside the spot is carried in under it, the difference is
+//! subtracted and the rest evened ([`flatten`]).
 //!
 //! The steps, sizes and border rules are those of the training code (OpenCV's `INTER_AREA`
 //! resize, elliptical structuring elements, `medianBlur`, `GaussianBlur` and `blur` with their
@@ -39,6 +42,16 @@ const FILL_AREA: usize = 15 * 15;
 const FILL_MAX: f64 = 0.03;
 const GAIN_MIN: f32 = 0.6;
 const GAIN_MAX: f32 = 2.0;
+/// A flash spot: where the paper is lit brighter than `1 / GAIN_MIN` of its level, wholly from
+/// `1 / FLASH_FULL`. A flash's glare lies on top of the page, on the ink as on the paper, so for
+/// Pro Scan it is taken away there rather than scaled: darkened by a gain, the spot stayed brighter
+/// than the paper (and the network turned the paper around it into a grey ring) or, darkened all
+/// the way, kept the flash's colour and greyed the ink under it.
+const FLASH_FULL: f32 = 0.45;
+/// The light under a flash spot is carried in from paper lit under `1 / FLASH_HALO` of its level and
+/// `FLASH_GROW` pixels clear of brighter paper: the flash's halo around the spot is lit by it too.
+const FLASH_HALO: f32 = 0.95;
+const FLASH_GROW: usize = 31;
 /// The paper level the light is evened to: the median of the paper.
 const LEVEL_PCT: f64 = 50.0;
 
@@ -471,15 +484,25 @@ fn gain_map(field: &Plane, level: f32) -> Plane {
 
 /// A 512 × 512 plane spread over `w` × `h` pixels (OpenCV's `INTER_LINEAR`).
 pub(crate) fn spread(plane: &Plane, w: usize, h: usize, mut each: impl FnMut(usize, f32)) {
+    spread_n([plane], w, h, |i, [v]| each(i, v));
+}
+
+/// [`spread`] for several planes at once.
+fn spread_n<const N: usize>(planes: [&Plane; N], w: usize, h: usize, mut each: impl FnMut(usize, [f32; N])) {
     let (xs, ys) = (linear_table(WORK, w), linear_table(WORK, h));
     for (y, &(sy, fy)) in ys.iter().enumerate() {
         let sy1 = (sy + 1).min(WORK - 1);
-        let (top, bottom) = (&plane.v[sy * WORK..(sy + 1) * WORK], &plane.v[sy1 * WORK..(sy1 + 1) * WORK]);
+        let rows = planes.map(|plane| (&plane.v[sy * WORK..(sy + 1) * WORK], &plane.v[sy1 * WORK..(sy1 + 1) * WORK]));
         for (x, &(sx, fx)) in xs.iter().enumerate() {
             let sx1 = (sx + 1).min(WORK - 1);
-            let upper = top[sx] + (top[sx1] - top[sx]) * fx;
-            let lower = bottom[sx] + (bottom[sx1] - bottom[sx]) * fx;
-            each(y * w + x, upper + (lower - upper) * fy);
+            each(
+                y * w + x,
+                rows.map(|(top, bottom)| {
+                    let upper = top[sx] + (top[sx1] - top[sx]) * fx;
+                    let lower = bottom[sx] + (bottom[sx1] - bottom[sx]) * fx;
+                    upper + (lower - upper) * fy
+                }),
+            );
         }
     }
 }
@@ -502,10 +525,40 @@ pub(crate) fn linear_table(src: usize, dst: usize) -> Vec<(usize, f32)> {
         .collect()
 }
 
-/// The page with its light evened out, printed fills kept (Pro Scan's).
+/// The page with its light evened out, printed fills kept and a flash's glare taken away (Pro
+/// Scan's).
 pub(crate) fn flatten(rgb: &[[u8; 3]], w: usize, h: usize) -> Vec<[u8; 3]> {
-    let (field, level) = light_field(rgb, w, h, true);
-    even(rgb, w, h, &gain_map(&field, level))
+    let small = area_resize_rgb(rgb, w, h, WORK, WORK);
+    let bright = Plane { w: WORK, h: WORK, v: small.iter().map(|p| f32::from(*p.iter().max().unwrap_or(&0))).collect() };
+    let smooth = median(&close(&bright, &ellipse(CLOSE)), MEDIAN);
+    let paper = Paper::new(content(&smooth, true).map(|c| 1.0 - c));
+    let (field, level) = paper_field(&smooth, &paper);
+    let gain = gain_map(&field, level);
+    let hot = field.map(|f| ((GAIN_MIN - level / f.max(1.0)) / (GAIN_MIN - FLASH_FULL)).clamp(0.0, 1.0));
+    if hot.v.iter().all(|&h| h == 0.0) {
+        return even(rgb, w, h, &gain);
+    }
+    // the light without the glare: each channel's light over the paper outside the spot, carried in
+    let halo = morph(&field.map(|f| f32::from(level / f.max(1.0) < FLASH_HALO)), &ellipse(FLASH_GROW), true);
+    let outside = Paper::new(paper.weight.zip(&halo, |w, h| if h > 0.0 { 0.0 } else { w }));
+    // each channel's gain and the glare it takes away
+    let [(g0, t0), (g1, t1), (g2, t2)] = [0, 1, 2].map(|c| {
+        let plane = Plane { w: WORK, h: WORK, v: small.iter().map(|p| f32::from(p[c])).collect() };
+        let smooth = median(&close(&plane, &ellipse(CLOSE)), MEDIAN);
+        let ((own, own_level), (under, _)) = (paper_field(&smooth, &paper), paper_field(&smooth, &outside));
+        let (mut each, mut glare) = (Plane::new(WORK, WORK, 0.0), Plane::new(WORK, WORK, 0.0));
+        for i in 0..WORK * WORK {
+            glare.v[i] = hot.v[i] * (own.v[i] - under.v[i]).max(0.0);
+            let clear = (own_level / (own.v[i] - glare.v[i]).max(1.0)).clamp(GAIN_MIN, GAIN_MAX);
+            each.v[i] = gain.v[i] + hot.v[i] * (clear - gain.v[i]);
+        }
+        (each, glare)
+    });
+    let mut out = vec![[0u8; 3]; w * h];
+    spread_n([&g0, &t0, &g1, &t1, &g2, &t2], w, h, |i, v| {
+        out[i] = [0, 1, 2].map(|c| ((f32::from(rgb[i][c]) - v[2 * c + 1]) * v[2 * c] + 0.5).clamp(0.0, 255.0) as u8);
+    });
+    out
 }
 
 /// The page with its light evened out, and for each pixel how far it sits in a flash spot: 0
@@ -610,5 +663,30 @@ mod tests {
         let (band, paper, shaded) = (flat[370 * w + 400][0], flat[370 * w + 520][0], flat[370 * w + 60][0]);
         assert!(f32::from(band) < 0.8 * f32::from(paper), "band {band} paper {paper}");
         assert!((i32::from(paper) - i32::from(shaded)).abs() < 15, "paper {paper} shaded {shaded}");
+    }
+
+    #[test]
+    fn a_flash_spot_goes_back_to_the_paper_with_its_ink() {
+        let (w, h) = (600, 800);
+        // yellowish paper with lines of print, under a bluish flash's glare that lies on ink and paper alike
+        let page: Vec<[u8; 3]> = (0..w * h)
+            .map(|i| {
+                let (x, y) = (i % w, i / w);
+                let r2 = ((x as f32 - 300.0).powi(2) + (y as f32 - 400.0).powi(2)) / (2.0 * 70.0f32.powi(2));
+                let glare = 150.0 * (-r2).exp();
+                let base = if y % 24 < 3 && (60..540).contains(&x) { [30.0, 28.0, 25.0] } else { [90.0, 82.0, 68.0] };
+                [base[0] + 0.85 * glare, base[1] + 0.9 * glare, base[2] + glare].map(|v: f32| v.round().min(255.0) as u8)
+            })
+            .collect();
+        let flat = flatten(&page, w, h);
+        let at = |x: usize, y: usize| flat[y * w + x].map(f32::from);
+        let luma = |p: [f32; 3]| 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
+        // paper and print in the spot's middle and far from it (row 414 is paper, row 409 print)
+        let (spot, far) = (at(300, 414), at(560, 414));
+        assert!((luma(spot) - luma(far)).abs() < 0.08 * luma(far), "spot {spot:?} far {far:?}");
+        assert!(((spot[2] - spot[0]) - (far[2] - far[0])).abs() < 8.0, "spot {spot:?} far {far:?}");
+        let (ink, far_ink) = (luma(at(300, 409)), luma(at(100, 409)));
+        let contrast = |paper: [f32; 3], ink: f32| (luma(paper) - ink) / luma(paper);
+        assert!(contrast(spot, ink) > 0.8 * contrast(far, far_ink), "spot {spot:?} ink {ink} far {far:?} ink {far_ink}");
     }
 }

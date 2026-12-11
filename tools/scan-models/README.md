@@ -331,6 +331,22 @@ were: nothing inside one says how the light falls across it, and a picture's bac
 third of a page came out darker than the scan. Color Boost and Remove Shadows keep the light step
 without it (Color Boost's network turned the kept fills darker than the scan).
 
+Flash spots. The light step darkens by 0.6 at most, and a flash spot is lit up to three times the
+paper: the spot stayed brighter than the paper around it, the network took the spot for the paper
+and turned the paper around it grey, a ring. A flash's glare lies on top of the page, on the ink
+as on the paper, so Pro Scan now takes it away where the light passes 1 / 0.6 of the paper's level
+(wholly from 1 / 0.45): each channel's light over the paper outside the spot and its halo (paper
+lit over 1 / 0.95 of the level, and 31 pixels of the 512 × 512 copy around it) is carried in under
+the spot, the difference is subtracted and the rest evened. That takes the flash's colour too (a
+bluish flash on yellowish paper, darkened by a gain alone, came out a blue-grey blob). On the test
+pages paper left grey goes 0.62 % → 0.45 % (phone-like 0.54 % → 0.37 %; the reference scanner
+4.59 %), ink spilling onto paper 14.3 → 12.2 (19.3 → 16.3), dark specks on phone-like pages 83.7 →
+67.0, characters equal (weighted error 0.0572 → 0.0580, phone-like 0.0715 → 0.0706). Faint print
+under a flash comes out lighter than the ring version drew it (page 22: 0.81 → 0.69 of its faint
+strokes kept): the glare had washed it out in the photo, and the earlier network darkened it only
+because the spot was brighter than its paper. Pages without a flash are unchanged; a 12 MP page
+with one takes about 0.1 s longer. Color Boost and Remove Shadows keep the light step as it was.
+
 On the 40 held-out test pages (`benchmark/score.py`), against a reference scanner's matching filter
 in brackets: character errors 0.172 (0.237), stroke match with the scan 0.759 ink F1 (0.657), paper
 noise 0.013 (0.830). No finish runs after the network (`ScanFilters`): its curve cost 0.05 ink F1
