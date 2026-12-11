@@ -299,7 +299,7 @@ private fun RootPage(vm: AppViewModel, open: (SettingsPage) -> Unit) {
     }
 
     SettingsHeader(stringResource(R.string.settings_group_documents))
-    SettingsRow(stringResource(R.string.settings_reading), { open(SettingsPage.Reading) }, stringResource(R.string.settings_reading_summary), LucideIcons.BookOpen, chevron = true)
+    SettingsRow(stringResource(R.string.settings_reading), { open(SettingsPage.Reading) }, stringResource(R.string.settings_reading_summary), LucideIcons.BookOpenCheck, chevron = true)
     SettingsRow(stringResource(R.string.home_section_pen), { open(SettingsPage.Pen) }, stringResource(R.string.settings_pen_summary), LucideIcons.PenLine, chevron = true)
     SettingsRow(stringResource(R.string.home_section_forms), { open(SettingsPage.Forms) }, stringResource(R.string.settings_forms_summary), LucideIcons.TextCursorInput, chevron = true)
     SettingsRow(
@@ -343,12 +343,12 @@ private fun RootPage(vm: AppViewModel, open: (SettingsPage) -> Unit) {
         else -> stringResource(R.string.backup_folder_is, backupName ?: "")
     }
     SettingsRow(stringResource(R.string.backup_section), { open(SettingsPage.Backup) }, backupSummary, LucideIcons.FileArchive, chevron = true)
-    SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, stringResource(R.string.settings_updates_summary), LucideIcons.RotateCw, chevron = true)
+    SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, stringResource(R.string.settings_updates_summary), LucideIcons.CircleFadingArrowUp, chevron = true)
 
     SettingsHeader(stringResource(R.string.settings_group_support))
     SettingsRow(
         stringResource(R.string.home_section_diagnostics), { open(SettingsPage.Diagnostics) },
-        stringResource(if (vm.settings.recordDiagnostics) R.string.settings_diagnostics_recording else R.string.settings_off), LucideIcons.Gauge, chevron = true,
+        stringResource(if (vm.settings.recordDiagnostics) R.string.settings_diagnostics_recording else R.string.settings_off), LucideIcons.Activity, chevron = true,
     )
     SettingsRow(stringResource(R.string.home_help_support), { open(SettingsPage.Help) }, stringResource(R.string.settings_help_summary), LucideIcons.CircleHelp, chevron = true)
     SettingsRow(stringResource(R.string.home_about_app), { open(SettingsPage.About) }, version, LucideIcons.Info, chevron = true)
@@ -513,7 +513,7 @@ private fun DiagnosticsPage(vm: AppViewModel, open: (SettingsPage) -> Unit) = Gr
 @Composable
 private fun HelpPage(vm: AppViewModel) = Group {
     val leave = rememberLeaving()
-    SettingsRow(stringResource(R.string.tips_title), { vm.tipsOpen = true }, icon = LucideIcons.Sparkles)
+    SettingsRow(stringResource(R.string.tips_title), { vm.tipsOpen = true }, icon = LucideIcons.Lightbulb)
     SettingsRow(stringResource(R.string.home_help), { leave("$APP_REPO#readme") }, icon = LucideIcons.CircleHelp, trailing = { LinkOut() })
     SettingsRow(stringResource(R.string.home_report_problem), { leave("$APP_REPO/issues") }, icon = LucideIcons.MessageSquare, trailing = { LinkOut() })
 }
@@ -547,11 +547,11 @@ private fun AboutPage(vm: AppViewModel, open: (SettingsPage) -> Unit) = Group {
         Text(copyLabel, color = c.accent, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
     }
     SheetDivider()
-    SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, icon = LucideIcons.RotateCw, chevron = true)
+    SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, icon = LucideIcons.CircleFadingArrowUp, chevron = true)
     // Settings > About > Diagnostics, the path the owner shares logs with
     SettingsRow(
         stringResource(R.string.home_section_diagnostics), { open(SettingsPage.Diagnostics) },
-        stringResource(if (vm.settings.recordDiagnostics) R.string.settings_diagnostics_recording else R.string.settings_off), LucideIcons.Gauge, chevron = true,
+        stringResource(if (vm.settings.recordDiagnostics) R.string.settings_diagnostics_recording else R.string.settings_off), LucideIcons.Activity, chevron = true,
     )
     SettingsHeader(stringResource(R.string.home_section_legal))
     SettingsRow(stringResource(R.string.home_licences), { vm.home.showLicences = true }, chevron = true)

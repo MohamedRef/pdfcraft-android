@@ -96,21 +96,21 @@ enum class QuickTool(val id: String, @StringRes val label: Int, @StringRes val t
     // "Export PDF" in the lists and on its screen; on the bar a word, so it keeps one line at 384 dp (#708)
     Export("export", R.string.toolbar_label_export, R.string.common_tool_export, LucideIcons.FileOutput, ToolHues.export, ToolCategory.Convert),
     Combine("combine", R.string.toolbar_label_combine, R.string.common_tool_combine, LucideIcons.Combine, ToolHues.combine, ToolCategory.Pages),
-    Compress("compress", R.string.toolbar_label_compress, R.string.common_tool_compress, LucideIcons.FileArchive, ToolHues.compress, ToolCategory.Convert),
+    Compress("compress", R.string.toolbar_label_compress, R.string.common_tool_compress, io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Compress, ToolHues.compress, ToolCategory.Convert),
     Protect("protect", R.string.toolbar_label_password, R.string.common_tool_set_password, LucideIcons.FileLock2, ToolHues.protect, ToolCategory.Edit),
     // a copy without its password and restrictions (#517), beside Set password
     Unlock("unlock", R.string.toolbar_label_unlock, R.string.unlock_title, LucideIcons.LockOpen, ToolHues.protect, ToolCategory.Edit),
     // a tool that changes the content: More tools, not ⋮ (#195)
     Redact("redact", R.string.redact_title, R.string.redact_title, LucideIcons.SquareDashed, ToolHues.protect, ToolCategory.Edit),
     // numbers across several saved PDFs (#539: was on Home only)
-    Bates("bates", R.string.toolbar_label_bates, R.string.bates_title, LucideIcons.FilePenLine, ToolHues.edit, ToolCategory.Edit),
+    Bates("bates", R.string.toolbar_label_bates, R.string.bates_title, io.github.artcraftandroid.pdfcraft.ui.PdfIcons.BatesNumber, ToolHues.edit, ToolCategory.Edit),
     // headers, footers, watermarks and backgrounds (#539: was in ⋮ and on Home only)
-    PageMarks("marks", R.string.toolbar_label_marks, R.string.marks_title, LucideIcons.Heading, ToolHues.edit, ToolCategory.Edit),
+    PageMarks("marks", R.string.toolbar_label_marks, R.string.marks_title, io.github.artcraftandroid.pdfcraft.ui.PdfIcons.PageMarks, ToolHues.edit, ToolCategory.Edit),
     Accessibility("accessibility", R.string.a11y_title, R.string.a11y_title, LucideIcons.Accessibility, ToolHues.protect, ToolCategory.Read),
     PrepareForm("prepareform", R.string.form_prepare, R.string.form_prepare, LucideIcons.TextCursorInput, ToolHues.sign, ToolCategory.Edit),
     Organize("organize", R.string.toolbar_label_organize, R.string.common_tool_organize, LucideIcons.LayoutGrid, ToolHues.organize, ToolCategory.Pages),
     // #539: was on the Pages screen and Home only
-    Split("split", R.string.toolbar_label_split, R.string.home_tool_split, LucideIcons.Scissors, ToolHues.organize, ToolCategory.Pages),
+    Split("split", R.string.toolbar_label_split, R.string.home_tool_split, LucideIcons.Split, ToolHues.organize, ToolCategory.Pages),
     Crop("crop", R.string.toolbar_label_crop, R.string.common_tool_crop, LucideIcons.Crop, ToolHues.crop, ToolCategory.Pages),
     // room beside the content for notes (#146): changes the pages, so More tools
     NoteMargin("margin", R.string.margin_title, R.string.margin_title, LucideIcons.PanelRight, ToolHues.crop, ToolCategory.Pages),
@@ -119,21 +119,21 @@ enum class QuickTool(val id: String, @StringRes val label: Int, @StringRes val t
     ScanEnhance("enhance", R.string.toolbar_label_enhance, R.string.scan_enhance_title, LucideIcons.WandSparkles, ToolHues.ocr, ToolCategory.Scan),
     OcrReview("ocrreview", R.string.toolbar_label_review_ocr, R.string.ocr_review_title, LucideIcons.ListChecks, ToolHues.ocr, ToolCategory.Scan),
     // ink comments get their handwriting as text (#151), beside the other reading tools
-    Handwriting("handwriting", R.string.toolbar_label_handwriting, R.string.handwriting_read_page, LucideIcons.ScanText, ToolHues.ocr, ToolCategory.Scan),
+    Handwriting("handwriting", R.string.toolbar_label_handwriting, R.string.handwriting_read_page, io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Handwriting, ToolHues.ocr, ToolCategory.Scan),
     // several files at once (#539: was on Home only)
-    OcrBatch("ocrbatch", R.string.toolbar_label_ocr_files, R.string.ocr_batch_title, LucideIcons.ScanText, ToolHues.scan, ToolCategory.Scan),
+    OcrBatch("ocrbatch", R.string.toolbar_label_ocr_files, R.string.ocr_batch_title, io.github.artcraftandroid.pdfcraft.ui.PdfIcons.TextInFiles, ToolHues.scan, ToolCategory.Scan),
     Create("create", R.string.common_tool_create_pdf, R.string.common_tool_create_pdf, LucideIcons.FilePlus2, ToolHues.create, ToolCategory.Convert),
     Text("text", R.string.toolbar_label_add_text, R.string.toolbar_tool_text, LucideIcons.Type, ToolHues.text, ToolCategory.Annotate),
     Scan("scan", R.string.common_tool_scan, R.string.common_tool_scan, LucideIcons.Camera, ToolHues.scan, ToolCategory.Scan),
     // straight to the photo picker (#617)
     ScanPhotos("scanphotos", R.string.toolbar_label_scan_photos, R.string.scan_from_photos, LucideIcons.Images, ToolHues.scan, ToolCategory.Scan),
     // the kept scans (#461, #539: was on Home only)
-    ScanRecent("recentscans", R.string.toolbar_label_recent_scans, R.string.scan_recent_title, LucideIcons.FileStack, ToolHues.scan, ToolCategory.Scan),
+    ScanRecent("recentscans", R.string.toolbar_label_recent_scans, R.string.scan_recent_title, LucideIcons.FolderClock, ToolHues.scan, ToolCategory.Scan),
     ReadAloud("readaloud", R.string.common_tool_read_aloud, R.string.common_tool_read_aloud, LucideIcons.Volume2, ToolHues.read, ToolCategory.Read),
     // #539: was on Home only
     Compare("compare", R.string.toolbar_label_compare, R.string.compare_title, LucideIcons.GitCompare, ToolHues.read, ToolCategory.Read),
     // distance, perimeter and area on plans and drawings (#135, #180)
-    Measure("measure", R.string.measure_tool, R.string.measure_tool, LucideIcons.Ruler, ToolHues.crop, ToolCategory.Annotate);
+    Measure("measure", R.string.measure_tool, R.string.measure_tool, io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Measure, ToolHues.crop, ToolCategory.Annotate);
 
     /** True when the tool works on the open file, so Home asks for one first (#539). */
     val needsFile: Boolean get() = this !in WITHOUT_FILE
@@ -441,7 +441,7 @@ private fun BarTool(tool: QuickTool?, width: androidx.compose.ui.unit.Dp) {
     val c = pdfColors
     // grows with a large font setting, as the bar does
     Column(Modifier.width(width).heightIn(min = BottomBarHeight), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
-        Icon(tool?.icon ?: LucideIcons.LayoutGrid, null, tint = c.icon, modifier = Modifier.size(24.dp))
+        Icon(tool?.icon ?: io.github.artcraftandroid.pdfcraft.ui.PdfIcons.MoreTools, null, tint = c.icon, modifier = Modifier.size(24.dp))
         Spacer(Modifier.height(6.dp))
         Text(
             stringResource(tool?.label ?: R.string.common_tool_more_tools), color = c.text, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2,

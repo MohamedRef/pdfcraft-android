@@ -80,7 +80,7 @@ fun FocusTimerPill(vm: AppViewModel, top: Dp, onOpen: () -> Unit, modifier: Modi
             .clickable(role = Role.Button, onClick = onOpen).semantics { contentDescription = label }.padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(LucideIcons.Clock, null, tint = if (t.onBreak) Color.White else c.icon, modifier = Modifier.size(16.dp))
+        Icon(LucideIcons.Timer, null, tint = if (t.onBreak) Color.White else c.icon, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
         Text(label, color = if (t.onBreak) Color.White else c.label, fontSize = 13.sp)
     }

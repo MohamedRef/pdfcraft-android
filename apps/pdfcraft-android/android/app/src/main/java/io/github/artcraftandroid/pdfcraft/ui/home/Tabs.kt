@@ -124,7 +124,7 @@ private fun OnThisDevice(vm: AppViewModel) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) { BarIcon(LucideIcons.ArrowLeft, stringResource(R.string.common_back), { vm.home.filesShowLocal = false }) }
             Text(stringResource(R.string.home_on_this_device), color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            BarIcon(LucideIcons.RotateCw, stringResource(R.string.home_refresh), { vm.home.scanLocal(force = true) })
+            BarIcon(LucideIcons.RefreshCw, stringResource(R.string.home_refresh), { vm.home.scanLocal(force = true) })
             Box {
                 BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.common_more_options), { menu = true })
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.surface) {

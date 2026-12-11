@@ -92,7 +92,7 @@ internal fun ScanSyncRow(vm: AppViewModel, onClick: () -> Unit) {
             .padding(horizontal = 15.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (tree != null && shelf.data.lastFailed == 0) LucideIcons.Cloud else LucideIcons.CloudUpload, null, tint = if (tree != null && shelf.data.lastFailed > 0) c.red else c.icon, modifier = Modifier.size(21.dp))
+        Icon(if (tree != null && shelf.data.lastFailed == 0) LucideIcons.CloudCheck else LucideIcons.CloudUpload, null, tint = if (tree != null && shelf.data.lastFailed > 0) c.red else c.icon, modifier = Modifier.size(21.dp))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(stringResource(R.string.scan_sync_title), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(detail, color = if (tree != null && shelf.data.lastFailed > 0) c.red else c.textSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

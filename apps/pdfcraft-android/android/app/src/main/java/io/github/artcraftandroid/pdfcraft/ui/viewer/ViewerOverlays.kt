@@ -450,7 +450,7 @@ private fun SelectionRow(vm: AppViewModel, a: SelectionAction, onClick: () -> Un
         SelectionAction.Find -> LucideIcons.Search to R.string.viewer_find_in_document
         SelectionAction.Share -> LucideIcons.Share2 to R.string.common_share
         SelectionAction.Replace -> LucideIcons.Replace to R.string.viewer_replace_text
-        SelectionAction.Insert -> LucideIcons.TextCursorInput to R.string.viewer_insert_text
+        SelectionAction.Insert -> LucideIcons.TextCursor to R.string.viewer_insert_text
         SelectionAction.EditText -> LucideIcons.FilePenLine to R.string.viewer_edit_text
         SelectionAction.Card -> LucideIcons.SwatchBook to R.string.cards_make
         SelectionAction.Cloze -> LucideIcons.SwatchBook to R.string.cards_make_cloze

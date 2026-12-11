@@ -12,7 +12,7 @@ import androidx.core.graphics.PathParser;
 
 /**
  * A Lucide line icon (ISC, Lucide Contributors; assets/icons/LICENSE-lucide.txt) for the scanner's
- * View screens (#829): the same 24-unit outlines, 2-unit stroke and round ends the rest of the app
+ * View screens (#829): the same 24-unit outlines, 1.6-unit stroke and round ends the rest of the app
  * draws through LucideIcons. Path data is copied from assets/icons by name.
  */
 final class LineIcon extends Drawable {
@@ -58,7 +58,11 @@ final class LineIcon extends Drawable {
       case "H": return "heading";
       case "✏": return "pencil-line";
       case "✐": return "signature";
-      case "✎": return "pen-line";
+      case "✎": return "file-markup";
+      case "◑": return "contrast";
+      case "☀": return "sun";
+      case "◇": return "details";
+      case "❖": return "batch-edit";
       case "▤": return "file-text";
       case "♧": return "share-2";
       case "⋮": return "ellipsis-vertical";
@@ -86,6 +90,13 @@ final class LineIcon extends Drawable {
       case "pencil-line": return new String[] {"M13 21h8", "m15 5 4 4", "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"};
       case "heading": return new String[] {"M6 12h12", "M6 20V4", "M18 20V4"};
       case "droplet": return new String[] {"M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"};
+      // The scanner's own icons in the same style, so no two of its tools share one (2026-12-11).
+      case "contrast": return new String[] {"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M12 3a9 9 0 0 1 0 18z", "M14 8h2.5", "M14 12h4", "M14 16h2.5"};
+      case "sun": return new String[] {"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0", "M12 2v2", "M12 20v2", "m4.93 4.93 1.41 1.41", "m17.66 17.66 1.41 1.41", "M2 12h2", "M20 12h2", "m6.34 17.66-1.41 1.41", "m19.07 4.93-1.41 1.41"};
+      case "details": return new String[] {"M12 3 21 12 12 21 3 12z", "M12 8v8", "M8 12h8"};
+      case "batch-edit": return new String[] {"M8 3h11a2 2 0 0 1 2 2v11", "M3 9a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "m8 11 1 2.2 2.2.8-2.2 1-1 2.2-1-2.2-2.2-1 2.2-.8z", "M13.5 17.5h1"};
+      case "file-markup": return new String[] {"M4 3h10l5 5v4", "M14 3v5h5", "M4 3v18h6", "m19.6 13.4 1 1a1.4 1.4 0 0 1 0 2L15.2 21.8l-3 .7.7-3 5.4-5.4a1.4 1.4 0 0 1 2 0z"};
+      case "whiteout": return new String[] {"M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", "M8 9h8a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z"};
       case "eraser": return new String[] {"M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21", "m5.082 11.09 8.828 8.828"};
       case "file-text": return new String[] {"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z", "M14 2v5a1 1 0 0 0 1 1h5", "M10 9H8", "M16 13H8", "M16 17H8"};
       case "file-plus-2": return new String[] {"M11.35 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v5.35", "M14 2v5a1 1 0 0 0 1 1h5", "M14 19h6", "M17 16v6"};
@@ -111,6 +122,10 @@ final class LineIcon extends Drawable {
       case "type": return new String[] {"M12 4v16", "M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2", "M9 20h6"};
       case "undo-2": return new String[] {"M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"};
       case "wand-sparkles": return new String[] {"m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72", "m14 7 3 3", "M5 6v4", "M19 14v4", "M10 2v2", "M7 8H3", "M21 16h-4", "M11 3H9"};
+      case "zap": return new String[] {"M15.914 4a 1.5 1.5 0 0 0 -2.474 -1.561l -9 9A 1.5 1.5 0 0 0 5.5 14h 4.002a .5 .5 0 0 1 .471 .666L 8.086 20a 1.5 1.5 0 0 0 2.475 1.56l 9 -9A 1.5 1.5 0 0 0 18.5 10h -3.997a .5 .5 0 0 1 -.472 -.667z"};
+      case "zap-off": return new String[] {"M10.768 5.111 13.44 2.44a 1.5 1.5 0 0 1 2.474 1.561l -1.633 4.625", "m18.889 13.232 .672 -.672A 1.5 1.5 0 0 0 18.5 10h -2.844", "m2 2 20 20", "m7.94 7.94 -3.5 3.499A 1.5 1.5 0 0 0 5.5 14h 4.002a .5 .5 0 0 1 .471 .666L 8.086 20a 1.5 1.5 0 0 0 2.475 1.56l 5.5 -5.5"};
+      case "folder-open": return new String[] {"m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"};
+      case "layout-grid": return new String[] {"M4 3H9A1 1 0 0 1 10 4V9A1 1 0 0 1 9 10H4A1 1 0 0 1 3 9V4A1 1 0 0 1 4 3Z", "M15 3H20A1 1 0 0 1 21 4V9A1 1 0 0 1 20 10H15A1 1 0 0 1 14 9V4A1 1 0 0 1 15 3Z", "M15 14H20A1 1 0 0 1 21 15V20A1 1 0 0 1 20 21H15A1 1 0 0 1 14 20V15A1 1 0 0 1 15 14Z", "M4 14H9A1 1 0 0 1 10 15V20A1 1 0 0 1 9 21H4A1 1 0 0 1 3 20V15A1 1 0 0 1 4 14Z"};
       case "x": return new String[] {"M18 6 6 18", "m6 6 12 12"};
       default: throw new IllegalArgumentException("No line icon " + name);
     }
@@ -127,7 +142,7 @@ final class LineIcon extends Drawable {
     scale.postTranslate(b.left + (b.width() - size) / 2f, b.top + (b.height() - size) / 2f);
     if (mirrored && getLayoutDirection() == LayoutDirection.RTL) scale.postScale(-1f, 1f, b.exactCenterX(), b.exactCenterY());
     path.transform(scale, drawn);
-    pen.setStrokeWidth(2f * unit);
+    pen.setStrokeWidth(1.6f * unit); // the app's ICON_STROKE (#1089)
     canvas.drawPath(drawn, pen);
   }
 

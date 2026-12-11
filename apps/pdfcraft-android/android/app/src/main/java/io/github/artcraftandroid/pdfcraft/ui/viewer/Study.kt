@@ -825,7 +825,7 @@ fun StudySheet(vm: AppViewModel, doc: OpenDocument) {
                 SheetRow(LucideIcons.Trash2, stringResource(R.string.study_remove_tape), { close(); vm.removeAllTape(doc) }, enabled = canEditDocument(doc))
             }
             SheetRow(LucideIcons.CircleHelp, stringResource(R.string.study_quiz_page), { close(); vm.startQuiz(doc, doc.viewer.currentPage) })
-            SheetRow(LucideIcons.ListChecks, stringResource(R.string.study_quiz_document), { close(); vm.startQuiz(doc, null) })
+            SheetRow(LucideIcons.GraduationCap, stringResource(R.string.study_quiz_document), { close(); vm.startQuiz(doc, null) })
             if (s.quiz != null) SheetRow(LucideIcons.X, stringResource(R.string.study_quiz_end), { close(); endQuiz(doc) })
             Spacer(Modifier.size(16.dp))
         }

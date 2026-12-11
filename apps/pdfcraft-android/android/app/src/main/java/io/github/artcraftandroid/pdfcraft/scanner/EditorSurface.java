@@ -1316,7 +1316,7 @@ final class EditorSurface {
     LinearLayout bar = line(0xff000000);
     layout.addView(bar, new LinearLayout.LayoutParams(-1, dp(56)));
     topButton(bar, "×", a.getString(R.string.scan_caption_cancel_adjustments), this::back, false);
-    String[] icons = {"◐", "☀", "◇"}, names = {a.getString(R.string.scan_caption_contrast), a.getString(R.string.scan_caption_brightness), a.getString(R.string.scan_caption_details)};
+    String[] icons = {"◑", "☀", "◇"}, names = {a.getString(R.string.scan_caption_contrast), a.getString(R.string.scan_caption_brightness), a.getString(R.string.scan_caption_details)};
     for (int i = 0; i < 3; i++) {
       final int k = i;
       TextView t =

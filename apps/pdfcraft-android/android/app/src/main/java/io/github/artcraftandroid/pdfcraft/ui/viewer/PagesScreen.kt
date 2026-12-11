@@ -338,12 +338,12 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
     if (moreMenu) {
         PdfSheet(onDismiss = { moreMenu = false }, dim = true) {
             SheetTitle(stringResource(R.string.pages_more))
-            SheetRow(LucideIcons.FileOutput, stringResource(R.string.pages_extract), { moreMenu = false; vm.tools.extractPages(doc, picked) }, enabled = picked.isNotEmpty())
+            SheetRow(LucideIcons.FileUp, stringResource(R.string.pages_extract), { moreMenu = false; vm.tools.extractPages(doc, picked) }, enabled = picked.isNotEmpty())
             val assemble = doc.info.allowsAssembly
             SheetRow(LucideIcons.Replace, stringResource(R.string.pages_replace_with), { moreMenu = false; vm.docTools.pickReplaceFile(doc, picked) }, enabled = assemble && picked.isNotEmpty())
             SheetRow(LucideIcons.ArrowUpDown, stringResource(R.string.pages_reverse_order), { moreMenu = false; vm.docTools.reversePages(doc, picked) }, enabled = assemble && doc.pageCount > 1)
             SheetRow(LucideIcons.Tag, stringResource(R.string.pages_labels), { moreMenu = false; labelsOpen = true }, enabled = assemble)
-            SheetRow(LucideIcons.Scissors, stringResource(R.string.pages_split), { moreMenu = false; vm.docTools.splitOpen = true }, enabled = doc.pageCount > 1)
+            SheetRow(LucideIcons.Split, stringResource(R.string.pages_split), { moreMenu = false; vm.docTools.splitOpen = true }, enabled = doc.pageCount > 1)
             Spacer(Modifier.height(12.dp))
         }
     }
@@ -382,7 +382,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
             }
             io.github.artcraftandroid.pdfcraft.ui.SheetDivider()
             SheetRow(LucideIcons.File, stringResource(R.string.pages_blank_page), { insertMenu = false; vm.runTool(doc, "page_insert_blank", mapOf("at" to at)) })
-            SheetRow(LucideIcons.BookOpen, stringResource(R.string.notebook_template_page), { insertMenu = false; templateAt = at })
+            SheetRow(LucideIcons.LayoutTemplate, stringResource(R.string.notebook_template_page), { insertMenu = false; templateAt = at })
             SheetRow(LucideIcons.FileStack, stringResource(R.string.pages_from_file), { insertMenu = false; vm.pickInsertFile(doc, at) })
             SheetRow(LucideIcons.Camera, stringResource(R.string.pages_from_scan), { insertMenu = false; vm.insertScanAt = doc to at; vm.startScan() })
             if (first != null && first == last) {
@@ -443,7 +443,7 @@ internal enum class OrganizeBarItem(val icon: ImageVector, val label: Int) {
     More(LucideIcons.Ellipsis, R.string.pages_more),
     EditPdf(LucideIcons.FilePenLine, R.string.common_tool_edit_pdf),
     Crop(LucideIcons.Crop, R.string.common_tool_crop),
-    Split(LucideIcons.Scissors, R.string.pages_split_short),
+    Split(LucideIcons.Split, R.string.pages_split_short),
 }
 
 /** The bar while exporting pages as pictures, while organizing, or else (Edit PDF, Crop, Split). */
