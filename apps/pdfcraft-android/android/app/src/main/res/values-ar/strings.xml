@@ -407,7 +407,7 @@
     <string name="pages_select_action">تحديد</string>
     <string name="pages_select_all">تحديد الكل</string>
     <string name="pages_select_none">إلغاء التحديد</string>
-    <string name="pages_drag_hint">اضغط مطولًا على صفحة واسحبها لنقلها</string>
+    <string name="pages_drag_hint">اضغط مطولًا على صفحة واسحبها لنقلها. حدّد عدة صفحات ثم اضغط مطولًا على إحداها لنقلها معًا</string>
     <plurals name="pages_deleted">
         <item quantity="zero">لم تُحذف أي صفحة</item>
         <item quantity="one">حُذفت صفحة واحدة</item>

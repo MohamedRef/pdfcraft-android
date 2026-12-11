@@ -9,7 +9,25 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,7 +97,8 @@ import kotlinx.coroutines.withContext
 /**
  * Pages: the document's pages as a grid (two across upright, four sideways). Viewing, a tap goes
  * to the page. Organizing, pages are picked with their check boxes and turned, deleted,
- * extracted or added to, and moved by holding and dragging.
+ * extracted or added to, and moved by holding and dragging: one page, or every selected page when
+ * the held one is selected, with a marker in the gap they would drop into (#1099).
  */
 @Composable
 fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
@@ -108,9 +127,16 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
             thumbs.keys.filter { it !in window }.forEach { thumbs.remove(it) }
         }
     }
-    // dragging a page: its index and where it would drop
-    var dragFrom by remember { mutableStateOf<Int?>(null) }
-    var dragTo by remember { mutableStateOf<Int?>(null) }
+    // #1099 moving pages: the ones lifted (with their pictures), the finger in the grid's own
+    // coordinates, and the gap they would drop into. Cards are where each page's card is on screen.
+    var lifted by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var liftedThumbs by remember { mutableStateOf<List<ImageBitmap?>>(emptyList()) }
+    var finger by remember { mutableStateOf(Offset.Zero) }
+    var mark by remember { mutableStateOf<DropMark?>(null) }
+    val cards = remember(doc.info.generation) { HashMap<Int, Rect>() } // on the screen (root coordinates)
+    var gridOrigin by remember { mutableStateOf(Offset.Zero) }
+    var gridSize by remember { mutableStateOf(IntSize.Zero) }
+    val haptics = LocalHapticFeedback.current
     val exporting = vm.tools.imageExport
     fun close() {
         vm.tools.organizing = false
@@ -137,7 +163,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
     }
     // holding and dragging moves pages, which nothing on screen shows: said the first few times (#199)
     LaunchedEffect(Unit) {
-        if (exporting == null && doc.info.allowsAssembly && doc.pageCount > 1 && vm.settings.toolPrefs.takeToolHint("pages.drag")) vm.tell(text(R.string.pages_drag_hint))
+        if (exporting == null && doc.info.allowsAssembly && doc.pageCount > 1 && vm.settings.toolPrefs.takeToolHint("pages.drag.several")) vm.tell(text(R.string.pages_drag_hint))
     }
     // organizing starts with the page being read ticked, as the reference's does
     LaunchedEffect(organizing) { if (organizing && selected.isEmpty()) selected[doc.viewer.currentPage] = true }
@@ -188,13 +214,100 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
         }
         // the reference's grid: two 136 x 162 dp cards across (four sideways), 24 dp apart, each
         // holding its page fitted into 100 x 116 dp, with the page number under it
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        val density = LocalDensity.current
+        // the cards on screen now, in the grid's coordinates
+        fun visibleCards(): Map<Int, Rect> {
+            val shown = grid.layoutInfo.visibleItemsInfo.mapTo(HashSet()) { it.index }
+            return cards.filterKeys { it in shown }.mapValues { (_, r) -> r.translate(-gridOrigin) }
+        }
+        // the marker goes where the finger is; a tick as it steps to another gap
+        fun aim(at: Offset) {
+            finger = at
+            val next = PageDrag.dropAt(visibleCards(), at)
+            if (mark != null && next != null && next.slot != mark?.slot) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            mark = next
+        }
+        // while pages are lifted the grid scrolls by itself with the finger near its top or bottom,
+        // and the marker follows whatever is under the finger then
+        var scrolled by remember { mutableStateOf(false) }
+        LaunchedEffect(lifted.isNotEmpty()) {
+            if (lifted.isEmpty()) return@LaunchedEffect
+            val edge = with(density) { 72.dp.toPx() }
+            val fastest = with(density) { 18.dp.toPx() }
+            while (true) {
+                withFrameNanos { }
+                val step = PageDrag.edgeStep(finger.y, gridSize.height.toFloat(), edge, fastest)
+                if (step != 0f && grid.scrollBy(step) != 0f) scrolled = true
+                aim(finger)
+            }
+        }
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            Modifier.weight(1f).fillMaxWidth()
+                .onGloballyPositioned {
+                    gridOrigin = it.positionInRoot()
+                    gridSize = it.size
+                }
+                .then(
+                    if (canDrag) {
+                        Modifier.pointerInput(organizing, doc.info.generation) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                // a scroll before the hold ends cancels it, so the grid still scrolls
+                                val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                                val at = held.position
+                                val page = visibleCards().entries.firstOrNull { it.value.contains(at) }?.key ?: return@awaitEachGesture
+                                // holding a selected page lifts every selected page with it
+                                val group = if (organizing && selected[page] == true) selected.filterValues { it }.keys.sorted() else listOf(page)
+                                held.consume()
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val started = android.os.SystemClock.uptimeMillis()
+                                scrolled = false
+                                liftedThumbs = (listOf(page) + group.filter { it != page }).take(3).map { thumbs[it] }
+                                mark = null
+                                aim(at)
+                                lifted = group
+                                var dropped = false
+                                while (true) {
+                                    // first in line, so neither the grid scrolls nor the card takes it for a tap
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    event.changes.forEach { it.consume() }
+                                    if (!change.pressed) {
+                                        dropped = true
+                                        break
+                                    }
+                                    aim(change.position)
+                                }
+                                val slot = mark?.slot
+                                lifted = emptyList()
+                                liftedThumbs = emptyList()
+                                mark = null
+                                val to = if (dropped && slot != null) PageDrag.moveTo(group, slot, doc.pageCount) else null
+                                PageDrag.logMoved(group, slot ?: -1, doc.pageCount, android.os.SystemClock.uptimeMillis() - started, scrolled, moved = to != null)
+                                if (to != null) {
+                                    vm.runTool(doc, "page_move", mapOf("pages" to group.map { it + 1 }, "to" to to))
+                                    // the picked pages stay picked, where they are now
+                                    if (organizing) {
+                                        val was = selected.filterValues { it }.keys
+                                        val order = PageDrag.moved((0 until doc.pageCount).toList(), group, to - 1)
+                                        selected.clear()
+                                        order.forEachIndexed { k, from -> if (from in was) selected[k] = true }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
             val side = if (landscape) 54.dp else 24.dp
             val gap = if (landscape) 22.dp else 24.dp
             val cardW = minOf(136.dp, (maxWidth - side * 2 - gap * (columns - 1)) / columns)
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
                 state = grid,
+                userScrollEnabled = lifted.isEmpty(),
                 contentPadding = PaddingValues(start = side, end = side, top = 12.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -211,50 +324,14 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                     }
                     val isSel = selected[i] == true
                     val isCurrent = !organizing && i == doc.viewer.currentPage
-                    val highlighted = isSel || isCurrent || dragTo == i && dragFrom != i
+                    val highlighted = isSel || isCurrent
                     val pageLabel = stringResource(R.string.pages_page, i + 1)
                     Column(
                         Modifier
-                            .graphicsLayer { alpha = if (dragFrom == i) 0.4f else 1f }
-                            .then(
-                                // holding a page and dragging it moves it, in either mode
-                                if (canDrag) {
-                                    Modifier.pointerInput(i, doc.info.generation) {
-                                        detectDragGesturesAfterLongPress(
-                                            onDragStart = {
-                                                dragFrom = i
-                                                dragTo = i
-                                            },
-                                            onDragEnd = {
-                                                val from = dragFrom
-                                                val to = dragTo
-                                                dragFrom = null
-                                                dragTo = null
-                                                if (from != null && to != null && to != from) {
-                                                    // engine positions count before the move: dropping after a later page lands one further on
-                                                    val target = if (to > from) to + 2 else to + 1
-                                                    vm.runTool(doc, "page_move", mapOf("pages" to listOf(from + 1), "to" to target))
-                                                }
-                                            },
-                                            onDragCancel = {
-                                                dragFrom = null
-                                                dragTo = null
-                                            },
-                                        ) { change, _ ->
-                                            change.consume()
-                                            val pos = change.position
-                                            val info = grid.layoutInfo
-                                            val me = info.visibleItemsInfo.firstOrNull { it.index == i } ?: return@detectDragGesturesAfterLongPress
-                                            val x = me.offset.x + pos.x
-                                            val y = me.offset.y + pos.y
-                                            info.visibleItemsInfo.firstOrNull { it.offset.x <= x && x <= it.offset.x + it.size.width && it.offset.y <= y && y <= it.offset.y + it.size.height }
-                                                ?.let { dragTo = it.index }
-                                        }
-                                    }
-                                } else {
-                                    Modifier
-                                },
-                            )
+                            .graphicsLayer { alpha = if (i in lifted) 0.35f else 1f }
+                            .onGloballyPositioned {
+                                cards[i] = Rect(it.positionInRoot(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))
+                            }
                             .clickable {
                                 if (organizing) {
                                     selected[i] = !isSel
@@ -291,6 +368,59 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                         Spacer(Modifier.height(8.dp))
                         Text(if (customLabels) p.label.ifEmpty { "${i + 1}" } else "${i + 1}", color = c.icon, maxLines = 1, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 17.sp)
                         Spacer(Modifier.height(12.dp))
+                    }
+                }
+            }
+            // #1099 the marker: a bar in the gap the lifted pages would drop into, as tall as a card
+            val shownMark = mark
+            if (lifted.isNotEmpty() && shownMark != null) {
+                val accent = c.toolAccent
+                Canvas(Modifier.fillMaxSize()) {
+                    val shown = visibleCards()
+                    val card = shown[shownMark.index] ?: return@Canvas
+                    val half = gap.toPx() / 2
+                    val beside = shown[if (shownMark.after) shownMark.index + 1 else shownMark.index - 1]?.takeIf { it.top == card.top }
+                    val x = when {
+                        shownMark.after && beside != null -> (card.right + beside.left) / 2
+                        shownMark.after -> card.right + half
+                        beside != null -> (beside.right + card.left) / 2
+                        else -> card.left - half
+                    }
+                    val bar = 4.dp.toPx()
+                    val top = card.top - 4.dp.toPx()
+                    val bottom = card.top + 162.dp.toPx() + 4.dp.toPx()
+                    drawRoundRect(accent, Offset(x - bar / 2, top), androidx.compose.ui.geometry.Size(bar, bottom - top), CornerRadius(bar / 2))
+                    drawCircle(accent, 5.dp.toPx(), Offset(x, top))
+                    drawCircle(accent, 5.dp.toPx(), Offset(x, bottom))
+                }
+            }
+            // the lifted pages follow the finger as a small stack, with their count when more than one,
+            // just above it so the finger and the marker stay in sight
+            if (lifted.isNotEmpty()) {
+                val w = 84.dp
+                val h = 100.dp
+                Box(
+                    Modifier.offset {
+                        IntOffset((finger.x - w.toPx() / 2).toInt(), (finger.y - h.toPx() - 28.dp.toPx()).toInt())
+                    }.size(w + 16.dp, h + 16.dp),
+                ) {
+                    liftedThumbs.indices.reversed().forEach { k ->
+                        val shift = (k * 6).dp
+                        Box(
+                            Modifier.offset(shift, shift).size(w, h).shadow(6.dp, RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(4.dp)).background(Color.White)
+                                .border(if (k == 0) 2.dp else 1.dp, if (k == 0) c.toolAccent else c.divider, RoundedCornerShape(4.dp)),
+                        ) {
+                            liftedThumbs[k]?.let { Image(it, null, modifier = Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit) }
+                        }
+                    }
+                    if (lifted.size > 1) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).size(26.dp).clip(CircleShape).background(c.toolAccent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("${lifted.size}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
