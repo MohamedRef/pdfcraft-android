@@ -111,6 +111,9 @@ class OpenDocument(
     /** Whether the "not in your files" notice was closed for this visit. */
     var onlyInAppNoticeClosed by mutableStateOf(false)
 
+    /** Whether that notice was shown for an earlier file, so it stays hidden for this one (#1079). */
+    var onlyInAppNoticeSeenBefore = false
+
     /** The links of each page (0-based), refreshed when the document changes. */
     var links by mutableStateOf<Map<Int, List<io.github.artcraftandroid.pdfcraft.core.LinkInfo>>>(emptyMap())
     /** Only visible page links are loaded; the initial open never scans every page. */

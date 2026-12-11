@@ -42,10 +42,29 @@ internal data class ApkUpdate(
     val notes: String,
     val size: Long,
     val sha256: String,
+    val abi: ReleaseAbi = ReleaseAbi.ARM64,
 ) {
-    // Gradle's single-ABI code: multiply the base by 10, append 2 for arm64-v8a.
-    val apkVersionCode: Long get() = versionBase * 10L + 2L
+    // Gradle's single-ABI code: multiply the base by 10, append the ABI's digit.
+    val apkVersionCode: Long get() = versionBase * 10L + abi.digit
 }
+
+/**
+ * The ABIs a release publishes an APK for (#1090): the last digit of a single-ABI build's
+ * versionCode (app/build.gradle.kts), the APK folder of its native engine, and the release asset's
+ * name. arm64-v8a is the main APK, `pdfcraft-android-<version>.apk`, the only name updaters before
+ * #1090 accept; the experimental 32-bit armeabi-v7a APK is `pdfcraft-android-<version>-armeabi-v7a.apk`.
+ */
+internal enum class ReleaseAbi(val digit: Long, val folder: String, val assetSuffix: String) {
+    ARMV7(1L, "armeabi-v7a", "-armeabi-v7a"),
+    ARM64(2L, "arm64-v8a", ""),
+}
+
+/** The release ABI of an installed build, from its versionCode; null for a build releases don't publish. */
+internal fun releaseAbi(installedVersionCode: Long): ReleaseAbi? =
+    if (installedVersionCode <= 0L) null else ReleaseAbi.entries.firstOrNull { it.digit == installedVersionCode % 10L }
+
+/** The release asset name of [version]'s APK for [abi]. */
+internal fun releaseApkName(version: String, abi: ReleaseAbi): String = "pdfcraft-android-$version${abi.assetSuffix}.apk"
 
 internal fun updateVersionBase(version: String): Long? {
     val match = Regex("""(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z-]+?(\.(\d+))?)?""")
@@ -94,19 +113,20 @@ internal fun releaseSha256(digest: String?): String? {
 }
 
 /**
- * Published release APKs are single-ABI arm64-v8a builds, whose versionCode ends in 2. A build for
- * another ABI (1, 3) or a multi-ABI build (0), such as one made with -Ppdfcraft.abis, must not be
- * offered them: the same version would look newer, and installing it fails or switches ABI (#110).
+ * Published release APKs are single-ABI builds: arm64-v8a, whose versionCode ends in 2, and since
+ * #1090 an experimental armeabi-v7a one ending in 1. Each install is offered only its own ABI's
+ * APK. A build for another ABI (x86_64, 3) or a multi-ABI build (0), such as one made with
+ * -Ppdfcraft.abis, gets none: the same version would look newer, and installing it fails or
+ * switches ABI (#110).
  */
-internal fun receivesGitHubApkUpdates(installedVersionCode: Long): Boolean =
-    installedVersionCode > 0L && installedVersionCode % 10L == 2L
+internal fun receivesGitHubApkUpdates(installedVersionCode: Long): Boolean = releaseAbi(installedVersionCode) != null
 
 /** Compare version bases, not raw codes, so the ABI digit never makes a release look newer. */
 internal fun isUpdateFor(releaseBase: Long, installedVersionCode: Long): Boolean =
     receivesGitHubApkUpdates(installedVersionCode) && releaseBase > installedVersionCode / 10L
 
 internal fun parseUpdates(json: String, installedVersionCode: Long): List<ApkUpdate> {
-    if (!receivesGitHubApkUpdates(installedVersionCode)) return emptyList()
+    val abi = releaseAbi(installedVersionCode) ?: return emptyList()
     val releases = JSONArray(json)
     val candidates = mutableListOf<ApkUpdate>()
     for (i in 0 until releases.length()) {
@@ -120,7 +140,7 @@ internal fun parseUpdates(json: String, installedVersionCode: Long): List<ApkUpd
         for (j in 0 until assets.length()) {
             val asset = assets.optJSONObject(j) ?: continue
             val name = asset.optString("name")
-            if (name != "pdfcraft-android-$version.apk") continue
+            if (name != releaseApkName(version, abi)) continue
             if (!Regex("""pdfcraft-android-[0-9][0-9A-Za-z.\-]*\.apk""").matches(name)) continue
             val url = asset.optString("browser_download_url")
             // An asset path must belong to the advertised release tag and have the exact filename.
@@ -130,7 +150,7 @@ internal fun parseUpdates(json: String, installedVersionCode: Long): List<ApkUpd
             if (size <= 0 || size > MAX_APK_BYTES) continue
             candidates += ApkUpdate(
                 version, updateChannel(version, release.optBoolean("prerelease", false)), base, name, url,
-                release.optString("published_at"), release.optString("body"), size, sha256,
+                release.optString("published_at"), release.optString("body"), size, sha256, abi,
             )
         }
     }
@@ -202,8 +222,8 @@ internal fun verifyDownloadedApk(context: Context, apk: File, update: ApkUpdate)
     val minSdk = archive.applicationInfo?.minSdkVersion ?: 0
     if (minSdk > Build.VERSION.SDK_INT) throw UpdateException(R.string.updater_err_android_version, "This APK requires a newer Android version.")
     ZipFile(apk).use { zip ->
-        if (zip.getEntry("lib/arm64-v8a/libpdfcraft_android.so") == null) {
-            throw UpdateException(R.string.updater_err_abi, "The APK is missing PdfCraft's ARM64 native engine.")
+        if (zip.getEntry("lib/${update.abi.folder}/libpdfcraft_android.so") == null) {
+            throw UpdateException(R.string.updater_err_abi, "The APK is missing PdfCraft's ${update.abi.folder} native engine.")
         }
     }
 }
@@ -275,7 +295,7 @@ internal suspend fun downloadAndVerifyApk(
     val dir = apkUpdateDirectory(context)
     if (!dir.isDirectory && !dir.mkdirs()) throw UpdateException(R.string.updater_err_storage, "Cannot create the update download folder.")
     if (update.size !in 1..MAX_APK_BYTES ||
-        update.assetName != "pdfcraft-android-${update.version}.apk" ||
+        update.assetName != releaseApkName(update.version, update.abi) ||
         !Regex("""pdfcraft-android-[0-9][0-9A-Za-z.\-]*\.apk""").matches(update.assetName)
     ) throw UpdateException(R.string.updater_err_untrusted, "Untrusted update metadata.")
 

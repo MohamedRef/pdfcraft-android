@@ -102,6 +102,20 @@ class WorkflowGateTests(unittest.TestCase):
         self.assertIn('tag="v$version"', text)
         self.assertIn('apk="dist/pdfcraft-android-$version.apk"', text)
 
+    def test_experimental_32bit_apk_is_built_verified_and_published(self):
+        # Issue #1090: an armeabi-v7a APK next to the arm64 one, its own asset name (the updaters
+        # before #1090 take only pdfcraft-android-<version>.apk) and build number base*10+1.
+        text = (WORKFLOWS / "android-update.yml").read_text()
+        sign = text[text.index("\n  signed-apk:"):text.index("\n  publish-release:")]
+        self.assertIn('-Ppdfcraft.abis=armeabi-v7a', sign)
+        self.assertIn('dist/pdfcraft-android-$version-armeabi-v7a.apk', sign)
+        self.assertIn("native-code: '$abi'", sign)
+        publish = text[text.index("\n  publish-release:"):]
+        self.assertIn('apk32="dist/pdfcraft-android-$version-armeabi-v7a.apk"', publish)
+        self.assertIn('sha256sum -c "$apk32.sha256"', publish)
+        self.assertIn('test "$build32" = "$((base_code * 10 + 1))"', publish)
+        self.assertIn('"$apk" "$apk.sha256" "$apk32" "$apk32.sha256"', publish)
+
     def test_no_workflow_runs_on_pushed_tags(self):
         import re
         for name, text in workflow_texts().items():

@@ -1771,7 +1771,7 @@
     <string name="updater_title">App updates</string>
     <string name="updater_description">Download updates from published GitHub Releases. Interrupted downloads can resume.</string>
     <string name="updater_no_updates">You\'re up to date.</string>
-    <string name="updater_other_build">In-app updates are only for the official release for ARM64 devices. Update this copy from where you installed it.</string>
+    <string name="updater_other_build">In-app updates are only for the official release APKs (ARM64, and the experimental 32-bit ARM one). Update this copy from where you installed it.</string>
     <string name="updater_check_error">Unable to check GitHub Releases. Check your connection and retry.</string>
     <string name="updater_checking">Checking for updates…</string>
     <string name="updater_check">Check for updates</string>

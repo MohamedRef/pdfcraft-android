@@ -255,7 +255,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   signed-apk:
-    name: Build and verify signed ARM64 APK
+    name: Build and verify signed ARM64 and experimental 32-bit ARM APKs
     # One-time owner-approved 2026.12.11 (2026120112) release on the exact squash-merge commit.
     # Keep manual dispatch for all other batches; normal main pushes never sign.
     if: >-
@@ -343,6 +343,19 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/dist"
           bash "$GITHUB_WORKSPACE/scripts/gradle_with_network_retries.sh" ./gradlew assembleRelease "-Ppdfcraft.abis=arm64-v8a" --no-daemon --stacktrace
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/pdfcraft-android-$version.apk"
+      # Experimental 32-bit ARM APK (#1090) for phones running a 32-bit Android: its own asset, versionCode
+      # base*10+1, offered by the updater only to installs of the same ABI. arm64 stays the main APK.
+      - name: Build signed experimental armeabi-v7a APK
+        working-directory: apps/pdfcraft-android/android
+        env:
+          PDFCRAFT_KEYSTORE_PASSWORD: ${{ secrets.PDFCRAFT_KEYSTORE_PASSWORD }}
+          PDFCRAFT_KEY_ALIAS: ${{ secrets.PDFCRAFT_KEY_ALIAS }}
+          PDFCRAFT_KEY_PASSWORD: ${{ secrets.PDFCRAFT_KEY_PASSWORD }}
+        run: |
+          version="$(sed -n 's/^pdfcraft\.version=//p' gradle.properties)"
+          rustup target add armv7-linux-androideabi
+          bash "$GITHUB_WORKSPACE/scripts/gradle_with_network_retries.sh" ./gradlew assembleRelease "-Ppdfcraft.abis=armeabi-v7a" --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/pdfcraft-android-$version-armeabi-v7a.apk"
       - name: Verify release APK matches validated signing certificate and app ID
         run: |
           tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)"
@@ -360,19 +373,28 @@ jobs:
             python3 scripts/verify_android_apk_certificate.py "$RUNNER_TEMP/certs.txt"
             "$aapt" dump badging "$apk" | grep -q "name='io.github.mohamedref.pdfcraft'" || { echo '::error::Wrong application ID'; exit 1; }
             "$aapt" dump badging "$apk" | grep -q "versionCode='[1-9][0-9]*'" || { echo '::error::Invalid version code'; exit 1; }
+            # Each APK holds exactly its own ABI's native code, and its versionCode ends in that ABI's digit.
+            case "$apk" in
+              *-armeabi-v7a.apk) abi=armeabi-v7a; digit=1 ;;
+              *) abi=arm64-v8a; digit=2 ;;
+            esac
+            badging="$("$aapt" dump badging "$apk")"
+            grep -qx "native-code: '$abi'" <<< "$badging" || { echo "::error::$apk must hold only $abi native code"; exit 1; }
+            grep -q "versionCode='[1-9][0-9]*$digit'" <<< "$badging" || { echo "::error::$apk versionCode must end in $digit"; exit 1; }
           done
+          test "$(find dist -maxdepth 1 -name '*.apk' -type f | wc -l)" = 2 || { echo '::error::Expected the arm64-v8a and armeabi-v7a APKs'; exit 1; }
       - name: Produce checksum and publish build summary
         run: |
           set -euo pipefail
-          apk="$(find dist -maxdepth 1 -name '*.apk' -type f -print -quit)"
-          test -n "$apk"
-          sha256sum "$apk" > "$apk.sha256"
-          {
-            echo '## Verified Android release artifact'
-            echo "- APK: $(basename "$apk")"
-            echo "- SHA-256: $(cut -d' ' -f1 "$apk.sha256")"
-            echo "- Signing: owner PKCS12 identity and ARM64 package verified"
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo '## Verified Android release artifacts' >> "$GITHUB_STEP_SUMMARY"
+          for apk in dist/*.apk; do
+            sha256sum "$apk" > "$apk.sha256"
+            {
+              echo "- APK: $(basename "$apk")"
+              echo "  - SHA-256: $(cut -d' ' -f1 "$apk.sha256")"
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "- Signing: owner PKCS12 identity, arm64-v8a and armeabi-v7a packages verified" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload verified signed APK and checksum
         uses: actions/upload-artifact@v7
         with:
@@ -437,6 +459,18 @@ jobs:
           test "$package_name" = io.github.mohamedref.pdfcraft
           test "$version_name" = "$version"
           test "$build" = "$expected_build"
+          # The experimental 32-bit ARM APK (#1090): same checks, its own build number (base*10+1).
+          apk32="dist/pdfcraft-android-$version-armeabi-v7a.apk"
+          test -s "$apk32" && test -s "$apk32.sha256"
+          sha256sum -c "$apk32.sha256"
+          "${tools}apksigner" verify --print-certs "$apk32" > "$RUNNER_TEMP/apk32-signer.txt"
+          python3 scripts/verify_android_apk_certificate.py "$RUNNER_TEMP/apk32-signer.txt"
+          badging32="$("${tools}aapt" dump badging "$apk32")"
+          build32="$(awk -F"'" '/^package:/ {print $4; exit}' <<< "$badging32")"
+          test "$(awk -F"'" '/^package:/ {print $2; exit}' <<< "$badging32")" = io.github.mohamedref.pdfcraft
+          test "$(awk -F"'" '/^package:/ {print $6; exit}' <<< "$badging32")" = "$version"
+          test "$build32" = "$((base_code * 10 + 1))"
+          grep -qx "native-code: 'armeabi-v7a'" <<< "$badging32"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Existing $tag is immutable; no duplicate release or replaced APK." >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -453,10 +487,12 @@ jobs:
           {
             echo
             echo '## Source and verification'
-            echo "- Version: $version ($build) (arm64-v8a)."
+            echo "- Version: $version ($build) (arm64-v8a), \`$(basename "$apk")\`."
+            echo "- Experimental 32-bit ARM: $version ($build32) (armeabi-v7a), \`$(basename "$apk32")\`, for phones that can't install the arm64 APK."
             echo "- Source: https://github.com/$GH_REPO/commit/$GITHUB_SHA."
             echo "- CI: [run $GITHUB_RUN_ID](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID), Rust, Android JVM and signed APK verification."
-            echo "- SHA-256: $(cut -d' ' -f1 "$apk.sha256")."
+            echo "- SHA-256 (arm64-v8a): $(cut -d' ' -f1 "$apk.sha256")."
+            echo "- SHA-256 (armeabi-v7a): $(cut -d' ' -f1 "$apk32.sha256")."
           } >> "$notes_file"
           generated="$RUNNER_TEMP/pdfcraft-generated-pr-notes.md"
           gh api -X POST "repos/$GH_REPO/releases/generate-notes" \
@@ -491,10 +527,12 @@ jobs:
           args=()
           if [[ "$version" == *-* || "${channel:-beta}" != stable ]]; then args+=(--prerelease); fi
           gh release create "$tag" --verify-tag --title "$release_title" \
-            --notes-file "$notes_file" "${args[@]}" "$apk" "$apk.sha256"
+            --notes-file "$notes_file" "${args[@]}" "$apk" "$apk.sha256" "$apk32" "$apk32.sha256"
           {
             echo "## Published PdfCraft $version ($build)"
             echo "- Signed ARM64 APK: $(basename "$apk")"
             echo "- SHA-256 sidecar: $(basename "$apk.sha256")"
+            echo "- Signed experimental armeabi-v7a APK: $(basename "$apk32") ($build32)"
+            echo "- SHA-256 sidecar: $(basename "$apk32.sha256")"
             echo "- [Public release](https://github.com/$GH_REPO/releases/tag/$tag)"
           } >> "$GITHUB_STEP_SUMMARY"
