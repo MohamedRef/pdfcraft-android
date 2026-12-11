@@ -499,7 +499,7 @@ final class PageInk {
             });
         }
         if(!signing){
-            row.tool("eraser",0,a.getString(R.string.scan_caption_whiteout),()->{tool[0]=TOOL_ERASE;use[0].run();});
+            row.tool("whiteout",0,a.getString(R.string.scan_caption_whiteout),()->{tool[0]=TOOL_ERASE;use[0].run();});
             // Remove marks (#864): rubs away your own marks, where the eraser paints over the scan
             row.tool("brush-cleaning",0,a.getString(R.string.scan_markup_remove),()->{
                 tool[0]=TOOL_REMOVE;use[0].run();

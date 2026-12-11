@@ -1,5 +1,6 @@
 # Release dry run: a manual run (Actions › Release dry run › Run workflow) builds the arm64-v8a APK
-# at the version in gradle.properties, signed with the debug key, and keeps it as the run's artifact.
+# and the experimental armeabi-v7a one (#1090) at the version in gradle.properties, signed with the
+# debug key, and keeps them as the run's artifact.
 # It holds no signing secrets and releases nothing.
 #
 # Publishing has exactly one route: android-update.yml (signed-apk, then publish-release). That route
@@ -73,6 +74,10 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/dist"
           ./gradlew assembleRelease "-Ppdfcraft.abis=arm64-v8a" --no-daemon
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/pdfcraft-android-$VERSION-dry-run-debug-signed.apk"
+          # the experimental 32-bit ARM APK the release publishes too (#1090)
+          rustup target add armv7-linux-androideabi
+          ./gradlew assembleRelease "-Ppdfcraft.abis=armeabi-v7a" --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/pdfcraft-android-$VERSION-armeabi-v7a-dry-run-debug-signed.apk"
 
       - name: APK
         run: |

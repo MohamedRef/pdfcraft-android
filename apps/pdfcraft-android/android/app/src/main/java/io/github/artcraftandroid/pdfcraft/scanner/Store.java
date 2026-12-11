@@ -21,6 +21,36 @@ final class Store extends SQLiteOpenHelper {
     photos.mkdirs();
   }
 
+  /**
+   * Every Store opens the same file, and the scanner tab, its thumbnails and the scanner make their
+   * own. SQLiteOpenHelper only locks within one instance: on a fresh install two instances opening
+   * at once both read version 0 and the second onCreate failed on "table docs already exists". One
+   * lock across instances lets the second see the finished database (#1093).
+   */
+  private static final Object OPEN_LOCK = new Object();
+  /** Once this instance holds its connection, later calls skip the shared lock. */
+  private volatile boolean opened;
+
+  @Override
+  public SQLiteDatabase getWritableDatabase() {
+    if (opened) return super.getWritableDatabase();
+    synchronized (OPEN_LOCK) {
+      SQLiteDatabase db = super.getWritableDatabase();
+      opened = true;
+      return db;
+    }
+  }
+
+  @Override
+  public SQLiteDatabase getReadableDatabase() {
+    if (opened) return super.getReadableDatabase();
+    synchronized (OPEN_LOCK) {
+      SQLiteDatabase db = super.getReadableDatabase();
+      opened = true;
+      return db;
+    }
+  }
+
   public void onConfigure(SQLiteDatabase db) {
     db.setForeignKeyConstraintsEnabled(true);
   }
@@ -174,13 +204,28 @@ final class Store extends SQLiteOpenHelper {
   }
 
   private List<Page> pages(long doc, boolean firstOnly) {
+    return pagesWhere("doc=? ORDER BY ord,id" + (firstOnly ? " LIMIT 1" : ""), new String[] {"" + doc});
+  }
+
+  /** The pages with these ids, by id; a page that is gone is left out. */
+  Map<Long, Page> pagesById(Collection<Long> ids) {
+    HashMap<Long, Page> out = new HashMap<>();
+    if (ids.isEmpty()) return out;
+    StringBuilder where = new StringBuilder("id IN (");
+    int i = 0;
+    for (long id : ids) where.append(i++ == 0 ? "" : ",").append(id);
+    for (Page p : pagesWhere(where.append(")").toString(), null)) out.put(p.id, p);
+    return out;
+  }
+
+  private List<Page> pagesWhere(String where, String[] args) {
     ArrayList<Page> out = new ArrayList<>();
     try (Cursor c =
         getReadableDatabase()
             .rawQuery(
                 "SELECT id,doc,file,ord,turns,filter,corners,ocr,brightness,contrast,sharpness,ink,ocr_layout,gallery_pending,curved_crop,batch_render,look_options,title"
-                    + " FROM pages WHERE doc=? ORDER BY ord,id" + (firstOnly ? " LIMIT 1" : ""),
-                new String[] {"" + doc})) {
+                    + " FROM pages WHERE " + where,
+                args)) {
       while (c.moveToNext()) {
         Page p = new Page();
         p.id = c.getLong(0);
@@ -300,6 +345,10 @@ final class Store extends SQLiteOpenHelper {
       for (int i = 0; i < only.length; i++) ids.append(i == 0 ? "" : ",").append(only[i]);
       scope = only.length == 0 ? " AND 0" : ids.append(")").toString();
     }
+    // the pages as they were, so Undo can put them back (one step, however many pages it reached)
+    List<Page> before =
+        !PageHistory.watching() ? null
+            : applyToAll ? pages(p.doc) : new ArrayList<>(pagesById(Collections.singletonList(p.id)).values());
     SQLiteDatabase db = getWritableDatabase();
     db.beginTransaction();
     try {
@@ -328,6 +377,7 @@ final class Store extends SQLiteOpenHelper {
     } finally {
       db.endTransaction();
     }
+    if (before != null) PageHistory.stored(before, applyToAll ? pages(p.doc) : Collections.singletonList(p));
     ProScanOptionsDiagnostics.saved(p.filter, p.lookOptions);
   }
 
@@ -397,11 +447,13 @@ final class Store extends SQLiteOpenHelper {
                 + " file=?,filter=0,brightness=0,contrast=0,sharpness=100,look_options=7,ink='[]',ocr='',ocr_layout='',gallery_pending=0,curved_crop=0,batch_render=0,corners=?"
                 + " WHERE id=?",
             new Object[] {file, FULL, p.id});
+    PageHistory.forget(p.id);
     touch(p.doc);
   }
 
   void remove(Page p) {
     getWritableDatabase().delete("pages", "id=?", new String[] {"" + p.id});
+    PageHistory.forget(p.id);
     new File(photos, p.file).delete();
     touch(p.doc);
   }

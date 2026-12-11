@@ -628,7 +628,7 @@ fun QuickToolbar(
                 horizontalArrangement = Arrangement.Center,
             ) {
                 for (t in shown) QuickItem(t.icon, stringResource(t.label), { onTool(t) }, subTools = t.subTools, selected = t == selectedTool, width = itemW)
-                QuickItem(LucideIcons.LayoutGrid, stringResource(R.string.common_tool_more_tools), onMoreTools, selected = moreToolsOpen, width = itemW)
+                QuickItem(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.MoreTools, stringResource(R.string.common_tool_more_tools), onMoreTools, selected = moreToolsOpen, width = itemW)
             }
         }
     }

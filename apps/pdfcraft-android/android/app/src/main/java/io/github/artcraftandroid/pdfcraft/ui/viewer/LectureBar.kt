@@ -86,14 +86,14 @@ fun LectureBar(vm: AppViewModel, doc: OpenDocument, bottom: Dp, modifier: Modifi
                     )
                     if (vm.noteTaking.lecturePaused) BarIcon(LucideIcons.Mic, stringResource(R.string.lecture_resume), { vm.noteTaking.resumeLecture() })
                     else BarIcon(LucideIcons.Pause, stringResource(R.string.lecture_pause), { vm.noteTaking.pauseLecture() })
-                    BarIcon(LucideIcons.Square, stringResource(R.string.lecture_stop), { vm.noteTaking.stopLecture() })
+                    BarIcon(LucideIcons.CircleStop, stringResource(R.string.lecture_stop), { vm.noteTaking.stopLecture() })
                 }
             } else if (play != null) {
                 val duration = play.lecture.durationMs.coerceAtLeast(runCatching { play.player.duration.toLong() }.getOrDefault(0)).coerceAtLeast(1)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BarIcon(LucideIcons.RotateCcw, stringResource(R.string.lecture_back_10), { vm.noteTaking.skipLecture(-10_000) })
+                    BarIcon(LucideIcons.Rewind, stringResource(R.string.lecture_back_10), { vm.noteTaking.skipLecture(-10_000) })
                     BarIcon(if (vm.noteTaking.lecturePlaying) LucideIcons.Pause else LucideIcons.Play, stringResource(if (vm.noteTaking.lecturePlaying) R.string.lecture_pause else R.string.lecture_play), { vm.noteTaking.toggleLecturePlay() })
-                    BarIcon(LucideIcons.RotateCw, stringResource(R.string.lecture_forward_10), { vm.noteTaking.skipLecture(10_000) })
+                    BarIcon(LucideIcons.FastForward, stringResource(R.string.lecture_forward_10), { vm.noteTaking.skipLecture(10_000) })
                     Text(timerClock(now) + " / " + timerClock(duration), color = c.label, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(start = 4.dp))
                     Text(
                         "${vm.noteTaking.lectureSpeed}×".replace(".0×", "×"), color = c.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -125,7 +125,7 @@ fun LecturesSheet(vm: AppViewModel, doc: OpenDocument, onDismiss: () -> Unit) {
             if (vm.noteTaking.lectureRecording == null) {
                 SheetRow(LucideIcons.Mic, stringResource(R.string.lecture_record), { onDismiss(); vm.noteTaking.startLecture(doc) })
             } else {
-                SheetRow(LucideIcons.Square, stringResource(R.string.lecture_stop), { vm.noteTaking.stopLecture() })
+                SheetRow(LucideIcons.CircleStop, stringResource(R.string.lecture_stop), { vm.noteTaking.stopLecture() })
             }
             for (l in list.orEmpty().filter { it.id != vm.noteTaking.lectureRecording?.id }) {
                 val label = DateUtils.formatDateTime(context, l.started, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME) + " • " + timerClock(l.durationMs) +

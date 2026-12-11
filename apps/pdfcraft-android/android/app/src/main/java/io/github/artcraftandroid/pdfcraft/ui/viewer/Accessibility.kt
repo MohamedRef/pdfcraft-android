@@ -290,10 +290,10 @@ fun AccessibilitySheet(vm: AppViewModel, doc: OpenDocument) {
                 }
             }
             SheetDivider(vertical = 6.dp)
-            SheetRow(LucideIcons.Tag, stringResource(R.string.a11y_autotag), { vm.previewAutotag(doc, doc.viewer.currentPage) })
+            SheetRow(LucideIcons.Tags, stringResource(R.string.a11y_autotag), { vm.previewAutotag(doc, doc.viewer.currentPage) })
             SheetRow(LucideIcons.TextCursorInput, stringResource(R.string.a11y_tag_fields), { vm.tagFormFields(doc) })
             SheetRow(LucideIcons.FileText, stringResource(R.string.a11y_save_report), { vm.saveAccessibilityReport(doc) })
-            SheetRow(LucideIcons.ListChecks, stringResource(R.string.a11y_check_again), { vm.checkAccessibility(doc) })
+            SheetRow(LucideIcons.FileCheck, stringResource(R.string.a11y_check_again), { vm.checkAccessibility(doc) })
             Spacer(Modifier.height(8.dp))
         }
     }

@@ -15,7 +15,8 @@ internal class BatchEditSession private constructor(
 ) {
     /** Puts every page that existed when the pass started back to its recipe from then. */
     fun restore(store: Store) {
-        for (page in before) store.edit(page)
+        // one step: Undo on any page brings the whole pass back
+        PageHistory.together { for (page in before) store.edit(page) }
         Diag.event(DiagArea.Scan, "batch_edit_cancelled", "pages" to before.size)
     }
 

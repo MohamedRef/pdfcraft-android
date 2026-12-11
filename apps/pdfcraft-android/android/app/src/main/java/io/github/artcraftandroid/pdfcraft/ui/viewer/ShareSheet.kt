@@ -39,7 +39,7 @@ enum class ShareChoice(val id: String, @StringRes val label: Int) {
     val icon: ImageVector
         get() = when (this) {
             Pdf -> LucideIcons.FileText
-            Flattened -> LucideIcons.Layers
+            Flattened -> LucideIcons.SquaresUnite
             Clean -> LucideIcons.BrushCleaning
             Page -> LucideIcons.File
             Tape -> LucideIcons.SwatchBook
