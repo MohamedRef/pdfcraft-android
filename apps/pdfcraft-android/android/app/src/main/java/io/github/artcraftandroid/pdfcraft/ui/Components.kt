@@ -838,6 +838,9 @@ fun PaneDivider(width: androidx.compose.runtime.MutableState<Dp>, key: String, d
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     var dragging by remember { mutableStateOf(false) }
     val upper = if (max < min) min else max
+    // the gestures outlive a window resize (rotation, split screen): they read today's bounds
+    val upperNow = androidx.compose.runtime.rememberUpdatedState(upper)
+    val defaultNow = androidx.compose.runtime.rememberUpdatedState(default)
     fun save() = context.getSharedPreferences("studio_panes", android.content.Context.MODE_PRIVATE).edit().putFloat(key, width.value.value).apply()
     val label = stringResource(R.string.ui_resize_columns)
     Box(
@@ -851,10 +854,10 @@ fun PaneDivider(width: androidx.compose.runtime.MutableState<Dp>, key: String, d
                     change.consume()
                     // towards the end widens a start column; a panel on the end side grows the other way
                     val toward = (if (rtl) -dx else dx) * (if (fromEnd) -1 else 1)
-                    width.value = (width.value + with(density) { toward.toDp() }).coerceIn(min, upper)
+                    width.value = (width.value + with(density) { toward.toDp() }).coerceIn(min, upperNow.value)
                 }
             }
-            .pointerInput(key) { detectTapGestures(onDoubleTap = { width.value = default.coerceIn(min, upper); save() }) }
+            .pointerInput(key) { detectTapGestures(onDoubleTap = { width.value = defaultNow.value.coerceIn(min, upperNow.value); save() }) }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
