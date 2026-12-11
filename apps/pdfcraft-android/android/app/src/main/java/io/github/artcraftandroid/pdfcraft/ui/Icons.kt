@@ -129,4 +129,58 @@ object PdfIcons {
             "M8 6h8", "M8 18h8", "M8 10.5h3", "M13 10.5h3", "M8 14h8",
         )
     }
+
+    // The viewer's default bottom bar (owner's pick, option C, 2026-12-11): own drawings, so
+    // Highlight and Draw stand like the Draw bar's pens.
+
+    /** Edit PDF: a page with a folded corner and a text cursor "T" beside an I-beam. */
+    val EditPdf: ImageVector by lazy {
+        lucide(
+            "edit-pdf",
+            "M11 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8l6 6v4", "M14 2v6h6",
+            "M8 11h6", "M11 11v6", "M15.5 15h3", "M17 15v7", "M15.5 22h3",
+        )
+    }
+
+    /** Comment: a speech bubble with a turned-up corner note and two lines of text. */
+    val Comment: ImageVector by lazy {
+        lucide(
+            "comment",
+            "M15 18h-5l-4 3v-3H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9z",
+            "M15 18v-2a2 2 0 0 1 2-2h4", "M7 8h10", "M7 11.5h6",
+        )
+    }
+
+    /** Highlight: a standing chisel marker beside a marked line of text. */
+    val Highlight: ImageVector by lazy {
+        lucide(
+            "highlight",
+            "M6 10V6.5L11 4v6", "M5.5 10h6v9a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z", "M5.5 13.5h6",
+            "M15 8h6", "M15 20h6", "M15.5 11.5h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z",
+        )
+    }
+
+    /** Draw: a standing pen beside the wave it drew. */
+    val Draw: ImageVector by lazy {
+        lucide(
+            "draw",
+            "M6 10l2.5-7 2.5 7", "M5.5 10h6v9a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z", "M5.5 13.5h6",
+            "M14.5 17c1.2-2.5 2.5-2.5 3.2 0s2 2.5 3.3 0",
+        )
+    }
+
+    /** Fill & Sign: a ticked box and a field line above a signature on its line. */
+    val FillSign: ImageVector by lazy {
+        lucide(
+            "fill-sign",
+            "M4 3h3a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M4.4 5.6l1 1 1.4-2",
+            "M11 5.5h10", "M3 21h18",
+            "M3.5 17.5c1.5-3.5 3-5.5 4-4.5s-1.5 5 0 5 2.5-3.5 3.5-2.5.5 2.5 2 2 2-1.5 3-1.5",
+        )
+    }
+
+    /** Export: an open page with an arrow leaving its corner. */
+    val Export: ImageVector by lazy {
+        lucide("export", "M20 13v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h6", "M11 13 21 3", "M15 3h6v6")
+    }
 }
