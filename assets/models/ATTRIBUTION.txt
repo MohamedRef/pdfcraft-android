@@ -50,7 +50,7 @@ scan-corners.onnx
 scan-pro-grid.onnx, scan-pro-edge.onnx
   Pro Scan's own network: a bilateral grid (16 x 16 places, 8 brightness levels, a 3 x 4 colour matrix each) from a 256 x 256 copy of the page, and three 3 x 3 layers that sharpen stroke edges; see scan/src/pro_model.rs
   by the PdfCraft authors; trained on pairs of phone photos and flat-bed scans of the same pages (the Real5 set; not redistributed). The goal of every pair is the flat scan: no other scanner app's output or weights were used.
-  sha256: f897c4df76f42ec20ca1b0ad313b8c962a27a643a859551b6e7ef646eaac92be (grid), 4426523a590f7e25b3ea6575649ffb344d867d65d63861dc6fdcf0b00a26b0f7 (edge)
+  sha256: 340946caee06284004b7583cc8bb4720e7883436c4d5784cac2285e020e265a9 (grid), d8cc01d8213471231c5e8534489ff88aa8bd2a4c4cb796af6f9caa2a62a84691 (edge)
   licence: MIT OR Apache-2.0, as PdfCraft itself (LICENSE-MIT and LICENSE-APACHE at the root of the repository; full texts in scan-pro-grid.onnx.LICENCE.txt)
 
 scan-color-grid.onnx

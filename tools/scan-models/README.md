@@ -274,10 +274,27 @@ of the same size, three 3 × 3 layers) sharpens stroke edges. `scan/src/pro_mode
 holds the guide's constants, which belong to these two files. Both are stored as 16-bit floats and
 were checked in rten 0.26 against the 32-bit network (largest difference 0.0011).
 
-On the 40 held-out test pages, against a reference scanner's matching filter in brackets:
-words read 0.637 word F1 (0.589), stroke match with the scan 0.745 ink F1 (0.657), paper noise
-0.117 (0.830), grey paper 1.0 % (4.6 %). No finish runs after the network (`ScanFilters`): its
-curve cost 0.05 ink F1 and greyed coloured marks (colour kept 0.73 → 0.45).
+A phone photo's own pixels. The app runs the edge network on the photo at full size, where every
+pixel carries the camera's grain and the paper's relief; the training pages are 512 pixels, where
+both were averaged away, and the steep tone curve turned them into dots (1,033 dark marks that are
+not on the page for every 1,000 marks of print, on the test pages made like a phone's full-size
+photos). So the last round of training put them back on the input only, the scan staying the goal:
+on 70 % of the pairs, grain at the network's own pixels (luma and colour noise, larger on light
+areas, then JPEG), and on half of those paper fibres and a soft ripple, more on paper than on ink.
+A rule after the network (a small mark stays only if the photo shows it clearly darker than the
+paper) took the dots away too, but also dots of real writing in small faint print, and fewer words
+were read; the network tells them apart. Through the app's own Rust: dots not on the page 43 → 30
+for every 1,000 marks of print on the test photos, 1,033 → 290 on the phone-like ones, 30 → 14 on
+chat-compressed ones; small dots of writing (periods, i-dots, Arabic zeros) kept 99.7 % → 99.6 %
+(one 6-pixel dot lost on one page); character errors over all the text 0.323 → 0.306.
+
+On the 40 held-out test pages (`benchmark/score.py`), against a reference scanner's matching filter
+in brackets: character errors 0.182 (0.237), stroke match with the scan 0.751 ink F1 (0.657), paper
+noise 0.038 (0.830). No finish runs after the network (`ScanFilters`): its curve cost 0.05 ink F1
+and greyed coloured marks (colour kept 0.73 → 0.45).
+
+The training repository exports it with `qa/export_pro.py CKPT OUT_DIR` (checkpoint
+`magic-pro-grain-v1`, step 1000), which writes both ONNX files and a `manifest.json` with the guide.
 
 ## `scan-color-grid.onnx`: Color Boost's own network
 

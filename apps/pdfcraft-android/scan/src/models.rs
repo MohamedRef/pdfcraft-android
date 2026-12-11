@@ -94,7 +94,7 @@ pub static MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: PRO_GRID,
         file: "scan-pro-grid.onnx",
-        sha256: "f897c4df76f42ec20ca1b0ad313b8c962a27a643a859551b6e7ef646eaac92be",
+        sha256: "340946caee06284004b7583cc8bb4720e7883436c4d5784cac2285e020e265a9",
         bytes: 713_973,
         licence: "MIT OR Apache-2.0",
         bundled: true,
@@ -103,7 +103,7 @@ pub static MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: PRO_EDGE,
         file: "scan-pro-edge.onnx",
-        sha256: "4426523a590f7e25b3ea6575649ffb344d867d65d63861dc6fdcf0b00a26b0f7",
+        sha256: "d8cc01d8213471231c5e8534489ff88aa8bd2a4c4cb796af6f9caa2a62a84691",
         bytes: 2_936,
         licence: "MIT OR Apache-2.0",
         bundled: true,
