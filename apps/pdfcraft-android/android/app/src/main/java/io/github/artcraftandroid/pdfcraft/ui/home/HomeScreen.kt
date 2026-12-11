@@ -116,7 +116,9 @@ fun HomeRoot(vm: AppViewModel, onBrowse: () -> Unit) {
     val content = @Composable {
         // on a tablet the lists keep a readable width, centred (#613)
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = io.github.artcraftandroid.pdfcraft.ui.ListMaxWidth).fillMaxSize()) {
+            // Studio's Scanner has two panes of its own and takes the whole width (#1095)
+            val fullWidth = vm.home.homeTab == HomeTab.Scanner && io.github.artcraftandroid.pdfcraft.ui.useSidePanels()
+            Box(Modifier.then(if (fullWidth) Modifier else Modifier.widthIn(max = io.github.artcraftandroid.pdfcraft.ui.ListMaxWidth)).fillMaxSize()) {
                 when (vm.home.homeTab) {
                     HomeTab.Home -> HomeTabScreen(vm, onBrowse)
                     HomeTab.Files -> FilesTab(vm, onBrowse)
@@ -128,7 +130,30 @@ fun HomeRoot(vm: AppViewModel, onBrowse: () -> Unit) {
             }
         }
     }
-    if (wide) {
+    val studio = io.github.artcraftandroid.pdfcraft.ui.useSidePanels()
+    if (wide && studio && vm.home.homeTab == HomeTab.Home) {
+        // Studio (#1095): the rail, the list, and the chosen file previewed beside it
+        var previewKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+        val recent = vm.home.recentRows()
+        val row = previewKey?.let { k -> (recent + vm.home.localRows()).firstOrNull { it.key == k } } ?: recent.firstOrNull()
+        // the list's width is the person's: its divider drags (#1095)
+        val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+        val listMax = screen - 80.dp - io.github.artcraftandroid.pdfcraft.ui.PaneDividerTouch - 360.dp
+        val listWidth = io.github.artcraftandroid.pdfcraft.ui.rememberPaneWidth("home_list", 440.dp, 320.dp, listMax)
+        Row(Modifier.fillMaxSize().background(c.home)) {
+            SideRail(vm.home.homeTab, selectTab)
+            Column(Modifier.width(listWidth.value).fillMaxHeight().navigationBarsPadding()) {
+                Box(Modifier.weight(1f)) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalFilePreview provides FilePreview(row?.key) { previewKey = it.key }) {
+                        HomeTabScreen(vm, onBrowse)
+                    }
+                }
+                OpenTabsLine(vm)
+            }
+            io.github.artcraftandroid.pdfcraft.ui.PaneDivider(listWidth, "home_list", 440.dp, 320.dp, listMax)
+            HomePreviewPane(vm, row, onBrowse, Modifier.weight(1f))
+        }
+    } else if (wide) {
         // a side rail instead of the bottom bar on a wide screen (#613)
         Row(Modifier.fillMaxSize().background(c.home)) {
             SideRail(vm.home.homeTab, selectTab)
@@ -185,8 +210,12 @@ private fun SideRail(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Icon(t.icon(), null, tint = tint, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.height(5.dp))
+                // the chosen tab's icon sits on a soft pill (#1095)
+                Box(
+                    Modifier.size(56.dp, 32.dp).clip(RoundedCornerShape(16.dp)).background(if (t == selected) c.toolAccent.copy(alpha = 0.12f) else Color.Transparent),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(t.icon(), null, tint = tint, modifier = Modifier.size(22.dp)) }
+                Spacer(Modifier.height(4.dp))
                 Text(label, color = tint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -498,11 +527,12 @@ fun FileListRow(vm: AppViewModel, r: FileRow, recent: Boolean = false) {
     val c = pdfColors
     val selecting = vm.home.selectedFiles.isNotEmpty()
     val ticked = r.key in vm.home.selectedFiles
+    val preview = LocalFilePreview.current
     // a long press ticks the file (several can then be shared, combined or deleted together)
     Row(
         Modifier.fillMaxWidth()
-            .background(if (ticked) c.toolAccent.copy(alpha = 0.12f) else Color.Transparent)
-            .combinedClickable(onClick = { if (selecting) vm.home.toggleSelected(r) else r.open() }, onLongClick = { vm.home.toggleSelected(r) })
+            .background(if (ticked || preview?.key == r.key) c.toolAccent.copy(alpha = 0.12f) else Color.Transparent)
+            .combinedClickable(onClick = { if (selecting) vm.home.toggleSelected(r) else preview.tap(r) }, onLongClick = { vm.home.toggleSelected(r) })
             .padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -567,7 +597,8 @@ private fun SelectionBar(vm: AppViewModel, recent: Boolean, onDelete: () -> Unit
 @Composable
 private fun FileGridCell(vm: AppViewModel, r: FileRow, modifier: Modifier, recent: Boolean) {
     val c = pdfColors
-    Column(modifier.clickable(onClick = r.open).padding(vertical = 8.dp)) {
+    val preview = LocalFilePreview.current
+    Column(modifier.clip(RoundedCornerShape(8.dp)).background(if (preview?.key == r.key) c.toolAccent.copy(alpha = 0.12f) else Color.Transparent).clickable { preview.tap(r) }.padding(vertical = 8.dp)) {
         Box(Modifier.fillMaxWidth().heightIn(min = 160.dp), contentAlignment = Alignment.Center) { FileThumb(vm, r.thumbPath, 120, 156) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(start = 4.dp)) {

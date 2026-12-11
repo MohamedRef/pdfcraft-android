@@ -43,6 +43,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.magnifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import io.github.artcraftandroid.pdfcraft.ui.BarIcon
@@ -110,6 +112,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
     val view = LocalView.current
     val context = LocalContext.current
     val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val studio = io.github.artcraftandroid.pdfcraft.ui.useSidePanels()
 
     // The system bars go with the viewer's bars.
     val statusBar = vm.settings.statusBarInDocuments
@@ -698,6 +701,17 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             onExtraHeight = { quickExtraPx = it },
                             selectedTool = sheetTool,
                         )
+                    } else if (studio) {
+                        // Studio (#1095): the tool's bar floats as a case over the page, not edge to edge
+                        Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp), contentAlignment = Alignment.BottomCenter) {
+                            Box(
+                                Modifier.widthIn(max = 760.dp)
+                                    .shadow(10.dp, RoundedCornerShape(24.dp))
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(c.surface)
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            ) { ToolSubToolbar(vm, doc) }
+                        }
                     } else {
                         ToolSubToolbar(vm, doc)
                     }
