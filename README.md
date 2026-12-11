@@ -52,14 +52,14 @@
 
 ## Pens
 
-<table align="center">
+<table align="center" width="100%">
 <tr>
-<td align="center"><img src="docs/images/readme/pens.gif" alt="Writing on a PDF page: a highlighted line, handwriting, a circled word, an arrow and an underline appear stroke by stroke" width="400"></td>
-<td align="center"><img src="docs/images/readme/pens-bar.png" alt="The Draw bar with six standing pens, eraser, lasso, colour, settings, shapes and guides, over a page with handwriting" width="400"></td>
+<td align="center" width="50%"><img src="docs/images/readme/pens.gif" alt="Writing on a PDF page: a highlighted line, handwriting, a circled word, an arrow and an underline appear stroke by stroke" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/pens-bar.png" alt="The Draw bar with six standing pens, eraser, lasso, colour, settings, shapes and guides, over a page with handwriting" width="100%"></td>
 </tr>
 <tr>
-<td align="center"><sub>Highlighter, fountain pen and ballpoint</sub></td>
-<td align="center"><sub>Six pens, eraser, lasso, shapes and guides</sub></td>
+<td align="center" width="50%"><sub>Highlight, handwriting, a circle, an arrow and an underline</sub></td>
+<td align="center" width="50%"><sub>Six pens, eraser, lasso, shapes and guides</sub></td>
 </tr>
 </table>
 
@@ -67,14 +67,14 @@
 
 ## Reading
 
-<table align="center">
+<table align="center" width="100%">
 <tr>
-<td align="center"><img src="docs/images/readme/reading-mode.png" alt="Reading Mode: the foreword reflowed in large type to the width of the screen" width="400"></td>
-<td align="center"><img src="docs/images/readme/night-mode.png" alt="Night Mode: the Scripts of the World page as light text on black" width="400"></td>
+<td align="center" width="50%"><img src="docs/images/readme/reading-mode.png" alt="Reading Mode: the foreword reflowed in large type to the width of the screen" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/night-mode.png" alt="Night Mode: the Scripts of the World page as light text on black" width="100%"></td>
 </tr>
 <tr>
-<td align="center"><sub>Reading Mode: text reflowed to the screen</sub></td>
-<td align="center"><sub>Night Mode, from View settings</sub></td>
+<td align="center" width="50%"><sub>Reading Mode: text reflowed to the screen</sub></td>
+<td align="center" width="50%"><sub>Night Mode, from View settings</sub></td>
 </tr>
 </table>
 
@@ -82,14 +82,14 @@
 
 ## Navigate long documents
 
-<table align="center">
+<table align="center" width="100%">
 <tr>
-<td align="center"><img src="docs/images/readme/pages.png" alt="The Pages grid: page thumbnails in two columns, with Edit PDF, Crop pages and Split in the bar" width="400"></td>
-<td align="center"><img src="docs/images/readme/pages-drag.gif" alt="Organize pages: pages 5 and 6 are selected, held and dragged together as a small stack with a count badge; a blue drop line follows the finger and the two pages land after page 1" width="400"></td>
+<td align="center" width="50%"><img src="docs/images/readme/pages.png" alt="The Pages grid: page thumbnails in two columns, with Edit PDF, Crop pages and Split in the bar" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/pages-drag.gif" alt="Organize pages: pages 5 and 6 are selected, held and dragged together as a small stack with a count badge; a blue drop line follows the finger and the two pages land after page 1" width="100%"></td>
 </tr>
 <tr>
-<td align="center"><sub>Pages: every page at a glance</sub></td>
-<td align="center"><sub>Drag several selected pages at once, with a drop line that shows where they land</sub></td>
+<td align="center" width="50%"><sub>Pages: every page at a glance</sub></td>
+<td align="center" width="50%"><sub>Drag several selected pages at once, with a drop line that shows where they land</sub></td>
 </tr>
 </table>
 
@@ -119,14 +119,14 @@
 
 ## Document scanner
 
-<table align="center">
+<table align="center" width="100%">
 <tr>
-<td align="center"><img src="docs/images/readme/scanner.gif" alt="A photo of a page on a table, the page found by the scanner, then the straightened page in Original, Pro Scan, Color Boost, Remove Shadows and B&W" width="400"></td>
-<td align="center"><img src="docs/images/readme/scanner-crop.png" alt="Crop: a photo of a page on a wooden table, with the page's four corners found and handles to adjust them" width="400"></td>
+<td align="center" width="50%"><img src="docs/images/readme/scanner.gif" alt="A photo of a page on a table, the page found by the scanner, then the straightened page in Original, Pro Scan, Color Boost, Remove Shadows and B&W" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/scanner-crop.png" alt="Crop: a photo of a page on a wooden table, with the page's four corners found and handles to adjust them" width="100%"></td>
 </tr>
 <tr>
-<td align="center"><sub>From photo to clean page</sub></td>
-<td align="center"><sub>Page edges found automatically</sub></td>
+<td align="center" width="50%"><sub>From photo to clean page</sub></td>
+<td align="center" width="50%"><sub>Page edges found automatically</sub></td>
 </tr>
 </table>
 
@@ -142,27 +142,27 @@
 
 ## Tablet layout
 
-<table align="center">
+<table align="center" width="100%">
 <tr>
-<td align="center"><img src="docs/images/readme/tablet-home.png" alt="Tablet Home: navigation rail, tools, Continue reading and Recent, with a preview of the selected PDF and an Open button" width="440"></td>
-<td align="center"><img src="docs/images/readme/tablet-pen-case.png" alt="A document on a tablet with the floating pen case: pens, highlighter, eraser, lasso and text markup tools" width="440"></td>
+<td align="center" width="50%"><img src="docs/images/readme/tablet-home.png" alt="Tablet Home: navigation rail, tools, Continue reading and Recent, with a preview of the selected PDF and an Open button" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/tablet-pen-case.png" alt="A document on a tablet with the floating pen case: pens, highlighter, eraser, lasso and text markup tools" width="100%"></td>
 </tr>
 <tr>
-<td align="center"><sub>Home with a file preview</sub></td>
-<td align="center"><sub>Floating pen case</sub></td>
+<td align="center" width="50%"><sub>Home with a file preview</sub></td>
+<td align="center" width="50%"><sub>Floating pen case</sub></td>
 </tr>
 </table>
 
 <br>
 
-<table align="center">
+<table align="center" width="100%">
 <tr>
-<td align="center"><img src="docs/images/readme/tablet-file-panel.png" alt="File actions in a side panel: category, Edit PDF, Read aloud, Export, Compress, Share and more" width="440"></td>
-<td align="center"><img src="docs/images/readme/tablet-home-dark-arabic.png" alt="Tablet Home in Arabic and dark mode, mirrored right to left" width="440"></td>
+<td align="center" width="50%"><img src="docs/images/readme/tablet-file-panel.png" alt="File actions in a side panel: category, Edit PDF, Read aloud, Export, Compress, Share and more" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/tablet-home-dark-arabic.png" alt="Tablet Home in Arabic and dark mode, mirrored right to left" width="100%"></td>
 </tr>
 <tr>
-<td align="center"><sub>File actions in a side panel</sub></td>
-<td align="center"><sub>Right to left (Arabic) and dark mode</sub></td>
+<td align="center" width="50%"><sub>File actions in a side panel</sub></td>
+<td align="center" width="50%"><sub>Right to left (Arabic) and dark mode</sub></td>
 </tr>
 </table>
 
