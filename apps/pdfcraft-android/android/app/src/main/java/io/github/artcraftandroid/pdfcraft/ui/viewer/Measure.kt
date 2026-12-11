@@ -171,7 +171,7 @@ fun MeasureToolbar(vm: AppViewModel, doc: OpenDocument) {
         SubTool(LucideIcons.Undo2, stringResource(R.string.measure_undo_point), false, { vm.linksAndMeasure.undoMeasurePoint(m) }, enabled = m.points.isNotEmpty())
         SubTool(LucideIcons.Check, stringResource(R.string.measure_done), false, { vm.linksAndMeasure.finishMeasurement(m) }, enabled = m.points.size >= m.mode.minPoints && !m.calibrating)
         SubDivider()
-        SubTool(LucideIcons.Settings2, stringResource(R.string.measure_scale), m.calibrating, { m.scaleSheet = true })
+        SubTool(LucideIcons.Scaling, stringResource(R.string.measure_scale), m.calibrating, { m.scaleSheet = true })
         SubTool(LucideIcons.FileSpreadsheet, stringResource(R.string.measure_export), false, { vm.linksAndMeasure.exportMeasurements(doc) })
     }
 }

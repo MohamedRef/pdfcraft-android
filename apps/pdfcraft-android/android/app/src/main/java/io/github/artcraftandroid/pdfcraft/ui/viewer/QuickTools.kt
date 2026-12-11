@@ -110,7 +110,7 @@ enum class QuickTool(val id: String, @StringRes val label: Int, @StringRes val t
     PrepareForm("prepareform", R.string.form_prepare, R.string.form_prepare, LucideIcons.TextCursorInput, ToolHues.sign, ToolCategory.Edit),
     Organize("organize", R.string.toolbar_label_organize, R.string.common_tool_organize, LucideIcons.LayoutGrid, ToolHues.organize, ToolCategory.Pages),
     // #539: was on the Pages screen and Home only
-    Split("split", R.string.toolbar_label_split, R.string.home_tool_split, LucideIcons.Scissors, ToolHues.organize, ToolCategory.Pages),
+    Split("split", R.string.toolbar_label_split, R.string.home_tool_split, LucideIcons.Split, ToolHues.organize, ToolCategory.Pages),
     Crop("crop", R.string.toolbar_label_crop, R.string.common_tool_crop, LucideIcons.Crop, ToolHues.crop, ToolCategory.Pages),
     // room beside the content for notes (#146): changes the pages, so More tools
     NoteMargin("margin", R.string.margin_title, R.string.margin_title, LucideIcons.PanelRight, ToolHues.crop, ToolCategory.Pages),
@@ -128,7 +128,7 @@ enum class QuickTool(val id: String, @StringRes val label: Int, @StringRes val t
     // straight to the photo picker (#617)
     ScanPhotos("scanphotos", R.string.toolbar_label_scan_photos, R.string.scan_from_photos, LucideIcons.Images, ToolHues.scan, ToolCategory.Scan),
     // the kept scans (#461, #539: was on Home only)
-    ScanRecent("recentscans", R.string.toolbar_label_recent_scans, R.string.scan_recent_title, LucideIcons.FileStack, ToolHues.scan, ToolCategory.Scan),
+    ScanRecent("recentscans", R.string.toolbar_label_recent_scans, R.string.scan_recent_title, LucideIcons.FolderClock, ToolHues.scan, ToolCategory.Scan),
     ReadAloud("readaloud", R.string.common_tool_read_aloud, R.string.common_tool_read_aloud, LucideIcons.Volume2, ToolHues.read, ToolCategory.Read),
     // #539: was on Home only
     Compare("compare", R.string.toolbar_label_compare, R.string.compare_title, LucideIcons.GitCompare, ToolHues.read, ToolCategory.Read),

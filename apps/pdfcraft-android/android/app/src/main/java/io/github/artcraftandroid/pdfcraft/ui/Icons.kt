@@ -113,6 +113,15 @@ object PdfIcons {
     }
 
     /** Headers and footers (Marks): a page with a line at its top and its foot (Contents from tags keeps the H). */
+    /** Protractor of the Draw bar: half circle on a base, with ticks and a needle (#1089). */
+    val Protractor: ImageVector by lazy {
+        lucide(
+            "protractor",
+            "M2 18h20", "M4 18a8 8 0 0 1 16 0",
+            "M12 10v2", "m6.3 12.3 1.4 1.4", "m17.7 12.3-1.4 1.4", "m12 18 3.5-4.5",
+        )
+    }
+
     val PageMarks: ImageVector by lazy {
         lucide(
             "page-marks",

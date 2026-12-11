@@ -331,7 +331,7 @@ internal fun DrawToolbarBar(ctl: ViewerController, prefs: ToolPrefs, onMarkup: (
                 caption = stringResource(R.string.ink_toolbar_guides),
                 onClick = { ctl.picker = if (guidesOpen) Picker.None else Picker.Guides },
             ) {
-                Icon(LucideIcons.Ruler, null, tint = if (guidesOn || guidesOpen) c.toolAccent else c.icon, modifier = Modifier.size(24.dp))
+                Icon(LucideIcons.Grid3x3, null, tint = if (guidesOn || guidesOpen) c.toolAccent else c.icon, modifier = Modifier.size(24.dp))
             }
         }
     }
@@ -475,7 +475,7 @@ internal fun DrawGuidesPicker(ctl: ViewerController) {
             onClick = { ctl.protractorOn = !ctl.protractorOn; ctl.picker = Picker.None },
             role = Role.Switch,
             width = DrawGuideSlot,
-        ) { Icon(LucideIcons.Gauge, null, tint = if (ctl.protractorOn) c.toolAccent else c.icon, modifier = Modifier.size(24.dp)) }
+        ) { Icon(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Protractor, null, tint = if (ctl.protractorOn) c.toolAccent else c.icon, modifier = Modifier.size(24.dp)) }
         DrawToolbarButton(
             label = stringResource(R.string.zoom_box),
             active = ctl.zoomBoxOn,

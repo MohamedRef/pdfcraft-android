@@ -90,4 +90,33 @@ class ViewerToolIconsTest {
         // More tools is not Organize's grid
         assertTrue("PdfIcons.MoreTools" in text)
     }
+
+    /**
+     * Features across the whole app that used to share one icon each keep an icon of their own
+     * (#1089); one action (copy, duplicate) keeps one icon everywhere. Each key is read from the
+     * line that sets its icon.
+     */
+    @Test
+    fun appFeaturesDoNotShareIcons() {
+        val keys = listOf(
+            "common_tool_draw", "common_rename", "backup_history", "pages_rotate_left", "home_refresh", "updater_title",
+            "pages_rotate_right", "library_add_to", "backdrops_title", "edit_image_arrange", "sheet_layers",
+            "flatten_title", "toolbar_stamp", "settings_diagnostics_recording", "a11y_check_again",
+            "study_quiz_document", "tips_title", "focus_timer", "notebook_new", "notebook_template_page",
+            "properties_opens_with", "sheet_two_pages_cover", "document_keep_awake", "home_on_this_device",
+            "a11y_autotag", "pages_labels", "tabs_open_another", "pages_insert_page", "viewer_insert_text",
+            "form_prepare", "common_save_copy", "viewer_copy_text",
+            "pages_duplicate", "pages_extract", "sheet_contents_backup", "sheet_export_as", "pages_split",
+            "objects_cut_label", "tabs_snip", "measure_scale", "scanner_settings", "toolbar_stamp_choose",
+        )
+        val line = Regex("""((?:LucideIcons|PdfIcons)\.\w+).*?R\.string\.(\w+)""")
+        val seen = mutableMapOf<String, MutableSet<String>>()
+        File("src/main/java/io/github/artcraftandroid/pdfcraft/ui").walk().filter { it.extension == "kt" }.forEach { f ->
+            f.readLines().forEach { l ->
+                line.find(l)?.let { m -> if (m.groupValues[2] in keys) seen.getOrPut(m.groupValues[1]) { mutableSetOf() } += m.groupValues[2] }
+            }
+        }
+        assertTrue("found ${seen.values.sumOf { it.size }}", seen.values.sumOf { it.size } >= 35)
+        assertEquals(emptyMap<String, Set<String>>(), seen.filterValues { it.size > 1 })
+    }
 }

@@ -59,7 +59,7 @@ fun FileDetailsTools(vm: AppViewModel, doc: OpenDocument, properties: DocumentPr
     val scope = rememberCoroutineScope()
     val editable = canEditDocument(doc)
     SheetRow(LucideIcons.SquarePen, stringResource(R.string.properties_edit), { editing = true }, enabled = editable)
-    SheetRow(LucideIcons.BookOpen, stringResource(R.string.properties_opens_with), { opening = true }, enabled = editable)
+    SheetRow(LucideIcons.PanelTopOpen, stringResource(R.string.properties_opens_with), { opening = true }, enabled = editable)
     val words = stringResource(R.string.properties_word_count)
     val countLabel = count?.let { "$words: $it" } ?: if (counting) "$words…" else words
     SheetRow(LucideIcons.Hash, countLabel, {

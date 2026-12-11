@@ -161,7 +161,7 @@ private fun HomeTab.icon(): ImageVector = when (this) {
     HomeTab.Home -> LucideIcons.House
     HomeTab.Files -> LucideIcons.Folder
     HomeTab.Scanner -> LucideIcons.ScanText
-    HomeTab.Library -> LucideIcons.Layers
+    HomeTab.Library -> LucideIcons.LibraryBig
     HomeTab.Tools -> LucideIcons.LayoutGrid
     HomeTab.Search -> LucideIcons.Search
 }
@@ -204,7 +204,7 @@ private fun BottomNav(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
                     HomeTab.Home -> LucideIcons.House
                     HomeTab.Files -> LucideIcons.Folder
                     HomeTab.Scanner -> LucideIcons.ScanText
-                    HomeTab.Library -> LucideIcons.Layers
+                    HomeTab.Library -> LucideIcons.LibraryBig
                     HomeTab.Tools -> LucideIcons.LayoutGrid
                     HomeTab.Search -> LucideIcons.Search
                 }
@@ -375,7 +375,7 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
             SheetRow(LucideIcons.Camera, stringResource(R.string.home_new_scan), { fabMenu = false; vm.startScan() })
             // straight to the photo picker, for pages already photographed (#617)
             SheetRow(LucideIcons.Images, stringResource(R.string.scan_from_photos), { fabMenu = false; vm.startScan(photos = true) })
-            SheetRow(LucideIcons.BookOpen, stringResource(R.string.notebook_new), { fabMenu = false; vm.study.newNotebookOpen = true })
+            SheetRow(LucideIcons.NotebookPen, stringResource(R.string.notebook_new), { fabMenu = false; vm.study.newNotebookOpen = true })
             SheetDivider()
             SheetRow(LucideIcons.FilePenLine, stringResource(R.string.common_tool_edit_pdf), { fabMenu = false; vm.startToolFromHome(QuickTool.Edit) })
             SheetRow(LucideIcons.FilePlus2, stringResource(R.string.common_tool_create_pdf), { fabMenu = false; vm.tools.openCreate() })
@@ -615,9 +615,9 @@ fun FileSheet(vm: AppViewModel, r: FileRow, recent: Boolean, onDismiss: () -> Un
             SheetRow(LucideIcons.Printer, stringResource(R.string.home_print), { act { vm.home.printFile(r) } })
             SheetRow(LucideIcons.ExternalLink, stringResource(R.string.home_open_with), { act { vm.home.openWith(r) } })
             SheetRow(LucideIcons.Star, stringResource(if (r.starred) R.string.home_unstar else R.string.home_star), { act { vm.settings.setStarred(r.key, !r.starred) } })
-            if (vm.study.libraryData.item(r.key) == null) SheetRow(LucideIcons.Layers, stringResource(R.string.library_add_to), { act { vm.study.addToLibrary(r.key, r.name) } })
+            if (vm.study.libraryData.item(r.key) == null) SheetRow(LucideIcons.LibraryBig, stringResource(R.string.library_add_to), { act { vm.study.addToLibrary(r.key, r.name) } })
             SheetRow(LucideIcons.Pencil, stringResource(R.string.common_rename), { renaming = true })
-            SheetRow(LucideIcons.Copy, stringResource(R.string.home_duplicate), { act { vm.home.duplicateFile(r) } })
+            SheetRow(LucideIcons.CopyPlus, stringResource(R.string.home_duplicate), { act { vm.home.duplicateFile(r) } })
             SheetRow(LucideIcons.FileDown, stringResource(R.string.common_save_copy), { act { vm.home.saveFileCopy(r) } })
             if (recent) SheetRow(LucideIcons.X, stringResource(R.string.home_remove_from_recent), { act { vm.home.removeRecent(r.key) } })
             SheetRow(LucideIcons.Trash2, stringResource(R.string.common_delete), { deleting = true }, tint = c.red)

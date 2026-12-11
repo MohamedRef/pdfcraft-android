@@ -480,7 +480,7 @@ fun PrepareFormLayer(vm: AppViewModel, doc: OpenDocument) {
                 Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(selected.field, color = c.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp).weight(1f, fill = false))
                     BarIcon(LucideIcons.Settings2, stringResource(R.string.form_properties), { vm.editFieldProps(doc, selected.field) })
-                    BarIcon(LucideIcons.Copy, stringResource(R.string.form_duplicate), { vm.duplicateField(doc, selected.field) })
+                    BarIcon(LucideIcons.CopyPlus, stringResource(R.string.form_duplicate), { vm.duplicateField(doc, selected.field) })
                     BarIcon(LucideIcons.Trash2, stringResource(R.string.form_delete), { vm.deleteField(doc, selected.field) })
                     BarIcon(LucideIcons.X, stringResource(R.string.form_deselect), { st.selected = null })
                 }

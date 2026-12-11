@@ -195,7 +195,7 @@ private fun SplitButton(vm: AppViewModel) {
     val splitting = vm.tabs.splitWith != null
     Box {
         BarIcon(
-            LucideIcons.Columns2,
+            LucideIcons.SquareSplitHorizontal,
             stringResource(if (splitting) R.string.tabs_split_close else R.string.tabs_split),
             {
                 when {
@@ -313,7 +313,7 @@ private fun SnipChip(modifier: Modifier = Modifier) {
         modifier.background(c.toolAccent, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        androidx.compose.material3.Icon(LucideIcons.Scissors, null, tint = Color.White, modifier = Modifier.width(16.dp).height(16.dp))
+        androidx.compose.material3.Icon(LucideIcons.SquareScissors, null, tint = Color.White, modifier = Modifier.width(16.dp).height(16.dp))
         Spacer(Modifier.width(6.dp))
         Text(stringResource(R.string.tabs_snip_drag), color = Color.White, fontSize = 13.sp, maxLines = 1)
     }
@@ -346,7 +346,7 @@ private fun SplitPane(vm: AppViewModel, doc: OpenDocument, side: Boolean, onGhos
                     color = c.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            BarIcon(LucideIcons.Scissors, stringResource(R.string.tabs_snip), {
+            BarIcon(LucideIcons.SquareScissors, stringResource(R.string.tabs_snip), {
                 tabs.snipping = !tabs.snipping
                 if (tabs.snipping) tabs.snip = null
             }, selected = tabs.snipping, size = 40.dp, iconSize = 18.dp)
