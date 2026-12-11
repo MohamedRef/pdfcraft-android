@@ -270,9 +270,12 @@ the same pages; the goal of every pair is the flat scan, never another scanner a
 page's light is evened out first (`scan/src/pro_light.rs`); the grid network then reads a
 256 × 256 copy and answers with a bilateral grid (`grid` `[1, 96, 16, 16]`: 12 matrix entries ×
 8 brightness levels, 16 × 16 places), and the edge network (`luma` `[1, 1, H, W]` → `residual`
-of the same size, three 3 × 3 layers) sharpens stroke edges. `scan/src/pro_model.rs` runs both and
-holds the guide's constants, which belong to these two files. Both are stored as 16-bit floats and
-were checked in rten 0.26 against the 32-bit network (largest difference 0.0011).
+of the same size; H and W multiples of 4) sharpens stroke edges: three 3 × 3 layers on the
+lightness, beside a branch that also reads a 4 × 4 averaged copy (three 3 × 3 layers there, about
+20 pixels of view), upsampled and added. `scan/src/pro_model.rs` runs both, in bands of 256 rows
+with 24 rows of margin, padded to multiples of 4, and holds the guide's constants, which belong
+to these two files. Both are stored as 16-bit floats and were checked in rten 0.26 against the
+32-bit network (largest difference 0.0019).
 
 A phone photo's own pixels. The app runs the edge network on the photo at full size, where every
 pixel carries the camera's grain and the paper's relief; the training pages are 512 pixels, where
@@ -288,13 +291,30 @@ for every 1,000 marks of print on the test photos, 1,033 → 290 on the phone-li
 chat-compressed ones; small dots of writing (periods, i-dots, Arabic zeros) kept 99.7 % → 99.6 %
 (one 6-pixel dot lost on one page); character errors over all the text 0.323 → 0.306.
 
+Raking light. Paper lit from the side shows many thin parallel ridges, each a bright edge beside a
+dark one; the edge network saw 7 × 7 pixels and had only learnt from whole pages at 384 pixels,
+where that relief is averaged away, so on such pages it still turned the dark sides into streaks
+of dots. The present network has the wider branch above and was trained on 384-pixel crops of the
+photos at their own size (3,321 crops of Real5 pages, every capture of each page; the grid still
+reads the whole page), with paired ridges and troughs, the camera's grain, its sharpening and JPEG
+put on the input only, the scan's black level measured at the crop's own size, and a share of the
+old whole-page pairs kept. On a raking-lit test page's textured patch, dark pixels 5.42 % → 0.35 %
+(a reference scanner's matching filter: 5.89 %); on test pages made like a phone's sharpened
+full-size photos, dots not on the page 2,585 → 524 for every 1,000 marks of print; faint print
+kept on the weakest pages 0.70 → 0.81; character errors on the 13 pages the OCR reads (English
+text) 0.056 → 0.059 on the photos and 0.078 → 0.077 on the phone-like copies. It costs time: the
+edge network on a 4000 × 3000 page takes 0.83 s instead of 0.40 s on four cores of an M-series
+Mac, and the whole Pro Scan 1.2 s instead of 0.8 s.
+
 On the 40 held-out test pages (`benchmark/score.py`), against a reference scanner's matching filter
-in brackets: character errors 0.182 (0.237), stroke match with the scan 0.751 ink F1 (0.657), paper
-noise 0.038 (0.830). No finish runs after the network (`ScanFilters`): its curve cost 0.05 ink F1
+in brackets: character errors 0.178 (0.237), stroke match with the scan 0.745 ink F1 (0.657), paper
+noise 0.010 (0.830). No finish runs after the network (`ScanFilters`): its curve cost 0.05 ink F1
 and greyed coloured marks (colour kept 0.73 → 0.45).
 
-The training repository exports it with `qa/export_pro.py CKPT OUT_DIR` (checkpoint
-`magic-pro-grain-v1`, step 1000), which writes both ONNX files and a `manifest.json` with the guide.
+The training repository trains it with `qa/native/native_train.py` (from `magic-pro-grain-v1`, then
+`magic-pro-native-v2`, then `--lite`: checkpoint `magic-pro-native-lite-v1`, step 2000) and exports
+it with `qa/native/export_native.py CKPT OUT_DIR`, which writes both ONNX files and a
+`manifest.json` with the guide.
 
 ## `scan-color-grid.onnx`: Color Boost's own network
 
