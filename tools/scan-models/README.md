@@ -275,7 +275,7 @@ lightness, beside a branch that also reads a 4 × 4 averaged copy (three 3 × 3 
 20 pixels of view), upsampled and added. `scan/src/pro_model.rs` runs both, in bands of 256 rows
 with 24 rows of margin, padded to multiples of 4, and holds the guide's constants, which belong
 to these two files. Both are stored as 16-bit floats and were checked in rten 0.26 against the
-32-bit network (largest difference 0.0019).
+32-bit network (largest difference 0.0026).
 
 A phone photo's own pixels. The app runs the edge network on the photo at full size, where every
 pixel carries the camera's grain and the paper's relief; the training pages are 512 pixels, where
@@ -306,13 +306,26 @@ text) 0.056 → 0.059 on the photos and 0.078 → 0.077 on the phone-like copies
 edge network on a 4000 × 3000 page takes 0.83 s instead of 0.40 s on four cores of an M-series
 Mac, and the whole Pro Scan 1.2 s instead of 0.8 s.
 
+Coloured ink. The goal darkens ink but keeps its hue. The training above only punished ink that
+came out lighter than the goal, so coloured pens learnt to go nearly black: median lightness 15.5
+on the test pages' coloured ink, where the scan has 44.5. The present network was trained further
+with a two-sided term on the goal's coloured ink, a fifth of the crops picked on coloured ink,
+crops on light the flattening left on plain paper, and a term against colour on the goal's
+neutral black ink. On the 18 test pages with coloured ink, median lightness 15.5 → 23.1 (a
+reference scanner's matching filter: 2.9) and colour kept 0.60 → 0.63 of the scan's; black ink
+that comes out coloured stays at 0.3 %; character errors on the 13 readable pages 0.059 → 0.057
+on the photos and 0.077 → 0.071 on the phone-like copies; page 4's textured patch 0.35 % → 0.11 %.
+Plain paper left grey goes 0.50 % → 0.59 % of its area (0.87 % before these networks).
+
 On the 40 held-out test pages (`benchmark/score.py`), against a reference scanner's matching filter
-in brackets: character errors 0.178 (0.237), stroke match with the scan 0.745 ink F1 (0.657), paper
-noise 0.010 (0.830). No finish runs after the network (`ScanFilters`): its curve cost 0.05 ink F1
+in brackets: character errors 0.172 (0.237), stroke match with the scan 0.759 ink F1 (0.657), paper
+noise 0.013 (0.830). No finish runs after the network (`ScanFilters`): its curve cost 0.05 ink F1
 and greyed coloured marks (colour kept 0.73 → 0.45).
 
 The training repository trains it with `qa/native/native_train.py` (from `magic-pro-grain-v1`, then
-`magic-pro-native-v2`, then `--lite`: checkpoint `magic-pro-native-lite-v1`, step 2000) and exports
+`magic-pro-native-v2`, then `--lite`: `magic-pro-native-lite-v1`, then `--colour-weight 3
+--colour-picks 0.2` and, from that, `--residue-picks 0.15 --black-weight 3`: checkpoint
+`magic-pro-native-r2-v1`, step 1250) and exports
 it with `qa/native/export_native.py CKPT OUT_DIR`, which writes both ONNX files and a
 `manifest.json` with the guide.
 
