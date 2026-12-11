@@ -615,19 +615,20 @@ internal fun tileBackground(tint: Color, dark: Boolean): Color =
     if (dark) Color(tint.red * 0.22f + 0.07f, tint.green * 0.22f + 0.07f, tint.blue * 0.22f + 0.09f) else Color(tint.red * 0.12f + 0.88f, tint.green * 0.12f + 0.88f, tint.blue * 0.12f + 0.88f)
 
 /** The tool colours of More tools and the Tools tab (each tool its own hue). */
+/** Tool colours: every tile of Home's tool row has its own (owner, 2026-12-11). */
 object ToolHues {
-    val combine = Color(0xFF8F8CF5)
-    val compress = Color(0xFF3CC8C2)
-    val protect = Color(0xFF8F8CF5)
+    val combine = Color(0xFF4FB8E8)
+    val compress = Color(0xFFF2B33B)
+    val protect = Color(0xFF7D8CA3)
     val organize = Color(0xFF9FD848)
     val crop = Color(0xFF6E9BF2)
     val ocr = Color(0xFF5BCB6B)
     val create = Color(0xFFF2615C)
     val text = Color(0xFFF2A93B)
     val scan = Color(0xFF3CC8C2)
-    val read = Color(0xFF6E9BF2)
+    val read = Color(0xFFF28B4B)
     val edit = Color(0xFFEC5BA6)
-    val export = Color(0xFFF2615C)
+    val export = Color(0xFFC46BE0)
     val sign = Color(0xFF9B7CF2)
     val comment = Color(0xFFF2A93B)
     val redact = Color(0xFFF2615C)
