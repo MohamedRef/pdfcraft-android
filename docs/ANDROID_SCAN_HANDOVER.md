@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## One icon per scanner tool (#1089, 2026-12-11)
+
+Icons only, no change to what any tool does. `LineIcon` gained `contrast`, `sun`, `details`, `batch-edit`, `file-markup` and `whiteout` in the same Lucide line style: Batch Edit and Contrast no longer draw Filter's wand, Brightness and Details are icons instead of text symbols, Markup is a page with a pen (not the Pen inside it), and Erase (whiteout) no longer draws the Draw eraser. `LineIconTest` checks the six draw and that none of these tools share one. Checked on an Android 30 emulator only for the app's Draw bar; the scanner screens were not opened there.
+
 ## Models are prepared before a scan opened again is drawn (#1080, 2026-12-10)
 
 - Rust finds the scanner's models only through `PDFCRAFT_MODELS`, set by `Engine.prepareModels`.

@@ -199,7 +199,7 @@ fun MoreSheet(vm: AppViewModel, doc: OpenDocument) {
             SheetRow(LucideIcons.FileOutput, stringResource(R.string.sheet_export_as), { close(); vm.sharing.openExport(doc) })
             SheetRow(LucideIcons.BrushCleaning, stringResource(R.string.hidden_title), { ctl.sheet = ViewerSheet.HiddenInfo }, chevron = true)
             SheetRow(LucideIcons.BadgeCheck, stringResource(R.string.std_title), { close(); vm.docTools.openStandards(doc) })
-            SheetRow(LucideIcons.Heading, stringResource(R.string.marks_title), { close(); vm.docTools.openPageMarks(doc) }, enabled = canEditDocument(doc))
+            SheetRow(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.PageMarks, stringResource(R.string.marks_title), { close(); vm.docTools.openPageMarks(doc) }, enabled = canEditDocument(doc))
             SheetRow(LucideIcons.Stamp, stringResource(R.string.flatten_title), { close(); vm.docTools.flattenPrompt = doc }, enabled = canEditDocument(doc))
             // one Print: its options, with printing without comments as a switch there (#185, #526)
             SheetRow(LucideIcons.Printer, stringResource(R.string.sheet_print), { close(); vm.docTools.openPrintOptions(doc) }, chevron = true)

@@ -77,4 +77,17 @@ class ViewerToolIconsTest {
         val squiggly = tools().filter { it.second == "toolbar_squiggly" }.map { it.first }.toSet()
         assertEquals(setOf("PdfIcons.SquigglyUnderline"), squiggly)
     }
+
+    /** Every tool of Tools and More tools has an icon of its own (2026-12-11). */
+    @Test
+    fun noTwoQuickToolsShareAnIcon() {
+        val text = File(viewer, "QuickTools.kt").readText()
+        val entries = Regex("""^\s{4}(\w+)\("\w+", R\.string\.\w+, R\.string\.\w+, $icon,""", RegexOption.MULTILINE)
+            .findAll(text).map { it.groupValues[1] to it.groupValues[2].substringAfterLast("ui.") }.toList()
+        assertTrue("found ${entries.size}", entries.size >= 30)
+        val shared = entries.groupBy({ it.second }, { it.first }).filterValues { it.size > 1 }
+        assertEquals(emptyMap<String, List<String>>(), shared)
+        // More tools is not Organize's grid
+        assertTrue("PdfIcons.MoreTools" in text)
+    }
 }

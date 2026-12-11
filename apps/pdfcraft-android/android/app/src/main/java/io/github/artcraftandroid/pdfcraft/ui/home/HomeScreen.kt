@@ -608,7 +608,7 @@ fun FileSheet(vm: AppViewModel, r: FileRow, recent: Boolean, onDismiss: () -> Un
             SheetRow(LucideIcons.FilePenLine, stringResource(R.string.common_tool_edit_pdf), { act { vm.home.openFor(r, QuickTool.Edit) } })
             SheetRow(LucideIcons.Volume2, stringResource(R.string.common_tool_read_aloud), { act { vm.home.openFor(r, QuickTool.ReadAloud) } })
             SheetRow(LucideIcons.FileOutput, stringResource(R.string.home_export_as), { act { vm.home.openFor(r, QuickTool.Export) } })
-            SheetRow(LucideIcons.FileArchive, stringResource(R.string.common_tool_compress), { act { vm.home.openFor(r, QuickTool.Compress) } })
+            SheetRow(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Compress, stringResource(R.string.common_tool_compress), { act { vm.home.openFor(r, QuickTool.Compress) } })
             SheetRow(LucideIcons.FileLock2, stringResource(R.string.common_tool_set_password), { act { vm.home.openFor(r, QuickTool.Protect) } })
             SheetDivider()
             SheetRow(LucideIcons.Share2, stringResource(R.string.common_share), { act { vm.home.shareFile(r) } })

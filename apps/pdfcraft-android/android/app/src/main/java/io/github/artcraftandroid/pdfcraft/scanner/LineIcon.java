@@ -58,7 +58,11 @@ final class LineIcon extends Drawable {
       case "H": return "heading";
       case "✏": return "pencil-line";
       case "✐": return "signature";
-      case "✎": return "pen-line";
+      case "✎": return "file-markup";
+      case "◑": return "contrast";
+      case "☀": return "sun";
+      case "◇": return "details";
+      case "❖": return "batch-edit";
       case "▤": return "file-text";
       case "♧": return "share-2";
       case "⋮": return "ellipsis-vertical";
@@ -86,6 +90,13 @@ final class LineIcon extends Drawable {
       case "pencil-line": return new String[] {"M13 21h8", "m15 5 4 4", "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"};
       case "heading": return new String[] {"M6 12h12", "M6 20V4", "M18 20V4"};
       case "droplet": return new String[] {"M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"};
+      // The scanner's own icons in the same style, so no two of its tools share one (2026-12-11).
+      case "contrast": return new String[] {"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M12 3a9 9 0 0 1 0 18z", "M14 8h2.5", "M14 12h4", "M14 16h2.5"};
+      case "sun": return new String[] {"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0", "M12 2v2", "M12 20v2", "m4.93 4.93 1.41 1.41", "m17.66 17.66 1.41 1.41", "M2 12h2", "M20 12h2", "m6.34 17.66-1.41 1.41", "m19.07 4.93-1.41 1.41"};
+      case "details": return new String[] {"M12 3 21 12 12 21 3 12z", "M12 8v8", "M8 12h8"};
+      case "batch-edit": return new String[] {"M8 3h11a2 2 0 0 1 2 2v11", "M3 9a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "m8 11 1 2.2 2.2.8-2.2 1-1 2.2-1-2.2-2.2-1 2.2-.8z", "M13.5 17.5h1"};
+      case "file-markup": return new String[] {"M4 3h10l5 5v4", "M14 3v5h5", "M4 3v18h6", "m19.6 13.4 1 1a1.4 1.4 0 0 1 0 2L15.2 21.8l-3 .7.7-3 5.4-5.4a1.4 1.4 0 0 1 2 0z"};
+      case "whiteout": return new String[] {"M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", "M8 9h8a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z"};
       case "eraser": return new String[] {"M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21", "m5.082 11.09 8.828 8.828"};
       case "file-text": return new String[] {"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z", "M14 2v5a1 1 0 0 0 1 1h5", "M10 9H8", "M16 13H8", "M16 17H8"};
       case "file-plus-2": return new String[] {"M11.35 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v5.35", "M14 2v5a1 1 0 0 0 1 1h5", "M14 19h6", "M17 16v6"};
