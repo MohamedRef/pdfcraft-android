@@ -33,6 +33,10 @@ final class EditorSurface {
   /** Apply to All Pages was ticked on this visit, so Done may copy an unchanged look (#849). */
   boolean allTickedHere;
   boolean batchEdit;
+  /** Undo or Redo was used on this visit: leaving keeps the page as it is now, not copied over. */
+  boolean stepped;
+  /** This screen's Undo and Redo, kept to mark whether each can be used after every save. */
+  View undoButton, redoButton;
   int cropTurns;
   int cropReturn = EDIT;
   boolean cropFullTapped;
@@ -328,6 +332,7 @@ final class EditorSurface {
         ? photo.getDrawable() : null;
     displayGeometry = geometry;
     held = false;
+    undoButton = redoButton = null;
     cropper = null;
     photo = null;
     filterThumbnails = null;
@@ -385,6 +390,11 @@ final class EditorSurface {
     }
     if (screen == EDIT) topButton(top, "⋮", a.getString(R.string.scan_caption_page_options), this::options, false);
     if (screen == CROP) {
+      undoButton = historyButton("undo-2", R.string.scan_caption_undo, () -> step(true));
+      redoButton = historyButton("redo-2", R.string.scan_caption_redo, () -> step(false));
+      top.addView(undoButton, new LinearLayout.LayoutParams(dp(48), -1));
+      top.addView(redoButton, new LinearLayout.LayoutParams(dp(48), -1));
+      refreshHistory();
       topButton(top, "⋮", a.getString(R.string.scan_caption_crop_options), () ->
           new AlertDialog.Builder(a).setTitle(a.getString(R.string.scan_caption_crop_options))
               .setMultiChoiceItems(new String[]{a.getString(R.string.scan_caption_flatten_page)},
@@ -444,6 +454,12 @@ final class EditorSurface {
       stage.addView(cmp, cp);
       compare(cmp);
     }
+    if (screen == EDIT || screen == FILTER) {
+      FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, dp(36), Gravity.LEFT | Gravity.TOP);
+      hp.topMargin = dp(6);
+      hp.leftMargin = dp(8);
+      stage.addView(historyButtons(), hp);
+    }
     if (screen == FILTER || screen == ADJUST) pageOptions(stage);
     photo.addOnLayoutChangeListener((view, left, topEdge, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
       if (view == photo && (right - left != oldRight - oldLeft ||
@@ -496,6 +512,97 @@ final class EditorSurface {
     } else adjustments();
   }
 
+  /** Undo and Redo for this page, always on screen: each page keeps its own steps. */
+  private LinearLayout historyButtons() {
+    LinearLayout pair = new LinearLayout(a);
+    pair.setOrientation(LinearLayout.HORIZONTAL);
+    pair.setBackground(a.bg(0xa9666666, 18));
+    undoButton = historyButton("undo-2", R.string.scan_caption_undo, () -> step(true));
+    redoButton = historyButton("redo-2", R.string.scan_caption_redo, () -> step(false));
+    pair.addView(undoButton, new LinearLayout.LayoutParams(dp(48), -1));
+    pair.addView(redoButton, new LinearLayout.LayoutParams(dp(48), -1));
+    refreshHistory();
+    return pair;
+  }
+
+  /**
+   * Marks whether Undo and Redo can be used now. Crop's Undo is always open: a crop moved on
+   * screen is not seen until it is taken.
+   */
+  void refreshHistory() {
+    boolean draft = hasDraft();
+    enableHistory(undoButton, screen == CROP || draft || PageHistory.canUndo(page.id));
+    enableHistory(redoButton, !draft && PageHistory.canRedo(page.id));
+  }
+
+  private static void enableHistory(View button, boolean enabled) {
+    if (button == null) return;
+    button.setEnabled(enabled);
+    button.setAlpha(enabled ? 1f : .35f);
+  }
+
+  private View historyButton(String icon, int caption, Runnable click) {
+    ImageView b = new ImageView(a);
+    b.setImageDrawable(new LineIcon(icon, WHITE));
+    b.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    b.setPadding(dp(12), dp(7), dp(12), dp(7));
+    b.setContentDescription(a.getString(caption));
+    b.setFocusable(true);
+    b.setOnClickListener(v -> click.run());
+    return b;
+  }
+
+  /** A change on the Enhance screen that is not stored yet (Batch Edit stores it on leaving). */
+  private boolean hasDraft() {
+    return screen == FILTER && snapshot != null && filterChanged();
+  }
+
+  /** Whether the crop on screen differs from the page's stored one. */
+  private boolean cropDrafted() {
+    if (cropper == null) return false;
+    if (cropTurns % 4 != page.turns % 4 || draftCurve != page.curvedCrop || draftLookOptions != page.lookOptions) return true;
+    float[] shown = remap(cropper.q, 4 - cropTurns), stored = Images.corners(page.corners);
+    for (int i = 0; i < 8; i++) if (Math.abs(shown[i] - stored[i]) > 1e-4f) return true;
+    return false;
+  }
+
+  /**
+   * Undo ([back]) or Redo on this page. A change still only on screen is stored first, so Undo takes
+   * it back and Redo brings it again; a step stored on several pages goes back on all of them.
+   */
+  void step(boolean back) {
+    if (a.busy) return;
+    try {
+      if (back) {
+        if (screen == CROP && cropDrafted()) acceptCrop();
+        else if (hasDraft()) storeEdit(false, true);
+      }
+      boolean moved = back ? PageHistory.undo(a.store, page.id) : PageHistory.redo(a.store, page.id);
+      if (moved) {
+        List<Long> ids = new ArrayList<>();
+        for (Store.Page p : pages) ids.add(p.id);
+        Map<Long, Store.Page> stored = a.store.pagesById(ids);
+        for (Store.Page p : pages) {
+          Store.Page now = stored.get(p.id);
+          if (now == null) continue;
+          PageHistory.recipe(now).into(p);
+          p.ocr = now.ocr;
+          p.ocrLayout = now.ocrLayout;
+        }
+        stepped = true;
+        remember();
+        draftCurve = page.curvedCrop;
+        draftLookOptions = page.lookOptions;
+        cropTurns = page.turns;
+        cropOriginal = Images.corners(page.corners);
+        cropFullTapped = false;
+      }
+      show();
+    } catch (RuntimeException e) {
+      a.error(e);
+    }
+  }
+
   void jump(int n) {
     if (n >= 0 && n < pages.size()) {
       a.active = pages.get(n).id;
@@ -517,6 +624,7 @@ final class EditorSurface {
     // A quarter turn reaches the other pages only in Batch Edit: Apply to All is about the look (#825).
     a.store.edit(page, applyToAll, applyToAll && batchEdit ? rotationDelta() : 0,
         batchEdit && a.batch != null ? a.batch.ids() : null);
+    refreshHistory();
   }
 
   private int pageOptionMask() {
@@ -589,7 +697,8 @@ final class EditorSurface {
   /** Batch Edit (#825): store this page's look for all pages and open page [n] on Enhance. */
   void jumpFilter(int n) {
     if (n < 0 || n >= pages.size() || n == index) return;
-    if (filterChanged() || applyAllChanges()) storeEdit(true, filterChanged());
+    // after Undo or Redo the page stays as it is: only a change made since reaches the others
+    if (filterChanged() || (!stepped && applyAllChanges())) storeEdit(true, filterChanged());
     snapshot = null;
     a.active = pages.get(n).id;
     a.nextEditor = FILTER;
@@ -1316,7 +1425,7 @@ final class EditorSurface {
     LinearLayout bar = line(0xff000000);
     layout.addView(bar, new LinearLayout.LayoutParams(-1, dp(56)));
     topButton(bar, "×", a.getString(R.string.scan_caption_cancel_adjustments), this::back, false);
-    String[] icons = {"◐", "☀", "◇"}, names = {a.getString(R.string.scan_caption_contrast), a.getString(R.string.scan_caption_brightness), a.getString(R.string.scan_caption_details)};
+    String[] icons = {"◑", "☀", "◇"}, names = {a.getString(R.string.scan_caption_contrast), a.getString(R.string.scan_caption_brightness), a.getString(R.string.scan_caption_details)};
     for (int i = 0; i < 3; i++) {
       final int k = i;
       TextView t =

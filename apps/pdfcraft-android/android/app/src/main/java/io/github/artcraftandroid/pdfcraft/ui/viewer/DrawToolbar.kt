@@ -32,6 +32,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -43,6 +49,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -79,6 +86,17 @@ private val DrawGuideSlot = 80.dp
 /** A caption's size, then the sizes it steps down through to fit its button before it is cut (#704). */
 private val DrawCaptionSizes = listOf(10.sp, 9.5.sp, 9.sp, 8.5.sp, 8.sp, 7.5.sp)
 
+/**
+ * The most a Draw caption grows with the phone's font size (owner, 2026-12-11): captions follow a
+ * larger font up to 115%, then stay there, so at 130% or 150% they still read whole on their buttons.
+ */
+internal const val DrawCaptionMaxFontScale = 1.15f
+
+/** The sizes each caption of one bar fits at, so all of them show at the smallest (one size per bar). */
+private class DrawCaptionGroup { val fits = mutableStateMapOf<Any, TextUnit>() }
+
+private val LocalDrawCaptionGroup = staticCompositionLocalOf<DrawCaptionGroup?> { null }
+
 internal fun activateDrawingPen(ctl: ViewerController, prefs: ToolPrefs, style: InkStyle) {
     prefs.updateInkStyle(style)
     ctl.eraserMode = false
@@ -110,6 +128,9 @@ internal fun DrawToolbarBar(ctl: ViewerController, prefs: ToolPrefs, onMarkup: (
     val opacity = prefs.opacity(StyledTool.Ink)
     val picker = ctl.picker
 
+    // One caption size for the whole bar: the largest every caption fits at (owner, 2026-12-11).
+    val captions = remember { DrawCaptionGroup() }
+    CompositionLocalProvider(LocalDrawCaptionGroup provides captions) {
     Column(Modifier.fillMaxWidth().height(DrawToolbarHeight).barTopLine().background(c.surface).palmGuardedTaps(ctl, prefs)) {
         // Six pens, the eraser and the lasso: 8 * 48dp = 384dp, a whole phone bar (#697).
         BoxWithConstraints(Modifier.fillMaxWidth().height(DrawRowHeight)) {
@@ -149,7 +170,7 @@ internal fun DrawToolbarBar(ctl: ViewerController, prefs: ToolPrefs, onMarkup: (
                         InkStyle.Brush -> R.string.ink_toolbar_brush
                         InkStyle.Highlighter -> R.string.ink_toolbar_marker
                     }), onClickLabel = if (active) stringResource(R.string.ink_pen_edit_action) else null) {
-                        PenNibPreview(Color(inkColorOnPaper(pen.argb, style, ctl.darkPaper)), pen.width, pen.opacity, style, Modifier.size(29.dp, 31.dp))
+                        StandingPen(Color(inkColorOnPaper(pen.argb, style, ctl.darkPaper)), style, raised = active, modifier = Modifier.size(30.dp, 33.dp))
                     }
                 }
                 DrawToolbarButton(
@@ -331,9 +352,10 @@ internal fun DrawToolbarBar(ctl: ViewerController, prefs: ToolPrefs, onMarkup: (
                 caption = stringResource(R.string.ink_toolbar_guides),
                 onClick = { ctl.picker = if (guidesOpen) Picker.None else Picker.Guides },
             ) {
-                Icon(LucideIcons.Ruler, null, tint = if (guidesOn || guidesOpen) c.toolAccent else c.icon, modifier = Modifier.size(24.dp))
+                Icon(LucideIcons.Grid3x3, null, tint = if (guidesOn || guidesOpen) c.toolAccent else c.icon, modifier = Modifier.size(24.dp))
             }
         }
+    }
     }
 }
 
@@ -475,7 +497,7 @@ internal fun DrawGuidesPicker(ctl: ViewerController) {
             onClick = { ctl.protractorOn = !ctl.protractorOn; ctl.picker = Picker.None },
             role = Role.Switch,
             width = DrawGuideSlot,
-        ) { Icon(LucideIcons.Gauge, null, tint = if (ctl.protractorOn) c.toolAccent else c.icon, modifier = Modifier.size(24.dp)) }
+        ) { Icon(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Protractor, null, tint = if (ctl.protractorOn) c.toolAccent else c.icon, modifier = Modifier.size(24.dp)) }
         DrawToolbarButton(
             label = stringResource(R.string.zoom_box),
             active = ctl.zoomBoxOn,
@@ -543,21 +565,32 @@ private fun DrawToolbarButton(
 @Composable
 private fun DrawCaption(caption: String, color: Color, bold: Boolean) {
     val measurer = rememberTextMeasurer()
-    val style = LocalTextStyle.current.merge(TextStyle(fontSize = DrawCaptionSizes.first(), lineHeight = 11.sp))
+    // Past DrawCaptionMaxFontScale the caption's sp shrink by as much as the font grows, so its size on screen stays.
+    val fontScale = LocalDensity.current.fontScale
+    val cap = if (fontScale > DrawCaptionMaxFontScale) DrawCaptionMaxFontScale / fontScale else 1f
+    val sizes = remember(cap) { DrawCaptionSizes.map { it * cap } }
+    val style = LocalTextStyle.current.merge(TextStyle(fontSize = sizes.first(), lineHeight = 11.sp * cap))
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val room = constraints.maxWidth
         val size = remember(caption, style, room, measurer) {
-            DrawCaptionSizes.firstOrNull { candidate ->
+            sizes.firstOrNull { candidate ->
                 listOf(FontWeight.SemiBold, FontWeight.Normal).all { weight ->
                     val at = style.copy(fontSize = candidate, fontWeight = weight)
                     measurer.measure(caption, at, softWrap = false, maxLines = 1).size.width <= room
                 }
-            } ?: DrawCaptionSizes.last()
+            } ?: sizes.last()
         }
+        val group = LocalDrawCaptionGroup.current
+        val id = remember { Any() }
+        if (group != null) {
+            SideEffect { group.fits[id] = size }
+            DisposableEffect(group, id) { onDispose { group.fits.remove(id) } }
+        }
+        val shown = group?.fits?.values?.minByOrNull { it.value }?.takeIf { it.value < size.value } ?: size
         Text(
             caption,
             color = color,
-            style = style.copy(fontSize = size, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal),
+            style = style.copy(fontSize = shown, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal),
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,

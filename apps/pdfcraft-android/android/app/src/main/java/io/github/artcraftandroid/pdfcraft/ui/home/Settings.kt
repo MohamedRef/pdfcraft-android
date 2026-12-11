@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -114,9 +115,41 @@ fun SettingsScreen(vm: AppViewModel) {
     var stack by rememberSaveable { mutableStateOf(settingsStack(vm.home.settingsStartPage).map { it.name }) }
     val page = SettingsPage.valueOf(stack.last())
     val open = { p: SettingsPage -> stack = stack + p.name }
-    val back = { if (stack.size <= 1) vm.home.settingsOpen = false else stack = stack.dropLast(1) }
+    val studio = io.github.artcraftandroid.pdfcraft.ui.useSidePanels()
+    // side by side (#1095) the page beside the list is not a step back
+    val back = { if (stack.size <= (if (studio) 2 else 1)) vm.home.settingsOpen = false else stack = stack.dropLast(1) }
     DisposableEffect(Unit) { onDispose { vm.home.openSettings(SettingsPage.Root, show = false) } }
     BackHandler(onBack = back)
+    if (studio) {
+        // Studio (#1095): the list of pages beside the page itself, rather than one after the other
+        val shown = if (stack.size > 1) page else SettingsPage.Reading
+        val pick = { p: SettingsPage -> stack = listOf(SettingsPage.Root.name, p.name) }
+        // the list's width is the person's: its divider drags (#1095)
+        val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+        val listMax = screen - io.github.artcraftandroid.pdfcraft.ui.PaneDividerTouch - 400.dp
+        val listWidth = io.github.artcraftandroid.pdfcraft.ui.rememberPaneWidth("settings_list", 380.dp, 280.dp, listMax)
+        Row(Modifier.fillMaxSize().background(c.surface).safeTopPadding().navigationBarsPadding()) {
+            Column(Modifier.width(listWidth.value).fillMaxHeight()) {
+                SettingsTitleBar(stringResource(SettingsPage.Root.title)) { vm.home.settingsOpen = false }
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalSettingsShown provides stringResource(shown.title)) { RootPage(vm, pick) }
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
+            io.github.artcraftandroid.pdfcraft.ui.PaneDivider(listWidth, "settings_list", 380.dp, 280.dp, listMax)
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                // a page within a page (Diagnostics' Scanner testing) comes back to its parent
+                SettingsTitleBar(stringResource(shown.title), if (stack.size > 2) back else null)
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    Column(Modifier.widthIn(max = io.github.artcraftandroid.pdfcraft.ui.ReadableMaxWidth).fillMaxWidth()) {
+                        SettingsPageBody(vm, shown) { stack = stack + it.name }
+                        Spacer(Modifier.height(24.dp))
+                    }
+                }
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().background(c.surface).safeTopPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) {
@@ -130,6 +163,31 @@ fun SettingsScreen(vm: AppViewModel) {
         // a readable column on a tablet, centred (#613)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
           Column(Modifier.widthIn(max = io.github.artcraftandroid.pdfcraft.ui.ReadableMaxWidth).fillMaxWidth()) {
+            SettingsPageBody(vm, page, open)
+            Spacer(Modifier.height(24.dp))
+          }
+        }
+    }
+}
+
+/** The title bar over a settings page: Back when there is somewhere to go back to, and the page's name. */
+@Composable
+private fun SettingsTitleBar(title: String, onBack: (() -> Unit)?) {
+    val c = pdfColors
+    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) {
+            Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) { BarIcon(LucideIcons.ArrowLeft, stringResource(R.string.common_back), onBack) }
+        } else Spacer(Modifier.width(20.dp))
+        Text(
+            title, color = c.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 16.dp).semantics { heading() },
+        )
+    }
+}
+
+/** One settings page's rows. */
+@Composable
+private fun SettingsPageBody(vm: AppViewModel, page: SettingsPage, open: (SettingsPage) -> Unit) {
             when (page) {
                 SettingsPage.Root -> RootPage(vm, open)
                 SettingsPage.Reading -> ReadingPage(vm)
@@ -146,10 +204,6 @@ fun SettingsScreen(vm: AppViewModel) {
                 SettingsPage.Help -> HelpPage(vm)
                 SettingsPage.About -> AboutPage(vm, open)
             }
-            Spacer(Modifier.height(24.dp))
-          }
-        }
-    }
 }
 
 // ---- Building blocks: one look for every page ------------------------------------------------
@@ -200,16 +254,24 @@ internal fun SettingsRow(
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val c = pdfColors
+    // side by side (#1095), the page shown beside the list is marked in it, and needs no chevron
+    val shown = chevron && LocalSettingsShown.current == title
+    val beside = chevron && LocalSettingsShown.current != null
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 20.dp),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .then(if (shown) Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(14.dp)).background(c.accent.copy(alpha = 0.12f)) else Modifier)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = if (shown) 12.dp else 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RowIcon(icon, enabled, if (destructive) c.red else c.icon)
-        Label(title, summary, enabled, if (destructive) c.red else c.text)
+        RowIcon(icon, enabled, if (destructive) c.red else if (shown) c.accent else c.icon)
+        Label(title, summary, enabled, if (destructive) c.red else if (shown) c.accent else c.text)
         if (trailing != null) trailing()
-        if (chevron) Icon(LucideIcons.ChevronRight, null, tint = c.icon, modifier = Modifier.padding(start = 8.dp).size(20.dp))
+        if (chevron && !beside) Icon(LucideIcons.ChevronRight, null, tint = c.icon, modifier = Modifier.padding(start = 8.dp).size(20.dp))
     }
 }
+
+/** The title of the page shown beside Settings' list on a wide tablet (#1095); null elsewhere. */
+internal val LocalSettingsShown = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
 
 /** A switch: the whole row is one control, announced with its state (#448). */
 @Composable
@@ -299,7 +361,7 @@ private fun RootPage(vm: AppViewModel, open: (SettingsPage) -> Unit) {
     }
 
     SettingsHeader(stringResource(R.string.settings_group_documents))
-    SettingsRow(stringResource(R.string.settings_reading), { open(SettingsPage.Reading) }, stringResource(R.string.settings_reading_summary), LucideIcons.BookOpen, chevron = true)
+    SettingsRow(stringResource(R.string.settings_reading), { open(SettingsPage.Reading) }, stringResource(R.string.settings_reading_summary), LucideIcons.BookOpenCheck, chevron = true)
     SettingsRow(stringResource(R.string.home_section_pen), { open(SettingsPage.Pen) }, stringResource(R.string.settings_pen_summary), LucideIcons.PenLine, chevron = true)
     SettingsRow(stringResource(R.string.home_section_forms), { open(SettingsPage.Forms) }, stringResource(R.string.settings_forms_summary), LucideIcons.TextCursorInput, chevron = true)
     SettingsRow(
@@ -343,12 +405,12 @@ private fun RootPage(vm: AppViewModel, open: (SettingsPage) -> Unit) {
         else -> stringResource(R.string.backup_folder_is, backupName ?: "")
     }
     SettingsRow(stringResource(R.string.backup_section), { open(SettingsPage.Backup) }, backupSummary, LucideIcons.FileArchive, chevron = true)
-    SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, stringResource(R.string.settings_updates_summary), LucideIcons.RotateCw, chevron = true)
+    SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, stringResource(R.string.settings_updates_summary), LucideIcons.CircleFadingArrowUp, chevron = true)
 
     SettingsHeader(stringResource(R.string.settings_group_support))
     SettingsRow(
         stringResource(R.string.home_section_diagnostics), { open(SettingsPage.Diagnostics) },
-        stringResource(if (vm.settings.recordDiagnostics) R.string.settings_diagnostics_recording else R.string.settings_off), LucideIcons.Gauge, chevron = true,
+        stringResource(if (vm.settings.recordDiagnostics) R.string.settings_diagnostics_recording else R.string.settings_off), LucideIcons.Activity, chevron = true,
     )
     SettingsRow(stringResource(R.string.home_help_support), { open(SettingsPage.Help) }, stringResource(R.string.settings_help_summary), LucideIcons.CircleHelp, chevron = true)
     SettingsRow(stringResource(R.string.home_about_app), { open(SettingsPage.About) }, version, LucideIcons.Info, chevron = true)
@@ -513,7 +575,7 @@ private fun DiagnosticsPage(vm: AppViewModel, open: (SettingsPage) -> Unit) = Gr
 @Composable
 private fun HelpPage(vm: AppViewModel) = Group {
     val leave = rememberLeaving()
-    SettingsRow(stringResource(R.string.tips_title), { vm.tipsOpen = true }, icon = LucideIcons.Sparkles)
+    SettingsRow(stringResource(R.string.tips_title), { vm.tipsOpen = true }, icon = LucideIcons.Lightbulb)
     SettingsRow(stringResource(R.string.home_help), { leave("$APP_REPO#readme") }, icon = LucideIcons.CircleHelp, trailing = { LinkOut() })
     SettingsRow(stringResource(R.string.home_report_problem), { leave("$APP_REPO/issues") }, icon = LucideIcons.MessageSquare, trailing = { LinkOut() })
 }
@@ -547,11 +609,11 @@ private fun AboutPage(vm: AppViewModel, open: (SettingsPage) -> Unit) = Group {
         Text(copyLabel, color = c.accent, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
     }
     SheetDivider()
-    SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, icon = LucideIcons.RotateCw, chevron = true)
+    SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, icon = LucideIcons.CircleFadingArrowUp, chevron = true)
     // Settings > About > Diagnostics, the path the owner shares logs with
     SettingsRow(
         stringResource(R.string.home_section_diagnostics), { open(SettingsPage.Diagnostics) },
-        stringResource(if (vm.settings.recordDiagnostics) R.string.settings_diagnostics_recording else R.string.settings_off), LucideIcons.Gauge, chevron = true,
+        stringResource(if (vm.settings.recordDiagnostics) R.string.settings_diagnostics_recording else R.string.settings_off), LucideIcons.Activity, chevron = true,
     )
     SettingsHeader(stringResource(R.string.home_section_legal))
     SettingsRow(stringResource(R.string.home_licences), { vm.home.showLicences = true }, chevron = true)

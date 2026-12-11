@@ -142,7 +142,7 @@ fun MoreSheet(vm: AppViewModel, doc: OpenDocument) {
             MoreHeading(stringResource(R.string.sheet_group_view))
             SheetRow(LucideIcons.Info, stringResource(R.string.file_details_title), { ctl.fileDetailsBack = ViewerSheet.More; ctl.sheet = ViewerSheet.FileDetails }, chevron = true)
             SheetRow(LucideIcons.Glasses, stringResource(R.string.sheet_view_settings), { ctl.sheet = ViewerSheet.ViewSettings }, chevron = true)
-            SheetRow(LucideIcons.Smartphone, stringResource(R.string.document_keep_awake), { vm.setDocumentAwake(doc, !doc.keepAwake) }) {
+            SheetRow(LucideIcons.Coffee, stringResource(R.string.document_keep_awake), { vm.setDocumentAwake(doc, !doc.keepAwake) }) {
                 PdfSwitch(doc.keepAwake, { vm.setDocumentAwake(doc, it) })
             }
             SheetRow(LucideIcons.Presentation, stringResource(R.string.sheet_present), { close(); vm.sharing.startPresenting(doc) })
@@ -168,10 +168,10 @@ fun MoreSheet(vm: AppViewModel, doc: OpenDocument) {
             if (doc.info.layers > 0u) SheetRow(LucideIcons.Layers, stringResource(R.string.sheet_layers), { ctl.sheet = ViewerSheet.Layers }, chevron = true)
             // tabs (#138): keep this document open and open another beside it
             SheetRow(LucideIcons.FolderOpen, stringResource(R.string.tabs_open_file), { close(); vm.tabs.openFile("menu") })
-            SheetRow(LucideIcons.FilePlus, stringResource(R.string.tabs_open_another), { close(); vm.tabs.openAnother() })
+            SheetRow(LucideIcons.SquarePlus, stringResource(R.string.tabs_open_another), { close(); vm.tabs.openAnother() })
             GroupDivider()
             MoreHeading(stringResource(R.string.sheet_group_study))
-            SheetRow(LucideIcons.Clock, stringResource(R.string.focus_timer), { ctl.sheet = ViewerSheet.FocusTimer })
+            SheetRow(LucideIcons.Timer, stringResource(R.string.focus_timer), { ctl.sheet = ViewerSheet.FocusTimer })
             SheetRow(LucideIcons.Bandage, stringResource(R.string.study_title), { ctl.sheet = ViewerSheet.Study }, chevron = true)
             if (doc.source != null) SheetRow(LucideIcons.Mic, stringResource(if (vm.noteTaking.lectureRecording != null) R.string.lecture_recording else R.string.lecture_title), { ctl.sheet = ViewerSheet.Lectures }, chevron = true)
             doc.source?.let { src ->
@@ -194,13 +194,13 @@ fun MoreSheet(vm: AppViewModel, doc: OpenDocument) {
             )
             // a copy as it is now, without leaving this document (#738)
             SheetRow(LucideIcons.FileDown, stringResource(R.string.common_export_copy), { close(); vm.sharing.exportCopy(doc) })
-            if (vm.backups.backupTree != null) SheetRow(LucideIcons.RotateCcw, stringResource(R.string.backup_history), { ctl.sheet = ViewerSheet.Backups }, chevron = true)
+            if (vm.backups.backupTree != null) SheetRow(LucideIcons.History, stringResource(R.string.backup_history), { ctl.sheet = ViewerSheet.Backups }, chevron = true)
             SheetRow(LucideIcons.GitCompare, stringResource(R.string.compare_with_older), { close(); vm.startCompare(doc) })
-            SheetRow(LucideIcons.FileOutput, stringResource(R.string.sheet_export_as), { close(); vm.sharing.openExport(doc) })
+            SheetRow(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Export, stringResource(R.string.sheet_export_as), { close(); vm.sharing.openExport(doc) })
             SheetRow(LucideIcons.BrushCleaning, stringResource(R.string.hidden_title), { ctl.sheet = ViewerSheet.HiddenInfo }, chevron = true)
             SheetRow(LucideIcons.BadgeCheck, stringResource(R.string.std_title), { close(); vm.docTools.openStandards(doc) })
-            SheetRow(LucideIcons.Heading, stringResource(R.string.marks_title), { close(); vm.docTools.openPageMarks(doc) }, enabled = canEditDocument(doc))
-            SheetRow(LucideIcons.Stamp, stringResource(R.string.flatten_title), { close(); vm.docTools.flattenPrompt = doc }, enabled = canEditDocument(doc))
+            SheetRow(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.PageMarks, stringResource(R.string.marks_title), { close(); vm.docTools.openPageMarks(doc) }, enabled = canEditDocument(doc))
+            SheetRow(LucideIcons.SquaresUnite, stringResource(R.string.flatten_title), { close(); vm.docTools.flattenPrompt = doc }, enabled = canEditDocument(doc))
             // one Print: its options, with printing without comments as a switch there (#185, #526)
             SheetRow(LucideIcons.Printer, stringResource(R.string.sheet_print), { close(); vm.docTools.openPrintOptions(doc) }, chevron = true)
             Spacer(Modifier.height(8.dp))
@@ -218,7 +218,7 @@ internal fun SaveRows(state: SaveState?, onSave: () -> Unit, onSaveCopy: () -> U
     // a chat or mail app's file (#881): Save to Downloads first, the way it reaches the phone's files
     onSaveDownloads?.let { SheetRow(LucideIcons.FileDown, stringResource(R.string.common_save_downloads), it) }
     if (state == SaveState.Unsaved) SheetRow(LucideIcons.Save, stringResource(R.string.common_save), onSave)
-    SheetRow(LucideIcons.Copy, stringResource(R.string.common_save_copy), onSaveCopy)
+    SheetRow(LucideIcons.SaveAll, stringResource(R.string.common_save_copy), onSaveCopy)
 }
 
 /** When the file was modified: the time today, [yesterday] ("Yesterday"), else the date. */
@@ -450,7 +450,7 @@ internal fun ContentsManageMenu(vm: AppViewModel, doc: OpenDocument) {
             item(LucideIcons.ListTree, stringResource(R.string.sheet_contents_from_headings), !headingsLocked) { ctl.sheet = ViewerSheet.TextStyles }
             if (doc.info.tagged) item(LucideIcons.Heading, stringResource(R.string.contents_from_tags), !locked) { vm.docTools.editBookmark(doc, "bookmark_from_structure", null) }
             item(LucideIcons.Copy, stringResource(R.string.sheet_contents_copy_from_pdf), !locked) { vm.tools.pickEmbeddedBookmarksCopy(doc) }
-            if (doc.info.hasOutline) item(LucideIcons.FileOutput, stringResource(R.string.sheet_contents_backup), true) { vm.tools.exportEmbeddedBookmarks(doc) }
+            if (doc.info.hasOutline) item(LucideIcons.FileBox, stringResource(R.string.sheet_contents_backup), true) { vm.tools.exportEmbeddedBookmarks(doc) }
             item(LucideIcons.FileInput, stringResource(R.string.sheet_contents_restore), !locked) { vm.tools.pickEmbeddedBookmarksImport(doc) }
             if (locked) Text(
                 stringResource(R.string.sheet_contents_locked), color = c.textSecondary, fontSize = 13.sp,
@@ -615,19 +615,20 @@ internal fun tileBackground(tint: Color, dark: Boolean): Color =
     if (dark) Color(tint.red * 0.22f + 0.07f, tint.green * 0.22f + 0.07f, tint.blue * 0.22f + 0.09f) else Color(tint.red * 0.12f + 0.88f, tint.green * 0.12f + 0.88f, tint.blue * 0.12f + 0.88f)
 
 /** The tool colours of More tools and the Tools tab (each tool its own hue). */
+/** Tool colours: every tile of Home's tool row has its own (owner, 2026-12-11). */
 object ToolHues {
-    val combine = Color(0xFF8F8CF5)
-    val compress = Color(0xFF3CC8C2)
-    val protect = Color(0xFF8F8CF5)
+    val combine = Color(0xFF4FB8E8)
+    val compress = Color(0xFFF2B33B)
+    val protect = Color(0xFF7D8CA3)
     val organize = Color(0xFF9FD848)
     val crop = Color(0xFF6E9BF2)
     val ocr = Color(0xFF5BCB6B)
     val create = Color(0xFFF2615C)
     val text = Color(0xFFF2A93B)
     val scan = Color(0xFF3CC8C2)
-    val read = Color(0xFF6E9BF2)
+    val read = Color(0xFFF28B4B)
     val edit = Color(0xFFEC5BA6)
-    val export = Color(0xFFF2615C)
+    val export = Color(0xFFC46BE0)
     val sign = Color(0xFF9B7CF2)
     val comment = Color(0xFFF2A93B)
     val redact = Color(0xFFF2615C)

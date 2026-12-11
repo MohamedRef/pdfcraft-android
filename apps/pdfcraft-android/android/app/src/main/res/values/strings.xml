@@ -408,6 +408,7 @@
     <!-- Shared controls -->
     <!-- Accessibility label of the area behind a bottom sheet -->
     <string name="ui_close_sheet">Close sheet</string>
+    <string name="ui_resize_columns">Drag to resize the columns</string>
     <string name="ui_show_password">Show password</string>
     <string name="ui_hide_password">Hide password</string>
 
@@ -559,7 +560,7 @@
     <string name="pages_select_action">Select</string>
     <string name="pages_select_all">Select all</string>
     <string name="pages_select_none">Select none</string>
-    <string name="pages_drag_hint">Hold a page and drag it to move it</string>
+    <string name="pages_drag_hint">Hold a page and drag it to move it. Select several pages, then hold one, to move them together</string>
     <plurals name="pages_deleted">
         <item quantity="one">Deleted %1$d page</item>
         <item quantity="other">Deleted %1$d pages</item>
@@ -1770,7 +1771,7 @@
     <string name="updater_title">App updates</string>
     <string name="updater_description">Download updates from published GitHub Releases. Interrupted downloads can resume.</string>
     <string name="updater_no_updates">You\'re up to date.</string>
-    <string name="updater_other_build">In-app updates are only for the official release for ARM64 devices. Update this copy from where you installed it.</string>
+    <string name="updater_other_build">In-app updates are only for the official release APKs (ARM64, and the experimental 32-bit ARM one). Update this copy from where you installed it.</string>
     <string name="updater_check_error">Unable to check GitHub Releases. Check your connection and retry.</string>
     <string name="updater_checking">Checking for updates…</string>
     <string name="updater_check">Check for updates</string>

@@ -1344,14 +1344,17 @@ const MAX_SOUND_BYTES: usize = 32 * 1024 * 1024;
 /// A WAV file's 16-bit PCM samples, big-endian as PDF stores them (§13.3), with the sampling
 /// rate and channel count.
 fn wav_samples(data: &[u8]) -> std::result::Result<(u32, u8, Vec<u8>), String> {
-    let u16_at = |i: usize| data.get(i..i + 2).and_then(|b| <[u8; 2]>::try_from(b).ok()).map(u16::from_le_bytes);
-    let u32_at = |i: usize| data.get(i..i + 4).and_then(|b| <[u8; 4]>::try_from(b).ok()).map(u32::from_le_bytes);
+    // Checked offsets: on 32-bit Android a recording cut short leaves a chunk length that runs the
+    // offset up to usize::MAX, and `i + 4` must not overflow there.
+    let bytes = |i: usize, n: usize| data.get(i..i.checked_add(n)?);
+    let u16_at = |i: usize| bytes(i, 2).and_then(|b| <[u8; 2]>::try_from(b).ok()).map(u16::from_le_bytes);
+    let u32_at = |i: usize| bytes(i, 4).and_then(|b| <[u8; 4]>::try_from(b).ok()).map(u32::from_le_bytes);
     if data.get(..4) != Some(b"RIFF") || data.get(8..12) != Some(b"WAVE") {
         return Err("not a WAV recording".into());
     }
     let (mut fmt, mut samples) = (None, None);
     let mut i = 12usize;
-    while let (Some(id), Some(len)) = (data.get(i..i + 4), u32_at(i + 4)) {
+    while let (Some(id), Some(len)) = (bytes(i, 4), i.checked_add(4).and_then(u32_at)) {
         let body = i + 8;
         let len = len as usize;
         match id {
