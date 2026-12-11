@@ -86,8 +86,8 @@ The same work timed on a computer (4-core Linux, release build) with a 331 MB, 8
 <table align="center">
 <tr>
 <td align="center"><img src="docs/images/readme/pens-bar.png" alt="The Draw bar with the six pens, eraser, lasso, shapes, colour and pen settings, over a page with handwriting and a highlighted line" width="240"></td>
-<td align="center"><img src="docs/images/comment-panel.png" alt="A sticky note selected, with its comment thread and a Reply box" width="240"></td>
-<td align="center"><img src="docs/images/fill-sign.png" alt="Fill and Sign: a drawn signature placed in a form's signature field" width="240"></td>
+<td align="center"><img src="docs/images/readme/comment-panel.png" alt="A sticky note selected, with its comment thread and a Reply box" width="240"></td>
+<td align="center"><img src="docs/images/readme/fill-sign.png" alt="Fill and Sign: a drawn signature placed in a form's signature field" width="240"></td>
 </tr>
 <tr>
 <td align="center"><sub>Pens, eraser, lasso and shapes</sub></td>
@@ -110,10 +110,10 @@ The same work timed on a computer (4-core Linux, release build) with a 331 MB, 8
 
 <table align="center">
 <tr>
-<td align="center"><img src="docs/images/viewer.png" alt="A PDF open on its cover with the top bar and the quick toolbar" width="190"></td>
-<td align="center"><img src="docs/images/reading-mode.png" alt="Reading Mode: text reflowed in large type" width="190"></td>
-<td align="center"><img src="docs/images/pages.png" alt="The Pages grid of thumbnails" width="190"></td>
-<td align="center"><img src="docs/images/night-mode.png" alt="Night Mode: light text on black" width="190"></td>
+<td align="center"><img src="docs/images/readme/viewer.png" alt="A PDF open on its cover with the top bar and the quick toolbar" width="190"></td>
+<td align="center"><img src="docs/images/readme/reading-mode.png" alt="Reading Mode: text reflowed in large type" width="190"></td>
+<td align="center"><img src="docs/images/readme/pages.png" alt="The Pages grid of thumbnails, with Edit PDF, Crop pages and Split" width="190"></td>
+<td align="center"><img src="docs/images/readme/night-mode.png" alt="Night Mode: light text on black" width="190"></td>
 </tr>
 <tr>
 <td align="center"><sub>Viewer and quick toolbar</sub></td>
