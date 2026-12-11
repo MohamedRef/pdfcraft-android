@@ -177,7 +177,7 @@ internal fun MarkupSubTools(
     onColor: () -> Unit,
 ) {
     SubToolbar {
-        if (onPen != null) SubTool(LucideIcons.PenLine, stringResource(R.string.common_tool_draw), false, onPen, caption = stringResource(R.string.common_tool_draw))
+        if (onPen != null) SubTool(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Draw, stringResource(R.string.common_tool_draw), false, onPen, caption = stringResource(R.string.common_tool_draw))
         if (onEraser != null) SubTool(LucideIcons.Eraser, stringResource(R.string.toolbar_eraser), false, onEraser, caption = stringResource(R.string.ink_toolbar_eraser))
         if (onPen != null || onEraser != null) SubDivider()
         for (kind in TextMarkup.entries) {
