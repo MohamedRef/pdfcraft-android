@@ -32,7 +32,7 @@
   <a href="#forms--fill--sign">Forms &amp; Fill &amp; Sign</a> ·
   <a href="#document-scanner">Scanner</a> ·
   <a href="#tablet-layout">Tablet</a> ·
-  <a href="#arabic">Arabic</a> ·
+  <a href="#right-to-left-languages">Right-to-left</a> ·
   <a href="#large-pdfs">Large PDFs</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#planned-features">Planned features</a> ·
@@ -43,7 +43,7 @@
 <br>
 
 <p align="center">
-  <img src="docs/images/readme/viewer.png" alt="A PDF open on its cover, with the top bar and the quick toolbar: Edit PDF, Comment, Highlight, Draw, Fill & Sign, Export and More tools" width="250">
+  <img src="docs/images/readme/viewer.png" alt="A PDF open on its cover, with the top bar and the quick toolbar: Edit PDF, Comment, Highlight, Draw, Fill & Sign, Export and More tools" width="400">
   <br>
   <sub>A 13-page specimen PDF open on its cover. Everything runs on the device: no account, no ads, no analytics, no Google Play services.</sub>
 </p>
@@ -54,8 +54,8 @@
 
 <table align="center">
 <tr>
-<td align="center"><img src="docs/images/readme/pens.gif" alt="Writing on a PDF page: a highlighted line, handwriting, a circled word, an arrow and an underline appear stroke by stroke" width="250"></td>
-<td align="center"><img src="docs/images/readme/pens-bar.png" alt="The Draw bar with six standing pens, eraser, lasso, colour, settings, shapes and guides, over a page with handwriting" width="250"></td>
+<td align="center"><img src="docs/images/readme/pens.gif" alt="Writing on a PDF page: a highlighted line, handwriting, a circled word, an arrow and an underline appear stroke by stroke" width="400"></td>
+<td align="center"><img src="docs/images/readme/pens-bar.png" alt="The Draw bar with six standing pens, eraser, lasso, colour, settings, shapes and guides, over a page with handwriting" width="400"></td>
 </tr>
 <tr>
 <td align="center"><sub>Highlighter, fountain pen and ballpoint</sub></td>
@@ -69,8 +69,8 @@
 
 <table align="center">
 <tr>
-<td align="center"><img src="docs/images/readme/reading-mode.png" alt="Reading Mode: the foreword reflowed in large type to the width of the screen" width="250"></td>
-<td align="center"><img src="docs/images/readme/night-mode.png" alt="Night Mode: the Scripts of the World page as light text on black" width="250"></td>
+<td align="center"><img src="docs/images/readme/reading-mode.png" alt="Reading Mode: the foreword reflowed in large type to the width of the screen" width="400"></td>
+<td align="center"><img src="docs/images/readme/night-mode.png" alt="Night Mode: the Scripts of the World page as light text on black" width="400"></td>
 </tr>
 <tr>
 <td align="center"><sub>Reading Mode: text reflowed to the screen</sub></td>
@@ -82,18 +82,25 @@
 
 ## Navigate long documents
 
-<p align="center">
-  <img src="docs/images/readme/pages.png" alt="The Pages grid: page thumbnails with the current page outlined, and Edit PDF, Crop pages and Split in the bar" width="250">
-  <br>
-  <sub>Pages: every page at a glance. Contents from the outline or suggested from headings, and bookmarks of your own.</sub>
-</p>
+<table align="center">
+<tr>
+<td align="center"><img src="docs/images/readme/pages.png" alt="The Pages grid: page thumbnails in two columns, with Edit PDF, Crop pages and Split in the bar" width="400"></td>
+<td align="center"><img src="docs/images/readme/pages-drag.gif" alt="Organize pages: pages 5 and 6 are selected, held and dragged together as a small stack with a count badge; a blue drop line follows the finger and the two pages land after page 1" width="400"></td>
+</tr>
+<tr>
+<td align="center"><sub>Pages: every page at a glance</sub></td>
+<td align="center"><sub>Drag several selected pages at once, with a drop line that shows where they land</sub></td>
+</tr>
+</table>
+
+<p align="center"><sub>Contents from the outline or suggested from headings, and bookmarks of your own.</sub></p>
 
 <br>
 
 ## Comments
 
 <p align="center">
-  <img src="docs/images/readme/comment-panel.png" alt="The Review and Markup page with a sticky note selected and its comment thread below: 1 of 11, two comments and a Reply box" width="250">
+  <img src="docs/images/readme/comment-panel.png" alt="The Review and Markup page with a sticky note selected and its comment thread below: 1 of 11, two comments and a Reply box" width="400">
   <br>
   <sub>Highlights, notes, shapes and ink, with threads and replies. All saved as standard PDF annotations.</sub>
 </p>
@@ -103,7 +110,7 @@
 ## Forms & Fill & Sign
 
 <p align="center">
-  <img src="docs/images/readme/fill-sign.png" alt="Fill and Sign on an interactive form: filled fields, ticked boxes and a drawn signature in the signature field" width="250">
+  <img src="docs/images/readme/fill-sign.png" alt="Fill and Sign on an interactive form: filled fields, ticked boxes and a cursive signature placed in the signature field" width="400">
   <br>
   <sub>Form filling, a drawn signature, and digital signatures with a .p12 / .pfx ID.</sub>
 </p>
@@ -114,8 +121,8 @@
 
 <table align="center">
 <tr>
-<td align="center"><img src="docs/images/readme/scanner.gif" alt="A photo of a page on a table, the page found by the scanner, then the straightened page in Original, Pro Scan, Color Boost, Remove Shadows and B&W" width="250"></td>
-<td align="center"><img src="docs/images/readme/scanner-crop.png" alt="Crop: a photo of a page on a wooden table, with the page's four corners found and handles to adjust them" width="250"></td>
+<td align="center"><img src="docs/images/readme/scanner.gif" alt="A photo of a page on a table, the page found by the scanner, then the straightened page in Original, Pro Scan, Color Boost, Remove Shadows and B&W" width="400"></td>
+<td align="center"><img src="docs/images/readme/scanner-crop.png" alt="Crop: a photo of a page on a wooden table, with the page's four corners found and handles to adjust them" width="400"></td>
 </tr>
 <tr>
 <td align="center"><sub>From photo to clean page</sub></td>
@@ -126,7 +133,7 @@
 <br>
 
 <p align="center">
-  <img src="docs/images/readme/scanner-before-after.png" alt="Left: a photo of a printed page on a wooden table, lit unevenly. Right: the same page straightened, with white paper and dark print (Pro Scan)" width="600">
+  <img src="docs/images/readme/scanner-before-after.png" alt="Left: a photo of a printed page on a wooden table, lit unevenly. Right: the same page straightened, with white paper and dark print (Pro Scan)" width="820">
   <br>
   <sub>A photo and its Pro Scan page, made by the app's own scanner code and models, on the device.</sub>
 </p>
@@ -137,8 +144,8 @@
 
 <table align="center">
 <tr>
-<td align="center"><img src="docs/images/readme/tablet-home.png" alt="Tablet Home: navigation rail, tools, Continue reading and Recent, with a preview of the selected PDF and an Open button" width="420"></td>
-<td align="center"><img src="docs/images/readme/tablet-pen-case.png" alt="A document on a tablet with the floating pen case: pens, highlighter, eraser, lasso and text markup tools" width="420"></td>
+<td align="center"><img src="docs/images/readme/tablet-home.png" alt="Tablet Home: navigation rail, tools, Continue reading and Recent, with a preview of the selected PDF and an Open button" width="440"></td>
+<td align="center"><img src="docs/images/readme/tablet-pen-case.png" alt="A document on a tablet with the floating pen case: pens, highlighter, eraser, lasso and text markup tools" width="440"></td>
 </tr>
 <tr>
 <td align="center"><sub>Home with a file preview</sub></td>
@@ -150,23 +157,23 @@
 
 <table align="center">
 <tr>
-<td align="center"><img src="docs/images/readme/tablet-file-panel.png" alt="File actions in a side panel: category, Edit PDF, Read aloud, Export, Compress, Share and more" width="420"></td>
-<td align="center"><img src="docs/images/readme/tablet-home-dark-arabic.png" alt="Tablet Home in Arabic and dark mode, mirrored right to left" width="420"></td>
+<td align="center"><img src="docs/images/readme/tablet-file-panel.png" alt="File actions in a side panel: category, Edit PDF, Read aloud, Export, Compress, Share and more" width="440"></td>
+<td align="center"><img src="docs/images/readme/tablet-home-dark-arabic.png" alt="Tablet Home in Arabic and dark mode, mirrored right to left" width="440"></td>
 </tr>
 <tr>
 <td align="center"><sub>File actions in a side panel</sub></td>
-<td align="center"><sub>Arabic and dark mode</sub></td>
+<td align="center"><sub>Right to left (Arabic) and dark mode</sub></td>
 </tr>
 </table>
 
 <br>
 
-## Arabic
+## Right-to-left languages
 
 <p align="center">
-  <img src="docs/images/readme/arabic.gif" alt="The app in Arabic, right to left: Home, Tools, the Scanner tab, a PDF open and the Draw bar" width="250">
+  <img src="docs/images/readme/arabic.gif" alt="The app in Arabic, mirrored right to left: Home, Tools, the Scanner tab, a PDF open and the Draw bar" width="400">
   <br>
-  <sub>Every string in Arabic, a full right-to-left layout, and a language switch in Settings.</sub>
+  <sub>The whole interface mirrors for right-to-left languages: screens, toolbars, menus and the Draw bar. Arabic ships today, fully translated.<br>Hebrew, Persian, Urdu and other right-to-left languages get the same layout as soon as they are translated (<a href="#translating">how to add one</a>).</sub>
 </p>
 
 <br>
@@ -195,7 +202,7 @@ The same work timed on a computer (4-core Linux, release build) with a 331 MB, 8
 ## Architecture
 
 <p align="center">
-  <img src="docs/images/architecture.png" alt="Architecture diagram: the Android app calls the Rust engine through the UniFFI bridge; the engine handles rendering, parsing, editing, forms, annotations, signatures and office export" width="700">
+  <img src="docs/images/architecture.png" alt="Architecture diagram: the Android app calls the Rust engine through the UniFFI bridge; the engine handles rendering, parsing, editing, forms, annotations, signatures and office export" width="820">
   <br>
   <sub>A Kotlin / Jetpack Compose app on the Rust engine, joined by UniFFI 0.32 bindings. Engine changes are recorded in <a href="docs/android-engine-provenance-lock.json">the provenance lock</a>.</sub>
 </p>
