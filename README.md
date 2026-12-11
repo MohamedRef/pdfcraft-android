@@ -5,6 +5,11 @@
 <h1 align="center">PdfCraft for Android</h1>
 
 <p align="center">
+  <b>Unofficial build.</b> An independent fork of <a href="https://github.com/bearcraft-studios/pdfcraft-android">PdfCraft Android</a>, with its PDF engine from the upstream desktop <a href="https://github.com/storytold/pdfcraft">PdfCraft</a>.<br>
+  Not affiliated with or endorsed by the ArtCraft Team.
+</p>
+
+<p align="center">
   <b>A fast, private PDF reader, pen annotator, editor and document scanner for Android.</b><br>
   Built on a native Rust PDF engine. Works offline, with no account, no ads, no analytics and no Google Play services.
 </p>
@@ -26,7 +31,7 @@
 <p align="center">
   <img src="docs/images/readme/pens.gif" alt="Writing on a PDF page: handwriting, a circled word, an arrow and a highlighted line appear stroke by stroke" width="240">
   &nbsp;
-  <img src="docs/images/readme/scanner.gif" alt="The Scanner tab, a photo of a page picked from the gallery, and the page's edges found by the scanner on its own" width="240">
+  <img src="docs/images/readme/scanner.gif" alt="A photo of a page on a table, the page found by the scanner, then the straightened page in Original, Pro Scan, Color Boost, Remove Shadows and B&W" width="240">
   &nbsp;
   <img src="docs/images/readme/arabic.gif" alt="The app in Arabic, right to left: Home, Tools, the Scanner tab, a PDF open and the Draw bar" width="240">
 </p>
@@ -45,7 +50,7 @@
 ## Strengths
 
 - **Handwriting first.** Pressure-sensitive stylus ink with six pens (ballpoint, fountain, calligraphy, pencil, brush, highlighter), an oval nib on the fountain pen and brush that follows the pen's lean, a Tip setting per pen and a Steady lines setting for all of them.
-- **Large books, opened in place.** A 352 MB, 869-page book opens straight from where it is stored, with no copy into the app, and edits are saved back into the same file. The numbers are [below](#large-pdfs-measured).
+- **Large books, opened in place.** A 352 MB, 869-page book opens straight from where it is stored, with no copy into the app, and edits are saved back into the same file.
 - **A full document scanner.** Live page tracking, a page-corner finder, curved-page flattening, finger removal and looks such as Pro Scan, Color Boost and Remove Shadows, all on models trained for this app and running on the device.
 - **Private by design.** No network is needed to read, write, edit or scan. Releases are signed with one permanent key, and the in-app updater checks each APK's SHA-256 and signing certificate before installing.
 - **Arabic and English.** Every string is translated into Arabic and the whole interface mirrors right to left.
@@ -53,22 +58,38 @@
 
 <br>
 
-## Large PDFs, measured
+## Compared with PdfCraft Android
 
-All numbers below come from the app's own diagnostics log (Settings › About › Diagnostics), recorded on one Android phone with the same real book: 352 MB, 869 pages, about 28,000 links. Each row links to the issue that holds the log lines.
+What this fork adds over the last upstream release, PdfCraft Android 0.0.7-beta (November 2026).
 
-| Measure | Before | Now | Source |
-|---|--:|--:|---|
-| First page on screen, reopening the book | 0.31–0.64 s (0.0.23-beta) | 0.17–0.36 s | [#212](https://github.com/MohamedRef/pdfcraft-android/issues/212) |
-| Ready to edit (whole book prepared) | 2.7–3.0 s (0.0.23-beta) | 1.4–2.0 s | [#212](https://github.com/MohamedRef/pdfcraft-android/issues/212) |
-| Opening a file from another app | 1.13 s spent copying it, and the copy kept 391 MB of app storage | opened in place in 11–17 ms, no copy | [#211](https://github.com/MohamedRef/pdfcraft-android/issues/211) |
-| Readable after opening | waits for the copy | 0.11–0.13 s on reopen, 0.52 s on first open | [#211](https://github.com/MohamedRef/pdfcraft-android/issues/211) |
-| Native memory for the 352 MB book | | 226 MB at most: the file is mapped, not loaded | [#212](https://github.com/MohamedRef/pdfcraft-android/issues/212) |
-| Slowest page (a large CMYK photo) | 504–738 ms a render | 323–468 ms | [#236](https://github.com/MohamedRef/pdfcraft-android/issues/236) |
-| Save after drawing | 17.8 s | 1.4–1.6 s | [#595](https://github.com/MohamedRef/pdfcraft-android/issues/595) |
-| Leaving Draw with 20 new strokes | 14.1 s | 1.8 s | [#595](https://github.com/MohamedRef/pdfcraft-android/issues/595) |
+### Speed on a large book
 
-How the work was done, stage by stage, is in [docs/performance](docs/performance). Every speed change is measured on a realistic fixture first, and phone results are only stated when a diagnostics log shows them.
+Both apps' engines were built from source and timed on the same file: a 331 MB, 869-page book with 27,808 links. Each app is timed the way it works: the upstream app copies a file from another app into its own storage before opening it, and adds pen strokes one call at a time; this fork opens the file in place and adds a drawing session's strokes in one call.
+
+| Same 331 MB, 869-page book | PdfCraft Android 0.0.7-beta | This fork | |
+|---|--:|--:|--:|
+| Open and show the first page | 2.20 s | 0.47 s | 4.7× faster |
+| Add 20 pen strokes | 15.0 s | 0.50 s | 30× faster |
+| Save after drawing | 2.63 s | 0.67 s | 3.9× faster |
+
+<sub>Medians of three runs on a computer (4-core Linux, release builds), not on a phone. Phone times differ, but both apps do the same work there. The script is [`examples/bench_open_save.rs`](apps/pdfcraft-android/examples/bench_open_save.rs) and every run is listed in [docs/performance/upstream-comparison.md](docs/performance/upstream-comparison.md).</sub>
+
+### Features
+
+Each row was checked in both codebases.
+
+| | PdfCraft Android 0.0.7-beta | PdfCraft for Android (this fork) |
+|---|---|---|
+| A PDF opened from another app | Copied whole into the app's storage before it opens | Opened in place and saved back into the same file; a file shared from a chat app gets one copy that can be saved to Downloads |
+| Pens | One drawing tool, snap to shape and an eraser, no pressure | Six pens with stylus pressure and hover, an oval nib that follows the pen's lean, Tip and Steady lines, lasso, highlighter-only eraser |
+| Tablet layout | Not built | Pages, Contents and Bookmarks in a side panel beside the page |
+| Contents and bookmarks | Bookmarks and the document's outline | Also Suggest headings: levels, a folding tree, and a flash on the heading after a jump |
+| Find | Find | Find and Replace, on one page or the whole document |
+| Scanner | One capture flow with a preview of each look | Full scanner: live page tracking, a trained corner finder, curved-page flattening, finger removal, trained looks, Markup, page grid, folders and optional sync |
+| Updates | Manual install | In-app updater that checks each APK's SHA-256 and signing certificate |
+| Diagnostics | None | Exportable log of open, render and save timings |
+| Arabic | Translated strings | Every string in Arabic, a right-to-left layout, and an in-app language switch |
+| Interface | 756 strings | 2,633 strings |
 
 <br>
 
@@ -151,6 +172,12 @@ How the work was done, stage by stage, is in [docs/performance](docs/performance
 <td align="center"><sub>Page edges found automatically</sub></td>
 </tr>
 </table>
+
+<p align="center">
+  <img src="docs/images/readme/scanner-before-after.png" alt="Left: a photo of a printed page on a wooden table, lit unevenly. Right: the same page after the scanner, straightened, with white paper and dark print (Pro Scan)" width="600">
+  <br>
+  <sub>A photo and its Pro Scan page, made by the app's own scanner code and models.</sub>
+</p>
 
 | Feature | State |
 |---|---|
