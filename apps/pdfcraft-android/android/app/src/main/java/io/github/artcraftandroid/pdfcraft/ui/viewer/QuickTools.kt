@@ -88,13 +88,13 @@ enum class ToolCategory(val key: String, @StringRes val label: Int) {
  * [subTools] when it opens a row of sub-tools (the bar's corner mark), [category] its one group.
  */
 enum class QuickTool(val id: String, @StringRes val label: Int, @StringRes val title: Int, val icon: ImageVector, val hue: Color, val category: ToolCategory, val subTools: Boolean = false) {
-    Edit("edit", R.string.common_tool_edit_pdf, R.string.common_tool_edit_pdf, LucideIcons.FilePenLine, ToolHues.edit, ToolCategory.Edit),
-    Comment("comment", R.string.common_tool_comment, R.string.common_tool_comment, LucideIcons.MessageSquareText, ToolHues.comment, ToolCategory.Annotate, subTools = true),
-    Highlight("highlight", R.string.common_tool_highlight, R.string.common_tool_highlight, LucideIcons.Highlighter, ToolHues.text, ToolCategory.Annotate, subTools = true),
-    Draw("draw", R.string.common_tool_draw, R.string.common_tool_draw, LucideIcons.PenLine, ToolHues.sign, ToolCategory.Annotate),
-    FillSign("fillsign", R.string.common_tool_fill_sign, R.string.common_tool_fill_sign, LucideIcons.Signature, ToolHues.sign, ToolCategory.Annotate, subTools = true),
+    Edit("edit", R.string.common_tool_edit_pdf, R.string.common_tool_edit_pdf, io.github.artcraftandroid.pdfcraft.ui.PdfIcons.EditPdf, ToolHues.edit, ToolCategory.Edit),
+    Comment("comment", R.string.common_tool_comment, R.string.common_tool_comment, io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Comment, ToolHues.comment, ToolCategory.Annotate, subTools = true),
+    Highlight("highlight", R.string.common_tool_highlight, R.string.common_tool_highlight, io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Highlight, ToolHues.text, ToolCategory.Annotate, subTools = true),
+    Draw("draw", R.string.common_tool_draw, R.string.common_tool_draw, io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Draw, ToolHues.sign, ToolCategory.Annotate),
+    FillSign("fillsign", R.string.common_tool_fill_sign, R.string.common_tool_fill_sign, io.github.artcraftandroid.pdfcraft.ui.PdfIcons.FillSign, ToolHues.sign, ToolCategory.Annotate, subTools = true),
     // "Export PDF" in the lists and on its screen; on the bar a word, so it keeps one line at 384 dp (#708)
-    Export("export", R.string.toolbar_label_export, R.string.common_tool_export, LucideIcons.FileOutput, ToolHues.export, ToolCategory.Convert),
+    Export("export", R.string.toolbar_label_export, R.string.common_tool_export, io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Export, ToolHues.export, ToolCategory.Convert),
     Combine("combine", R.string.toolbar_label_combine, R.string.common_tool_combine, LucideIcons.Combine, ToolHues.combine, ToolCategory.Pages),
     Compress("compress", R.string.toolbar_label_compress, R.string.common_tool_compress, io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Compress, ToolHues.compress, ToolCategory.Convert),
     Protect("protect", R.string.toolbar_label_password, R.string.common_tool_set_password, LucideIcons.FileLock2, ToolHues.protect, ToolCategory.Edit),

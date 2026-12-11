@@ -196,7 +196,7 @@ fun MoreSheet(vm: AppViewModel, doc: OpenDocument) {
             SheetRow(LucideIcons.FileDown, stringResource(R.string.common_export_copy), { close(); vm.sharing.exportCopy(doc) })
             if (vm.backups.backupTree != null) SheetRow(LucideIcons.History, stringResource(R.string.backup_history), { ctl.sheet = ViewerSheet.Backups }, chevron = true)
             SheetRow(LucideIcons.GitCompare, stringResource(R.string.compare_with_older), { close(); vm.startCompare(doc) })
-            SheetRow(LucideIcons.FileOutput, stringResource(R.string.sheet_export_as), { close(); vm.sharing.openExport(doc) })
+            SheetRow(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Export, stringResource(R.string.sheet_export_as), { close(); vm.sharing.openExport(doc) })
             SheetRow(LucideIcons.BrushCleaning, stringResource(R.string.hidden_title), { ctl.sheet = ViewerSheet.HiddenInfo }, chevron = true)
             SheetRow(LucideIcons.BadgeCheck, stringResource(R.string.std_title), { close(); vm.docTools.openStandards(doc) })
             SheetRow(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.PageMarks, stringResource(R.string.marks_title), { close(); vm.docTools.openPageMarks(doc) }, enabled = canEditDocument(doc))

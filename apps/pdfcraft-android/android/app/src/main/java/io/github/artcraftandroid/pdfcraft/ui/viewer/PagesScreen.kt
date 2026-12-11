@@ -441,7 +441,7 @@ internal enum class OrganizeBarItem(val icon: ImageVector, val label: Int) {
     RotateLeft(LucideIcons.RotateCcw, R.string.pages_rotate_left),
     RotateRight(LucideIcons.RotateCw, R.string.pages_rotate_right),
     More(LucideIcons.Ellipsis, R.string.pages_more),
-    EditPdf(LucideIcons.FilePenLine, R.string.common_tool_edit_pdf),
+    EditPdf(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.EditPdf, R.string.common_tool_edit_pdf),
     Crop(LucideIcons.Crop, R.string.common_tool_crop),
     Split(LucideIcons.Split, R.string.pages_split_short),
 }
