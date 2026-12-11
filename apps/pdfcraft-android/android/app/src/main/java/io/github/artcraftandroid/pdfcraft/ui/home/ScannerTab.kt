@@ -16,6 +16,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -98,27 +108,23 @@ internal fun ScannerTab(vm: AppViewModel) {
         vm.intents.trySend(intent)
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(c.home).statusBarsPadding(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Text(stringResource(R.string.home_tab_scanner), color = c.text, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(5.dp))
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                ScannerAction(LucideIcons.Camera, stringResource(R.string.tools_scan_document), c.toolAccent, true) { launchScanner(ScanActivity.ACTION_CAMERA) }
-                Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
-                    ScannerAction(LucideIcons.Images, stringResource(R.string.home_photos), c.surface, false, Modifier.weight(1f)) { launchScanner(ScanActivity.ACTION_PHOTOS) }
-                    ScannerAction(LucideIcons.FolderOpen, stringResource(R.string.scanner_import_files), c.surface, false, Modifier.weight(1f)) { launchScanner(ScanActivity.ACTION_FILES) }
-                }
-                ScannerAction(LucideIcons.Settings2, stringResource(R.string.scanner_settings), c.surface, false) { launchScanner(ScanActivity.ACTION_SETTINGS) }
-                ScanSyncRow(vm) { syncSheet = true }
+    val title = @Composable {
+        Text(stringResource(R.string.home_tab_scanner), color = c.text, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(5.dp))
+    }
+    val actions = @Composable {
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            ScannerAction(LucideIcons.Camera, stringResource(R.string.tools_scan_document), c.toolAccent, true) { launchScanner(ScanActivity.ACTION_CAMERA) }
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+                ScannerAction(LucideIcons.Images, stringResource(R.string.home_photos), c.surface, false, Modifier.weight(1f)) { launchScanner(ScanActivity.ACTION_PHOTOS) }
+                ScannerAction(LucideIcons.FolderOpen, stringResource(R.string.scanner_import_files), c.surface, false, Modifier.weight(1f)) { launchScanner(ScanActivity.ACTION_FILES) }
             }
+            ScannerAction(LucideIcons.Settings2, stringResource(R.string.scanner_settings), c.surface, false) { launchScanner(ScanActivity.ACTION_SETTINGS) }
+            ScanSyncRow(vm) { syncSheet = true }
         }
-        item {
+    }
+    val archiveHeader = @Composable {
+        Column {
             Row(Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.scanner_archive_title), color = c.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text(stringResource(R.string.scanner_refresh), color = c.accent, fontSize = 13.sp, modifier = Modifier.clickable(onClick = ::refresh).padding(8.dp))
@@ -132,31 +138,109 @@ internal fun ScannerTab(vm: AppViewModel) {
                 leadingIcon = { Icon(LucideIcons.Search, null) },
             )
         }
-        val needle = query.trim()
-        val shelf = vm.scanShelf
-        val used = entries.map { shelf.folderOf(it.id) }.toSet()
-        if (entries.isNotEmpty()) item { ScanFolderChips(vm, used, folderFilter) { folderFilter = it } }
-        val filteredEntries = entries.filter { e ->
-            (needle.isEmpty() || e.title.contains(needle, ignoreCase = true)) && when (val f = folderFilter) {
-                ScanFolderFilter.All -> true
-                ScanFolderFilter.None -> shelf.folderOf(e.id) == null
-                is ScanFolderFilter.In -> shelf.folderOf(e.id) == f.id
+    }
+    val needle = query.trim()
+    val shelf = vm.scanShelf
+    val used = entries.map { shelf.folderOf(it.id) }.toSet()
+    val filteredEntries = entries.filter { e ->
+        (needle.isEmpty() || e.title.contains(needle, ignoreCase = true)) && when (val f = folderFilter) {
+            ScanFolderFilter.All -> true
+            ScanFolderFilter.None -> shelf.folderOf(e.id) == null
+            is ScanFolderFilter.In -> shelf.folderOf(e.id) == f.id
+        }
+    }
+    val empty = @Composable {
+        Text(stringResource(R.string.scanner_archive_empty), color = c.textSecondary, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp))
+    }
+    @Composable
+    fun thumbnailOf(entry: ScanArchive.Entry): android.graphics.Bitmap? {
+        val thumbnail by produceState<android.graphics.Bitmap?>(null, entry.id, entry.updatedMillis) {
+            value = runCatching {
+                thumbnailGate.withPermit { withContext(Dispatchers.IO) { ScanArchive.thumbnail(context.applicationContext, entry) } }
+            }.getOrNull()
+        }
+        return thumbnail
+    }
+    @Composable
+    fun lineOf(entry: ScanArchive.Entry): String {
+        val updated = remember(entry.updatedMillis) {
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.updatedMillis))
+        }
+        val folder = shelf.folderOf(entry.id)?.let { id -> vm.study.libraryData.categories.firstOrNull { it.id == id } }
+        val line = pluralStringResource(R.plurals.scanner_page_count, entry.pageCount, entry.pageCount) + " · " + updated
+        return if (folder != null) categoryName(folder) + " · " + line else line
+    }
+    @Composable
+    fun syncMark(entry: ScanArchive.Entry) {
+        if (shelf.syncTree != null && shelf.data.syncs(entry.id) && entry.pageCount > 0) {
+            val synced = shelf.data.place(entry.id).let { it.syncedName != null && it.syncedAt >= entry.updatedMillis }
+            Icon(
+                if (synced) LucideIcons.CloudCheck else LucideIcons.CloudUpload,
+                stringResource(if (synced) R.string.scan_sync_state_synced else R.string.scan_sync_state_waiting),
+                tint = c.textSecondary, modifier = Modifier.padding(start = 6.dp).size(16.dp),
+            )
+        }
+    }
+
+    if (io.github.artcraftandroid.pdfcraft.ui.useSidePanels()) {
+        // Studio (#1095): the ways to scan in a column of their own, the saved scans as a grid of pages beside it
+        Row(Modifier.fillMaxSize().background(c.home).statusBarsPadding()) {
+            Column(Modifier.width(360.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp)) {
+                title()
+                Spacer(Modifier.height(12.dp))
+                actions()
+            }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(168.dp),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                item(span = { GridItemSpan(maxLineSpan) }) { archiveHeader() }
+                if (entries.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { ScanFolderChips(vm, used, folderFilter) { folderFilter = it } }
+                if (loaded && filteredEntries.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { empty() }
+                items(filteredEntries, key = { "draft-${it.id}" }) { entry ->
+                    val thumbnail = thumbnailOf(entry)
+                    Column(
+                        Modifier.clip(RoundedCornerShape(14.dp)).background(c.surface)
+                            .clickable { launchScanner(ScanActivity.ACTION_EDIT_DRAFT, entry.id) }
+                            .padding(10.dp),
+                    ) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(0.77f).clip(RoundedCornerShape(6.dp)).background(c.surfaceRaised), contentAlignment = Alignment.Center) {
+                            if (thumbnail != null) {
+                                Image(thumbnail.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            } else {
+                                Icon(LucideIcons.FileText, null, tint = c.icon, modifier = Modifier.size(28.dp))
+                            }
+                        }
+                        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(entry.title.takeIf { it.isNotBlank() } ?: stringResource(R.string.scanner_untitled), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(lineOf(entry), color = c.textSecondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                            syncMark(entry)
+                            io.github.artcraftandroid.pdfcraft.ui.BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.scan_options), { placeOf = entry }, size = 36.dp, iconSize = 18.dp)
+                        }
+                    }
+                }
             }
         }
+    } else LazyColumn(
+        modifier = Modifier.fillMaxSize().background(c.home).statusBarsPadding(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { title() }
+        item { actions() }
+        item { archiveHeader() }
+        if (entries.isNotEmpty()) item { ScanFolderChips(vm, used, folderFilter) { folderFilter = it } }
         if (loaded && filteredEntries.isEmpty()) {
-            item {
-                Text(stringResource(R.string.scanner_archive_empty), color = c.textSecondary, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp))
-            }
+            item { empty() }
         }
         items(filteredEntries, key = { "draft-${it.id}" }) { entry ->
-            val thumbnail by produceState<android.graphics.Bitmap?>(null, entry.id, entry.updatedMillis) {
-                value = runCatching {
-                    thumbnailGate.withPermit { withContext(Dispatchers.IO) { ScanArchive.thumbnail(context.applicationContext, entry) } }
-                }.getOrNull()
-            }
-            val updated = remember(entry.updatedMillis) {
-                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.updatedMillis))
-            }
+            val thumbnail = thumbnailOf(entry)
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
                     .clickable { launchScanner(ScanActivity.ACTION_EDIT_DRAFT, entry.id) }
@@ -164,25 +248,16 @@ internal fun ScannerTab(vm: AppViewModel) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (thumbnail != null) {
-                    Image(thumbnail!!.asImageBitmap(), null, modifier = Modifier.size(48.dp, 62.dp).clip(RoundedCornerShape(5.dp)))
+                    Image(thumbnail.asImageBitmap(), null, modifier = Modifier.size(48.dp, 62.dp).clip(RoundedCornerShape(5.dp)))
                 } else {
                     Icon(LucideIcons.FileText, null, tint = c.icon, modifier = Modifier.size(23.dp))
                 }
                 Column(Modifier.weight(1f).padding(start = 13.dp)) {
                     Text(entry.title.takeIf { it.isNotBlank() } ?: stringResource(R.string.scanner_untitled), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(3.dp))
-                    val folder = shelf.folderOf(entry.id)?.let { id -> vm.study.libraryData.categories.firstOrNull { it.id == id } }
-                    val line = pluralStringResource(R.plurals.scanner_page_count, entry.pageCount, entry.pageCount) + " · " + updated
-                    Text(if (folder != null) categoryName(folder) + " · " + line else line, color = c.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(lineOf(entry), color = c.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (shelf.syncTree != null && shelf.data.syncs(entry.id) && entry.pageCount > 0) {
-                    val synced = shelf.data.place(entry.id).let { it.syncedName != null && it.syncedAt >= entry.updatedMillis }
-                    Icon(
-                        if (synced) LucideIcons.CloudCheck else LucideIcons.CloudUpload,
-                        stringResource(if (synced) R.string.scan_sync_state_synced else R.string.scan_sync_state_waiting),
-                        tint = c.textSecondary, modifier = Modifier.padding(start = 6.dp).size(16.dp),
-                    )
-                }
+                syncMark(entry)
                 io.github.artcraftandroid.pdfcraft.ui.BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.scan_options), { placeOf = entry }, size = 40.dp, iconSize = 20.dp)
             }
         }

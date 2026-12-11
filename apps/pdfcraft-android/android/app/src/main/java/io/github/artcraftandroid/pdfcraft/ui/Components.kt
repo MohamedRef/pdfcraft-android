@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.navigationBars
@@ -356,8 +357,14 @@ fun PdfSheet(
     aboveNavBar: Boolean = false,
     /** Whether the sheet always takes its full height (its band then stays at the bottom). */
     fill: Boolean = false,
+    /** Whether, on a wide tablet, it opens as a panel down the side rather than from the bottom (Studio layout). */
+    sidePanel: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (sidePanel && useSidePanels()) {
+        SidePanel(onDismiss, dim, topReserve, background, content)
+        return
+    }
     val own = remember { MutableTransitionState(false) }
     LaunchedEffect(own) { own.targetState = true }
     val visible = LocalSheetVisible.current ?: own
@@ -428,6 +435,66 @@ fun PdfSheet(
                 }
             }
             with(density) { Unit }
+        }
+    }
+}
+
+/**
+ * A sheet as the Studio tablet layout opens it (#1095): a panel down the screen's end side, the
+ * page beside it still in view and lightly dimmed (a tap there closes it, as do Back and the
+ * cross), sliding in from that side. [topReserve] keeps the viewer's top bar clear above it.
+ */
+@Composable
+private fun SidePanel(
+    onDismiss: () -> Unit,
+    dim: Boolean,
+    topReserve: Dp,
+    background: Color?,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val own = remember { MutableTransitionState(false) }
+    LaunchedEffect(own) { own.targetState = true }
+    val visible = LocalSheetVisible.current ?: own
+    BackHandler(enabled = visible.targetState, onBack = onDismiss)
+    val closeLabel = stringResource(R.string.ui_close_sheet)
+    val c = pdfColors
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(visible, enter = fadeIn(tween(PdfMotion.SHEET_IN_MS)), exit = fadeOut(tween(PdfMotion.SHEET_OUT_MS))) {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(sheetScrim(dim, androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp, c.scrim))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
+                    .semantics { contentDescription = closeLabel },
+            )
+        }
+        AnimatedVisibility(
+            visible,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = topReserve),
+            enter = androidx.compose.animation.slideInHorizontally(tween(PdfMotion.SHEET_IN_MS, easing = LinearOutSlowInEasing)) { if (rtl) -it else it },
+            exit = androidx.compose.animation.slideOutHorizontally(tween(PdfMotion.SHEET_OUT_MS, easing = FastOutLinearInEasing)) { if (rtl) -it else it },
+        ) {
+            val divider = c.divider
+            Column(
+                Modifier.width(SidePanelWidth).fillMaxHeight()
+                    .background(background ?: c.surface)
+                    .drawBehind {
+                        val x = if (rtl) size.width - 1.dp.toPx() else 0f
+                        drawRect(divider, topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height))
+                    }
+                    .pointerInput(Unit) { detectTapGestures() }
+                    .then(if (topReserve == 0.dp) Modifier.safeTopPadding() else Modifier)
+                    // the bottom sheet's [modifier] lifts it over a bottom bar; a side panel runs past
+                    // that bar, so only the keyboard's room is kept
+                    .navigationBarsPadding()
+                    .imePadding(),
+            ) {
+                Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.weight(1f))
+                    BarIcon(LucideIcons.X, closeLabel, onDismiss)
+                }
+                Column(Modifier.weight(1f, fill = false)) { content() }
+            }
         }
     }
 }
@@ -732,6 +799,20 @@ val ReadableMaxWidth = 720.dp
 
 /** The widest Home's lists grow (#613): rows stop stretching across a tablet. */
 val ListMaxWidth = 840.dp
+
+/**
+ * The Studio tablet layout (#1095): from this width sheets open as a side panel, Home shows a
+ * preview pane beside its list and the pens float in a case, rather than the phone's layout
+ * stretched. A phone on its side (under 840 dp on most) keeps the phone's sheets.
+ */
+val StudioMinWidth = 840.dp
+
+/** How wide a side panel is (#1095). */
+val SidePanelWidth = 400.dp
+
+/** Whether the window is wide enough for the Studio tablet layout (#1095). */
+@Composable
+fun useSidePanels(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp >= StudioMinWidth
 
 /** Whether the window is wide enough for the tablet layout (#613). */
 @Composable
