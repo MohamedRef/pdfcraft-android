@@ -6,6 +6,7 @@
 - Latest release: 2026.12.11 (2026120112), stable channel. Next release: 2026.12.12.
 - APKs: each release publishes the main `arm64-v8a` APK (`pdfcraft-android-<version>.apk`, build `base*10+2`) and, since #1090, an **experimental** 32-bit `armeabi-v7a` APK (`pdfcraft-android-<version>-armeabi-v7a.apk`, build `base*10+1`), each with a `.sha256`. The in-app updater offers each install only its own ABI's asset. Release notes' Installing section names both; their Known limits say the 32-bit APK has a smaller memory space (very large books, big saves and the scanner's models fail sooner) and has not run on a real 32-bit phone unless a document says so.
 - Scanner: the scanner in `io.github.artcraftandroid.pdfcraft.scanner` (app code under `apps/pdfcraft-android/android/app/src/main/java/io/github/artcraftandroid/pdfcraft/scanner`, Rust in `apps/pdfcraft-android/scan`). The old Compose scanner was deleted in #898, and its tracking issue #286 was closed on 2026-11-30; it stays only as history. Scanner state and rules: [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md).
+- Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
 ## ENGINE v0.23.0 — 2026-11-30
