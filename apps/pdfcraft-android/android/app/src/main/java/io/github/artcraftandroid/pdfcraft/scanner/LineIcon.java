@@ -12,7 +12,7 @@ import androidx.core.graphics.PathParser;
 
 /**
  * A Lucide line icon (ISC, Lucide Contributors; assets/icons/LICENSE-lucide.txt) for the scanner's
- * View screens (#829): the same 24-unit outlines, 2-unit stroke and round ends the rest of the app
+ * View screens (#829): the same 24-unit outlines, 1.6-unit stroke and round ends the rest of the app
  * draws through LucideIcons. Path data is copied from assets/icons by name.
  */
 final class LineIcon extends Drawable {
@@ -142,7 +142,7 @@ final class LineIcon extends Drawable {
     scale.postTranslate(b.left + (b.width() - size) / 2f, b.top + (b.height() - size) / 2f);
     if (mirrored && getLayoutDirection() == LayoutDirection.RTL) scale.postScale(-1f, 1f, b.exactCenterX(), b.exactCenterY());
     path.transform(scale, drawn);
-    pen.setStrokeWidth(2f * unit);
+    pen.setStrokeWidth(1.6f * unit); // the app's ICON_STROKE (#1089)
     canvas.drawPath(drawn, pen);
   }
 
