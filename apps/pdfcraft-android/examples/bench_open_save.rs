@@ -1,4 +1,4 @@
-//! Same-file comparison: open, first page, 20 ink strokes and save. Host only.
+//! Times opening a large PDF, its first page, 20 ink strokes and a save, on the host. Used for the README numbers.
 use pdfcraft_android::MobileSession;
 use std::time::Instant;
 
@@ -16,7 +16,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let t0 = Instant::now();
         let mut copy_ms = 0u128;
         if mode == "copy" {
-            // the upstream app copies a file from another app into its own storage first
+            // "copy": time a copy into app storage first, as for a file shared from a chat app
             let wc = format!("{work}/working{round}.pdf");
             std::fs::copy(&target, &wc)?;
             std::fs::File::open(&wc)?.sync_all()?;

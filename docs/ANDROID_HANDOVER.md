@@ -5,6 +5,7 @@
 - Engine: upstream PdfCraft v0.23.0 ([`ANDROID_ENGINE_0.23.0_UPGRADE.md`](ANDROID_ENGINE_0.23.0_UPGRADE.md)). Upstream v0.23.2 is out; whether to sync is #1025.
 - Latest release: 2026.12.11 (2026120112), stable channel. Next release: 2026.12.12.
 - Scanner: the scanner in `io.github.artcraftandroid.pdfcraft.scanner` (app code under `apps/pdfcraft-android/android/app/src/main/java/io/github/artcraftandroid/pdfcraft/scanner`, Rust in `apps/pdfcraft-android/scan`). The old Compose scanner was deleted in #898, and its tracking issue #286 was closed on 2026-11-30; it stays only as history. Scanner state and rules: [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md).
+- Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
 ## ENGINE v0.23.0 — 2026-11-30

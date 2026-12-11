@@ -42,7 +42,7 @@
 | **Requires** | Android 10 or newer, 64-bit ARM (`arm64-v8a`) |
 | **Engine** | The Rust engine of the desktop [PdfCraft](https://github.com/storytold/pdfcraft) (v0.23.0), with Android adaptations recorded in [docs/android-engine-provenance-lock.json](docs/android-engine-provenance-lock.json) |
 | **Privacy** | Everything runs on the device. No account, no cloud service, no ads, no analytics, no Google Play services |
-| **Languages** | English and Arabic (full right-to-left layout), switchable inside the app |
+| **Languages** | English and Arabic (full right-to-left layout), switchable inside the app. [More languages welcome](#translations) |
 | **Status** | Active development, a new release most weeks. An independent, unofficial fork: see [About this project](#about-this-project) |
 
 <br>
@@ -53,43 +53,29 @@
 - **Large books, opened in place.** A 352 MB, 869-page book opens straight from where it is stored, with no copy into the app, and edits are saved back into the same file.
 - **A full document scanner.** Live page tracking, a page-corner finder, curved-page flattening, finger removal and looks such as Pro Scan, Color Boost and Remove Shadows, all on models trained for this app and running on the device.
 - **Private by design.** No network is needed to read, write, edit or scan. Releases are signed with one permanent key, and the in-app updater checks each APK's SHA-256 and signing certificate before installing.
-- **Arabic and English.** Every string is translated into Arabic and the whole interface mirrors right to left.
+- **Arabic and English.** Every string is translated into Arabic and the whole interface mirrors right to left. New languages need only a folder of translated strings.
 - **Free and open source.** MIT or Apache-2.0, no paid tier, no watermark, no locked features.
 
 <br>
 
-## Compared with PdfCraft Android
+## Large PDFs, measured
 
-What this fork adds over the last upstream release, PdfCraft Android 0.0.7-beta (November 2026).
+Times from the app's own diagnostics log, on a phone, with a 352 MB, 869-page book that holds about 28,000 links. The file is opened where it is stored, with no copy.
 
-### Speed on a large book
+| On the phone | Time |
+|---|--:|
+| Open the file in place | 11–17 ms |
+| First page on screen, reopening the book | 0.17–0.36 s |
+| First page on screen, first open | 0.52 s |
+| Ready to edit | 1.4–2.0 s |
+| Slowest page to draw | 0.32–0.47 s |
+| Finish a drawing session of 20 pen strokes | 1.8 s |
+| Save after drawing, back into the same file | 1.4–1.6 s |
+| Native memory while reading | 226 MB at most |
 
-Both apps' engines were built from source and timed on the same file: a 331 MB, 869-page book with 27,808 links. Each app is timed the way it works: the upstream app copies a file from another app into its own storage before opening it, and adds pen strokes one call at a time; this fork opens the file in place and adds a drawing session's strokes in one call.
+<sub>From diagnostics logs attached to [#211](https://github.com/MohamedRef/pdfcraft-android/issues/211), [#212](https://github.com/MohamedRef/pdfcraft-android/issues/212), [#236](https://github.com/MohamedRef/pdfcraft-android/issues/236) and [#595](https://github.com/MohamedRef/pdfcraft-android/issues/595). Times depend on the phone and the file.</sub>
 
-| Same 331 MB, 869-page book | PdfCraft Android 0.0.7-beta | This fork | |
-|---|--:|--:|--:|
-| Open and show the first page | 2.20 s | 0.47 s | 4.7× faster |
-| Add 20 pen strokes | 15.0 s | 0.50 s | 30× faster |
-| Save after drawing | 2.63 s | 0.67 s | 3.9× faster |
-
-<sub>Medians of three runs on a computer (4-core Linux, release builds), not on a phone. Phone times differ, but both apps do the same work there. The script is [`examples/bench_open_save.rs`](apps/pdfcraft-android/examples/bench_open_save.rs) and every run is listed in [docs/performance/upstream-comparison.md](docs/performance/upstream-comparison.md).</sub>
-
-### Features
-
-Each row was checked in both codebases.
-
-| | PdfCraft Android 0.0.7-beta | PdfCraft for Android (this fork) |
-|---|---|---|
-| A PDF opened from another app | Copied whole into the app's storage before it opens | Opened in place and saved back into the same file; a file shared from a chat app gets one copy that can be saved to Downloads |
-| Pens | One drawing tool, snap to shape and an eraser, no pressure | Six pens with stylus pressure and hover, an oval nib that follows the pen's lean, Tip and Steady lines, lasso, highlighter-only eraser |
-| Tablet layout | Not built | Pages, Contents and Bookmarks in a side panel beside the page |
-| Contents and bookmarks | Bookmarks and the document's outline | Also Suggest headings: levels, a folding tree, and a flash on the heading after a jump |
-| Find | Find | Find and Replace, on one page or the whole document |
-| Scanner | One capture flow with a preview of each look | Full scanner: live page tracking, a trained corner finder, curved-page flattening, finger removal, trained looks, Markup, page grid, folders and optional sync |
-| Updates | Manual install | In-app updater that checks each APK's SHA-256 and signing certificate |
-| Diagnostics | None | Exportable log of open, render and save timings |
-| Arabic | Translated strings | Every string in Arabic, a right-to-left layout, and an in-app language switch |
-| Interface | 756 strings | 2,633 strings |
+The same work timed on a computer (4-core Linux, release build) with a 331 MB, 869-page book holding 27,808 links: open and show the first page in **0.47 s**, add 20 pen strokes in **0.50 s**, save in **0.67 s**. The script is [`examples/bench_open_save.rs`](apps/pdfcraft-android/examples/bench_open_save.rs).
 
 <br>
 
@@ -245,7 +231,20 @@ The project is open to development and **contributions are welcome**:
 
 - **Bugs and ideas:** open an [issue](https://github.com/MohamedRef/pdfcraft-android/issues). A diagnostics log (Settings › About › Diagnostics › Share) makes a bug much easier to fix.
 - **Code:** read [AGENTS.md](AGENTS.md) first, then open a pull request. Titles follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`…), and every check must pass before merge.
-- **Translations:** the interface is in English and Arabic. Every English string in [`res/values/`](apps/pdfcraft-android/android/app/src/main/res/values/) needs its Arabic twin in `res/values-ar/` (`TranslationCompletenessTest` checks this).
+- **Translations:** see [Translations](#translations) below.
+
+<br>
+
+## Translations
+
+The interface is available today in:
+
+| Language | Status |
+|---|---|
+| English | Complete (source language) |
+| العربية Arabic | Complete, with a full right-to-left layout |
+
+**Help with more languages is welcome.** A new language needs no code: add one folder of translated strings and the language appears in Settings › App › Language by itself. The steps, the rules for placeholders and plurals, and how to check a translation are in [docs/TRANSLATING.md](docs/TRANSLATING.md). A partial translation is welcome too: open a draft pull request and it can be finished together.
 
 <br>
 
@@ -257,6 +256,7 @@ The project is open to development and **contributions are welcome**:
 | [docs/performance](docs/performance) | Speed work, with host and phone measurements |
 | [ANDROID_HANDOVER.md](docs/ANDROID_HANDOVER.md) | Where the project stands and how to continue |
 | [ANDROID_SCAN_HANDOVER.md](docs/ANDROID_SCAN_HANDOVER.md), [ANDROID_SCAN_TESTING.md](docs/ANDROID_SCAN_TESTING.md) | The scanner: status, design and how to test it |
+| [TRANSLATING.md](docs/TRANSLATING.md) | How to add or improve a language |
 | [ANDROID_DIAGNOSTICS_LOG.md](docs/ANDROID_DIAGNOSTICS_LOG.md) | What the diagnostics log records |
 | [ANDROID_ENGINE_0.23.0_UPGRADE.md](docs/ANDROID_ENGINE_0.23.0_UPGRADE.md) | The current engine baseline and its Android changes |
 | [ANDROID_RELEASE_WORKFLOW.md](docs/ANDROID_RELEASE_WORKFLOW.md) | How a release is built, signed and published |
