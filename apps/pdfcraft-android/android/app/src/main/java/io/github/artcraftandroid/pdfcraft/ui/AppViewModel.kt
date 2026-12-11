@@ -553,8 +553,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             if (!doc.writable) doc.readOnlyReason = access
             // a chat or mail app's file is in no folder of the phone: Save to Downloads is offered (#881)
             doc.onlyInApp = lent == null && source != null && withContext(Dispatchers.IO) { files.isOneVisitCopy(source) }
+            // said once: Save to Downloads stays in the File menu (#1079)
+            doc.onlyInAppNoticeSeenBefore = settings.onlyInAppNoticeSeen
             // why a document can or can't be saved where it is (#491)
-            Diag.event(DiagArea.Open, "source_access", "doc" to doc.diagNumber, "access" to access, "writable" to doc.writable, "provider" to source?.let { files.providerKind(it) }, "from_other_app" to fromOtherApp, "only_in_app" to doc.onlyInApp)
+            Diag.event(DiagArea.Open, "source_access", "doc" to doc.diagNumber, "access" to access, "writable" to doc.writable, "provider" to source?.let { files.providerKind(it) }, "from_other_app" to fromOtherApp, "only_in_app" to doc.onlyInApp, "only_in_app_notice_seen" to doc.onlyInAppNoticeSeenBefore)
             doc.notWrittenBack = source?.let { withContext(Dispatchers.IO) { files.hasPendingWriteBack(it) } } ?: false
             io.github.artcraftandroid.pdfcraft.engine.OpenTiming.milestone("source_access_ready", openStartedAt)
             doc.controller.nightMode = settings.savedNightMode

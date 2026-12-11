@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class LineIconTest {
-    private val glyphs = listOf("＋", "▣", "◉", "↶", "↷", "◐", "⌗", "⛶", "×", "→", "T", "H", "✏", "✐", "✎", "▤", "♧", "⋮", "←", "‹", "›", "⌫", "▧", "⊞")
+    private val glyphs = listOf("＋", "▣", "◉", "↶", "↷", "◐", "⌗", "⛶", "×", "→", "T", "H", "✏", "✐", "✎", "▤", "♧", "⋮", "←", "‹", "›", "⌫", "▧", "⊞", "◑", "☀", "◇", "❖")
 
     @Test
     fun everyScannerGlyphHasALineIconThatDraws() {
@@ -28,12 +28,17 @@ class LineIconTest {
         }
         for (name in listOf("undo-2", "redo-2", "check")) LineIcon(name, 0)
         // the Markup and Sign tools (#855)
-        for (name in listOf("pen-line", "highlighter", "eraser", "square-dashed", "blend", "sliders-horizontal", "save", "signature", "palette", "pipette", "type", "stamp", "shapes", "brush-cleaning", "droplet")) {
+        for (name in listOf("pen-line", "highlighter", "eraser", "square-dashed", "blend", "sliders-horizontal", "save", "signature", "palette", "pipette", "type", "stamp", "shapes", "brush-cleaning", "droplet", "whiteout")) {
             val icon = LineIcon(name, 0xffffffff.toInt())
             icon.setBounds(0, 0, 48, 48)
             icon.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888)))
         }
         assertNull(LineIcon.forGlyph("?"))
+        // one icon per scanner tool: Filter, Batch Edit and Contrast no longer share the wand, and
+        // Markup is not the Pen inside it
+        val tools = listOf("◐", "❖", "◑", "☀", "◇", "✎").map { LineIcon.forGlyph(it) }
+        assertEquals(tools.size, tools.toSet().size)
+        assertTrue("pen-line" !in tools)
     }
 
     @Test

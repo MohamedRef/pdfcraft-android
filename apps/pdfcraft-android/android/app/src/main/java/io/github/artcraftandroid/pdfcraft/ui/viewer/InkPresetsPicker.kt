@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -54,86 +56,21 @@ import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import io.github.artcraftandroid.pdfcraft.ui.PdfSwitch
 
 /**
- * Distinct original silhouettes rather than five copies of a generic grey metal barrel.
- * This is a tool identity illustration and a live preview, not a promise of textured PDF ink.
+ * A pen's picture with its line under it: the standing pen of the Draw bar ([drawStandingPen])
+ * above a stroke in the pen's colour, width and opacity, as a live preview of the preset.
  */
 @Composable
 internal fun PenNibPreview(color: Color, width: Float, opacity: Float, style: InkStyle, modifier: Modifier = Modifier) {
+    val dark = pdfColors.dark
     Canvas(modifier) {
+        val penH = size.height * 0.8f
+        val scale = minOf(size.width, penH * PenArt.GRID_W / PenArt.GRID_H) / PenArt.GRID_W
+        val left = (size.width - PenArt.GRID_W * scale) / 2f
+        clipRect(bottom = penH) {
+            translate(left = left) { drawStandingPen(style, color, dark, lift = 1f, scale = scale) }
+        }
         val u = size.width / 64f
         val cx = size.width / 2f
-        val top = size.height * 0.12f
-        val bottom = size.height * 0.71f
-        val dark = Color(0xFF343944)
-        val light = Color(0xFF969FAE)
-        when (style) {
-            InkStyle.Ballpoint -> {
-                drawRoundRect(dark, Offset(cx - 7f * u, top), Size(14f * u, bottom - top), cornerRadius = androidx.compose.ui.geometry.CornerRadius(5f * u))
-                drawRect(light, Offset(cx - 3f * u, top + 5f * u), Size(3f * u, bottom - top - 15f * u))
-                drawCircle(color.copy(alpha = 1f), radius = 4f * u, center = Offset(cx, bottom + 4f * u))
-            }
-            InkStyle.Fountain -> {
-                drawRoundRect(dark, Offset(cx - 12f * u, top), Size(24f * u, bottom - top - 10f * u), cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f * u))
-                val nib = Path().apply {
-                    moveTo(cx - 13f * u, bottom - 13f * u)
-                    lineTo(cx + 13f * u, bottom - 13f * u)
-                    lineTo(cx, bottom + 12f * u)
-                    close()
-                }
-                drawPath(nib, Color(0xFFC8A76B))
-                drawLine(dark, Offset(cx, bottom - 11f * u), Offset(cx, bottom + 8f * u), 1.4f * u)
-                drawCircle(dark, radius = 2.5f * u, center = Offset(cx, bottom - 3f * u))
-            }
-            InkStyle.Calligraphy -> {
-                // a holder and a broad, square-cut nib, its edge slanted as the pen is held
-                drawRoundRect(dark, Offset(cx - 7f * u, top), Size(14f * u, bottom - top - 12f * u), cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f * u))
-                val nib = Path().apply {
-                    moveTo(cx - 8f * u, bottom - 13f * u)
-                    lineTo(cx + 8f * u, bottom - 13f * u)
-                    lineTo(cx + 9f * u, bottom + 6f * u)
-                    lineTo(cx - 9f * u, bottom + 12f * u)
-                    close()
-                }
-                drawPath(nib, Color(0xFFC8A76B))
-                drawLine(color.copy(alpha = 1f), Offset(cx - 9f * u, bottom + 12f * u), Offset(cx + 9f * u, bottom + 6f * u), 2.2f * u)
-                drawLine(dark, Offset(cx, bottom - 11f * u), Offset(cx, bottom + 5f * u), 1.2f * u)
-            }
-            InkStyle.Pencil -> {
-                drawRect(Color(0xFFD6B079), Offset(cx - 8f * u, top), Size(16f * u, bottom - top - 11f * u))
-                drawRect(Color(0xFFF0D3A6), Offset(cx - 8f * u, top), Size(4f * u, bottom - top - 11f * u))
-                val wood = Path().apply {
-                    moveTo(cx - 8f * u, bottom - 11f * u)
-                    lineTo(cx + 8f * u, bottom - 11f * u)
-                    lineTo(cx, bottom + 12f * u)
-                    close()
-                }
-                drawPath(wood, Color(0xFFE8CAA1))
-                val lead = Path().apply {
-                    moveTo(cx - 3f * u, bottom + 4f * u)
-                    lineTo(cx + 3f * u, bottom + 4f * u)
-                    lineTo(cx, bottom + 12f * u)
-                    close()
-                }
-                drawPath(lead, dark)
-            }
-            InkStyle.Brush -> {
-                drawRoundRect(Color(0xFF966846), Offset(cx - 8f * u, top), Size(16f * u, bottom - top - 14f * u), cornerRadius = androidx.compose.ui.geometry.CornerRadius(7f * u))
-                drawRect(light, Offset(cx - 10f * u, bottom - 22f * u), Size(20f * u, 12f * u))
-                val bristles = Path().apply {
-                    moveTo(cx - 9f * u, bottom - 10f * u)
-                    lineTo(cx + 9f * u, bottom - 10f * u)
-                    quadraticTo(cx + 5f * u, bottom + 7f * u, cx, bottom + 16f * u)
-                    quadraticTo(cx - 5f * u, bottom + 7f * u, cx - 9f * u, bottom - 10f * u)
-                    close()
-                }
-                drawPath(bristles, color.copy(alpha = 0.9f))
-            }
-            InkStyle.Highlighter -> {
-                drawRoundRect(color.copy(alpha = 0.88f), Offset(cx - 15f * u, top), Size(30f * u, bottom - top), cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f * u))
-                drawRect(dark, Offset(cx - 15f * u, bottom - 13f * u), Size(30f * u, 9f * u))
-                drawRect(dark, Offset(cx - 11f * u, bottom - 4f * u), Size(22f * u, 12f * u))
-            }
-        }
         val visibleWidth = inkStyleWidthRuns(listOf(1f, 1f), width, false, style).firstOrNull()?.width ?: width
         val inkAlpha = inkStyleOpacity(opacity, style)
         val baseline = size.height * 0.93f

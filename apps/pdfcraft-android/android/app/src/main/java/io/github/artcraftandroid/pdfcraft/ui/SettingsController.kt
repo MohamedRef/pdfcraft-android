@@ -51,6 +51,19 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
         appPrefs.edit().putBoolean("openInPlace", on).apply()
         io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Open, "open_in_place_setting", "on" to on)
     }
+    /**
+     * Whether the "This file isn't in your files" notice has been shown once (#1079): it is said
+     * for the first file another app sends; later files open without it, and Save to Downloads
+     * stays in the viewer's File menu.
+     */
+    var onlyInAppNoticeSeen by mutableStateOf(appPrefs.getBoolean("onlyInAppNoticeSeen", false))
+        internal set
+    fun markOnlyInAppNoticeSeen() {
+        if (onlyInAppNoticeSeen) return
+        onlyInAppNoticeSeen = true
+        appPrefs.edit().putBoolean("onlyInAppNoticeSeen", true).apply()
+        io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "only_in_app_notice_seen")
+    }
     /** Whether All files access is granted, so originals lent read-only are saved to directly (#491). */
     var allFilesAccess by mutableStateOf(io.github.artcraftandroid.pdfcraft.engine.AllFilesAccess.granted())
         internal set

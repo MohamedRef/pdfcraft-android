@@ -830,7 +830,7 @@ private fun ImageMenu(vm: AppViewModel, doc: OpenDocument, img: EditImage) {
         MenuItem(stringResource(R.string.edit_turn_right)) { close(); vm.editor.turnImage(doc, img, 1) }
         MenuItem(stringResource(R.string.edit_image_rotate_by)) { close(); vm.editor.imageEdit.rotating = img }
     }
-    MenuDropdown(LucideIcons.Layers, stringResource(R.string.edit_image_arrange)) { close ->
+    MenuDropdown(LucideIcons.BringToFront, stringResource(R.string.edit_image_arrange)) { close ->
         for (ar in Arrange.entries) MenuItem(stringResource(ar.label)) { close(); vm.arrangeImage(doc, img, ar) }
     }
     MenuDropdown(LucideIcons.Ellipsis, stringResource(R.string.edit_image_more)) { close ->

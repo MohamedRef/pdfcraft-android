@@ -140,7 +140,7 @@ fun VoiceSheet(vm: AppViewModel, prompt: VoicePrompt) {
             Spacer(Modifier.height(8.dp))
             Text(clock(recorder.elapsedMs), color = c.text, fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
             Spacer(Modifier.height(12.dp))
-            RoundButton(LucideIcons.Square, stringResource(R.string.voice_stop_recording), c.red, Modifier.align(Alignment.CenterHorizontally)) { if (recorder.recording) stop() }
+            RoundButton(LucideIcons.CircleStop, stringResource(R.string.voice_stop_recording), c.red, Modifier.align(Alignment.CenterHorizontally)) { if (recorder.recording) stop() }
         } else {
             val progress = if (player.durationMs > 0) player.positionMs / player.durationMs.toFloat() else 0f
             val seekLabel = stringResource(R.string.voice_seek)

@@ -125,7 +125,7 @@ final class DocumentSurface {
     if (a.picking) {
       tool(bar, "♧", a.getString(R.string.scan_caption_share), this::sharePicked);
       tool(bar, "↷", a.getString(R.string.scan_caption_rotate), this::rotatePicked);
-      tool(bar, "◐", a.getString(R.string.scan_caption_batch_edit), this::batchPicked);
+      tool(bar, "❖", a.getString(R.string.scan_caption_batch_edit), this::batchPicked);
       tool(bar, "⊞", a.getString(R.string.scan_caption_move_to_new_scan), this::movePicked);
       tool(bar, "▧", a.getString(R.string.scan_caption_save_to_gallery_short), this::galleryPicked);
       tool(bar, "⌫", a.getString(R.string.scan_caption_delete), this::deletePicked);

@@ -670,7 +670,9 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
             vm.tools.success?.let { SuccessBannerView(it, onClose = { vm.tools.success = null }) }
             // edits that can't reach the original: said as soon as there are any, not only on leaving (#191)
             // a chat or mail app's file is only PdfCraft's copy: Save to Downloads puts it in the phone's files (#881)
-            if (showOnlyInAppNotice(doc.onlyInApp, doc.onlyInAppNoticeClosed)) {
+            if (showOnlyInAppNotice(doc.onlyInApp, doc.onlyInAppNoticeClosed, doc.onlyInAppNoticeSeenBefore)) {
+                // shown once: the next file another app sends opens without it (#1079)
+                LaunchedEffect(Unit) { vm.settings.markOnlyInAppNoticeSeen() }
                 OnlyInAppNotice(onSave = { vm.sharing.saveToDownloads(doc) }, onClose = { doc.onlyInAppNoticeClosed = true })
             } else if (showReadOnlyNotice(doc.writable, doc.source != null, doc.info.dirty || doc.notWrittenBack, doc.readOnlyNoticeClosed)) {
                 ReadOnlyNotice(onSaveCopy = { vm.sharing.saveCopyAs(doc) }, onClose = { doc.readOnlyNoticeClosed = true })
@@ -1094,8 +1096,11 @@ private fun SuccessBannerView(b: io.github.artcraftandroid.pdfcraft.ui.SuccessBa
 internal fun showReadOnlyNotice(writable: Boolean, hasSource: Boolean, edited: Boolean, closed: Boolean): Boolean =
     !writable && hasSource && edited && !closed
 
-/** Whether the viewer says that a chat or mail app's file is in no folder of the phone yet (#881). */
-internal fun showOnlyInAppNotice(onlyInApp: Boolean, closed: Boolean): Boolean = onlyInApp && !closed
+/**
+ * Whether the viewer says that a chat or mail app's file is in no folder of the phone yet (#881):
+ * only for the first such file, until closed (#1079); later ones keep Save to Downloads in the File menu.
+ */
+internal fun showOnlyInAppNotice(onlyInApp: Boolean, closed: Boolean, seenBefore: Boolean): Boolean = onlyInApp && !closed && !seenBefore
 
 /** Over the bar: the file another app sent is only PdfCraft's copy; Save to Downloads keeps it in the phone's files (#881). */
 @Composable

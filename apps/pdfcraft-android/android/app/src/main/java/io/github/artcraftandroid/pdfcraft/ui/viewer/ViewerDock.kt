@@ -127,7 +127,7 @@ internal fun ViewerDock(
             for (tool in tools.distinct()) DockButton(tool.icon, tool.title, { onTool(tool) }, tool == selectedTool)
             DockButton(LucideIcons.Share2, R.string.common_share, onShare, sharing)
             DockButton(LucideIcons.Glasses, R.string.sheet_view_settings, onReadingColors, readingColorsOpen)
-            DockButton(LucideIcons.LayoutGrid, R.string.common_tool_more_tools, onMoreTools, moreToolsOpen)
+            DockButton(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.MoreTools, R.string.common_tool_more_tools, onMoreTools, moreToolsOpen)
         }
         if (edge.vertical) {
             Column(

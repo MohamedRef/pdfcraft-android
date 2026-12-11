@@ -208,7 +208,7 @@ internal fun CommentSubTools(mode: CommentMode, onMode: (CommentMode) -> Unit, s
         SubTool(LucideIcons.Stamp, stringResource(R.string.toolbar_stamp), mode == CommentMode.Stamp, { onMode(CommentMode.Stamp) }, caption = stringResource(R.string.tool_caption_stamp))
         if (mode == CommentMode.Stamp) {
             SubDivider()
-            SubProperty(LucideIcons.SlidersHorizontal, stringResource(R.string.toolbar_stamp_choose), stampOpen, onChooseStamp)
+            SubProperty(LucideIcons.Sticker, stringResource(R.string.toolbar_stamp_choose), stampOpen, onChooseStamp)
         }
     }
 }
