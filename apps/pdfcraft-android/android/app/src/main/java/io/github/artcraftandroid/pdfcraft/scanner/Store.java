@@ -21,6 +21,36 @@ final class Store extends SQLiteOpenHelper {
     photos.mkdirs();
   }
 
+  /**
+   * Every Store opens the same file, and the scanner tab, its thumbnails and the scanner make their
+   * own. SQLiteOpenHelper only locks within one instance: on a fresh install two instances opening
+   * at once both read version 0 and the second onCreate failed on "table docs already exists". One
+   * lock across instances lets the second see the finished database (#1093).
+   */
+  private static final Object OPEN_LOCK = new Object();
+  /** Once this instance holds its connection, later calls skip the shared lock. */
+  private volatile boolean opened;
+
+  @Override
+  public SQLiteDatabase getWritableDatabase() {
+    if (opened) return super.getWritableDatabase();
+    synchronized (OPEN_LOCK) {
+      SQLiteDatabase db = super.getWritableDatabase();
+      opened = true;
+      return db;
+    }
+  }
+
+  @Override
+  public SQLiteDatabase getReadableDatabase() {
+    if (opened) return super.getReadableDatabase();
+    synchronized (OPEN_LOCK) {
+      SQLiteDatabase db = super.getReadableDatabase();
+      opened = true;
+      return db;
+    }
+  }
+
   public void onConfigure(SQLiteDatabase db) {
     db.setForeignKeyConstraintsEnabled(true);
   }
