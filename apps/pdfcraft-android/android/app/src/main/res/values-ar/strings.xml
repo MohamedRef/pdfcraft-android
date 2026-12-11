@@ -1320,7 +1320,7 @@
     <string name="ocr_review_empty">لم يُعثر على كلمات في هذه الصفحة.</string>
     <string name="ocr_review_limited">عرض حتى %1$d كلمة، مع الكلمات غير المؤكدة أولًا.</string>
     <string name="ocr_review_unknown">غير معروف</string>
-    <string name="updater_other_build">التحديثات داخل التطبيق مخصصة فقط للإصدار الرسمي لأجهزة ARM64. حدّث هذه النسخة من المكان الذي ثبّتها منه.</string>
+    <string name="updater_other_build">التحديثات داخل التطبيق مخصصة فقط لملفات APK الرسمية (ARM64، ونسخة ARM 32-بت التجريبية). حدّث هذه النسخة من المكان الذي ثبّتها منه.</string>
     <string name="msg_busy_recognizing_page">التعرّف على النص: الصفحة %1$d من %2$d…</string>
     <string name="busy_cancelling">جارٍ الإيقاف…</string>
     <string name="busy_cancel_keeps">يتوقف الإلغاء بعد الصفحة الحالية. تحتفظ الصفحات المقروءة بنصها.</string>

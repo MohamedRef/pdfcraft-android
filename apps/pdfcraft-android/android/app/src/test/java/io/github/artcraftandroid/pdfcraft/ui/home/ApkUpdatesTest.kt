@@ -57,20 +57,53 @@ class ApkUpdatesTest {
         assertEquals("Stable", updateChannel("1.0.0"))
     }
 
-    @Test fun onlyArm64ReleaseInstallsAreOfferedUpdates() {
+    @Test fun onlyReleaseAbiInstallsAreOfferedUpdates() {
         val base = updateVersionBase("0.0.24-beta")!!
         val newer = updateVersionBase("0.0.25-beta")!!
-        assertTrue(receivesGitHubApkUpdates(base * 10 + 2))
-        assertTrue(isUpdateFor(newer, base * 10 + 2))
-        assertFalse(isUpdateFor(base, base * 10 + 2))
-        assertFalse(isUpdateFor(updateVersionBase("0.0.23-beta")!!, base * 10 + 2))
-        for (digit in listOf(0L, 1L, 3L)) {
+        // arm64-v8a (2) and, since #1090, the experimental armeabi-v7a APK (1) take updates
+        for (digit in listOf(1L, 2L)) {
+            assertTrue(receivesGitHubApkUpdates(base * 10 + digit))
+            assertTrue(isUpdateFor(newer, base * 10 + digit))
+            assertFalse(isUpdateFor(base, base * 10 + digit))
+            assertFalse(isUpdateFor(updateVersionBase("0.0.23-beta")!!, base * 10 + digit))
+        }
+        for (digit in listOf(0L, 3L)) {
             assertFalse(receivesGitHubApkUpdates(base * 10 + digit))
             // The same version must never look like an update to another ABI's build (#110),
-            // and neither may a newer one, whose arm64-only APK would fail or switch ABI.
+            // and neither may a newer one, whose APK would fail or switch ABI.
             assertFalse(isUpdateFor(base, base * 10 + digit))
             assertFalse(isUpdateFor(newer, base * 10 + digit))
         }
         assertFalse(receivesGitHubApkUpdates(0L))
+        assertEquals(ReleaseAbi.ARM64, releaseAbi(2026120112L))
+        assertEquals(ReleaseAbi.ARMV7, releaseAbi(2026120111L))
+        assertNull(releaseAbi(2026120113L))
+        assertEquals("pdfcraft-android-2026.12.12.apk", releaseApkName("2026.12.12", ReleaseAbi.ARM64))
+        assertEquals("pdfcraft-android-2026.12.12-armeabi-v7a.apk", releaseApkName("2026.12.12", ReleaseAbi.ARMV7))
+    }
+
+    /** A release with both APKs: each install is offered only its own ABI's asset (#1090). */
+    @Test fun eachAbiTakesItsOwnAsset() {
+        val tag = "v2026.12.12"
+        fun asset(name: String, digest: Char) = """{"name":"$name","size":1000,"digest":"sha256:${digest.toString().repeat(64)}",
+            "browser_download_url":"https://github.com/MohamedRef/pdfcraft-android/releases/download/$tag/$name"}"""
+        val json = """[{"tag_name":"$tag","draft":false,"prerelease":false,"published_at":"2026-12-12","body":"",
+            "assets":[${asset("pdfcraft-android-2026.12.12.apk", 'a')},${asset("pdfcraft-android-2026.12.12.apk.sha256", 'c')},
+            ${asset("pdfcraft-android-2026.12.12-armeabi-v7a.apk", 'b')}]}]"""
+        val arm64 = parseUpdates(json, 2026120112L).single()
+        assertEquals("pdfcraft-android-2026.12.12.apk", arm64.assetName)
+        assertEquals(ReleaseAbi.ARM64, arm64.abi)
+        assertEquals(2026120122L, arm64.apkVersionCode)
+        assertEquals("a".repeat(64), arm64.sha256)
+        val armv7 = parseUpdates(json, 2026120111L).single()
+        assertEquals("pdfcraft-android-2026.12.12-armeabi-v7a.apk", armv7.assetName)
+        assertEquals(ReleaseAbi.ARMV7, armv7.abi)
+        assertEquals(2026120121L, armv7.apkVersionCode)
+        assertEquals("b".repeat(64), armv7.sha256)
+        // a release without a 32-bit APK offers a 32-bit install nothing, never the arm64 one
+        val arm64Only = json.replace("pdfcraft-android-2026.12.12-armeabi-v7a.apk", "notes.txt")
+        assertTrue(parseUpdates(arm64Only, 2026120111L).isEmpty())
+        assertTrue(parseUpdates(json, 2026120113L).isEmpty())
+        assertTrue(parseUpdates(json, 2026120120L).isEmpty())
     }
 }

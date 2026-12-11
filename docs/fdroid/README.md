@@ -23,7 +23,9 @@ The store listing (title, descriptions, changelogs, icon, screenshots) is in
   their licence and attribution), so the build downloads nothing but source.
   `apps/pdfcraft-android/fetch-models.sh` fetches them again and checks their SHA-256.
 - **One APK, for 64-bit ARM**, with version code (version code × 10) + 2. F-Droid builds it with
-  `pdfcraft.unsigned=true` and compares it with ours.
+  `pdfcraft.unsigned=true` and compares it with ours. GitHub releases also carry an experimental
+  32-bit ARM APK (`-Ppdfcraft.abis=armeabi-v7a`, code × 10 + 1, #1090); the F-Droid recipe does not
+  build it yet.
 
 Releases are built by the release workflow on Linux, as F-Droid's are, so Windows line endings in
 a local checkout don't matter.
