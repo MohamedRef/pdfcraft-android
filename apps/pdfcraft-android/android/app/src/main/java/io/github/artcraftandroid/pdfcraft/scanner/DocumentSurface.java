@@ -125,7 +125,7 @@ final class DocumentSurface {
     if (a.picking) {
       tool(bar, "♧", a.getString(R.string.scan_caption_share), this::sharePicked);
       tool(bar, "↷", a.getString(R.string.scan_caption_rotate), this::rotatePicked);
-      tool(bar, "◐", a.getString(R.string.scan_caption_batch_edit), this::batchPicked);
+      tool(bar, "❖", a.getString(R.string.scan_caption_batch_edit), this::batchPicked);
       tool(bar, "⊞", a.getString(R.string.scan_caption_move_to_new_scan), this::movePicked);
       tool(bar, "▧", a.getString(R.string.scan_caption_save_to_gallery_short), this::galleryPicked);
       tool(bar, "⌫", a.getString(R.string.scan_caption_delete), this::deletePicked);
@@ -770,12 +770,16 @@ final class DocumentSurface {
   }
 
   void rotatePicked() {
-    for (Store.Page p : pickedPages()) {
-      p.turns = (p.turns + 1) % 4;
-      p.ocr = "";
-      p.ocrLayout = "";
-      a.store.edit(p);
-    }
+    List<Store.Page> picked = pickedPages();
+    // one step: Undo on any of them turns them all back
+    PageHistory.together(() -> {
+      for (Store.Page p : picked) {
+        p.turns = (p.turns + 1) % 4;
+        p.ocr = "";
+        p.ocrLayout = "";
+        a.store.edit(p);
+      }
+    });
     a.draw();
   }
 
@@ -840,12 +844,14 @@ final class DocumentSurface {
   }
 
   private void rotateLeftPicked(List<Store.Page> chosen) {
-    for (Store.Page p : chosen) {
-      p.turns = (p.turns + 3) % 4;
-      p.ocr = "";
-      p.ocrLayout = "";
-      a.store.edit(p);
-    }
+    PageHistory.together(() -> {
+      for (Store.Page p : chosen) {
+        p.turns = (p.turns + 3) % 4;
+        p.ocr = "";
+        p.ocrLayout = "";
+        a.store.edit(p);
+      }
+    });
     PageOrder.logOrganized("rotate_left", chosen.size(), pages.size());
     a.draw();
   }

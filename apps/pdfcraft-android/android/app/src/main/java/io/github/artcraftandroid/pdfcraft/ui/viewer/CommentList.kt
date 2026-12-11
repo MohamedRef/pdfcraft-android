@@ -487,7 +487,7 @@ fun CommentListScreen(vm: AppViewModel, doc: OpenDocument) {
                     menu = null
                     vm.commenting.lockComment(doc, cm, !cm.locked)
                 })
-                if (cm.subtype != "Sound") SheetRow(LucideIcons.CopyPlus, stringResource(R.string.comments_copy_comment), {
+                if (cm.subtype != "Sound") SheetRow(LucideIcons.Copy, stringResource(R.string.comments_copy_comment), {
                     menu = null
                     vm.commenting.copyComments(doc, listOf(cm))
                 })

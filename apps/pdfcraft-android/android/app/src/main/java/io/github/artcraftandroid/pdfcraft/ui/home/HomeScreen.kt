@@ -116,7 +116,9 @@ fun HomeRoot(vm: AppViewModel, onBrowse: () -> Unit) {
     val content = @Composable {
         // on a tablet the lists keep a readable width, centred (#613)
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = io.github.artcraftandroid.pdfcraft.ui.ListMaxWidth).fillMaxSize()) {
+            // Studio's Scanner has two panes of its own and takes the whole width (#1095)
+            val fullWidth = vm.home.homeTab == HomeTab.Scanner && io.github.artcraftandroid.pdfcraft.ui.useSidePanels()
+            Box(Modifier.then(if (fullWidth) Modifier else Modifier.widthIn(max = io.github.artcraftandroid.pdfcraft.ui.ListMaxWidth)).fillMaxSize()) {
                 when (vm.home.homeTab) {
                     HomeTab.Home -> HomeTabScreen(vm, onBrowse)
                     HomeTab.Files -> FilesTab(vm, onBrowse)
@@ -128,7 +130,30 @@ fun HomeRoot(vm: AppViewModel, onBrowse: () -> Unit) {
             }
         }
     }
-    if (wide) {
+    val studio = io.github.artcraftandroid.pdfcraft.ui.useSidePanels()
+    if (wide && studio && vm.home.homeTab == HomeTab.Home) {
+        // Studio (#1095): the rail, the list, and the chosen file previewed beside it
+        var previewKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+        val recent = vm.home.recentRows()
+        val row = previewKey?.let { k -> (recent + vm.home.localRows()).firstOrNull { it.key == k } } ?: recent.firstOrNull()
+        // the list's width is the person's: its divider drags (#1095)
+        val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+        val listMax = screen - 80.dp - io.github.artcraftandroid.pdfcraft.ui.PaneDividerTouch - 360.dp
+        val listWidth = io.github.artcraftandroid.pdfcraft.ui.rememberPaneWidth("home_list", 440.dp, 320.dp, listMax)
+        Row(Modifier.fillMaxSize().background(c.home)) {
+            SideRail(vm.home.homeTab, selectTab)
+            Column(Modifier.width(listWidth.value).fillMaxHeight().navigationBarsPadding()) {
+                Box(Modifier.weight(1f)) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalFilePreview provides FilePreview(row?.key) { previewKey = it.key }) {
+                        HomeTabScreen(vm, onBrowse)
+                    }
+                }
+                OpenTabsLine(vm)
+            }
+            io.github.artcraftandroid.pdfcraft.ui.PaneDivider(listWidth, "home_list", 440.dp, 320.dp, listMax)
+            HomePreviewPane(vm, row, onBrowse, Modifier.weight(1f))
+        }
+    } else if (wide) {
         // a side rail instead of the bottom bar on a wide screen (#613)
         Row(Modifier.fillMaxSize().background(c.home)) {
             SideRail(vm.home.homeTab, selectTab)
@@ -161,7 +186,7 @@ private fun HomeTab.icon(): ImageVector = when (this) {
     HomeTab.Home -> LucideIcons.House
     HomeTab.Files -> LucideIcons.Folder
     HomeTab.Scanner -> LucideIcons.ScanText
-    HomeTab.Library -> LucideIcons.Layers
+    HomeTab.Library -> LucideIcons.LibraryBig
     HomeTab.Tools -> LucideIcons.LayoutGrid
     HomeTab.Search -> LucideIcons.Search
 }
@@ -185,8 +210,12 @@ private fun SideRail(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Icon(t.icon(), null, tint = tint, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.height(5.dp))
+                // the chosen tab's icon sits on a soft pill (#1095)
+                Box(
+                    Modifier.size(56.dp, 32.dp).clip(RoundedCornerShape(16.dp)).background(if (t == selected) c.toolAccent.copy(alpha = 0.12f) else Color.Transparent),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(t.icon(), null, tint = tint, modifier = Modifier.size(22.dp)) }
+                Spacer(Modifier.height(4.dp))
                 Text(label, color = tint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -204,7 +233,7 @@ private fun BottomNav(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
                     HomeTab.Home -> LucideIcons.House
                     HomeTab.Files -> LucideIcons.Folder
                     HomeTab.Scanner -> LucideIcons.ScanText
-                    HomeTab.Library -> LucideIcons.Layers
+                    HomeTab.Library -> LucideIcons.LibraryBig
                     HomeTab.Tools -> LucideIcons.LayoutGrid
                     HomeTab.Search -> LucideIcons.Search
                 }
@@ -375,9 +404,9 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
             SheetRow(LucideIcons.Camera, stringResource(R.string.home_new_scan), { fabMenu = false; vm.startScan() })
             // straight to the photo picker, for pages already photographed (#617)
             SheetRow(LucideIcons.Images, stringResource(R.string.scan_from_photos), { fabMenu = false; vm.startScan(photos = true) })
-            SheetRow(LucideIcons.BookOpen, stringResource(R.string.notebook_new), { fabMenu = false; vm.study.newNotebookOpen = true })
+            SheetRow(LucideIcons.NotebookPen, stringResource(R.string.notebook_new), { fabMenu = false; vm.study.newNotebookOpen = true })
             SheetDivider()
-            SheetRow(LucideIcons.FilePenLine, stringResource(R.string.common_tool_edit_pdf), { fabMenu = false; vm.startToolFromHome(QuickTool.Edit) })
+            SheetRow(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.EditPdf, stringResource(R.string.common_tool_edit_pdf), { fabMenu = false; vm.startToolFromHome(QuickTool.Edit) })
             SheetRow(LucideIcons.FilePlus2, stringResource(R.string.common_tool_create_pdf), { fabMenu = false; vm.tools.openCreate() })
             SheetRow(LucideIcons.Combine, stringResource(R.string.common_tool_combine), { fabMenu = false; vm.pickFiles(io.github.artcraftandroid.pdfcraft.ui.FilePickKind.Combine) })
             Spacer(Modifier.height(12.dp))
@@ -443,10 +472,8 @@ fun tint(hue: Color, dark: Boolean): Color =
 fun EmptyState(icon: ImageVector, title: String, body: String, action: String? = null, onAction: (() -> Unit)? = null) {
     val c = pdfColors
     Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(72.dp).clip(CircleShape).background(c.surfaceRaised), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = c.textSecondary, modifier = Modifier.size(34.dp))
-        }
-        Spacer(Modifier.height(16.dp))
+        EmptyArt(icon)
+        Spacer(Modifier.height(12.dp))
         Text(title, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         Text(body, color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
@@ -500,11 +527,12 @@ fun FileListRow(vm: AppViewModel, r: FileRow, recent: Boolean = false) {
     val c = pdfColors
     val selecting = vm.home.selectedFiles.isNotEmpty()
     val ticked = r.key in vm.home.selectedFiles
+    val preview = LocalFilePreview.current
     // a long press ticks the file (several can then be shared, combined or deleted together)
     Row(
         Modifier.fillMaxWidth()
-            .background(if (ticked) c.toolAccent.copy(alpha = 0.12f) else Color.Transparent)
-            .combinedClickable(onClick = { if (selecting) vm.home.toggleSelected(r) else r.open() }, onLongClick = { vm.home.toggleSelected(r) })
+            .background(if (ticked || preview?.key == r.key) c.toolAccent.copy(alpha = 0.12f) else Color.Transparent)
+            .combinedClickable(onClick = { if (selecting) vm.home.toggleSelected(r) else preview.tap(r) }, onLongClick = { vm.home.toggleSelected(r) })
             .padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -569,7 +597,8 @@ private fun SelectionBar(vm: AppViewModel, recent: Boolean, onDelete: () -> Unit
 @Composable
 private fun FileGridCell(vm: AppViewModel, r: FileRow, modifier: Modifier, recent: Boolean) {
     val c = pdfColors
-    Column(modifier.clickable(onClick = r.open).padding(vertical = 8.dp)) {
+    val preview = LocalFilePreview.current
+    Column(modifier.clip(RoundedCornerShape(8.dp)).background(if (preview?.key == r.key) c.toolAccent.copy(alpha = 0.12f) else Color.Transparent).clickable { preview.tap(r) }.padding(vertical = 8.dp)) {
         Box(Modifier.fillMaxWidth().heightIn(min = 160.dp), contentAlignment = Alignment.Center) { FileThumb(vm, r.thumbPath, 120, 156) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
@@ -605,19 +634,19 @@ fun FileSheet(vm: AppViewModel, r: FileRow, recent: Boolean, onDismiss: () -> Un
             // its category, one tap from ⋮ (#560)
             CategoryChooser(vm, r.key, r.name, if (vm.home.homeTab == HomeTab.Home) "home_row" else "files")
             SheetDivider()
-            SheetRow(LucideIcons.FilePenLine, stringResource(R.string.common_tool_edit_pdf), { act { vm.home.openFor(r, QuickTool.Edit) } })
+            SheetRow(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.EditPdf, stringResource(R.string.common_tool_edit_pdf), { act { vm.home.openFor(r, QuickTool.Edit) } })
             SheetRow(LucideIcons.Volume2, stringResource(R.string.common_tool_read_aloud), { act { vm.home.openFor(r, QuickTool.ReadAloud) } })
-            SheetRow(LucideIcons.FileOutput, stringResource(R.string.home_export_as), { act { vm.home.openFor(r, QuickTool.Export) } })
-            SheetRow(LucideIcons.FileArchive, stringResource(R.string.common_tool_compress), { act { vm.home.openFor(r, QuickTool.Compress) } })
+            SheetRow(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Export, stringResource(R.string.home_export_as), { act { vm.home.openFor(r, QuickTool.Export) } })
+            SheetRow(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Compress, stringResource(R.string.common_tool_compress), { act { vm.home.openFor(r, QuickTool.Compress) } })
             SheetRow(LucideIcons.FileLock2, stringResource(R.string.common_tool_set_password), { act { vm.home.openFor(r, QuickTool.Protect) } })
             SheetDivider()
             SheetRow(LucideIcons.Share2, stringResource(R.string.common_share), { act { vm.home.shareFile(r) } })
             SheetRow(LucideIcons.Printer, stringResource(R.string.home_print), { act { vm.home.printFile(r) } })
             SheetRow(LucideIcons.ExternalLink, stringResource(R.string.home_open_with), { act { vm.home.openWith(r) } })
             SheetRow(LucideIcons.Star, stringResource(if (r.starred) R.string.home_unstar else R.string.home_star), { act { vm.settings.setStarred(r.key, !r.starred) } })
-            if (vm.study.libraryData.item(r.key) == null) SheetRow(LucideIcons.Layers, stringResource(R.string.library_add_to), { act { vm.study.addToLibrary(r.key, r.name) } })
+            if (vm.study.libraryData.item(r.key) == null) SheetRow(LucideIcons.LibraryBig, stringResource(R.string.library_add_to), { act { vm.study.addToLibrary(r.key, r.name) } })
             SheetRow(LucideIcons.Pencil, stringResource(R.string.common_rename), { renaming = true })
-            SheetRow(LucideIcons.Copy, stringResource(R.string.home_duplicate), { act { vm.home.duplicateFile(r) } })
+            SheetRow(LucideIcons.CopyPlus, stringResource(R.string.home_duplicate), { act { vm.home.duplicateFile(r) } })
             SheetRow(LucideIcons.FileDown, stringResource(R.string.common_save_copy), { act { vm.home.saveFileCopy(r) } })
             if (recent) SheetRow(LucideIcons.X, stringResource(R.string.home_remove_from_recent), { act { vm.home.removeRecent(r.key) } })
             SheetRow(LucideIcons.Trash2, stringResource(R.string.common_delete), { deleting = true }, tint = c.red)

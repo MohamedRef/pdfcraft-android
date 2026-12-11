@@ -32,9 +32,9 @@ class AdjustSymbolTest {
 
     @Test
     fun textGlyphsTakeTheAccentColour() {
-        // Brightness and Details stay text glyphs.
-        assertNull(LineIcon.forGlyph("☀"))
-        assertNull(LineIcon.forGlyph("◇"))
+        // Brightness and Details are line icons now (#1089); a text glyph still takes the accent.
+        assertNotNull(LineIcon.forGlyph("☀"))
+        assertNotNull(LineIcon.forGlyph("◇"))
         val context = ApplicationProvider.getApplicationContext<Application>()
         val glyph = TextView(context)
         EditorSurface.tintSymbol(glyph, teal)

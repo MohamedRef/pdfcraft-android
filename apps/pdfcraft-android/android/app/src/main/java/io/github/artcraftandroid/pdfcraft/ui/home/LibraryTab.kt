@@ -186,9 +186,9 @@ fun LibraryTab(vm: AppViewModel) {
             items(files, key = { "f" + it.uri }) { item -> ItemRow(vm, item, onMenu = { itemSheet = item.uri }) }
             if (files.isEmpty() && (smart != null || data.children(current).isEmpty())) item {
                 if (data.items.isEmpty() && current == null && smart == null) {
-                    EmptyState(LucideIcons.Layers, stringResource(R.string.library_empty_title), stringResource(R.string.library_empty_body), stringResource(R.string.library_add_files)) { vm.study.pickLibraryFiles(null) }
+                    EmptyState(LucideIcons.LibraryBig, stringResource(R.string.library_empty_title), stringResource(R.string.library_empty_body), stringResource(R.string.library_add_files)) { vm.study.pickLibraryFiles(null) }
                 } else {
-                    EmptyState(LucideIcons.Layers, stringResource(R.string.library_collection_empty), stringResource(R.string.library_collection_empty_body))
+                    EmptyState(LucideIcons.LibraryBig, stringResource(R.string.library_collection_empty), stringResource(R.string.library_collection_empty_body))
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }

@@ -519,7 +519,7 @@ fun CreateSourcesScreen(vm: AppViewModel) {
         SourceRow(LucideIcons.FolderOpen, stringResource(R.string.toolbar_label_recent_scans)) { vm.tools.toolScreen = null; vm.openScanLibrary() }
         SourceRow(LucideIcons.Camera, stringResource(R.string.tools_scan_document)) { vm.tools.toolScreen = null; vm.startScan() }
         SourceRow(LucideIcons.Images, stringResource(R.string.scan_from_photos)) { vm.tools.toolScreen = null; vm.startScan(photos = true) }
-        SourceRow(LucideIcons.BookOpen, stringResource(R.string.notebook_new)) { vm.tools.toolScreen = null; vm.study.newNotebookOpen = true }
+        SourceRow(LucideIcons.NotebookPen, stringResource(R.string.notebook_new)) { vm.tools.toolScreen = null; vm.study.newNotebookOpen = true }
     }
 }
 

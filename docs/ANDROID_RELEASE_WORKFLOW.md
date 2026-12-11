@@ -2,10 +2,10 @@
 
 This workflow is intentionally split into distinct named GitHub Actions jobs:
 1. Test jobs, in parallel: provenance, release notes and workflow checks; Rust engine tests; Rust scanner tests; Rust native checks; Android JVM and UI unit tests. Pull requests skip the test jobs their changed files cannot affect (issue #562, `scripts/ci_changed_paths.py`); main pushes, manual runs and release PRs always run every test job, and signing needs all of them.
-2. Build and verify signed ARM64 APK, produce checksum, and upload two immutable artifacts
+2. Build and verify the signed ARM64 APK and the experimental 32-bit ARM (`armeabi-v7a`) APK (#1090), produce their checksums, and upload them as immutable artifacts
 3. Publish GitHub Release and update feed, only after the verified signed artifact is available
 
-The signing job uses the original PKCS12 keystore, checks the Android application ID, ABI and SHA-256 certificate, and creates the APK and `.sha256` in the `dist/` artifact. The publishing job downloads **the exact artifact from the same workflow run**, rechecks checksum, manifest version/build and permanent signer fingerprint, and publishes the release. No parallel signing or fallback debug build exists.
+The signing job uses the original PKCS12 keystore, checks the Android application ID, ABI (each APK holds only its own ABI's native code, and its versionCode ends in 2 for arm64-v8a, 1 for armeabi-v7a) and SHA-256 certificate, and creates both APKs and their `.sha256` files in the `dist/` artifact: `pdfcraft-android-<version>.apk` and `pdfcraft-android-<version>-armeabi-v7a.apk`. The arm64 name is the one updaters before #1090 look for, so they never pick up the 32-bit APK; newer updaters pick the asset of the installed build's ABI. The publishing job downloads **the exact artifact from the same workflow run**, rechecks checksum, manifest version/build and permanent signer fingerprint, and publishes the release. No parallel signing or fallback debug build exists.
 
 ## What's New formatting
 

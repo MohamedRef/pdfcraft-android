@@ -378,10 +378,15 @@ public final class CameraActivity extends Activity {
     }
     private final class CameraButton extends TextView {
         private final String key;
-        private final Path flash = new Path();
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         CameraButton(Context c,String key){super(c);this.key=key;setTextColor(WHITE);setGravity(Gravity.CENTER);}
-        private void line(Canvas c,float x1,float y1,float x2,float y2){c.drawLine(x1,y1,x2,y2,p);}
+        /** The app's line icon (#1089), 22 dp wide around the button's centre; teal while pressed. */
+        private final java.util.HashMap<String,LineIcon> icons=new java.util.HashMap<>();
+        private void icon(Canvas c,String name,int color){
+            int tint=isPressed()?TEAL:color;
+            LineIcon d=icons.computeIfAbsent(name+tint,k->{LineIcon made=new LineIcon(name,tint);made.setBounds(-11,-11,11,11);return made;});
+            d.draw(c);
+        }
         @Override protected void onDraw(Canvas c){
             String caption=getText().toString();String glyph=key.equals("features")&&!pages.isEmpty()?"done":key;
             float center=getWidth()/2f,cy=getHeight()/2f-(caption.isEmpty()?0:dp(9));
@@ -390,21 +395,17 @@ public final class CameraActivity extends Activity {
             switch(glyph){
                 case "shutter":
                     p.setStrokeWidth(3);p.setColor(TEAL);c.drawCircle(0,0,29,p);p.setStyle(Paint.Style.FILL);p.setColor(0xfff4f4f4);c.drawCircle(0,0,23,p);break;
-                case "close":line(c,-6,-6,6,6);line(c,6,-6,-6,6);break;
-                case "flash":{
-                    flash.rewind();flash.moveTo(2,-9);flash.lineTo(-5,1);flash.lineTo(-1,1);flash.lineTo(-2,8);flash.lineTo(6,-2);flash.lineTo(2,-2);flash.close();
-                    p.setColor(illumination==0?WHITE:TEAL);p.setStyle(Paint.Style.FILL);c.drawPath(flash,p);
-                    if(illumination==0){p.setStrokeWidth(2);line(c,-7,-8,7,8);}break;}
-                case "filter":
-                    c.drawCircle(-4,-2,5,p);c.drawCircle(4,-2,5,p);c.drawCircle(0,4,5,p);break;
+                case "close":icon(c,"x",WHITE);break;
+                case "flash":icon(c,illumination==0?"zap-off":"zap",illumination==0?WHITE:TEAL);break;
+                case "filter":icon(c,"wand-sparkles",WHITE);break;
                 case "hd":
                     p.setStyle(Paint.Style.FILL);p.setColor(highQuality?WHITE:0xff818181);c.drawRoundRect(-9,-6,9,6,2,2,p);
                     p.setColor(INK);p.setTextSize(8);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextAlign(Paint.Align.CENTER);c.drawText("HD",0,3,p);break;
-                case "more":p.setStyle(Paint.Style.FILL);for(int i=-1;i<=1;i++)c.drawCircle(0,i*6,1.8f,p);break;
-                case "features":p.setStyle(Paint.Style.FILL);for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++)c.drawRect(a*6-1.5f,b*6-1.5f,a*6+1.5f,b*6+1.5f,p);break;
-                case "done":p.setColor(TEAL);line(c,-7,0,-2,5);line(c,-2,5,8,-6);break;
-                case "gallery":c.drawRoundRect(-9,-8,9,8,2,2,p);line(c,-7,5,-2,-1);line(c,-2,-1,4,5);line(c,3,4,6,1);p.setStyle(Paint.Style.FILL);c.drawCircle(4,-4,1.4f,p);break;
-                case "file":c.drawRoundRect(-7,-9,7,9,1,1,p);line(c,-3,-4,3,-4);line(c,-3,0,3,0);line(c,-3,4,1,4);break;
+                case "more":icon(c,"ellipsis-vertical",WHITE);break;
+                case "features":icon(c,"layout-grid",WHITE);break;
+                case "done":icon(c,"check",TEAL);break;
+                case "gallery":icon(c,"image",WHITE);break;
+                case "file":icon(c,"folder-open",WHITE);break;
             }
             c.restore();if(!caption.isEmpty()){p.setColor(WHITE);p.setTypeface(Typeface.DEFAULT);p.setStyle(Paint.Style.FILL);p.setTextSize(dp(11));p.setTextAlign(Paint.Align.CENTER);c.drawText(caption,center,cy+dp(24),p);}
         }

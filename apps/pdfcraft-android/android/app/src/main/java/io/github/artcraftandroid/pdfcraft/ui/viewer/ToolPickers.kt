@@ -177,7 +177,7 @@ internal fun MarkupSubTools(
     onColor: () -> Unit,
 ) {
     SubToolbar {
-        if (onPen != null) SubTool(LucideIcons.PenLine, stringResource(R.string.common_tool_draw), false, onPen, caption = stringResource(R.string.common_tool_draw))
+        if (onPen != null) SubTool(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.Draw, stringResource(R.string.common_tool_draw), false, onPen, caption = stringResource(R.string.common_tool_draw))
         if (onEraser != null) SubTool(LucideIcons.Eraser, stringResource(R.string.toolbar_eraser), false, onEraser, caption = stringResource(R.string.ink_toolbar_eraser))
         if (onPen != null || onEraser != null) SubDivider()
         for (kind in TextMarkup.entries) {
@@ -208,7 +208,7 @@ internal fun CommentSubTools(mode: CommentMode, onMode: (CommentMode) -> Unit, s
         SubTool(LucideIcons.Stamp, stringResource(R.string.toolbar_stamp), mode == CommentMode.Stamp, { onMode(CommentMode.Stamp) }, caption = stringResource(R.string.tool_caption_stamp))
         if (mode == CommentMode.Stamp) {
             SubDivider()
-            SubProperty(LucideIcons.SlidersHorizontal, stringResource(R.string.toolbar_stamp_choose), stampOpen, onChooseStamp)
+            SubProperty(LucideIcons.Sticker, stringResource(R.string.toolbar_stamp_choose), stampOpen, onChooseStamp)
         }
     }
 }

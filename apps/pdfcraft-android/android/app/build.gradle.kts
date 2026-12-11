@@ -262,8 +262,8 @@ abstract class ScanAndOcrModels : DefaultTask() {
 }
 
 android {
-    // Keep one copy of the JPEG library the OCR AAR brings.
-    packaging.jniLibs.pickFirsts.add("lib/arm64-v8a/libjpeg.so")
+    // Keep one copy of the JPEG library the OCR AAR brings (it has arm64-v8a and armeabi-v7a, #1090).
+    for (abi in listOf("arm64-v8a", "armeabi-v7a", "x86_64")) packaging.jniLibs.pickFirsts.add("lib/$abi/libjpeg.so")
     buildFeatures.buildConfig = true
     // Native libraries are stored compressed in the APK (#832): the download is about half the
     // size, and Android unpacks them once at install time.

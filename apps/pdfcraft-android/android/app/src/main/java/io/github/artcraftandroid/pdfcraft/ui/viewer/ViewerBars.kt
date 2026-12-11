@@ -144,7 +144,8 @@ fun ViewerTopBar(
     ) {
         Box(Modifier.width(TopBarBackWidth), contentAlignment = Alignment.Center) {
             if (toolActive) {
-                BarIcon(LucideIcons.Hand, stringResource(R.string.viewer_hand_tool), onBack)
+                // 5% smaller than the bar's other icons: the hand is wide (owner, 2026-12-11)
+                BarIcon(LucideIcons.Hand, stringResource(R.string.viewer_hand_tool), onBack, iconSize = 22.8.dp)
             } else {
                 BarIcon(LucideIcons.ArrowLeft, stringResource(R.string.common_back), onBack, iconSize = 27.dp)
             }
@@ -628,7 +629,7 @@ fun QuickToolbar(
                 horizontalArrangement = Arrangement.Center,
             ) {
                 for (t in shown) QuickItem(t.icon, stringResource(t.label), { onTool(t) }, subTools = t.subTools, selected = t == selectedTool, width = itemW)
-                QuickItem(LucideIcons.LayoutGrid, stringResource(R.string.common_tool_more_tools), onMoreTools, selected = moreToolsOpen, width = itemW)
+                QuickItem(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.MoreTools, stringResource(R.string.common_tool_more_tools), onMoreTools, selected = moreToolsOpen, width = itemW)
             }
         }
     }
