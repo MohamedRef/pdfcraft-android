@@ -1,0 +1,2 @@
+On this device now shows both PDFs when different storage providers give them the same internal ID. The same PDF still appears only once if you add a folder and its subfolder. This change needs no extra permissions.
+Scan previews refresh after a page changes. Reopening the grid skips thumbnails already cached on disk.
