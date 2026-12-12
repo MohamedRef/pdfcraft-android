@@ -151,6 +151,11 @@ public final class ScanFilters {
         return out;
     }
 
+    /** Remove Shadows keeps a softer white where the page was lit (#1114) unless Scanner testing turns it off. */
+    static boolean shadowsSoftWhite() {
+        return app == null || RemoveShadowsOption.softWhite(app);
+    }
+
     private static Bitmap applyLook(Bitmap image, int preset, int brightness, int contrast, int detail,
                                     AdjustmentPreview preview, int lookOptions) {
         // Pro Scan, Color Boost and the others run networks that Rust finds only once prepared (#1080)
@@ -176,7 +181,7 @@ public final class ScanFilters {
                 break;
             case 7:
                 // PdfCraft's own Remove Shadows: an imported scanner pack no longer takes part in it.
-                ScanRust.apply(image, preset);
+                ScanRust.applyRemoveShadows(image, shadowsSoftWhite());
                 break;
         }
         return applyAdjustments(image, brightness, contrast, detail, preview, packed);

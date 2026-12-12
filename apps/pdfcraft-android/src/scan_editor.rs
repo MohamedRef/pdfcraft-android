@@ -80,6 +80,25 @@ pub fn scan_gallery_corners(rgb: Vec<u8>, width: u32, height: u32, second_finder
     }
 }
 
+/// A Remove Shadows page and what it did (#1114).
+#[derive(uniffi::Record)]
+pub struct RemoveShadowsPixels {
+    pub rgb: Vec<u8>,
+    /// Share of the page lifted twice or more: a deep shadow.
+    pub deep: f32,
+    /// The paper's share of its level that came out white where the page was lit.
+    pub white_lit: f32,
+}
+
+/// Remove Shadows with Scanner testing's switch: `soft_white` off makes paper white from 75 % of
+/// its level all over the page, as before #1114.
+#[uniffi::export]
+pub fn scan_remove_shadows_rgb(rgb: Vec<u8>, width: u32, height: u32, soft_white: bool) -> Result<RemoveShadowsPixels, MobileError> {
+    let (w, h) = (width as usize, height as usize);
+    let (rgb, done) = pdfcraft_scan::remove_shadows::render_with(&rgb, w, h, soft_white).ok_or_else(|| MobileError::Command("invalid scan image size".into()))?;
+    Ok(RemoveShadowsPixels { rgb, deep: done.deep, white_lit: done.white_lit })
+}
+
 #[uniffi::export]
 pub fn scan_filter_rgb(rgb: Vec<u8>, width: u32, height: u32, preset: i32) -> Result<Vec<u8>, MobileError> {
     let look = match preset {
