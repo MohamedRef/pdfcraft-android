@@ -90,7 +90,7 @@ fn a_large_coloured_panel_inside_pale_margins_is_not_a_card() {
 #[test]
 fn every_transformed_pixel_maps_back_to_the_original_away_from_padding() {
     let (mut photo, _) = scene();
-    for (i, px) in photo.rgb.chunks_exact_mut(3).enumerate() {
+    for (i, px) in photo.rgb.as_chunks_mut::<3>().0.iter_mut().enumerate() {
         px.copy_from_slice(&[(i % 128) as u8, (i / 128) as u8, 95]);
     }
     for view in [View::Extended, View::Half, View::Left, View::Right, View::Centre] {
