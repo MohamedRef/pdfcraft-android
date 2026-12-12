@@ -138,3 +138,25 @@ fn centre_view_cannot_turn_a_large_panel_into_a_small_receipt() {
     let noise = Evidence { least: 0.02, ..receipt };
     assert!(!noise.acceptable(&evidence, false, true));
 }
+
+#[test]
+fn agreement_is_relative_to_sheet_area_and_checks_every_corner() {
+    let (_, q) = scene();
+    let mut near = q;
+    near.0[3][0] += 2.;
+    let area = q.area() / (128. * 96.);
+    assert!(agrees(q, near, 128., 96., area));
+    assert!(!agrees(q, near, 128., 96., 0.005));
+    near.0[3][0] += 12.;
+    assert!(!agrees(q, near, 128., 96., area));
+}
+
+#[test]
+fn repeat_support_requires_four_edges_and_limits_outside_corners() {
+    let (photo, q) = scene();
+    let evidence = Evidence::measure(&photo, q, 0.7);
+    assert!(evidence.repeatable());
+    assert!(!Evidence { least: 0.1, ..evidence }.repeatable());
+    assert!(!Evidence { margin: -0.08, ..evidence }.repeatable());
+    assert!(!Evidence { peak: 0.22, ..evidence }.repeatable());
+}

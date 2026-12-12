@@ -199,6 +199,25 @@ class ScanLabTest {
     }
 
     @Test
+    fun reducedPassesAreOffForExistingAndFreshInstalls() {
+        assertFalse(ScanLab().fastStillEdges)
+        val old = ScanLab.decode("second_finder=1;fit_still_edges=1")
+        assertFalse(old.fastStillEdges)
+        val fast = old.copy(fastStillEdges = true)
+        assertEquals(fast, ScanLab.decode(fast.encode()))
+        assertTrue(fast.json().getBoolean("fast_still_edges"))
+    }
+
+    @Test
+    fun shadowColourNoiseReductionIsOptInAndSurvivesARoundTrip() {
+        val saved = ScanLab.decode("shadows_soft_white=1;fit_still_edges=1")
+        assertFalse(saved.shadowsSpeckles)
+        val option = saved.copy(shadowsSpeckles = true)
+        assertEquals(option, ScanLab.decode(option.encode()))
+        assertTrue(option.json().getBoolean("shadows_speckles"))
+    }
+
+    @Test
     fun removeShadowsKeepsASofterWhiteWhereLitUnlessSwitchedOff() {
         // #1114: on by default; text saved before the option existed reads as on
         assertTrue(ScanLab().shadowsSoftWhite)

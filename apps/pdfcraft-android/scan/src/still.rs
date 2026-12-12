@@ -23,13 +23,19 @@ impl Proposal {
 
 /// The second finder is optional. With it disabled only the small four-edge correction runs.
 pub fn verify(photo: &Photo, found: &Detection, second_finder: bool) -> Proposal {
+    verify_with(photo, found, second_finder, false)
+}
+
+/// A testing option for fewer network calls. The standard path retains its original
+/// view order and acceptance rules. Neither path changes the initial page finder.
+pub fn verify_with(photo: &Photo, found: &Detection, second_finder: bool, fast: bool) -> Proposal {
     let mut result = Proposal::initial(found.quad);
     let (w, h) = (photo.width, photo.height);
     if w.min(h) < 32 || w.max(h) > 350 || photo.rgb.len() != (w * h * 3) as usize {
         return result;
     }
     if second_finder {
-        compare(photo, found, &mut result);
+        compare(photo, found, &mut result, fast);
     }
     if let Some(q) = result.quad {
         let fit = still_edges(photo, q);
@@ -39,7 +45,7 @@ pub fn verify(photo: &Photo, found: &Detection, second_finder: bool) -> Proposal
     result
 }
 
-fn compare(photo: &Photo, found: &Detection, result: &mut Proposal) {
+fn compare(photo: &Photo, found: &Detection, result: &mut Proposal, fast: bool) {
     let (w, h) = (f64::from(photo.width), f64::from(photo.height));
     let q = found.quad.unwrap_or(Quad([[0., 0.], [w, 0.], [w, h], [0., h]]));
     let clipped = q.0.iter().any(|&[x, y]| x <= 0. || y <= 0. || x >= w || y >= h);
@@ -52,7 +58,9 @@ fn compare(photo: &Photo, found: &Detection, result: &mut Proposal) {
     let first = Evidence::measure(photo, q, SURE);
     let whole = first.area > 0.9;
     let background = surroundings(photo);
-    if background.printed || (whole && background.busy_margin) {
+    // A clear edge on all sides is stronger evidence than a smaller rectangle
+    // printed on the page. A single corner touching the frame is harmless here.
+    if background.printed || (whole && background.busy_margin) || (fast && !whole && first.mean > 0.82 && first.least > 0.60 && first.skew < 0.22) {
         return;
     }
     let mut score = if whole {
@@ -67,7 +75,8 @@ fn compare(photo: &Photo, found: &Detection, result: &mut Proposal) {
     // A small or weak first answer can justify a final look at the centre.
     let mut small = false;
     // The normal second-finder fallback already saw the unmodified image on unsure proposals.
-    let untried = found.quad.is_some() && found.confidence >= SURE && found.source != QuadSource::Aligner;
+    let mut seen = Vec::<(Quad, Evidence, View)>::new();
+    let untried = (!fast || whole) && found.quad.is_some() && found.confidence >= SURE && found.source != QuadSource::Aligner;
     for view in [View::Original, View::Extended, View::Half, View::Left, View::Right, View::Centre] {
         if view == View::Original && !untried {
             continue;
@@ -80,11 +89,43 @@ fn compare(photo: &Photo, found: &Detection, result: &mut Proposal) {
         result.extra_views += 1;
         let Some((proposal, peak)) = window.find(photo) else { continue };
         let evidence = Evidence::measure(photo, proposal, peak);
-        if !evidence.acceptable(&first, background.pale, view == View::Centre) {
-            continue;
+        let Ok(bounded) = Quad::new(proposal.0.map(|[x, y]| [x.clamp(0., w), y.clamp(0., h)])) else { continue };
+        // Only relax the inset and clipping checks if two views independently
+        // place all four corners together on a stronger perimeter.
+        let eligible = fast && !background.pale && (whole || (clipped && first.mean < 0.55)) && view != View::Centre;
+        if eligible && evidence.repeatable() {
+            if evidence.area < 0.82
+                && (whole || (evidence.margin > 0.04 && evidence.area > 0.18))
+                && evidence.mean > first.mean + 0.10
+                && let Some(&(other, previous, orientation)) =
+                    seen.iter().find(|(other, prev, _)| agrees(*other, bounded, w, h, prev.area.min(evidence.area)))
+            {
+                let (chosen, quality, label) =
+                    if previous.score() > evidence.score() { (other, previous, orientation) } else { (bounded, evidence, view) };
+                if (whole && !result.recovered) || quality.score() > score {
+                    result.quad = Some(chosen);
+                    result.recovered = true;
+                    result.chosen_view = label.label();
+                    break;
+                }
+            }
+            seen.push((bounded, evidence, view));
         }
+        let confirmed = fast
+            && view != View::Centre
+            && result.recovered
+            && evidence.peak > 0.50
+            && evidence.least > 0.20
+            && evidence.mean > 0.50
+            && result.quad.is_some_and(|other| agrees(other, bounded, w, h, (other.area() / (w * h)).min(evidence.area)));
         let value = evidence.score() + if view == View::Original { 0.05 } else { 0. };
-        if value <= score.max(0.43) {
+        if !evidence.acceptable(&first, background.pale, view == View::Centre)
+            || (fast && !whole && evidence.peak < 0.50 && evidence.least < 0.20)
+            || value <= score.max(0.43)
+        {
+            if confirmed {
+                break;
+            }
             continue;
         }
         let clear = evidence.area >= 0.18
@@ -94,18 +135,21 @@ fn compare(photo: &Photo, found: &Detection, result: &mut Proposal) {
             && evidence.least > 0.40
             && evidence.margin >= 0.025
             && value > score + 0.05;
-        // A corner can be estimated just inside the repeated border. Clamp that small
-        // overshoot to the real photo and check convexity again.
-        let Ok(bounded) = Quad::new(proposal.0.map(|[x, y]| [x.clamp(0., w), y.clamp(0., h)])) else { continue };
         result.quad = Some(bounded);
         result.recovered = true;
         result.chosen_view = view.label();
-        if clear {
+        if clear || confirmed {
             break;
         }
         small = evidence.area < 0.11;
         score = value;
     }
+}
+
+// Compare displacements as a fraction of the sheet rather than the whole frame.
+// Quad::new has already normalised corner order after rotation.
+fn agrees(a: Quad, b: Quad, w: f64, h: f64, area: f64) -> bool {
+    a.0.iter().zip(b.0).all(|([x, y], [u, v])| ((x - u) / w).powi(2) + ((y - v) / h).powi(2) < 0.13 * 0.13 * area)
 }
 
 /// The cosine magnitude is zero for a right angle. Check the worst of the four corners.
@@ -121,6 +165,7 @@ fn obliqueness(q: Quad) -> f64 {
     worst
 }
 
+#[derive(Clone, Copy)]
 struct Evidence {
     area: f64,
     margin: f64,
@@ -147,6 +192,10 @@ impl Evidence {
     // Compare in original thumbnail pixels. Prefer a clear perimeter to a single sharp line.
     fn score(&self) -> f64 {
         0.42 * self.peak + 0.43 * self.mean + 0.23 * self.least - 0.40 * self.skew + 0.14 * self.area.min(0.6)
+    }
+
+    fn repeatable(&self) -> bool {
+        self.area >= 0.10 && self.margin >= -0.065 && self.skew <= 0.62 && self.peak >= 0.42 && self.mean >= 0.48 && self.least >= 0.22
     }
 
     fn acceptable(&self, first: &Self, pale: bool, centre: bool) -> bool {

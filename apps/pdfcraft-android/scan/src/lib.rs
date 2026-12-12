@@ -37,6 +37,7 @@ pub use pro_light::{LightOptions as ProScanLightOptions, LightReport as ProScanL
 pub mod pro_model;
 pub mod remove_shadows;
 pub mod remove_watermark;
+pub mod shadow_speckles;
 pub mod geometry;
 #[cfg(test)]
 mod tests_document_pixels;

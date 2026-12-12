@@ -1,5 +1,28 @@
 # Scanner: handover
 
+## Two opt-in checks for still photos and Remove Shadows (2026-12-12)
+
+Both switches in Scanner testing default to off. Existing preferences are valid. Neither option requires a new model, changes the live camera detector or rewrites stored crops.
+
+- `fast_still_edges` skips redundant views and can stop when different views agree on all four corners relative to the sheet size. It needs both still-photo adjustment and the second finder. The measured benefit is fewer calls. Early stopping sometimes misses a better outline. Keep the ordinary search as the default.
+- `shadows_speckles` reduces isolated colour in dark input pixels lifted by Remove Shadows. It compares the local 5 by 5 neighbourhood with three pending rows and accepts a change only if both integer luma and rounded grey stay unchanged. The switch changes the cache key. A real colour can still lose saturation. Pro Scan and the existing soft-white control are unchanged.
+
+The third evaluation used the next 300 shuffled pairs in Shima Dizaj, Mendeley Data V3 (https://data.mendeley.com/datasets/x3nm4cxr83/3, CC BY 4.0). Excluded two identical files, seven out-of-bounds labels and one invalid quadrilateral. The detector and option were frozen before scoring. The two orientations below use the same 290 images, with 82 EXIF rotations. Scores are mean polygon IoU clipped to the frame. A missing outline counts as the full frame.
+
+| Host comparison | Default | Fewer passes | Extra views, default | Extra views, option |
+|---|---:|---:|---:|---:|
+| Stored JPEG orientation | 0.9133 | 0.9147 | 334 | 240 |
+| Upright before detection | 0.9151 | 0.9147 | 358 | 259 |
+| Stored orientation, 64 files with at least four extra views by default | 0.7925 | 0.7982 | 285 | 194 |
+
+On stored pixels the paired change was +0.13 percentage points with a 95% bootstrap interval from −0.08 to +0.50. On upright input the mean changed by −0.04 points. There is no established accuracy gain. An independent overlapping-sheet experiment helped 15 of 240 drawn cases but picked the wrong sheet in one real image. It was excluded.
+
+The Android 15 ARM64 emulator ran the gallery crop path on each of the 290 files with the previous APK, the new defaults and the optional search. With defaults, 290/290 sets of eight coordinates matched exactly. With fewer passes the mean IoU changed from 0.906025 to 0.906017, with 7 gains and 8 losses above 0.000001 in absolute value. These emulator checks do not measure device latency or live camera behaviour. No physical phone was tested.
+
+The colour check used 40 shadowed, 60 lit and 32 other aligned pages. Eight of 40 benchmark pairs had under 30% usable alignment and were excluded. Mean chroma in reference-neutral regions fell from 3.116 to 3.003 on the 40 shadowed pages and from 1.139 to 1.125 on the 32 benchmark pages. Grayscale pixels matched throughout all 132 comparisons. The mean error in benchmark coloured regions rose slightly from 26.3523 to 26.3525. This is a targeted option for colour noise. Stronger Pro Scan gain reduced haze but lost ink and was discarded. On a generated 680 by 800 shadow gradient in the emulator the old and default pixel hashes matched. The option reduced 3,299 isolated tints with zero changes in either grey conversion. The kept count matched the measured changes.
+
+See ANDROID_SCAN_TESTING.md for the switches and ANDROID_DIAGNOSTICS_LOG.md for the per-page fields.
+
 ## Verify ambiguous still-photo outlines (2026-12-12)
 
 In Scanner testing use “Check for smaller sheets and adjust corners in still photos” (`fit_still_edges`, on by default). Turning it off restores the original network proposal. The second finder has its own switch. Turning it off changes the label to “Adjust corners in still photos” and limits the feature to a small correction to four well-supported straight sides. The saved preference stays the same. See ANDROID_SCAN_TESTING.md and ANDROID_DIAGNOSTICS_LOG.md.
