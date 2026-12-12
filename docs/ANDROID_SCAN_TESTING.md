@@ -365,8 +365,10 @@ Under Scanner testing, leave both experiments off to reproduce the existing sett
 1. In Scanner testing, enable the second finder and still-photo edge adjustment.
    Leave **Look for small colored documents in imported photos (experimental)**
    off for the first import.
-2. Try a small colored document on a printed page, a distant card, a blank
-   sheet and a page with an inset illustration. Enable the switch and import
+2. Try a small colored document placed straight and at an angle over dense
+   print. Include a photo with the backing page cut off by the frame.
+   Also try a distant card, a blank sheet and a tilted page with a colorful
+   inset illustration or table with clear margins. Enable the switch and import
    the originals again. Check the four corners before moving any handles.
 3. Look for the document on top of the print. Make sure the illustration stays
    inside its full page. If the choice is wrong, adjust the corners in Crop.

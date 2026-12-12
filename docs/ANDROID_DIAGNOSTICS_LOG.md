@@ -339,7 +339,8 @@ optional kept page record, `small_sheets` reports whether this import enabled
 the extra check. Both the second finder and still-photo adjustment must be on.
 The selected preference is also recorded in the options.
 
-An accepted document sets `chosen_view=card`, `inner_sheet=true` and
+An accepted document, including a card verified against surrounding print,
+sets `chosen_view=card`, `inner_sheet=true` and
 `second_finder=true`. The search adds at most one to `extra_views`, including
 a rejected look. A rejected proposal keeps the earlier source and fit flags.
 No image data or coordinates are logged.
