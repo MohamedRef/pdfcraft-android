@@ -68,6 +68,7 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     val stillEdgesLabel = if (o.secondFinder) R.string.scan_lab_fit_still_edges else R.string.scan_lab_adjust_still_corners
     Sw(stillEdgesLabel, o.fitStillEdges) { lab.update(o.copy(fitStillEdges = it)) }
     if (o.fitStillEdges && o.secondFinder) {
+        Sw(R.string.scan_lab_small_sheets, o.smallSheets) { lab.update(o.copy(smallSheets = it)) }
         Sw(R.string.scan_lab_fast_still_edges, o.fastStillEdges) { lab.update(o.copy(fastStillEdges = it)) }
     }
 

@@ -8,6 +8,19 @@ import org.junit.Test
 
 class StillCornerFactsTest {
     @Test
+    fun keptFactsDistinguishThePreferenceFromUseOnImportedPhotos() {
+        val lab = ScanLab(smallSheets = true)
+        fun page(settings: ScanLab, imported: Boolean) =
+            StillCornerFacts.facts(settings, null, false, false, false, 1, "none", imported)
+        val camera = page(lab, false)
+        assertTrue(camera.getJSONObject("options").getBoolean("small_sheets"))
+        assertFalse(camera.getBoolean("small_sheets"))
+        assertTrue(page(lab, true).getBoolean("small_sheets"))
+        assertFalse(page(lab.copy(fitStillEdges = false), true).getBoolean("small_sheets"))
+        assertFalse(page(lab.copy(secondFinder = false), true).getBoolean("small_sheets"))
+    }
+
+    @Test
     fun theKeptPageDistinguishesTheSettingFromTheDecision() {
         val corners = floatArrayOf(.2f, .1f, .8f, .1f, .8f, .9f, .2f, .9f)
         val facts = StillCornerFacts.facts(ScanLab(), corners, second = true, fitted = true, recovered = true, extraViews = 3, chosenView = "left")

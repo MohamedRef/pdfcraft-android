@@ -359,3 +359,17 @@ Under Scanner testing, leave both experiments off to reproduce the existing sett
 1. Enable the second finder and still-photo adjustment. Turn on **Use fewer passes for difficult still photos (experimental)** and import the same oblique, clipped and distant pages. Compare `extra_views`, `chosen_view` and all four corners before moving handles. Fewer passes can change which sheet wins. Switching either prerequisite off hides the switch and disables the extra search.
 2. Turn on **Remove Shadows: reduce color speckles in dark areas (experimental)**. Compare the same dark page with the switch off and on, keeping the softer white switch fixed. Check isolated coloured dots, marks in pencil, stamps and photographs. Check that a fresh render uses the new setting. Review `speckles_reduced` on a full page. A count of zero is valid.
 3. With test storage explicitly enabled, inspect the options in the saved corner record. A qualifying Remove Shadows render also writes a small decision record without another photo. Disable keeping and both experiments after the test.
+
+## Overlapping sheets and distant cards in imported photos
+
+1. Leave both the second page finder and still-photo edge adjustment on. The new option
+   appears below them and defaults to off. The two earlier experimental options can stay off.
+2. Import a photo with two visible sheets, a small colored card and a single page with an
+   inset printed panel. Import each again with **Look for overlapping sheets and small
+   colored cards in imported photos** on. Compare the original corners before manually editing.
+3. Check whether the central sheet on top is selected, the whole card remains visible and the
+   inset panel is left alone. Try an off-centre sheet and a dark desk as well. When the new
+   proposal is wrong, return to Crop, adjust the corners and switch the experiment off before
+   importing more pages. Toggling it never edits saved pages.
+4. With diagnostics enabled, look at `chosen_view` and `extra_views` for `still_corner_model`.
+   See ANDROID_DIAGNOSTICS_LOG.md for the two new values. Scan keeping is optional.

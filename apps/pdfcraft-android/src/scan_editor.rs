@@ -75,7 +75,15 @@ pub struct GalleryCorners {
 /// (#1055). With `fit_edges`, check for an interior sheet and verify its edges in the thumbnail.
 /// An unavailable model or an inconclusive result has no proposal.
 #[uniffi::export]
-pub fn scan_gallery_corners(rgb: Vec<u8>, width: u32, height: u32, second_finder: bool, fit_edges: bool, fast: bool) -> GalleryCorners {
+pub fn scan_gallery_corners(
+    rgb: Vec<u8>,
+    width: u32,
+    height: u32,
+    second_finder: bool,
+    fit_edges: bool,
+    fast: bool,
+    small_sheets: bool,
+) -> GalleryCorners {
     use pdfcraft_scan::detect::{CornerRule, Finder, LookOrder, QuadSource, detect_full};
     let none = GalleryCorners { points: Vec::new(), second: false, fitted: false, recovered: false, extra_views: 0, chosen_view: "none".into() };
     if width.min(height) < 16 || width.max(height) > 350 || rgb.len() != width as usize * height as usize * 3 {
@@ -84,14 +92,14 @@ pub fn scan_gallery_corners(rgb: Vec<u8>, width: u32, height: u32, second_finder
     let photo = pdfcraft_scan::Photo { width, height, rgb };
     let found = detect_full(&photo, Finder::Network, CornerRule::default(), LookOrder::Fixed, second_finder);
     let checked = if fit_edges {
-        pdfcraft_scan::still::verify_with(&photo, &found, second_finder, fast)
+        pdfcraft_scan::still::verify_import(&photo, &found, second_finder, fast, small_sheets)
     } else {
         pdfcraft_scan::still::Proposal::initial(found.quad)
     };
     let Some(quad) = checked.quad else { return GalleryCorners { extra_views: checked.extra_views, ..none } };
     GalleryCorners {
         points: quad.to_shares(width, height).to_vec(),
-        second: found.source == QuadSource::Aligner || checked.recovered,
+        second: checked.chosen_view != "front" && (found.source == QuadSource::Aligner || checked.recovered),
         fitted: checked.fitted,
         recovered: checked.recovered,
         extra_views: checked.extra_views,
@@ -356,25 +364,25 @@ mod gallery_tests {
                 rgb.extend(if text { [40, 40, 40] } else if page { [242, 242, 238] } else { [63, 94, 108] });
             }
         }
-        let original = scan_gallery_corners(rgb.clone(), w as u32, h as u32, true, false, false);
+        let original = scan_gallery_corners(rgb.clone(), w as u32, h as u32, true, false, false, false);
         assert!(!original.fitted && !original.recovered);
         assert_eq!(original.extra_views, 0);
         assert_eq!(original.chosen_view, "initial");
-        // A saved fast-pass preference must have no effect while either parent switch is off.
-        let no_fit = scan_gallery_corners(rgb.clone(), w as u32, h as u32, true, false, true);
+        // Neither optional search may run while either parent switch is off.
+        let no_fit = scan_gallery_corners(rgb.clone(), w as u32, h as u32, true, false, true, true);
         assert_eq!(no_fit.points, original.points);
         assert_eq!(no_fit.extra_views, 0);
-        let no_second = scan_gallery_corners(rgb.clone(), w as u32, h as u32, false, true, true);
+        let no_second = scan_gallery_corners(rgb.clone(), w as u32, h as u32, false, true, true, true);
         assert_eq!(no_second.extra_views, 0);
-        let updated = scan_gallery_corners(rgb.clone(), w as u32, h as u32, true, true, false);
+        let updated = scan_gallery_corners(rgb.clone(), w as u32, h as u32, true, true, false, false);
         assert!(updated.fitted);
         let q = updated.points;
         assert_eq!(no_second.points, q);
-        assert_eq!(scan_gallery_corners(rgb, w as u32, h as u32, false, true, false).points, q, "a sure first finder is not asked again");
+        assert_eq!(scan_gallery_corners(rgb, w as u32, h as u32, false, true, false, false).points, q, "a sure first finder is not asked again");
         let truth = [74. / 320., 18. / 200., 246. / 320., 18. / 200., 246. / 320., 185. / 200., 74. / 320., 185. / 200.];
         assert_eq!(q.len(), 8);
         assert!(q.iter().zip(truth).all(|(actual, expected)| (actual - expected).abs() < 0.025), "{q:?}");
-        assert!(scan_gallery_corners(Vec::new(), 320, 200, true, true, false).points.is_empty());
+        assert!(scan_gallery_corners(Vec::new(), 320, 200, true, true, false, false).points.is_empty());
     }
 }
 

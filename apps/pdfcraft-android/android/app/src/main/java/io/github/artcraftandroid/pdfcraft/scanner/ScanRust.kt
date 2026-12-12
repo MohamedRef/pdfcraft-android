@@ -102,7 +102,7 @@ internal object ScanRust {
      * The viewfinder spends at most one network pass per frame. Both run on scanner workers. */
     @JvmStatic @JvmOverloads
     fun modelCorners(context: Context, bitmap: Bitmap, preview: Boolean, source: java.io.File? = null,
-                     frame: PhotoFrameCheck? = null): FloatArray? {
+                     frame: PhotoFrameCheck? = null, imported: Boolean = false): FloatArray? {
         val scale = minOf(1f, 350f / maxOf(bitmap.width, bitmap.height))
         val w = Math.round(bitmap.width * scale)
         val h = Math.round(bitmap.height * scale)
@@ -140,7 +140,7 @@ internal object ScanRust {
                 pack(pixels, rgb, 0)
                 val options = requireNotNull(lab)
                 val found = io.github.artcraftandroid.pdfcraft.core.scanGalleryCorners(
-                    rgb, w.toUInt(), h.toUInt(), options.secondFinder, options.fitStillEdges, options.fastStillEdges)
+                    rgb, w.toUInt(), h.toUInt(), options.secondFinder, options.fitStillEdges, options.fastStillEdges, imported && options.smallSheets)
                 second = found.second
                 fitted = found.fitted
                 recovered = found.recovered
@@ -154,10 +154,11 @@ internal object ScanRust {
                     "still_corner_model", "found" to (corners != null), "second_finder" to (corners != null && second),
                     "inner_sheet" to (corners != null && recovered),
                     "extra_views" to extraViews, "chosen_view" to if (corners == null) "none" else chosenView,
+                    "small_sheets" to (imported && lab.smallSheets && lab.fitStillEdges && lab.secondFinder),
                     "fast_still_edges" to lab.fastStillEdges, "fit_still_edges" to lab.fitStillEdges, "edges_fitted" to (corners != null && fitted),
                     "ms" to (android.os.SystemClock.elapsedRealtime() - start))
                 if (lab.keep && source != null) runCatching {
-                    val facts = StillCornerFacts.facts(lab, corners, second, fitted, recovered, extraViews, chosenView)
+                    val facts = StillCornerFacts.facts(lab, corners, second, fitted, recovered, extraViews, chosenView, imported)
                     if (frame == null) StillCornerFacts.keep(context, source, facts) else frame.model = facts
                 }
             }

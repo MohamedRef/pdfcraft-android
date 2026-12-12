@@ -29,6 +29,12 @@ pub fn verify(photo: &Photo, found: &Detection, second_finder: bool) -> Proposal
 /// A testing option for fewer network calls. The standard path retains its original
 /// view order and acceptance rules. Neither path changes the initial page finder.
 pub fn verify_with(photo: &Photo, found: &Detection, second_finder: bool, fast: bool) -> Proposal {
+    verify_import(photo, found, second_finder, fast, false)
+}
+
+/// Imported stills can opt in to a foreground check after the usual edge fitting.
+/// Live detection and ordinary camera stills keep the existing path.
+pub fn verify_import(photo: &Photo, found: &Detection, second_finder: bool, fast: bool, small_sheets: bool) -> Proposal {
     let mut result = Proposal::initial(found.quad);
     let (w, h) = (photo.width, photo.height);
     if w.min(h) < 32 || w.max(h) > 350 || photo.rgb.len() != (w * h * 3) as usize {
@@ -42,7 +48,27 @@ pub fn verify_with(photo: &Photo, found: &Detection, second_finder: bool, fast: 
         result.fitted = fit != q;
         result.quad = Some(fit);
     }
+    if second_finder && small_sheets {
+        check_sheets(photo, &mut result);
+    }
     result
+}
+
+mod sheets;
+
+fn check_sheets(photo: &Photo, result: &mut Proposal) {
+    let full = 0.90 * f64::from(photo.width * photo.height);
+    let (candidate, view) = match result.quad {
+        Some(q) if q.area() < full => (sheets::front(photo, q), "front"),
+        _ => (sheets::card(photo, &mut result.extra_views), "card"),
+    };
+    if let Some(q) = candidate {
+        let fitted = still_edges(photo, q);
+        result.fitted = fitted != q;
+        result.quad = Some(fitted);
+        result.recovered = true;
+        result.chosen_view = view;
+    }
 }
 
 fn compare(photo: &Photo, found: &Detection, result: &mut Proposal, fast: bool) {

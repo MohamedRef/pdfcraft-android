@@ -308,7 +308,7 @@ final class Images {
     // check finds that front page, keep it even if the network favours the larger one.
     if (camera && useModel && front == null) front = ScanRust.foregroundPage(sample, proposal, false);
     if (useModel && front == null) {
-      float[] learned = ScanRust.modelCorners(context, sample, false, file, frame);
+      float[] learned = ScanRust.modelCorners(context, sample, false, file, frame, !camera);
       // The seam selector is calibrated on the colour detector's enclosing sheet. A second
       // pass on a different outline can interpret a printed panel as a separate page.
       if (learned != null) proposal = learned;

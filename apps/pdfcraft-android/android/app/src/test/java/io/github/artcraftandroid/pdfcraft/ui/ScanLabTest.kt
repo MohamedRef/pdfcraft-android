@@ -60,6 +60,16 @@ class ScanLabTest {
     }
 
     @Test
+    fun smallSheetsAreOptInAndIndependentOfTheFasterPasses() {
+        val old = ScanLab.decode("fit_still_edges=1;fast_still_edges=1")
+        assertFalse(old.smallSheets)
+        val enabled = ScanLab(smallSheets = true)
+        assertEquals(enabled, ScanLab.decode(enabled.encode()))
+        assertTrue(enabled.json().getBoolean("small_sheets"))
+        assertFalse(enabled.fastStillEdges)
+    }
+
+    @Test
     fun stillEdgeFitDefaultsOnAndIsIndependentOfTheSecondFinder() {
         assertTrue(ScanLab.decode("second_finder=0").fitStillEdges)
         val off = ScanLab(fitStillEdges = false)

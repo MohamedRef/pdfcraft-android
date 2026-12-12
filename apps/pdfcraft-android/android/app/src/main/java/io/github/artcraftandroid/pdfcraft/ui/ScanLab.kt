@@ -32,6 +32,8 @@ internal data class ScanLab(
     val fitStillEdges: Boolean = true,
     /** Stop after matching still-photo outlines or skip redundant views. */
     val fastStillEdges: Boolean = false,
+    /** Look for a front sheet or a distant card only when importing photos. */
+    val smallSheets: Boolean = false,
     /** Markup's eraser offers "Continue lines and patterns" (#506), the patch fill. Off until judged on real pages. */
     val markupPatch: Boolean = false,
     /** The filter strip offers Remove Watermark (#1043). Off: hidden, except on a page that already uses it. */
@@ -77,7 +79,8 @@ internal data class ScanLab(
         "book_ready_net" to bookReadyNet,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds,
         "edit_from_viewer" to editFromViewer, "sheet_check" to sheetCheck, "second_finder" to secondFinder,
-        "fit_still_edges" to fitStillEdges, "fast_still_edges" to fastStillEdges, "markup_patch" to markupPatch,
+        "fit_still_edges" to fitStillEdges, "fast_still_edges" to fastStillEdges,
+        "small_sheets" to smallSheets, "markup_patch" to markupPatch,
         "remove_watermark" to removeWatermark,
         "quick_photo_scan" to quickPhotoScan,
         "shared_to_document" to sharedToDocument, "pro_scan_finish" to proScanCrisp,
@@ -104,7 +107,8 @@ internal data class ScanLab(
         "book_ready_net" to bookReadyNet,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds,
         "edit_viewer" to editFromViewer, "sheet_check" to sheetCheck, "second_finder" to secondFinder,
-        "fit_still_edges" to fitStillEdges, "fast_still_edges" to fastStillEdges, "markup_patch" to markupPatch,
+        "fit_still_edges" to fitStillEdges, "fast_still_edges" to fastStillEdges,
+        "small_sheets" to smallSheets, "markup_patch" to markupPatch,
         "remove_watermark" to removeWatermark,
         "quick_photo_scan" to quickPhotoScan,
         "shared_to_document" to sharedToDocument, "pro_scan_finish" to proScanCrisp,
@@ -146,6 +150,7 @@ internal data class ScanLab(
                 secondFinder = on("second_finder", default.secondFinder),
                 fitStillEdges = on("fit_still_edges", default.fitStillEdges),
                 fastStillEdges = on("fast_still_edges", default.fastStillEdges),
+                smallSheets = on("small_sheets", default.smallSheets),
                 markupPatch = on("markup_patch", default.markupPatch),
                 removeWatermark = on("remove_watermark", default.removeWatermark),
                 markupWatermark = on("markup_watermark", default.markupWatermark),

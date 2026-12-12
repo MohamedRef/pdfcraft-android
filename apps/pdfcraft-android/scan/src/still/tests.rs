@@ -160,3 +160,76 @@ fn repeat_support_requires_four_edges_and_limits_outside_corners() {
     assert!(!Evidence { margin: -0.08, ..evidence }.repeatable());
     assert!(!Evidence { peak: 0.22, ..evidence }.repeatable());
 }
+
+fn pile() -> (Photo, Quad) {
+    // The rear page occupies the right side of the photo. Its left edge
+    // passes behind the front page. Leave a 3 px shadow on the right.
+    let mut rgb = vec![51; 200 * 160 * 3];
+    for y in 0..160 {
+        for x in 0..200 {
+            let c = if (52..133).contains(&x) && (40..120).contains(&y) {
+                239
+            } else if (49..136).contains(&x) && (37..123).contains(&y) {
+                99
+            } else if (91..186).contains(&x) && (13..146).contains(&y) {
+                203
+            } else {
+                51
+            };
+            let at = (y * 200 + x) * 3;
+            rgb[at..at + 3].fill(c);
+        }
+    }
+    (Photo { width: 200, height: 160, rgb }, Quad([[91., 13.], [186., 13.], [186., 146.], [91., 146.]]))
+}
+
+#[test]
+fn a_crossing_front_sheet_must_have_its_own_perimeter() {
+    let (mut photo, rear) = pile();
+    let mut checked = Proposal::initial(Some(rear));
+    check_sheets(&photo, &mut checked);
+    let q = checked.quad.unwrap();
+    assert_eq!((checked.chosen_view, checked.extra_views), ("front", 0));
+    assert!(checked.recovered);
+    for ([x, y], [a, b]) in q.0.into_iter().zip([[52., 40.], [133., 40.], [133., 120.], [52., 120.]]) {
+        assert!((x - a).abs() < 3. && (y - b).abs() < 3.);
+    }
+    // Remove the bottom boundary. Do not guess how far that leaf extends.
+    for y in 120..160 {
+        for x in 52..133 {
+            let at = (y * 200 + x) * 3;
+            photo.rgb[at..at + 3].fill(239);
+        }
+    }
+    assert_eq!(sheets::front(&photo, rear), None);
+}
+
+#[test]
+fn inset_print_and_an_unrelated_side_sheet_do_not_replace_a_page() {
+    let (photo, _) = pile();
+    let surrounding = Quad([[18., 10.], [182., 10.], [182., 150.], [18., 150.]]);
+    assert_eq!(sheets::front(&photo, surrounding), None);
+    let separate = Quad([[139., 10.], [189., 10.], [189., 150.], [139., 150.]]);
+    assert_eq!(sheets::front(&photo, separate), None);
+}
+
+#[test]
+fn extra_sheet_checks_are_disabled_without_the_second_finder_or_valid_pixels() {
+    let (mut photo, rear) = pile();
+    let mut found = crate::detect::detect_with(&photo, crate::detect::Finder::Off);
+    found.quad = Some(rear);
+    let normal = verify_with(&photo, &found, false, false);
+    let no_finder = verify_import(&photo, &found, false, false, true);
+    assert_eq!(no_finder.quad, normal.quad);
+    assert_eq!(no_finder.extra_views, 0);
+    photo.rgb.pop();
+    assert_eq!(verify_import(&photo, &found, true, false, true).quad, Some(rear));
+}
+
+#[test]
+fn blank_and_monochrome_pages_skip_the_extra_network_pass() {
+    let (photo, _) = pile();
+    let mut result = Proposal::initial(None);
+    check_sheets(&photo, &mut result);
+    assert_eq!((result.quad, result.extra_views), (None, 0));
+}

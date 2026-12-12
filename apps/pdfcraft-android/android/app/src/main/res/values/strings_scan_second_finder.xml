@@ -5,4 +5,5 @@
     <string name="scan_lab_fit_still_edges">Check for smaller sheets and adjust corners in still photos</string>
     <string name="scan_lab_adjust_still_corners">Adjust corners in still photos</string>
     <string name="scan_lab_fast_still_edges">Use fewer passes for difficult still photos (experimental)</string>
+    <string name="scan_lab_small_sheets">Look for overlapping sheets and small colored cards in imported photos (experimental)</string>
 </resources>
