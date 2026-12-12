@@ -1,6 +1,6 @@
 //! The book scene's shutter with PdfCraft's own page-ready networks (`scan-book-ready.onnx`).
 //!
-//! The camera looks at a 16 × 16 grey sample of the whole preview about every 100 ms
+//! The camera looks at a 16 × 16 grey sample of the preview's middle three quarters about every 100 ms
 //! (`BookTurn.java`). Two small networks say how sure they are that a turned page now lies ready:
 //! a frame network that sees one sample (where in the view it moves, not only how much: a hand at
 //! the edge holding a still page is not a turn), and a sequence network that also remembers the
@@ -144,7 +144,7 @@ impl BookReady {
         self.fallback.released();
     }
 
-    /// One sample of the whole view (256 grey values, row by row) at `now` (milliseconds); true
+    /// One sample of the view (256 grey values, row by row) at `now` (milliseconds); true
     /// when the shutter should fire.
     pub fn observe(&mut self, pixels: &[u8], now: i64) -> bool {
         if self.networks && !self.failed {

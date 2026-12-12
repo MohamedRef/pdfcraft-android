@@ -6,7 +6,7 @@ import android.graphics.Bitmap;
 final class BookTurn {
   private final io.github.artcraftandroid.pdfcraft.core.PortableBookTracker portable = new io.github.artcraftandroid.pdfcraft.core.PortableBookTracker();
 
-  // A 16x16 grey sample of the whole view (cheap: read it where the frame is read, on the UI thread).
+  // A 16x16 grey sample of the view's middle three quarters (12.5 % to 87.5 % each way) (cheap: read it where the frame is read, on the UI thread).
   static byte[] sample(Bitmap image) {
     int w = image.getWidth(), h = image.getHeight();
     byte[] values = new byte[256];

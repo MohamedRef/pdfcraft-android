@@ -315,7 +315,7 @@ a page on an M-series Mac.
 ## `scan-book-ready.onnx`: the book scene's page-ready networks
 
 PdfCraft's own model (MIT OR Apache-2.0, 690,517 bytes, 32-bit floats). In the book scene the
-camera takes a 16 × 16 grey sample of the whole view every 100 ms (`BookTurn.java`), and
+camera takes a 16 × 16 grey sample of the view's middle three quarters (12.5 % to 87.5 % each way) every 100 ms (`BookTurn.java`), and
 `scan/src/book_ready.rs` asks two small networks, once per sample, how sure they are that a turned
 page lies ready:
 

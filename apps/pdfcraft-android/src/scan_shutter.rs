@@ -48,7 +48,7 @@ impl ScanShutterTracker {
     }
 }
 
-/// The book scene's shutter: a 16x16 grey sample of the whole view, about every 100 ms, read by
+/// The book scene's shutter: a 16x16 grey sample of the view's middle three quarters, about every 100 ms, read by
 /// PdfCraft's page-ready networks (the stillness rule when their file is missing).
 #[derive(Default, uniffi::Object)]
 pub struct PortableBookTracker(Mutex<pdfcraft_scan::book_ready::BookReady>);

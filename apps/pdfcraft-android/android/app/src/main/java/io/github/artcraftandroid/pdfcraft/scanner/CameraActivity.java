@@ -1338,8 +1338,10 @@ public final class CameraActivity extends Activity {
                 asked=bookTurn.networksAsked();
                 failed=bookTurn.networksFailed();
                 chance=bookTurn.chance();
-            } catch (RuntimeException | LinkageError error) {
+            } catch (Throwable error) {
+                // any failure (an OutOfMemoryError in the model run too) must still clear bookPending below
                 android.util.Log.w("PdfCraftScan","Book shutter sample failed",error);
+                fire=false;
             }
             long ms=SystemClock.uptimeMillis()-startedAt;
             final boolean shoot=fire, networks=asked, broken=failed;
