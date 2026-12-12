@@ -24,19 +24,17 @@ Builds:
     subdir: apps/pdfcraft-android/android/app
     sudo:
       - apt-get update
-      - apt-get install -y build-essential
+      - apt-get install -y build-essential rustup
     gradle:
       - yes
     srclibs:
-      - rustup@1.29.3
       - tesseract4android@4.9.0
     rm:
       - apps/pdfcraft-android/android/app/libs/tesseract4android-4.9.0.aar
     prebuild:
       - sed -i -e '/GITHUB_ACTIONS/,/^        }$/d' ../settings.gradle.kts
-      - $$rustup$$/rustup-init.sh -y --profile minimal --default-toolchain $(sed -n
-        -E 's/^channel = "(.*)"/\1/p' ../../../../rust-toolchain.toml) --target aarch64-linux-android
-      - source $HOME/.cargo/env
+      - rustup toolchain install $(sed -n -E 's/^channel = "(.*)"/\1/p' ../../../../rust-toolchain.toml)
+        --profile minimal --target aarch64-linux-android
       - cargo install --locked --version $(sed -n -E 's/.*cargo install cargo-ndk
         --version ([0-9.]+).*/\1/p' ../../../../.github/workflows/release.yml) cargo-ndk
     build: GRADLE=gradle ../../../../scripts/build_tesseract4android.sh $$tesseract4android$$

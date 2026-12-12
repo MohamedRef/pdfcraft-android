@@ -5,6 +5,19 @@
 The store listing (title, descriptions, changelogs, icon, screenshots) is in
 `fastlane/metadata/android/en-US/` at the repository root; F-Droid reads it from there.
 
+## Keeping the recipe in sync
+
+Once submitted, edit the recipe in fdroiddata and let F-Droid check it against the signed
+release. This folder mirrors the tested recipe. With the tested fdroiddata branch checked out
+next to this repository, refresh the copy from the Android repository root with one command.
+
+```sh
+cp ../fdroiddata/metadata/io.github.mohamedref.pdfcraft.yml docs/fdroid/
+```
+
+Review the diff before committing. The pinned commit must still identify the source of the
+published APK. A change to this copy alone does not update F-Droid or require a new APK.
+
 ## A reproducible build, signed with our key
 
 F-Droid builds each tagged release (`v<version>`) from source on its own server, unsigned, and
@@ -18,6 +31,9 @@ two APKs) and fix it in the next release.
 
 What keeps the build the same wherever it runs:
 
+- **Rustup from Debian.** The build server installs `rustup` with `apt-get` alongside
+  `build-essential`. The recipe installs the pinned Rust toolchain with the minimal profile
+  and the `aarch64-linux-android` target.
 - **One Rust release** (`rust-toolchain.toml`), **one cargo-ndk** (the "cargo install cargo-ndk"
   line in `.github/workflows/release.yml`, which the recipe reads) and **one NDK** (29.0.14206865).
 - **No build paths in the native libraries**: the cargo-ndk task remaps the checkout and the Cargo
