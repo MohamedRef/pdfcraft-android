@@ -1,5 +1,39 @@
 # Scanner: handover
 
+## Preserve printed graphics during finger removal (2026-12-12)
+
+A printed panel can look like skin after uneven lighting is corrected. On
+cropped photos, check each otherwise fillable region on the original working
+RGB copy first. Leave long strips, bands across a margin, nearly rectangular
+panels, patches with dense contrast changes and predominantly blue patches
+alone. A separate fingertip on the same page can still be filled. The existing
+ragged-edge check and restoration of neighboring print still run. This only
+narrows where the editor may fill. It cannot recover print under a hand.
+
+In Settings → Diagnostics → Scanner testing, **Protect printed graphics when
+removing fingers** (`finger_print_guard`, on by default) controls this check
+in Pro Scan and the other photo looks. Turn it off to compare with the previous
+rule. The per-look removal choice is independent. Changing the guard changes
+the render cache key. The book leaf path is unchanged.
+
+The `finger_removal` event and kept full-render `page-01.json` record
+`pro_scan`, `finger_print_guard`, candidates found, regions filled,
+`protected_regions`, `over_print`, size and elapsed milliseconds. A protected
+candidate counts as found. It does not count as a filled finger or an obscured
+line. The decision file is saved without a second image when keeping scans is
+on and the shorter side is at least 600 pixels. Preview renders skip saving.
+
+Host comparisons against 6467e0b used identical RGB inputs and measured
+whether the finger step changed any pixels. On 2,200 DocLayNet pages without
+hands, touched pages fell from 33 to 5. On 1,000 other pages they fell from
+10 to 2. On Real5 photos rectified with fixed, previously estimated corners,
+the counts went from 34 to 21 of 421 development photos and from 27 to 15 of
+415 held-out photos. Some crops include background. These are intervention
+counts. They do not measure hand-removal accuracy. All 718 sampled page-turn
+frames from 37 PUCIT videos had identical output, including 44 frames with
+fills. Frames from the same recording are correlated. A long or rectangular
+finger could be skipped. No physical phone measurements or hand masks.
+
 ## Small colored documents on printed backgrounds (2026-12-12)
 
 In Settings → Diagnostics → Scanner testing, turn on the second page finder

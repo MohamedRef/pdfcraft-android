@@ -2,6 +2,7 @@ package io.github.artcraftandroid.pdfcraft.scanner
 
 import android.content.Context
 import android.graphics.Bitmap
+import io.github.artcraftandroid.pdfcraft.core.PhotoFingerSettings
 import io.github.artcraftandroid.pdfcraft.core.scanDetectRgb
 import io.github.artcraftandroid.pdfcraft.core.scanFilterRgb
 import io.github.artcraftandroid.pdfcraft.core.scanRemoveFingersRgb
@@ -272,15 +273,18 @@ internal object ScanRust {
      * [printedFills] and [flashGlare]: the network route's light step keeps printed fills and takes a
      * flash's glare away (#1112). A full page's light-step decisions go to the log.
      */
-    @JvmStatic fun applyProScan(bitmap: Bitmap, removeFingers: Boolean, shadowGrey: Boolean, printedFills: Boolean, flashGlare: Boolean) {
+    @JvmStatic fun applyProScan(bitmap: Bitmap, removeFingers: Boolean, shadowGrey: Boolean, printedFills: Boolean, flashGlare: Boolean, preview: Boolean) {
+        val guard = FingerPrintGuard(ScanFilters.context())
+        val settings = PhotoFingerSettings(removeFingers, guard.lab.fingerPrintGuard)
         val started = android.os.SystemClock.uptimeMillis()
         var found: io.github.artcraftandroid.pdfcraft.core.ProScanPixels? = null
         transform(bitmap) { rgb ->
-            io.github.artcraftandroid.pdfcraft.core.scanProScanRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), removeFingers, shadowGrey, printedFills, flashGlare)
+            io.github.artcraftandroid.pdfcraft.core.scanProScanRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), settings, shadowGrey, printedFills, flashGlare)
                 .also { found = it }.rgb
         }
         // thumbnails of the filter strip are not logged
         val light = found ?: return
+        if (removeFingers) guard.record(light.fingers, bitmap.width, bitmap.height, preview, proScan = true)
         if (minOf(bitmap.width, bitmap.height) >= 600) {
             io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Scan, "pro_scan_light",
                 "width" to bitmap.width, "height" to bitmap.height, "network" to light.network,
@@ -291,16 +295,13 @@ internal object ScanRust {
     }
 
     /** Return a private, cleaned copy only when the core's finger/raggedness policy filled one. */
-    @JvmStatic fun removeFingersCopy(bitmap: Bitmap): Bitmap? {
+    @JvmStatic fun removeFingersCopy(bitmap: Bitmap, preview: Boolean): Bitmap? {
         if (bitmap.config != Bitmap.Config.ARGB_8888 || bitmap.width < 1 || bitmap.height < 1) return null
         return try {
-            val started = android.os.SystemClock.uptimeMillis()
-            val result = scanRemoveFingersRgb(rgbPixels(bitmap), bitmap.width.toUInt(), bitmap.height.toUInt())
-            io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Scan, "finger_removal",
-                "width" to bitmap.width, "height" to bitmap.height, "found" to (result?.found ?: 0u).toInt(), "filled" to (result?.filled ?: 0u).toInt(),
-                "ms" to android.os.SystemClock.uptimeMillis() - started)
-            if (result == null) return null
-            if (result.filled == 0u || result.rgb.size != Math.multiplyExact(Math.multiplyExact(bitmap.width, bitmap.height), 3)) return null
+            val guard = FingerPrintGuard(ScanFilters.context())
+            val result = scanRemoveFingersRgb(rgbPixels(bitmap), bitmap.width.toUInt(), bitmap.height.toUInt(), guard.lab.fingerPrintGuard)
+            guard.record(result.fingers, bitmap.width, bitmap.height, preview, proScan = false)
+            if (result.fingers.filled == 0u || result.rgb.size != Math.multiplyExact(Math.multiplyExact(bitmap.width, bitmap.height), 3)) return null
             val copy = bitmap.copy(Bitmap.Config.ARGB_8888, true) ?: throw OutOfMemoryError("Unable to allocate finger-cleaned page")
             try {
                 writeRgb(copy, result.rgb)

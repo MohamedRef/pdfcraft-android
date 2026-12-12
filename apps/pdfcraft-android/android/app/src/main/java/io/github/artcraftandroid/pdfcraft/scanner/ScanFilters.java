@@ -110,7 +110,7 @@ public final class ScanFilters {
 
     static Bitmap captureCard(Bitmap image, int preset, int brightness, int contrast, int detail, int options) {
         if (preset != 3) return apply(image, preset, brightness, contrast, detail, null, options);
-        ScanRust.applyProScan(image, ProScanOptions.removeFingers(preset, options), shadowGrey(), printedFills(), flashGlare());
+        ScanRust.applyProScan(image, ProScanOptions.removeFingers(preset, options), shadowGrey(), printedFills(), flashGlare(), true);
         image = finishProScan(image);
         return applyAdjustments(image, brightness, contrast, detail, null, false);
     }
@@ -129,7 +129,7 @@ public final class ScanFilters {
         if (preset < 0 || preset >= NAMES.length) throw new IllegalArgumentException("Unknown filter");
         // Skin evidence is available before B&W, grayscale or invert discard the original color.
         Bitmap cleaned = preset != 3 && ProScanOptions.removeFingers(preset, lookOptions)
-                ? ScanRust.removeFingersCopy(image) : null;
+                ? ScanRust.removeFingersCopy(image, preview != null) : null;
         if (cleaned == null) return applyLook(image, preset, brightness, contrast, detail, preview, lookOptions);
         try {
             Bitmap result = applyLook(cleaned, preset, brightness, contrast, detail, preview, lookOptions);
@@ -186,7 +186,7 @@ public final class ScanFilters {
             case 3:
                 // Pro Scan is PdfCraft's own network on every device: an imported scanner pack
                 // no longer takes part in it.
-                ScanRust.applyProScan(image, ProScanOptions.removeFingers(preset, lookOptions), shadowGrey(), printedFills(), flashGlare());
+                ScanRust.applyProScan(image, ProScanOptions.removeFingers(preset, lookOptions), shadowGrey(), printedFills(), flashGlare(), preview != null);
                 image = finishProScan(image);
                 break;
             case REMOVE_WATERMARK:

@@ -179,9 +179,46 @@ pub fn scan_remove_watermark_rgb(rgb: Vec<u8>, width: u32, height: u32) -> Resul
     Ok(RemoveWatermarkPixels { rgb: out, white: done.white, tone_found: done.tone_found, cleared: done.cleared, photo: done.photo })
 }
 
+/// The page's removal switch and the independent scanner testing control.
+#[derive(uniffi::Record)]
+pub struct PhotoFingerSettings {
+    pub remove: bool,
+    pub protect_print: bool,
+}
+
+/// What the finger pass actually did, including when it left the whole page alone.
+#[derive(uniffi::Record, Default)]
+pub struct PhotoFingerDecision {
+    pub found: u32,
+    pub over_print: u32,
+    pub filled: u32,
+    pub protected_regions: u32,
+    pub ms: u32,
+}
+
+fn clean_photo(page: &mut Rgb, protect_print: bool) -> Result<PhotoFingerDecision, MobileError> {
+    // Tiny previews do not carry enough shape for reliable finger geometry.
+    if page.width.min(page.height) < 224 {
+        return Ok(PhotoFingerDecision::default());
+    }
+    let pixels = u64::from(page.width) * u64::from(page.height);
+    if pixels > pdfcraft_scan::MAX_PHOTO_PIXELS || pixels * 3 != page.data.len() as u64 {
+        return Err(MobileError::Command("invalid finger-removal RGB buffer".into()));
+    }
+    let report = pdfcraft_scan::defects::remove_fingers_on_photo_with(page, protect_print);
+    Ok(PhotoFingerDecision {
+        found: report.found,
+        over_print: report.over_print,
+        filled: report.filled,
+        protected_regions: report.protected,
+        ms: report.ms,
+    })
+}
+
 /// A Pro Scan page and what its network route's light step found (#1112).
 #[derive(uniffi::Record)]
 pub struct ProScanPixels {
+    pub fingers: PhotoFingerDecision,
     pub rgb: Vec<u8>,
     /// Whether PdfCraft's own network made the page (false: the fitted tone curves, and the
     /// numbers below are 0).
@@ -199,12 +236,24 @@ pub struct ProScanPixels {
 /// `printed_fills` and `flash_glare`, the network route's light step keeps printed fills and takes
 /// a flash's glare away (#1112).
 #[uniffi::export]
-pub fn scan_pro_scan_rgb(rgb: Vec<u8>, width: u32, height: u32, remove_fingers: bool, shadow_grey: bool, printed_fills: bool, flash_glare: bool) -> Result<ProScanPixels, MobileError> {
+pub fn scan_pro_scan_rgb(
+    rgb: Vec<u8>,
+    width: u32,
+    height: u32,
+    settings: PhotoFingerSettings,
+    shadow_grey: bool,
+    printed_fills: bool,
+    flash_glare: bool,
+) -> Result<ProScanPixels, MobileError> {
     let light = pdfcraft_scan::ProScanLightOptions { printed_fills, flash_glare };
-    let (rgb, report) = pdfcraft_scan::filter_pro_scan(&Rgb { width, height, data: rgb }, remove_fingers, shadow_grey, light)
-        .ok_or_else(|| MobileError::Command("invalid scan image size".into()))?;
+    // We own this RGB buffer. Clean it once before the look so both routes can report
+    // the decision, without cloning a full page or repeating the search inside Pro Scan.
+    let mut page = Rgb { width, height, data: rgb };
+    let fingers = if settings.remove { clean_photo(&mut page, settings.protect_print)? } else { PhotoFingerDecision::default() };
+    let (rgb, report) =
+        pdfcraft_scan::filter_pro_scan(&page, false, shadow_grey, light).ok_or_else(|| MobileError::Command("invalid scan image size".into()))?;
     let found = report.unwrap_or_default();
-    Ok(ProScanPixels { rgb, network: report.is_some(), fills: found.fills, flash: found.flash, glare_taken: found.glare_taken })
+    Ok(ProScanPixels { rgb, fingers, network: report.is_some(), fills: found.fills, flash: found.flash, glare_taken: found.glare_taken })
 }
 
 /// Whether Pro Scan runs PdfCraft's own network (its two model files are there and are the
@@ -223,39 +272,20 @@ pub fn scan_color_boost_network() -> bool {
     pdfcraft_scan::pro_model::color_ready()
 }
 
-/// Pixels changed by the learned look's conservative pre-normalization finger pass.
+/// Return no pixel buffer when nothing was filled. The caller keeps its source bitmap
+/// and still gets the decision, including a skipped printed patch.
 #[derive(uniffi::Record)]
 pub struct FingerRemovalPixels {
     pub rgb: Vec<u8>,
-    pub found: u32,
-    pub over_print: u32,
-    pub filled: u32,
+    pub fingers: PhotoFingerDecision,
 }
 
-/// Apply the scan core's whole-finger and raggedness rules to a cropped page before whitening.
-/// `None` means no finger was safely filled and the source RGB must remain byte-identical.
+/// Apply the same finger rules as Pro Scan before the other looks.
 #[uniffi::export]
-pub fn scan_remove_fingers_rgb(rgb: Vec<u8>, width: u32, height: u32) -> Result<Option<FingerRemovalPixels>, MobileError> {
-    // Tiny preview and test images do not carry enough shape for reliable finger geometry.
-    if width.min(height) < 224 {
-        return Ok(None);
-    }
-    let pixels = u64::from(width)
-        .checked_mul(u64::from(height))
-        .filter(|&n| n > 0 && n <= pdfcraft_scan::MAX_PHOTO_PIXELS)
-        .ok_or_else(|| MobileError::Command("invalid finger-removal image size".into()))?;
-    if pixels.checked_mul(3) != Some(rgb.len() as u64) {
-        return Err(MobileError::Command("invalid finger-removal RGB buffer".into()));
-    }
+pub fn scan_remove_fingers_rgb(rgb: Vec<u8>, width: u32, height: u32, protect_print: bool) -> Result<FingerRemovalPixels, MobileError> {
     let mut page = Rgb { width, height, data: rgb };
-    // The earlier scanner's finger rule (#826), run on an evened-out copy of the photo as that
-    // scanner's was (#842): on the dim photo itself nothing passed. The stricter Pro Scan gate
-    // refused fingers at a page corner and fingers whose skin colour whitening had changed.
-    let report = pdfcraft_scan::defects::remove_fingers_on_photo(&mut page);
-    if report.filled == 0 {
-        return Ok(None);
-    }
-    Ok(Some(FingerRemovalPixels { rgb: page.data, found: report.found, over_print: report.over_print, filled: report.filled }))
+    let fingers = clean_photo(&mut page, protect_print)?;
+    Ok(FingerRemovalPixels { rgb: if fingers.filled == 0 { Vec::new() } else { page.data }, fingers })
 }
 
 /// Confirm two end seams and a recessed far side in a rectified foreground-sheet tile.
@@ -464,8 +494,9 @@ mod finger_bridge_tests {
 
     #[test]
     fn bridge_removes_the_finger_but_keeps_visible_print_and_is_a_noop_on_clean_pages() -> Result<(), MobileError> {
-        let result = scan_remove_fingers_rgb(page(true), W, H)?.ok_or_else(|| MobileError::Command("finger fixture was not found".into()))?;
-        assert_eq!((result.found, result.over_print, result.filled), (1, 1, 1));
+        let result = scan_remove_fingers_rgb(page(true), W, H, true)?;
+        let report = result.fingers;
+        assert_eq!((report.found, report.over_print, report.filled), (1, 1, 1));
         assert_eq!(pixel(&result.rgb, 300, 1500), PAPER);
         assert_eq!(pixel(&result.rgb, 750, 1250), [212, 160, 128]);
         for x in [100, 149, 451, 1099] {
@@ -474,8 +505,51 @@ mod finger_bridge_tests {
             }
         }
 
-        assert!(scan_remove_fingers_rgb(page(false), W, H)?.is_none());
-        assert!(scan_remove_fingers_rgb(vec![0; 5], W, H).is_err());
+        assert!(scan_remove_fingers_rgb(page(false), W, H, true)?.rgb.is_empty());
+        assert!(scan_remove_fingers_rgb(vec![0; 5], W, H, true).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn print_guard_keeps_a_colored_margin_in_both_paths() -> Result<(), MobileError> {
+        use super::{PhotoFingerSettings, scan_pro_scan_rgb};
+
+        let mut banner = page(false);
+        for y in H - 90..H {
+            for x in 100..400 {
+                let i = ((y * W + x) * 3) as usize;
+                banner[i..i + 3].copy_from_slice(&[212, 160, 128]);
+            }
+        }
+        let previous = scan_remove_fingers_rgb(banner.clone(), W, H, false)?;
+        assert_eq!(previous.fingers.filled, 1);
+        let safe = scan_remove_fingers_rgb(banner.clone(), W, H, true)?;
+        assert_eq!((safe.fingers.protected_regions, safe.fingers.filled), (1, 0));
+        assert!(safe.rgb.is_empty());
+
+        let render = |remove, protect_print| scan_pro_scan_rgb(banner.clone(), W, H, PhotoFingerSettings { remove, protect_print }, true, true, true);
+        let guarded = render(true, true)?;
+        assert_eq!(guarded.fingers.protected_regions, 1);
+        let untouched = render(false, true)?;
+        assert_eq!(untouched.fingers.found, 0);
+        assert!(guarded.rgb == untouched.rgb);
+        assert_eq!(render(true, false)?.fingers.filled, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn protecting_a_printed_panel_still_removes_a_separate_thumb() -> Result<(), MobileError> {
+        let mut mixed = page(true);
+        for y in H - 90..H {
+            for x in 700..1000 {
+                let i = ((y * W + x) * 3) as usize;
+                mixed[i..i + 3].copy_from_slice(&[212, 160, 128]);
+            }
+        }
+        let safe = scan_remove_fingers_rgb(mixed, W, H, true)?;
+        assert_eq!((safe.fingers.found, safe.fingers.protected_regions, safe.fingers.filled), (2, 1, 1));
+        assert_eq!(pixel(&safe.rgb, 300, 1500), PAPER);
+        assert_eq!(pixel(&safe.rgb, 800, H - 45), [212, 160, 128]);
         Ok(())
     }
 }

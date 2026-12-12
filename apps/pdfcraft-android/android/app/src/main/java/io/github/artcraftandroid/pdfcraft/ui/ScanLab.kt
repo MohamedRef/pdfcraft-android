@@ -70,6 +70,8 @@ internal data class ScanLab(
     val shadowsSoftWhite: Boolean = true,
     /** Reduce isolated colour noise only in strongly lifted shadow pixels. */
     val shadowsSpeckles: Boolean = false,
+    /** Leave apparent printed graphics and long margins alone when removing fingers. */
+    val fingerPrintGuard: Boolean = true,
     /** The document grid makes again, in order, every page whose tile is not its latest result each time it opens (#1123). Off: only tiles on screen, as they are drawn. */
     val gridRemake: Boolean = true,
 ) {
@@ -95,6 +97,7 @@ internal data class ScanLab(
         "gallery_picker" to galleryPicker,
         "shadows_soft_white" to shadowsSoftWhite,
         "shadows_speckles" to shadowsSpeckles,
+        "finger_print_guard" to fingerPrintGuard,
         "grid_remake" to gridRemake,
     )
 
@@ -123,6 +126,7 @@ internal data class ScanLab(
         "gallery_picker" to galleryPicker,
         "shadows_soft_white" to shadowsSoftWhite,
         "shadows_speckles" to shadowsSpeckles,
+        "finger_print_guard" to fingerPrintGuard,
         "grid_remake" to gridRemake,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
@@ -169,6 +173,7 @@ internal data class ScanLab(
                 galleryPicker = on("gallery_picker", default.galleryPicker),
                 shadowsSoftWhite = on("shadows_soft_white", default.shadowsSoftWhite),
                 shadowsSpeckles = on("shadows_speckles", default.shadowsSpeckles),
+                fingerPrintGuard = on("finger_print_guard", default.fingerPrintGuard),
                 gridRemake = on("grid_remake", default.gridRemake),
             )
         }

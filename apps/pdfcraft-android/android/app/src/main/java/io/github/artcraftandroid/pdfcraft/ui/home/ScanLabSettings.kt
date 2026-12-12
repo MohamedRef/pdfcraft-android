@@ -80,6 +80,7 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     SettingsHeader(stringResource(R.string.scan_lab_group_flattening))
 
     SettingsHeader(stringResource(R.string.scan_lab_group_looks))
+    Sw(R.string.scan_lab_finger_print_guard, o.fingerPrintGuard) { lab.update(o.copy(fingerPrintGuard = it)) }
     Sw(R.string.scan_lab_remove_fingers, o.removeFingers) { lab.update(o.copy(removeFingers = it)) }
     // Remove Shadows: a softer white where the page was lit, so thin print reads (#1114)
     Sw(R.string.scan_lab_shadows_soft_white, o.shadowsSoftWhite) { lab.update(o.copy(shadowsSoftWhite = it)) }
