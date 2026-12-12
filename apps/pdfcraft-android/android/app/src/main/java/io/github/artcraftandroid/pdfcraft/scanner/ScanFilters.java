@@ -102,7 +102,7 @@ public final class ScanFilters {
 
     static Bitmap captureCard(Bitmap image, int preset, int brightness, int contrast, int detail, int options) {
         if (preset != 3) return apply(image, preset, brightness, contrast, detail, null, options);
-        ScanRust.applyProScan(image, ProScanOptions.removeFingers(preset, options), shadowGrey());
+        ScanRust.applyProScan(image, ProScanOptions.removeFingers(preset, options), shadowGrey(), printedFills(), flashGlare());
         image = finishProScan(image);
         return applyAdjustments(image, brightness, contrast, detail, null, false);
     }
@@ -137,6 +137,16 @@ public final class ScanFilters {
         return app == null || ProScanFinishOption.shadowGrey(app);
     }
 
+    /** Pro Scan's light step keeps printed fills grey (#1112) unless Scanner testing turns it off. */
+    static boolean printedFills() {
+        return app == null || ProScanFinishOption.printedFills(app);
+    }
+
+    /** Pro Scan's light step takes a flash's glare away (#1112) unless Scanner testing turns it off. */
+    static boolean flashGlare() {
+        return app == null || ProScanFinishOption.flashGlare(app);
+    }
+
     /** White paper and darker print after Pro Scan (#1041), when Scanner testing leaves it on. */
     static Bitmap finishProScan(Bitmap image) {
         // The network's pages are finished already: the curve would thicken fine strokes and grey colour.
@@ -168,7 +178,7 @@ public final class ScanFilters {
             case 3:
                 // Pro Scan is PdfCraft's own network on every device: an imported scanner pack
                 // no longer takes part in it.
-                ScanRust.applyProScan(image, ProScanOptions.removeFingers(preset, lookOptions), shadowGrey());
+                ScanRust.applyProScan(image, ProScanOptions.removeFingers(preset, lookOptions), shadowGrey(), printedFills(), flashGlare());
                 image = finishProScan(image);
                 break;
             case REMOVE_WATERMARK:

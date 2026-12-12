@@ -132,11 +132,16 @@ pub fn ready() -> bool {
 
 /// Pro Scan of an RGB page; `None` when a model file is missing or the page is empty.
 pub fn apply(pixels: &[[u8; 3]], w: usize, h: usize) -> Option<Vec<u8>> {
+    apply_with(pixels, w, h, crate::pro_light::LightOptions::default()).map(|(out, _)| out)
+}
+
+/// [`apply`] with Scanner testing's switches for the light step, and what the light step found.
+pub fn apply_with(pixels: &[[u8; 3]], w: usize, h: usize, light: crate::pro_light::LightOptions) -> Option<(Vec<u8>, crate::pro_light::LightReport)> {
     if w == 0 || h == 0 || pixels.len() != w.checked_mul(h)? {
         return None;
     }
     let (grid_model, edge_model) = (load(PRO_GRID)?, load(PRO_EDGE)?);
-    let flat = crate::pro_light::flatten(pixels, w, h);
+    let (flat, report) = crate::pro_light::flatten_with(pixels, w, h, light);
     let grid = run_grid(&grid_model, &crate::pro_light::area_resize_rgb(&flat, w, h, SIDE, SIDE))?;
     let threads = std::thread::available_parallelism().map_or(1, usize::from).min(8);
     let mut out = vec![0u8; w * h * 3];
@@ -158,7 +163,7 @@ pub fn apply(pixels: &[[u8; 3]], w: usize, h: usize) -> Option<Vec<u8>> {
         }
     }
     keep_ink_colour(&flat, &mut out);
-    Some(out)
+    Some((out, report))
 }
 
 /// Whether Color Boost's file is there and is the pinned one.

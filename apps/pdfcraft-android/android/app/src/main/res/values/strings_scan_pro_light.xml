@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Scanner testing (#1112): Pro Scan's light step keeps printed grey fills and takes a flash's glare away -->
+    <string name="scan_lab_pro_scan_fills">Pro Scan: printed grey fills stay grey</string>
+    <string name="scan_lab_pro_scan_glare">Pro Scan: take a flash\'s glare away</string>
+</resources>

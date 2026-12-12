@@ -326,6 +326,11 @@ fn weighted_blur(values: &Plane, weight: &Plane, den: &Plane, sigma: f64) -> Pla
 /// Where the page is not lit paper: darker than the paper near it, or busy with a picture, and
 /// with `printed_fills` a printed fill.
 fn content(smooth: &Plane, printed_fills: bool) -> Plane {
+    content_with(smooth, printed_fills.then(|| fills(smooth)).as_ref())
+}
+
+/// [`content`] with the printed fills already found (`None`: no fills kept).
+fn content_with(smooth: &Plane, printed_fills: Option<&Plane>) -> Plane {
     let nearby = gaussian(&morph(smooth, &ellipse(61), true), 20.0);
     let dark = smooth.zip(&nearby, |s, n| f32::from(s < CONTENT_REL * n));
     let mean = box_mean(smooth, 9);
@@ -335,8 +340,8 @@ fn content(smooth: &Plane, printed_fills: bool) -> Plane {
     // thin band and opens away
     let busy = open(&close(&busy, &ellipse(15)), &ellipse(OPEN));
     let mut found = dark.zip(&busy, f32::max);
-    if printed_fills {
-        found = found.zip(&fills(smooth), f32::max);
+    if let Some(fills) = printed_fills {
+        found = found.zip(fills, f32::max);
     }
     morph(&open(&found, &rect(9)), &rect(5), true)
 }
@@ -525,19 +530,55 @@ pub(crate) fn linear_table(src: usize, dst: usize) -> Vec<(usize, f32)> {
         .collect()
 }
 
+/// Scanner testing's switches for Pro Scan's light step (#1112). Both on is the scanner as meant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LightOptions {
+    /// Printed fills are kept out of the light, as pictures are. Off: lifted with the light, as
+    /// before.
+    pub printed_fills: bool,
+    /// A flash's glare is taken away. Off: the gain alone darkens a flash spot, as before.
+    pub flash_glare: bool,
+}
+
+impl Default for LightOptions {
+    fn default() -> Self {
+        Self { printed_fills: true, flash_glare: true }
+    }
+}
+
+/// What Pro Scan's light step found on a page, for the diagnostics log.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LightReport {
+    /// Share of the page found as printed fills (0 with them switched off).
+    pub fills: f32,
+    /// Share of the page lit past a flash spot's threshold, whether or not its glare was taken away.
+    pub flash: f32,
+    /// Whether a flash's glare was taken away.
+    pub glare_taken: bool,
+}
+
 /// The page with its light evened out, printed fills kept and a flash's glare taken away (Pro
 /// Scan's).
 pub(crate) fn flatten(rgb: &[[u8; 3]], w: usize, h: usize) -> Vec<[u8; 3]> {
+    flatten_with(rgb, w, h, LightOptions::default()).0
+}
+
+/// [`flatten`] with Scanner testing's switches, and what it found.
+pub(crate) fn flatten_with(rgb: &[[u8; 3]], w: usize, h: usize, options: LightOptions) -> (Vec<[u8; 3]>, LightReport) {
     let small = area_resize_rgb(rgb, w, h, WORK, WORK);
     let bright = Plane { w: WORK, h: WORK, v: small.iter().map(|p| f32::from(*p.iter().max().unwrap_or(&0))).collect() };
     let smooth = median(&close(&bright, &ellipse(CLOSE)), MEDIAN);
-    let paper = Paper::new(content(&smooth, true).map(|c| 1.0 - c));
+    let found = options.printed_fills.then(|| fills(&smooth));
+    let mut report = LightReport { fills: found.as_ref().map_or(0.0, share), ..LightReport::default() };
+    let paper = Paper::new(content_with(&smooth, found.as_ref()).map(|c| 1.0 - c));
     let (field, level) = paper_field(&smooth, &paper);
     let gain = gain_map(&field, level);
     let hot = field.map(|f| ((GAIN_MIN - level / f.max(1.0)) / (GAIN_MIN - FLASH_FULL)).clamp(0.0, 1.0));
-    if hot.v.iter().all(|&h| h == 0.0) {
-        return even(rgb, w, h, &gain);
+    report.flash = share(&hot.map(|h| f32::from(h > 0.0)));
+    if report.flash == 0.0 || !options.flash_glare {
+        return (even(rgb, w, h, &gain), report);
     }
+    report.glare_taken = true;
     // the light without the glare: each channel's light over the paper outside the spot, carried in
     let halo = morph(&field.map(|f| f32::from(level / f.max(1.0) < FLASH_HALO)), &ellipse(FLASH_GROW), true);
     let outside = Paper::new(paper.weight.zip(&halo, |w, h| if h > 0.0 { 0.0 } else { w }));
@@ -558,7 +599,12 @@ pub(crate) fn flatten(rgb: &[[u8; 3]], w: usize, h: usize) -> Vec<[u8; 3]> {
     spread_n([&g0, &t0, &g1, &t1, &g2, &t2], w, h, |i, v| {
         out[i] = [0, 1, 2].map(|c| ((f32::from(rgb[i][c]) - v[2 * c + 1]) * v[2 * c] + 0.5).clamp(0.0, 255.0) as u8);
     });
-    out
+    (out, report)
+}
+
+/// The mean of a 0–1 plane: the share of it that is set.
+fn share(plane: &Plane) -> f32 {
+    plane.v.iter().sum::<f32>() / plane.v.len().max(1) as f32
 }
 
 /// The page with its light evened out, and for each pixel how far it sits in a flash spot: 0
@@ -587,7 +633,7 @@ fn even(rgb: &[[u8; 3]], w: usize, h: usize, gain: &Plane) -> Vec<[u8; 3]> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Plane, area_resize_rgb, ellipse, flatten, median, morph, percentile, rect};
+    use super::{LightOptions, Plane, area_resize_rgb, ellipse, flatten, flatten_with, median, morph, percentile, rect};
 
     #[test]
     fn ellipse_matches_opencv() {
@@ -663,6 +709,13 @@ mod tests {
         let (band, paper, shaded) = (flat[370 * w + 400][0], flat[370 * w + 520][0], flat[370 * w + 60][0]);
         assert!(f32::from(band) < 0.8 * f32::from(paper), "band {band} paper {paper}");
         assert!((i32::from(paper) - i32::from(shaded)).abs() < 15, "paper {paper} shaded {shaded}");
+        // the report finds the band; Scanner testing's switch off lifts it with the light, as before
+        let (on, found) = flatten_with(&page, w, h, LightOptions::default());
+        assert_eq!(on, flat);
+        assert!(found.fills > 0.0 && !found.glare_taken, "{found:?}");
+        let (off, none) = flatten_with(&page, w, h, LightOptions { printed_fills: false, ..LightOptions::default() });
+        assert_eq!(none.fills, 0.0);
+        assert!(off[370 * w + 400][0] > band, "switched off, the band {} is lifted past {band}", off[370 * w + 400][0]);
     }
 
     #[test]
@@ -688,5 +741,12 @@ mod tests {
         let (ink, far_ink) = (luma(at(300, 409)), luma(at(100, 409)));
         let contrast = |paper: [f32; 3], ink: f32| (luma(paper) - ink) / luma(paper);
         assert!(contrast(spot, ink) > 0.8 * contrast(far, far_ink), "spot {spot:?} ink {ink} far {far:?} ink {far_ink}");
+        // the report finds the spot; Scanner testing's switch off leaves the gain alone, as before
+        let (on, found) = flatten_with(&page, w, h, LightOptions::default());
+        assert_eq!(on, flat);
+        assert!(found.flash > 0.0 && found.glare_taken, "{found:?}");
+        let (off, kept) = flatten_with(&page, w, h, LightOptions { flash_glare: false, ..LightOptions::default() });
+        assert!(kept.flash == found.flash && !kept.glare_taken, "{kept:?}");
+        assert!(luma(off[414 * w + 300].map(f32::from)) > luma(spot) + 10.0, "switched off, the spot stays brighter than the paper");
     }
 }
