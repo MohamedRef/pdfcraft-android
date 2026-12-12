@@ -1,5 +1,9 @@
 # Scanner: handover
 
+## Undo and Redo for each page (#1086, 2026-12-11)
+
+Every change stored to a page's crop, turn, look or marks is a step of that page (`PageHistory.kt`, steps kept by `Store`). A change stored on several pages at once (Apply to All, Batch Edit's Enhance, turning picked pages, Batch Edit's Cancel) is one step on each of them, and Undo or Redo on any of them takes it back or brings it back on all of them. Undoing a turn or crop drops the recognized text (its boxes would no longer fit); undoing a look keeps it. Undo and Redo are always on screen: on the photo's top corner opposite Compare in the editor and on Enhance, and in the top bar on Crop. `PageHistoryTest` (10 tests) covers the rules. Not yet tried on a phone.
+
 ## One icon per scanner tool (#1089, 2026-12-11)
 
 Icons only, no change to what any tool does. `LineIcon` gained `contrast`, `sun`, `details`, `batch-edit`, `file-markup` and `whiteout` in the same Lucide line style: Batch Edit and Contrast no longer draw Filter's wand, Brightness and Details are icons instead of text symbols, Markup is a page with a pen (not the Pen inside it), and Erase (whiteout) no longer draws the Draw eraser. `LineIconTest` checks the six draw and that none of these tools share one. Checked on an Android 30 emulator only for the app's Draw bar; the scanner screens were not opened there.

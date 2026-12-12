@@ -6,10 +6,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Every language the app ships has every English string (#616). The app's interface is English and
- * Arabic only: no other values-xx folder may come back. A string added in English only shows in
- * English to Arabic readers, so this fails until the same key is in values-ar. Strings marked translatable="false" are
- * left out. Placeholders must match too, or the text crashes or shows the wrong number.
+ * Every language the app ships has every English string (#616). Any language may be added as a
+ * values-xx folder (docs/TRANSLATING.md), but only complete: a string added in English only shows in
+ * English to that language's readers, so this fails until the same key is in every values-xx folder.
+ * Strings marked translatable="false" are left out. Placeholders must match too, or the text
+ * crashes or shows the wrong number.
  */
 class TranslationCompletenessTest {
     private class Entry(val kind: String, val body: String)
@@ -29,7 +30,7 @@ class TranslationCompletenessTest {
     /** The language folders: values-xx with strings, not values-night or values-v29. */
     private val languages by lazy {
         res.listFiles { f ->
-            f.isDirectory && Regex("values-[a-z]{2}(-r[A-Z]{2})?").matches(f.name) &&
+            f.isDirectory && Regex("values-[a-z]{2,3}(-r[A-Z]{2})?").matches(f.name) &&
                 f.listFiles { s -> s.name.startsWith("strings") }.orEmpty().isNotEmpty()
         }.orEmpty().sortedBy { it.name }
     }
@@ -40,7 +41,7 @@ class TranslationCompletenessTest {
 
     @Test
     fun theLanguagesAreFound() {
-        assertEquals("the interface is English and Arabic only", listOf("values-ar"), languages.map { it.name })
+        assertTrue("Arabic stays: ${languages.map { it.name }}", "values-ar" in languages.map { it.name })
         assertTrue(english.size > 1000)
     }
 

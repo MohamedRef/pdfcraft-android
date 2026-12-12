@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- PdfCraft's own icon (assets/app-icon/hicolor/512x512, copied in by the build as
-     drawable/ic_launcher_tile): the tile inset to the 72 dp a launcher shows, on its crimson. -->
+     drawable/ic_launcher_tile): the tile inset to the 72 dp a launcher shows, on its crimson.
+     The monochrome layer is what Android 13+ paints in the wallpaper's colours when Themed icons
+     is on (#1105): the lion's engraving lines in light mode, the lion with its lines cut out in
+     dark mode (drawable-night-nodpi), so it reads as light paper with dark lines in both. Rendered
+     from the master SVG by scripts/make_android_monochrome_icon.py. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />
     <foreground>
@@ -8,4 +12,9 @@
             android:drawable="@drawable/ic_launcher_tile"
             android:inset="18dp" />
     </foreground>
+    <monochrome>
+        <inset
+            android:drawable="@drawable/ic_launcher_monochrome"
+            android:inset="18dp" />
+    </monochrome>
 </adaptive-icon>

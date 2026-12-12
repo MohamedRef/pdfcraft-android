@@ -294,6 +294,16 @@ android {
         versionName = appVersion
         ndk { abiFilters.addAll(rustAbis) }
         externalNativeBuild.ndkBuild.arguments += "APP_STL=c++_static"
+        // The interface languages: English (res/values) and every res/values-xx folder with strings.
+        // Settings › App › Language lists them (AppLanguage.shipped), so a new translation needs no
+        // code change (docs/TRANSLATING.md).
+        val languages = listOf("en") + file("src/main/res").listFiles().orEmpty()
+            .filter { dir ->
+                dir.isDirectory && Regex("values-[a-z]{2,3}(-r[A-Z]{2})?").matches(dir.name) &&
+                    dir.listFiles().orEmpty().any { it.name.startsWith("strings") }
+            }
+            .map { it.name.removePrefix("values-").substringBefore("-r") }.distinct().sorted()
+        buildConfigField("String", "LANGUAGES", "\"${languages.joinToString(",")}\"")
     }
 
     signingConfigs {

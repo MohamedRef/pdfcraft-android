@@ -2,11 +2,12 @@
 <!--
   PdfCraft's text, in US English.
 
-  The interface is English and Arabic only: every string here also goes in res/values-ar/,
-  and no other values-<language> folder is added. Keep each name, every placeholder (%1$s,
+  Every string here also goes in each translation folder (res/values-ar/ today; new languages
+  are welcome, see docs/TRANSLATING.md). Keep each name, every placeholder (%1$s,
   %2$d: the number says which value goes there, so a translation may move them), escapes such
   as \' and \n, and the "one" and "other" items of plurals (Arabic also needs zero, two, few
-  and many). A string left out shows in English.
+  and many; each language needs the quantities its own grammar uses). A string left out shows
+  in English.
 -->
 <!--
   Glossary (#201): one word per thing, US spelling, sentence case.
