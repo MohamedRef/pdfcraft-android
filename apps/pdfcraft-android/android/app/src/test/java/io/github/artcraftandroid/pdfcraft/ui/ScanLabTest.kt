@@ -80,6 +80,19 @@ class ScanLabTest {
     }
 
     @Test
+    fun proScanKeepsPrintedFillsAndTakesFlashGlareUnlessSwitchedOff() {
+        // #1112: both on by default; text saved before the options existed reads as on
+        assertTrue(ScanLab().proScanFills && ScanLab().proScanGlare)
+        val old = ScanLab.decode("keep=1;pro_scan_finish=1;pro_scan_shadow_grey=1")
+        assertTrue(old.proScanFills && old.proScanGlare)
+        for (off in listOf(ScanLab(proScanFills = false), ScanLab(proScanGlare = false))) {
+            assertEquals(off, ScanLab.decode(off.encode()))
+        }
+        assertFalse(ScanLab(proScanFills = false).json().getBoolean("pro_scan_fills"))
+        assertFalse(ScanLab(proScanGlare = false).json().getBoolean("pro_scan_glare"))
+    }
+
+    @Test
     fun filtersOfferRemoveWatermarkUnlessSwitchedOff() {
         // #1043: on by default; text saved before the option existed reads as on
         assertTrue(ScanLab().removeWatermark)

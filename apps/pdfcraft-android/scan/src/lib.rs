@@ -33,6 +33,7 @@ mod eco;
 mod color_boost;
 mod pro_scan;
 mod pro_light;
+pub use pro_light::{LightOptions as ProScanLightOptions, LightReport as ProScanLightReport};
 pub mod pro_model;
 pub mod remove_shadows;
 pub mod remove_watermark;

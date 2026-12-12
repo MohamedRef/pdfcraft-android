@@ -49,9 +49,9 @@ scan-corners.onnx
   licence: Apache-2.0 (the package and repository both; neither states a separate licence for the weights. https://www.apache.org/licenses/LICENSE-2.0.txt; full text in scan-corners.onnx.LICENCE.txt)
 
 scan-pro-grid.onnx, scan-pro-edge.onnx
-  Pro Scan's own network: a bilateral grid (16 x 16 places, 8 brightness levels, a 3 x 4 colour matrix each) from a 256 x 256 copy of the page, and three 3 x 3 layers that sharpen stroke edges; see scan/src/pro_model.rs
+  Pro Scan's own network: a bilateral grid (16 x 16 places, 8 brightness levels, a 3 x 4 colour matrix each) from a 256 x 256 copy of the page, and small edge layers on the lightness, at full size and on a 4 x 4 averaged copy, that sharpen stroke edges; see scan/src/pro_model.rs
   by the PdfCraft authors; trained on pairs of phone photos and flat-bed scans of the same pages (the Real5 set; not redistributed). The goal of every pair is the flat scan: no other scanner app's output or weights were used.
-  sha256: f897c4df76f42ec20ca1b0ad313b8c962a27a643a859551b6e7ef646eaac92be (grid), 4426523a590f7e25b3ea6575649ffb344d867d65d63861dc6fdcf0b00a26b0f7 (edge)
+  sha256: 8155e2dde1e247fd211b2f17eabf1cb28450da369e06b261e67cb26d60093ac0 (grid), f9658bc2bcc3e2fc71fc302e47128f171dbcd46278d16cb125ce6e3c01387b89 (edge)
   licence: MIT OR Apache-2.0, as PdfCraft itself (LICENSE-MIT and LICENSE-APACHE at the root of the repository; full texts in scan-pro-grid.onnx.LICENCE.txt)
 
 scan-color-grid.onnx

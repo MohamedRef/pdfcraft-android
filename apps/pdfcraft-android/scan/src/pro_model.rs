@@ -9,8 +9,10 @@
 //!    matrix;
 //! 2. every pixel takes the matrix for its place and its brightness (the "guide" below), blended
 //!    between the eight nearest cells of the grid, and is multiplied by it;
-//! 3. `scan-pro-edge.onnx`, three 3 × 3 layers on the lightness, adds a residual that sharpens
-//!    stroke edges.
+//! 3. `scan-pro-edge.onnx` adds a residual to the lightness that sharpens stroke edges and keeps
+//!    the paper's relief and the camera's grain from turning into dots: three 3 × 3 layers on the
+//!    lightness, beside a branch that also looks at a 4 × 4 averaged copy (about 20 pixels
+//!    around), which tells the many parallel ridges of raking-lit paper from a stroke of ink.
 //!
 //! The guide's constants are part of the trained model: they belong to the two files pinned in
 //! [`crate::models`].
@@ -40,25 +42,25 @@ struct Guide {
 }
 /// Pro Scan's guide, for `scan-pro-grid.onnx`.
 const PRO_GUIDE: Guide = Guide {
-    mix: [0.286_920_7, 0.568_303_4, 0.083_951_205],
-    bias: -0.007_599_073,
+    mix: [0.29141849279403687, 0.5632986426353455, 0.0840415358543396],
+    bias: -0.004656784702092409,
     slopes: [
-        0.984_393_2,
-        -0.017_962_31,
-        -0.020_440_575,
-        -0.024_252_124,
-        -0.030_058_045,
-        -0.033_818_755,
-        -0.024_117_189,
-        -0.012_489_6,
-        0.011_595_882,
-        0.072_631_896,
-        0.085_933_805,
-        0.034_547_012,
-        0.112_223_83,
-        0.071_617_58,
-        0.033_471_48,
-        -0.020_609_196,
+        0.9821056723594666,
+        -0.02091532200574875,
+        -0.023831136524677277,
+        -0.027710001915693283,
+        -0.03360128775238991,
+        -0.03676367923617363,
+        -0.023768531158566475,
+        -0.012592493556439877,
+        0.012220005504786968,
+        0.0834796130657196,
+        0.08374011516571045,
+        0.013301861472427845,
+        0.10299162566661835,
+        0.07424280792474747,
+        0.05104285106062889,
+        -0.02060919627547264,
     ],
 };
 /// Color Boost's guide, for `scan-color-grid.onnx`.
@@ -87,9 +89,13 @@ const COLOR_GUIDE: Guide = Guide {
 /// The lightness the edge network reads.
 const LUMA: [f32; 3] = [0.299, 0.587, 0.114];
 /// Rows of the page the edge network runs on at a time, and the rows past them it needs: its
-/// three 3 × 3 layers reach three pixels.
-const BAND: usize = 128;
-const HALO: usize = 3;
+/// context branch looks about 20 pixels around (3 × 3 layers on a 4 × 4 averaged copy). Both are
+/// multiples of [`EDGE_STEP`], so every band's 4 × 4 cells sit on the same page-wide grid.
+const BAND: usize = 256;
+const HALO: usize = 24;
+/// The edge network averages 4 × 4 cells: it takes heights and widths in multiples of 4, so a
+/// band is padded to them (its last row and column repeated) and the padding dropped after.
+const EDGE_STEP: usize = 4;
 /// Dark strokes whose colour the network dropped get it back: a stroke this dark (lightness 0–1)
 /// or darker, whose input colour spread is over `INK_CHROMA` and more than twice the output's.
 const INK_DARK: f32 = 0.45;
@@ -126,11 +132,16 @@ pub fn ready() -> bool {
 
 /// Pro Scan of an RGB page; `None` when a model file is missing or the page is empty.
 pub fn apply(pixels: &[[u8; 3]], w: usize, h: usize) -> Option<Vec<u8>> {
+    apply_with(pixels, w, h, crate::pro_light::LightOptions::default()).map(|(out, _)| out)
+}
+
+/// [`apply`] with Scanner testing's switches for the light step, and what the light step found.
+pub fn apply_with(pixels: &[[u8; 3]], w: usize, h: usize, light: crate::pro_light::LightOptions) -> Option<(Vec<u8>, crate::pro_light::LightReport)> {
     if w == 0 || h == 0 || pixels.len() != w.checked_mul(h)? {
         return None;
     }
     let (grid_model, edge_model) = (load(PRO_GRID)?, load(PRO_EDGE)?);
-    let flat = crate::pro_light::flatten(pixels, w, h);
+    let (flat, report) = crate::pro_light::flatten_with(pixels, w, h, light);
     let grid = run_grid(&grid_model, &crate::pro_light::area_resize_rgb(&flat, w, h, SIDE, SIDE))?;
     let threads = std::thread::available_parallelism().map_or(1, usize::from).min(8);
     let mut out = vec![0u8; w * h * 3];
@@ -152,7 +163,7 @@ pub fn apply(pixels: &[[u8; 3]], w: usize, h: usize) -> Option<Vec<u8>> {
         }
     }
     keep_ink_colour(&flat, &mut out);
-    Some(out)
+    Some((out, report))
 }
 
 /// Whether Color Boost's file is there and is the pinned one.
@@ -365,10 +376,27 @@ fn run_grid(model: &Arc<rten::Model>, thumb: &[[u8; 3]]) -> Option<Vec<f32>> {
 
 /// The edge network on `rows` × `w` lightness values: the residual to add to each pixel.
 fn run_edge(model: &Arc<rten::Model>, lightness: Vec<f32>, rows: usize, w: usize) -> Option<Vec<f32>> {
-    let tensor = NdTensor::from_data([1, 1, rows, w], lightness);
+    let (tall, wide) = (rows.next_multiple_of(EDGE_STEP), w.next_multiple_of(EDGE_STEP));
+    let input = if (tall, wide) == (rows, w) { lightness } else { pad(&lightness, rows, w, tall, wide) };
+    let tensor = NdTensor::from_data([1, 1, tall, wide], input);
     let [residual] = model.run_n(vec![(*model.input_ids().first()?, tensor.view().into())], [model.node_id("residual").ok()?], None).ok()?;
     let residual: NdTensor<f32, 4> = residual.try_into().ok()?;
-    (residual.shape() == [1, 1, rows, w]).then(|| residual.to_vec())
+    if residual.shape() != [1, 1, tall, wide] {
+        return None;
+    }
+    let residual = residual.to_vec();
+    Some(if wide == w { residual[..rows * w].to_vec() } else { residual.chunks(wide).take(rows).flat_map(|line| &line[..w]).copied().collect() })
+}
+
+/// `rows` × `w` values grown to `tall` × `wide` by repeating the last row and column.
+fn pad(values: &[f32], rows: usize, w: usize, tall: usize, wide: usize) -> Vec<f32> {
+    let mut out = Vec::with_capacity(tall * wide);
+    for y in 0..tall {
+        let line = &values[y.min(rows - 1) * w..][..w];
+        out.extend_from_slice(line);
+        out.extend(std::iter::repeat_n(line[w - 1], wide - w));
+    }
+    out
 }
 
 /// Each pixel's brightness as the grid reads it, 0–1.
@@ -446,7 +474,18 @@ fn slice_row(pixels: &[[u8; 3]], (gy, fy): (usize, f32), columns: &[(usize, f32)
 
 #[cfg(test)]
 mod tests {
-    use super::{BINS, CELLS, COLOR_GUIDE, PRO_GUIDE, apply, cell, color, color_ready, guide, keep_flash_ink, ready, slice_row};
+    use super::{BAND, BINS, CELLS, COLOR_GUIDE, EDGE_STEP, HALO, PRO_GUIDE, apply, cell, color, color_ready, guide, keep_flash_ink, pad, ready, slice_row};
+
+    #[test]
+    fn a_band_is_padded_with_its_last_row_and_column() {
+        let values = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+        assert_eq!(
+            pad(&values, 2, 3, 4, 4),
+            [1.0, 2.0, 3.0, 3.0, 4.0, 5.0, 6.0, 6.0, 4.0, 5.0, 6.0, 6.0, 4.0, 5.0, 6.0, 6.0]
+        );
+        assert_eq!(BAND % EDGE_STEP, 0);
+        assert_eq!(HALO % EDGE_STEP, 0);
+    }
 
     #[test]
     fn cells_cover_the_page_end_to_end() {
@@ -461,7 +500,9 @@ mod tests {
     fn guide_runs_dark_to_light() {
         for g in [&PRO_GUIDE, &COLOR_GUIDE] {
             assert!(guide(g, [0.0; 3]) < 0.01);
-            assert!(guide(g, [1.0; 3]) > 0.9);
+            // white paper is read from the grid's two lightest levels (the curve is learnt: 0.895
+            // for Pro Scan's network, where 0.857 is the start of that pair)
+            assert!(guide(g, [1.0; 3]) * (BINS - 1) as f32 >= (BINS - 2) as f32);
             assert!(guide(g, [0.5; 3]) > guide(g, [0.3; 3]));
         }
     }

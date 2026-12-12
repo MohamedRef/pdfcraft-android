@@ -41,16 +41,17 @@ fn lighten_table(pixels: &[[u8; 3]], w: usize, h: usize) -> [u8; 256] {
 }
 
 /// Pro Scan at full strength; `shadow_grey` false keeps the colour noise of shadowed paper as
-/// before #1054 (Scanner testing).
-pub fn pro_scan(page: &Rgb, remove_fingers: bool, shadow_grey: bool) -> Option<Vec<u8>> {
+/// before #1054, and `light` holds the network route's light-step switches (#1112), all from
+/// Scanner testing. Also what the network route's light step found (`None` on the fitted route).
+pub fn pro_scan(page: &Rgb, remove_fingers: bool, shadow_grey: bool, light: crate::pro_light::LightOptions) -> Option<(Vec<u8>, Option<crate::pro_light::LightReport>)> {
     let (w, h) = (page.width as usize, page.height as usize);
     if w == 0 || h == 0 || w.checked_mul(h)?.checked_mul(3)? != page.data.len() {
         return None;
     }
-    Some(pro_scan_tone(page, remove_fingers, shadow_grey))
+    Some(pro_scan_tone(page, remove_fingers, shadow_grey, light))
 }
 
-fn pro_scan_tone(page: &Rgb, remove_fingers: bool, shadow_grey: bool) -> Vec<u8> {
+fn pro_scan_tone(page: &Rgb, remove_fingers: bool, shadow_grey: bool, light: crate::pro_light::LightOptions) -> (Vec<u8>, Option<crate::pro_light::LightReport>) {
     let (w, h) = (page.width as usize, page.height as usize);
     // Fill fingers on the photo before the look (#826): whitening removes the skin colour the
     // search needs. The search itself runs on an evened-out copy, as the earlier scanner's did
@@ -65,8 +66,10 @@ fn pro_scan_tone(page: &Rgb, remove_fingers: bool, shadow_grey: bool) -> Vec<u8>
     let source = cleaned.as_ref().map_or(&page.data, |c| &c.data);
     // the network trained on photo and scan pairs; the fitted tone curves only when its files
     // are not there
-    crate::pro_model::apply(source.as_chunks::<3>().0, w, h)
-        .unwrap_or_else(|| crate::pro_scan::apply_with(source.as_chunks::<3>().0, w, h, shadow_grey))
+    match crate::pro_model::apply_with(source.as_chunks::<3>().0, w, h, light) {
+        Some((out, report)) => (out, Some(report)),
+        None => (crate::pro_scan::apply_with(source.as_chunks::<3>().0, w, h, shadow_grey), None),
+    }
 }
 
 pub fn apply(page: &Rgb, look: Look, strength: u8) -> Option<Vec<u8>> {
@@ -98,7 +101,7 @@ pub fn apply_with_finger_removal(page: &Rgb, look: Look, strength: u8, remove_fi
         // is not there
         Look::FastColorBoost => crate::pro_model::color(pixels, w, h).unwrap_or_else(|| crate::pro_scan::fast_color::apply(pixels, w, h)),
         Look::ColorBoost => crate::pro_model::color(pixels, w, h).unwrap_or_else(|| crate::color_boost::apply(pixels, w, h)),
-        Look::ProScan => pro_scan_tone(page, remove_fingers, true),
+        Look::ProScan => pro_scan_tone(page, remove_fingers, true, crate::pro_light::LightOptions::default()).0,
         // PdfCraft's own: the page's light divided out, the print darkened like a scan's
         Look::ShadowBalance => crate::remove_shadows::render(&page.data, w, h)?,
         Look::RemoveWatermark => crate::remove_watermark::apply(pixels, w, h).0,

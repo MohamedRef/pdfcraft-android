@@ -270,14 +270,94 @@ the same pages; the goal of every pair is the flat scan, never another scanner a
 page's light is evened out first (`scan/src/pro_light.rs`); the grid network then reads a
 256 × 256 copy and answers with a bilateral grid (`grid` `[1, 96, 16, 16]`: 12 matrix entries ×
 8 brightness levels, 16 × 16 places), and the edge network (`luma` `[1, 1, H, W]` → `residual`
-of the same size, three 3 × 3 layers) sharpens stroke edges. `scan/src/pro_model.rs` runs both and
-holds the guide's constants, which belong to these two files. Both are stored as 16-bit floats and
-were checked in rten 0.26 against the 32-bit network (largest difference 0.0011).
+of the same size; H and W multiples of 4) sharpens stroke edges: three 3 × 3 layers on the
+lightness, beside a branch that also reads a 4 × 4 averaged copy (three 3 × 3 layers there, about
+20 pixels of view), upsampled and added. `scan/src/pro_model.rs` runs both, in bands of 256 rows
+with 24 rows of margin, padded to multiples of 4, and holds the guide's constants, which belong
+to these two files. Both are stored as 16-bit floats and were checked in rten 0.26 against the
+32-bit network (largest difference 0.0026).
 
-On the 40 held-out test pages, against a reference scanner's matching filter in brackets:
-words read 0.637 word F1 (0.589), stroke match with the scan 0.745 ink F1 (0.657), paper noise
-0.117 (0.830), grey paper 1.0 % (4.6 %). No finish runs after the network (`ScanFilters`): its
-curve cost 0.05 ink F1 and greyed coloured marks (colour kept 0.73 → 0.45).
+A phone photo's own pixels. The app runs the edge network on the photo at full size, where every
+pixel carries the camera's grain and the paper's relief; the training pages are 512 pixels, where
+both were averaged away, and the steep tone curve turned them into dots (1,033 dark marks that are
+not on the page for every 1,000 marks of print, on the test pages made like a phone's full-size
+photos). So the last round of training put them back on the input only, the scan staying the goal:
+on 70 % of the pairs, grain at the network's own pixels (luma and colour noise, larger on light
+areas, then JPEG), and on half of those paper fibres and a soft ripple, more on paper than on ink.
+A rule after the network (a small mark stays only if the photo shows it clearly darker than the
+paper) took the dots away too, but also dots of real writing in small faint print, and fewer words
+were read; the network tells them apart. Through the app's own Rust: dots not on the page 43 → 30
+for every 1,000 marks of print on the test photos, 1,033 → 290 on the phone-like ones, 30 → 14 on
+chat-compressed ones; small dots of writing (periods, i-dots, Arabic zeros) kept 99.7 % → 99.6 %
+(one 6-pixel dot lost on one page); character errors over all the text 0.323 → 0.306.
+
+Raking light. Paper lit from the side shows many thin parallel ridges, each a bright edge beside a
+dark one; the edge network saw 7 × 7 pixels and had only learnt from whole pages at 384 pixels,
+where that relief is averaged away, so on such pages it still turned the dark sides into streaks
+of dots. The present network has the wider branch above and was trained on 384-pixel crops of the
+photos at their own size (3,321 crops of Real5 pages, every capture of each page; the grid still
+reads the whole page), with paired ridges and troughs, the camera's grain, its sharpening and JPEG
+put on the input only, the scan's black level measured at the crop's own size, and a share of the
+old whole-page pairs kept. On a raking-lit test page's textured patch, dark pixels 5.42 % → 0.35 %
+(a reference scanner's matching filter: 5.89 %); on test pages made like a phone's sharpened
+full-size photos, dots not on the page 2,585 → 524 for every 1,000 marks of print; faint print
+kept on the weakest pages 0.70 → 0.81; character errors on the 13 pages the OCR reads (English
+text) 0.056 → 0.059 on the photos and 0.078 → 0.077 on the phone-like copies. It costs time: the
+edge network on a 4000 × 3000 page takes 0.83 s instead of 0.40 s on four cores of an M-series
+Mac, and the whole Pro Scan 1.2 s instead of 0.8 s.
+
+Coloured ink. The goal darkens ink but keeps its hue. The training above only punished ink that
+came out lighter than the goal, so coloured pens learnt to go nearly black: median lightness 15.5
+on the test pages' coloured ink, where the scan has 44.5. The present network was trained further
+with a two-sided term on the goal's coloured ink, a fifth of the crops picked on coloured ink,
+crops on light the flattening left on plain paper, and a term against colour on the goal's
+neutral black ink. On the 18 test pages with coloured ink, median lightness 15.5 → 23.1 (a
+reference scanner's matching filter: 2.9) and colour kept 0.60 → 0.63 of the scan's; black ink
+that comes out coloured stays at 0.3 %; character errors on the 13 readable pages 0.059 → 0.057
+on the photos and 0.077 → 0.071 on the phone-like copies; page 4's textured patch 0.35 % → 0.11 %.
+Plain paper left grey goes 0.50 % → 0.59 % of its area (0.87 % before these networks).
+
+Printed fills. The light step closes away anything narrower than 15 pixels of its 512 × 512 copy;
+a grey band or a shaded table column wider than that stayed in the light as a dim patch, was taken
+for shadow and lifted to white, or to a white blotch inside a grey box. For Pro Scan the light step
+now also keeps out of the light every patch enclosed all round by sharp steps in the text-free
+light, darker than the light just outside it (under 93 %), clear of the page's edge and no larger
+than 3 % of the page, and fills it from the paper around it, as it does pictures. A shadow's edge
+is soft and a beam of light runs to the page's edge, so neither is enclosed. On the test pages it
+changes four pages, on the fills only (characters, dots and faint print unchanged): colour
+difference from the scan there 33.7 → 23.7 (a drawing's pale shirt), 30.2 → 24.6 (grey boxes),
+25.1 → 18.3 and 25.0 → 29.6 (a grey square, phone-like and photo). Larger patches are left as they
+were: nothing inside one says how the light falls across it, and a picture's background covering a
+third of a page came out darker than the scan. Color Boost and Remove Shadows keep the light step
+without it (Color Boost's network turned the kept fills darker than the scan).
+
+Flash spots. The light step darkens by 0.6 at most, and a flash spot is lit up to three times the
+paper: the spot stayed brighter than the paper around it, the network took the spot for the paper
+and turned the paper around it grey, a ring. A flash's glare lies on top of the page, on the ink
+as on the paper, so Pro Scan now takes it away where the light passes 1 / 0.6 of the paper's level
+(wholly from 1 / 0.45): each channel's light over the paper outside the spot and its halo (paper
+lit over 1 / 0.95 of the level, and 31 pixels of the 512 × 512 copy around it) is carried in under
+the spot, the difference is subtracted and the rest evened. That takes the flash's colour too (a
+bluish flash on yellowish paper, darkened by a gain alone, came out a blue-grey blob). On the test
+pages paper left grey goes 0.62 % → 0.45 % (phone-like 0.54 % → 0.37 %; the reference scanner
+4.59 %), ink spilling onto paper 14.3 → 12.2 (19.3 → 16.3), dark specks on phone-like pages 83.7 →
+67.0, characters equal (weighted error 0.0572 → 0.0580, phone-like 0.0715 → 0.0706). Faint print
+under a flash comes out lighter than the ring version drew it (page 22: 0.81 → 0.69 of its faint
+strokes kept): the glare had washed it out in the photo, and the earlier network darkened it only
+because the spot was brighter than its paper. Pages without a flash are unchanged; a 12 MP page
+with one takes about 0.1 s longer. Color Boost and Remove Shadows keep the light step as it was.
+
+On the 40 held-out test pages (`benchmark/score.py`), against a reference scanner's matching filter
+in brackets: character errors 0.172 (0.237), stroke match with the scan 0.759 ink F1 (0.657), paper
+noise 0.013 (0.830). No finish runs after the network (`ScanFilters`): its curve cost 0.05 ink F1
+and greyed coloured marks (colour kept 0.73 → 0.45).
+
+The training repository trains it with `qa/native/native_train.py` (from `magic-pro-grain-v1`, then
+`magic-pro-native-v2`, then `--lite`: `magic-pro-native-lite-v1`, then `--colour-weight 3
+--colour-picks 0.2` and, from that, `--residue-picks 0.15 --black-weight 3`: checkpoint
+`magic-pro-native-r2-v1`, step 1250) and exports
+it with `qa/native/export_native.py CKPT OUT_DIR`, which writes both ONNX files and a
+`manifest.json` with the guide.
 
 ## `scan-color-grid.onnx`: Color Boost's own network
 

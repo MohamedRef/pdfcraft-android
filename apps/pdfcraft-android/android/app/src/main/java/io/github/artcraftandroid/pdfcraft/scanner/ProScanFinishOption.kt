@@ -5,7 +5,7 @@ import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 import io.github.artcraftandroid.pdfcraft.ui.ScanLab
 
-/** Scanner testing's "Pro Scan: white paper and darker print" (#1041), "sharper text edges" (#1052), "grey paper in shadow" (#1054) and the log line. */
+/** Scanner testing's "Pro Scan: white paper and darker print" (#1041), "sharper text edges" (#1052), "grey paper in shadow" (#1054), "printed grey fills" and "flash glare" (#1112), and the log line. */
 internal object ProScanFinishOption {
     @JvmStatic
     fun on(context: Context): Boolean =
@@ -21,13 +21,24 @@ internal object ProScanFinishOption {
     fun shadowGrey(context: Context): Boolean =
         ScanLab.decode(context.getSharedPreferences("app", Context.MODE_PRIVATE).getString("scanLab", null)).proScanShadowGrey
 
+    /** Whether Pro Scan's light step keeps printed fills grey (#1112). */
+    @JvmStatic
+    fun printedFills(context: Context): Boolean =
+        ScanLab.decode(context.getSharedPreferences("app", Context.MODE_PRIVATE).getString("scanLab", null)).proScanFills
+
+    /** Whether Pro Scan's light step takes a flash's glare away (#1112). */
+    @JvmStatic
+    fun flashGlare(context: Context): Boolean =
+        ScanLab.decode(context.getSharedPreferences("app", Context.MODE_PRIVATE).getString("scanLab", null)).proScanGlare
+
     /** Part of every rendered result's cache key, so turning any option over remakes the pages. */
     @JvmStatic
     fun recipe(context: Context): String = when {
         !on(context) -> ""
         sharpen(context) -> "|pro-scan-finish-v1|pro-scan-sharp-v1"
         else -> "|pro-scan-finish-v1"
-    } + if (shadowGrey(context)) "|pro-scan-shadow-grey-v1" else ""
+    } + (if (shadowGrey(context)) "|pro-scan-shadow-grey-v1" else "") +
+        (if (printedFills(context)) "" else "|pro-scan-fills-off") + (if (flashGlare(context)) "" else "|pro-scan-glare-off")
 
     @JvmStatic
     fun applied(ms: Long, width: Int, height: Int, sharpenRadius: Int) =
