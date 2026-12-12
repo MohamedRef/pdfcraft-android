@@ -39,4 +39,22 @@ class ScanTileTokenTest {
         val b = page().apply { ord = 5 }
         assertEquals(DocumentSurface.tileToken(a, 400, "|t", "|c"), DocumentSurface.tileToken(b, 400, "|t", "|c"))
     }
+
+    @Test
+    fun aMixedGridQueuesOnlyMissingTilesInPageOrder() {
+        val tokens = arrayOf("disk", "first", "failed", "memory", "second")
+        val pending = DocumentSurface.pendingTiles(tokens) { it in setOf("disk", "memory", "failed") }
+        assertEquals(2, pending.cardinality())
+        assertEquals(1, pending.nextSetBit(0))
+        assertEquals(4, pending.nextSetBit(2))
+    }
+
+    @Test
+    fun cachedGridNeedsNoWorkerAndOneEditQueuesOneTile() {
+        val tokens = Array(100) { "page-$it" }
+        assertEquals(0, DocumentSurface.pendingTiles(tokens) { true }.cardinality())
+        val pending = DocumentSurface.pendingTiles(tokens) { it != "page-42" }
+        assertEquals(1, pending.cardinality())
+        assertEquals(42, pending.nextSetBit(0))
+    }
 }
