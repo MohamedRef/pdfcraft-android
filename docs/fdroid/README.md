@@ -34,10 +34,13 @@ What keeps the build the same wherever it runs:
 - **Rustup from Debian.** Debian selects the installer version. The
   [Debian package](https://packages.debian.org/trixie/amd64/rustup/filelist) provides
   `/usr/bin/cargo` on the build server's PATH. No per-user `.cargo/env` file is needed.
-  The recipe installs the pinned compiler with the minimal profile and the
-  `aarch64-linux-android` target. The [F-Droid build for PdfCraft 2026.12.13 (2026120132)](https://gitlab.com/MohamedRef/fdroiddata/-/jobs/18913282584)
-  used Debian rustup 1.27.1-3+b1, installed Rust 1.99.0 and cargo-ndk 4.1.2, and
-  verified the resulting APK against the signed release.
+  From the repository root, `rustup show active-toolchain` reports the toolchain selected
+  by `rust-toolchain.toml`. On a fresh builder, rustup can download the default profile
+  and all three Android targets listed there. This can cost more download time and disk
+  space than explicitly installing just the minimal profile and one target. The Gradle
+  build still packages only `arm64-v8a` for F-Droid. The next prebuild command reads
+  the cargo-ndk version from `.github/workflows/release.yml` relative to the same root.
+  F-Droid runs the separate OCR build step from the Android app directory.
 - **One Rust release** (`rust-toolchain.toml`), **one cargo-ndk** (the "cargo install cargo-ndk"
   line in `.github/workflows/release.yml`, which the recipe reads) and **one NDK** (29.0.14206865).
 - **No build paths in the native libraries**: the cargo-ndk task remaps the checkout and the Cargo
