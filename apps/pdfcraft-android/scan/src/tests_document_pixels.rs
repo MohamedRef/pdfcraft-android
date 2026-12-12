@@ -17,7 +17,7 @@ fn opaque_rgb_matches_the_reference_presets_and_adjustments() {
         (Look::NeutralGrey, "ec9caaf5b40cf70641e8f9f996d0e8a7657cdc1def4945ec3b141ea1dd4b3812"),
         (Look::Invert, "d5756dd70b1d82f77cba22732f05cffafb0c785dafe44a0dd23e3eb0c6ab825d"),
         // PdfCraft's own Remove Shadows (`remove_shadows`)
-        (Look::ShadowBalance, "74359e4d73439664564807efd029c0984498ec527e22f2f0feabf58df3bdef17"),
+        (Look::ShadowBalance, "43c861e5f9e8c7cabefde43eedcb7964c7d9209360945c8e7597bb6436148ea9"),
     ] {
         assert_eq!(digest(&apply_filter(&page, look, 100).unwrap()), expected);
         assert_eq!(apply_filter(&page, look, 0).unwrap(), page.data);

@@ -178,6 +178,26 @@ internal object ScanRust {
         }
     }
 
+    /** Remove Shadows; [softWhite]: a softer white where the page was lit (#1114). A full page's decisions go to the log. */
+    @JvmStatic fun applyRemoveShadows(bitmap: Bitmap, softWhite: Boolean) {
+        val started = android.os.SystemClock.uptimeMillis()
+        var deep = 0f
+        var whiteLit = 0f
+        transform(bitmap) { rgb ->
+            val result = io.github.artcraftandroid.pdfcraft.core.scanRemoveShadowsRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), softWhite)
+            deep = result.deep
+            whiteLit = result.whiteLit
+            result.rgb
+        }
+        // thumbnails of the filter strip are not logged
+        if (minOf(bitmap.width, bitmap.height) >= 600) {
+            io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Scan, "remove_shadows",
+                "width" to bitmap.width, "height" to bitmap.height, "soft_white" to softWhite,
+                "white_lit_pct" to Math.round(whiteLit * 100f), "deep_pct" to Math.round(deep * 1000f) / 10f,
+                "ms" to android.os.SystemClock.uptimeMillis() - started)
+        }
+    }
+
     /** True once this process has unpacked the bundled models and told Rust where they are. */
     @Volatile private var modelsPrepared = false
 
