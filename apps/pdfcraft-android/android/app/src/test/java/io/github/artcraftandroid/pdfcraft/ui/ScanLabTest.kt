@@ -21,6 +21,16 @@ class ScanLabTest {
     }
 
     @Test
+    fun bookModeAsksThePageReadyNetworksUnlessSwitchedOff() {
+        // #1113: on by default; text saved before the option existed reads as on
+        assertTrue(ScanLab().bookReadyNet)
+        assertTrue(ScanLab.decode("keep=1;gutter=0").bookReadyNet)
+        val off = ScanLab(bookReadyNet = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("book_ready_net"))
+    }
+
+    @Test
     fun sharedPicturesGoStraightToTheDocumentUnlessSwitchedOff() {
         // #1042: on by default; text saved before the option existed reads as on
         assertTrue(ScanLab().sharedToDocument)

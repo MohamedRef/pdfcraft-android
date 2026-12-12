@@ -68,6 +68,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
 
     SettingsHeader(stringResource(R.string.scan_lab_group_borders))
     Sw(R.string.scan_lab_book_gutter, o.bookGutter) { lab.update(o.copy(bookGutter = it)) }
+    // book mode: the app's own page-ready networks take the photo (#1113)
+    Sw(R.string.scan_lab_book_ready_net, o.bookReadyNet) { lab.update(o.copy(bookReadyNet = it)) }
 
     SettingsHeader(stringResource(R.string.scan_lab_group_flattening))
 

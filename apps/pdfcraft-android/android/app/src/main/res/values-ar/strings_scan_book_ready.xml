@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Scanner testing (#1113): in book mode the app's own networks say when a turned page is ready -->
+    <string name="scan_lab_book_ready_net">وضع الكتاب: شبكات التطبيق نفسه تلتقط الصورة</string>
+</resources>

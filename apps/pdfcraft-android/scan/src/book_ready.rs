@@ -10,7 +10,9 @@
 //!
 //! The networks were trained on 27 page-turning videos (PUCIT Page Turns) and checked on 10 others
 //! they never saw, run one sample at a time as here; `tools/scan-models/README.md` has the numbers.
-//! Without the model file the shutter falls back to [`PortableBookShutter`], the stillness rule.
+//! Without the model file, or with Scanner testing's "Book mode: the app's own networks take the
+//! photo" switched off ([`BookReady::set_networks`]), the shutter uses [`PortableBookShutter`], the
+//! stillness rule.
 
 use std::collections::VecDeque;
 
@@ -72,8 +74,12 @@ pub struct BookReady {
     paused: u32,
     armed: bool,
     captured: Option<[f32; 256]>,
-    /// The stillness rule, for when the model file is missing.
+    /// The stillness rule, for when the model file is missing or the networks are switched off.
     fallback: PortableBookShutter,
+    /// Whether the networks may be asked (Scanner testing); off, the stillness rule decides.
+    networks: bool,
+    /// Whether the networks decided the latest sample (false: the stillness rule did).
+    asked: bool,
 }
 
 impl Default for BookReady {
@@ -96,12 +102,28 @@ impl BookReady {
             armed: true,
             captured: None,
             fallback: PortableBookShutter::default(),
+            networks: true,
+            asked: false,
         }
     }
 
     /// Forget what was seen (a new session): the next page is taken as soon as it is ready.
     pub fn reset(&mut self) {
+        let networks = self.networks;
         *self = Self::with(self.settings);
+        self.networks = networks;
+    }
+
+    /// Whether the page-ready networks may decide (on by default); off, the stillness rule does,
+    /// as before them. Takes effect from the next sample.
+    pub fn set_networks(&mut self, on: bool) {
+        self.networks = on;
+    }
+
+    /// Whether the networks decided the latest sample; false when the stillness rule did (the
+    /// model file missing or the networks switched off).
+    pub fn networks_asked(&self) -> bool {
+        self.asked
     }
 
     /// The photo was taken: what the view shows now is the page already photographed.
@@ -116,9 +138,15 @@ impl BookReady {
     /// One sample of the whole view (256 grey values, row by row) at `now` (milliseconds); true
     /// when the shutter should fire.
     pub fn observe(&mut self, pixels: &[u8], now: i64) -> bool {
-        match load(BOOK_READY) {
-            Some(model) => self.observe_with(&model, pixels).unwrap_or(false),
-            None => self.fallback.observe(pixels, now),
+        match load(BOOK_READY).filter(|_| self.networks) {
+            Some(model) => {
+                self.asked = true;
+                self.observe_with(&model, pixels).unwrap_or(false)
+            }
+            None => {
+                self.asked = false;
+                self.fallback.observe(pixels, now)
+            }
         }
     }
 
@@ -317,5 +345,34 @@ mod tests {
         assert_eq!(run(&mut shutter, &model, &[page; 40]), 0, "a gap is not a turn");
         shutter.reset();
         assert_eq!(run(&mut shutter, &model, &[page; 40]), 1, "a new session takes the page in view");
+    }
+
+    #[test]
+    fn switched_off_the_stillness_rule_decides_as_before() {
+        let mut shutter = BookReady::default();
+        shutter.set_networks(false);
+        shutter.reset();
+        let mut still = PortableBookShutter::default();
+        // a page lying still, a turn, the next page lying still: 100 ms apart, as the camera samples
+        let sweep = (0..10).map(|k| spread(4 + (k / 5) as u32, if k % 2 == 0 { 3 } else { -3 }));
+        let samples: Vec<[u8; 256]> = [spread(4, 0); 30].into_iter().chain(sweep).chain([spread(5, 0); 30]).collect();
+        let (mut ours, mut rule) = (0, 0);
+        for (k, sample) in samples.iter().enumerate() {
+            let now = k as i64 * 100;
+            let (a, b) = (shutter.observe(&sample[..], now), still.observe(&sample[..], now));
+            assert_eq!(a, b, "sample {k}: the same answer as the stillness rule");
+            assert!(!shutter.networks_asked());
+            if a {
+                shutter.released();
+                still.released();
+                ours += 1;
+            }
+            rule += usize::from(b);
+        }
+        assert_eq!(ours, rule);
+        assert!(ours > 0, "the stillness rule takes the still pages");
+        shutter.set_networks(true);
+        shutter.observe(&spread(5, 0)[..], 6_000);
+        assert_eq!(shutter.networks_asked(), load(BOOK_READY).is_some(), "switched on again, the networks decide");
     }
 }

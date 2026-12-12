@@ -44,6 +44,8 @@ public final class CameraActivity extends Activity {
     // the book scene looks every 100 ms: pages lie still for about two seconds between turns
     private static final int BOOK_SAMPLE_MS = 100;
     private long nextBookOutline;
+    // Scanner testing's "Book mode: the app's own networks take the photo" (#1113), read when the monitor resets
+    private boolean bookNetworks=true;
     private static final int DOCUMENT_PREVIEW_MS = 160;
     private static final int GUIDE_MAX_AGE_MS = 450;
     private long retryPreviewModelAt, latestPortableFrame;
@@ -1304,12 +1306,17 @@ public final class CameraActivity extends Activity {
         outlineSession=new Object();
         portablePage=new PartialPage();
         nextBookOutline=0;
+        bookNetworks=BookReadyOption.on(this);
+        bookTurn.setNetworks(bookNetworks);
         bookTurn.reset();
     }
 
     private void monitorBook(Bitmap image, long now) {
         if(!autoCapture||taking||saving)return;
-        if (bookTurn.capturePortable(image,now)) capture();
+        if (bookTurn.capturePortable(image,now)) {
+            BookReadyOption.fired(bookNetworks, bookTurn.networksAsked(), bookTurn.chance());
+            capture();
+        }
     }
     private void handleOutline(float[] q,int frameWidth,int frameHeight){
         handleOutline(q,frameWidth,frameHeight,true);

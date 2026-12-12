@@ -22,6 +22,10 @@ final class BookTurn {
   }
 
   void reset() { portable.reset(); }
+  // Scanner testing (#1113): off, the stillness rule takes the photo even with the networks' file there.
+  void setNetworks(boolean on) { portable.setNetworks(on); }
+  boolean networksAsked() { return portable.networksAsked(); }
+  float chance() { return portable.chance(); }
   void shutterReleased() { portable.released(); }
   void close() { portable.close(); }
 }

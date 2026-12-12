@@ -70,4 +70,16 @@ impl PortableBookTracker {
     pub fn released(&self) {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).released();
     }
+    /// Scanner testing's switch: off, the stillness rule decides even with the model file there.
+    pub fn set_networks(&self, on: bool) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).set_networks(on);
+    }
+    /// Whether the networks decided the latest sample (false: the stillness rule did).
+    pub fn networks_asked(&self) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).networks_asked()
+    }
+    /// The networks' smoothed chance after the latest sample, or -1 when they gave none.
+    pub fn chance(&self) -> f32 {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).smoothed().unwrap_or(-1.0)
+    }
 }
