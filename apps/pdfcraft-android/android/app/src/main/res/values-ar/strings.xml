@@ -684,6 +684,7 @@
     <string name="page_menu_add_comment">إضافة تعليق</string>
     <string name="page_menu_add_text">إضافة نص</string>
     <string name="page_menu_add_image">إضافة صورة</string>
+    <string name="page_menu_edit_picture">تعديل الصورة</string>
     <string name="toolbar_label_password">كلمة المرور</string>
     <string name="toolbar_label_combine">دمج</string>
     <string name="toolbar_label_compress">ضغط</string>

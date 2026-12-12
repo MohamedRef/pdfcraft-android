@@ -263,21 +263,23 @@ class EditController internal constructor(private val vm: AppViewModel) {
     var pageMenu by mutableStateOf<io.github.artcraftandroid.pdfcraft.ui.viewer.PageMenu?>(null)
 
     /**
-     * A long press where no word is: on a picture, Edit PDF with the picture selected (the
-     * reference's picture menu leads to editing it); elsewhere, the page menu at that point.
+     * A long press where no word is: the page menu at that point. On a picture the menu also
+     * offers Edit picture, but nothing is edited until that row is tapped: a long press must
+     * never open Edit PDF by itself, or the next pan of a zoomed page moves the picture (#1129).
      */
     fun longPressPage(doc: OpenDocument, at: PagePoint, screen: androidx.compose.ui.geometry.Offset) {
         val eng = vm.engine ?: return
         vm.viewModelScope.launch {
             val img = imageUnder(doc, at)
-            if (img != null) {
-                vm.enterTool(doc, io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerTool.Edit)
-                if (doc.controller.tool == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerTool.Edit) editImage = img
-                return@launch
-            }
             val glyphs = runCatching { withContext(eng.commands) { eng.session.glyphCount(doc.id, at.page.toUInt()) } }.getOrDefault(1u)
-            pageMenu = io.github.artcraftandroid.pdfcraft.ui.viewer.PageMenu(doc, at, screen, pageHasText = glyphs > 0u)
+            pageMenu = io.github.artcraftandroid.pdfcraft.ui.viewer.PageMenu(doc, at, screen, pageHasText = glyphs > 0u, image = img)
         }
+    }
+
+    /** The page menu's Edit picture: Edit PDF opens with [img] selected, as the user asked. */
+    fun editPictureFromMenu(doc: OpenDocument, img: io.github.artcraftandroid.pdfcraft.ui.viewer.EditImage) {
+        vm.enterTool(doc, io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerTool.Edit)
+        if (doc.controller.tool == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerTool.Edit) editImage = img
     }
 
     /** Put [img] in [rect] (points): a move or a resize. */
