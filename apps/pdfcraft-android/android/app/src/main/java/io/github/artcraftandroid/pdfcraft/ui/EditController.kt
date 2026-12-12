@@ -264,7 +264,7 @@ class EditController internal constructor(private val vm: AppViewModel) {
 
     /**
      * A long press where no word is: the page menu at that point. On a picture the menu also
-     * offers Edit picture, but nothing is edited until that row is tapped: a long press must
+     * offers Edit image, but nothing is edited until that row is tapped: a long press must
      * never open Edit PDF by itself, or the next pan of a zoomed page moves the picture (#1129).
      */
     fun longPressPage(doc: OpenDocument, at: PagePoint, screen: androidx.compose.ui.geometry.Offset) {
@@ -276,7 +276,7 @@ class EditController internal constructor(private val vm: AppViewModel) {
         }
     }
 
-    /** The page menu's Edit picture: Edit PDF opens with [img] selected, as the user asked. */
+    /** The page menu's Edit image: Edit PDF opens with [img] selected, as the user asked. */
     fun editPictureFromMenu(doc: OpenDocument, img: io.github.artcraftandroid.pdfcraft.ui.viewer.EditImage) {
         vm.enterTool(doc, io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerTool.Edit)
         if (doc.controller.tool == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerTool.Edit) editImage = img

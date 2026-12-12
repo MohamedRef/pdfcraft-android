@@ -49,7 +49,7 @@ import kotlin.math.roundToInt
 
 /**
  * A long press where no word is: the menu of what can start there. [image] is the picture under
- * the finger, offered as Edit picture; the long press itself never edits it (#1129).
+ * the finger, offered as Edit image; the long press itself never edits it (#1129).
  */
 class PageMenu(val doc: OpenDocument, val at: PagePoint, val screen: Offset, val pageHasText: Boolean, val image: EditImage? = null)
 
@@ -90,7 +90,7 @@ fun PageMenuView(vm: AppViewModel, menu: PageMenu) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(1.dp).background(c.divider))
             Spacer(Modifier.height(8.dp))
             menu.image?.let { img ->
-                PageMenuRow(LucideIcons.Image, stringResource(R.string.page_menu_edit_picture)) { close(); vm.editor.editPictureFromMenu(doc, img) }
+                PageMenuRow(LucideIcons.Image, stringResource(R.string.page_menu_edit_image)) { close(); vm.editor.editPictureFromMenu(doc, img) }
             }
             if (!menu.pageHasText) PageMenuRow(LucideIcons.ScanText, stringResource(R.string.common_tool_recognize_text)) { close(); vm.recognizeText(doc) }
             PageMenuRow(LucideIcons.Crop, stringResource(R.string.common_tool_crop)) { close(); vm.tools.openCrop(doc) }
