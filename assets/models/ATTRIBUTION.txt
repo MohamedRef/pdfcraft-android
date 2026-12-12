@@ -1,7 +1,8 @@
 PdfCraft's text recognition (Scan & OCR) uses the two text models, unmodified. Its scanner finds
 the page in a photo with scan-edges.onnx (and, when that is unsure, scan-corners.onnx), turns it the right way up with scan-upright.onnx and,
 when asked to, flattens a curled page with scan-flatten.onnx. Pro Scan's look comes from scan-pro-grid.onnx and scan-pro-edge.onnx,
-Color Boost's from scan-color-grid.onnx.
+Color Boost's from scan-color-grid.onnx. The book scene's shutter knows when a turned page lies ready from
+scan-book-ready.onnx.
 
 text-detection.rten
   Ocrs text detection model
@@ -58,3 +59,9 @@ scan-color-grid.onnx
   by the PdfCraft authors; trained on pairs of phone photos and flat-bed scans of the same pages (the Real5 set; not redistributed). The goal of every pair is the flat scan: no other scanner app's output or weights were used.
   sha256: bc747e66363537219e739bd77423e305e7465c8564080918bd347a5c23bd42ff
   licence: MIT OR Apache-2.0, as PdfCraft itself (LICENSE-MIT and LICENSE-APACHE at the root of the repository; full texts in scan-color-grid.onnx.LICENCE.txt)
+
+scan-book-ready.onnx
+  The book scene's own page-ready networks: a frame network and a sequence network (two seeds) that tell, from 16 x 16 grey samples of the camera view taken every 100 ms, when a turned page lies ready; see scan/src/book_ready.rs
+  by the PdfCraft authors; trained on 27 of the 37 videos of PUCIT Page Turns (Tariq and Khan, CBDAR 2017, https://faculty.pucit.edu.pk/nazarkhan/; not redistributed), the other 10 kept for testing only. No other scanner app's output or weights were used.
+  sha256: c467b50e174b6f0daf58d2de31b843fc3bfc82eac3128cb26c1bc9ec85f9457d
+  licence: MIT OR Apache-2.0, as PdfCraft itself (LICENSE-MIT and LICENSE-APACHE at the root of the repository; full texts in scan-book-ready.onnx.LICENCE.txt)

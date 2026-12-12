@@ -17,6 +17,8 @@ internal data class ScanLab(
     val removeFingers: Boolean = true,
     /** In book mode, cut a spread along the gutter found in the photo (#303); off cuts every spread at its centre line. */
     val bookGutter: Boolean = true,
+    /** In book mode, the app's own page-ready networks say when a turned page lies ready (#1113). Off: the stillness rule, 0.6 s without movement, as before them. */
+    val bookReadyNet: Boolean = true,
     /** Show a small rectified, filtered capture over the camera before sending it to the tray. */
     val captureCard: Boolean = true,
     val modelCameraBounds: Boolean = true,
@@ -62,6 +64,7 @@ internal data class ScanLab(
     /** The options as diagnostics fields: short lowercase words, booleans and numbers only. */
     fun diag(): Array<Pair<String, Any?>> = arrayOf(
         "keep" to keep, "remove_fingers" to removeFingers, "book_gutter" to bookGutter,
+        "book_ready_net" to bookReadyNet,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds,
         "edit_from_viewer" to editFromViewer, "sheet_check" to sheetCheck, "second_finder" to secondFinder, "markup_patch" to markupPatch,
         "remove_watermark" to removeWatermark,
@@ -84,6 +87,7 @@ internal data class ScanLab(
     /** One line of text for the app's preferences. */
     fun encode(): String = listOf(
         "keep" to keep, "fingers" to removeFingers, "gutter" to bookGutter,
+        "book_ready_net" to bookReadyNet,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds,
         "edit_viewer" to editFromViewer, "sheet_check" to sheetCheck, "second_finder" to secondFinder, "markup_patch" to markupPatch,
         "remove_watermark" to removeWatermark,
@@ -116,6 +120,7 @@ internal data class ScanLab(
                 keep = on("keep", default.keep),
                 removeFingers = on("fingers", default.removeFingers),
                 bookGutter = on("gutter", default.bookGutter),
+                bookReadyNet = on("book_ready_net", default.bookReadyNet),
                 captureCard = on("capture_card", default.captureCard),
                 modelCameraBounds = on("model_camera_bounds", default.modelCameraBounds),
                 editFromViewer = on("edit_viewer", default.editFromViewer),

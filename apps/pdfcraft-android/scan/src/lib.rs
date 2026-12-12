@@ -17,6 +17,7 @@
 pub mod aligner;
 pub mod aspect;
 pub mod book;
+pub mod book_ready;
 pub mod capture;
 #[cfg(any(test, feature = "synth"))]
 pub mod clean_eval;

@@ -48,9 +48,10 @@ impl ScanShutterTracker {
     }
 }
 
-/// Independent public book-shutter observer. A complete sample covers the detected paper.
+/// The book scene's shutter: a 16x16 grey sample of the view's middle three quarters, about every 100 ms, read by
+/// PdfCraft's page-ready networks (the stillness rule when their file is missing).
 #[derive(Default, uniffi::Object)]
-pub struct PortableBookTracker(Mutex<pdfcraft_scan::shutter::PortableBookShutter>);
+pub struct PortableBookTracker(Mutex<pdfcraft_scan::book_ready::BookReady>);
 
 #[uniffi::export]
 impl PortableBookTracker {
@@ -59,14 +60,30 @@ impl PortableBookTracker {
         Arc::new(Self::default())
     }
 
-    pub fn observe(&self, sample: Vec<u8>, bounds: Vec<i32>) -> bool {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).observe(&sample, &bounds)
+    /// `now` is the frame's time in milliseconds.
+    pub fn observe(&self, sample: Vec<u8>, now: i64) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).observe(&sample, now)
     }
     pub fn reset(&self) {
-        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Default::default();
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).reset();
     }
     pub fn released(&self) {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).released();
     }
+    /// Scanner testing's switch: off, the stillness rule decides even with the model file there.
+    pub fn set_networks(&self, on: bool) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).set_networks(on);
+    }
+    /// Whether the networks decided the latest sample (false: the stillness rule did).
+    pub fn networks_asked(&self) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).networks_asked()
+    }
+    /// Whether the networks gave no answer this session, so the stillness rule took over (#1117).
+    pub fn networks_failed(&self) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).networks_failed()
+    }
+    /// The networks' smoothed chance after the latest sample, or -1 when they gave none.
+    pub fn chance(&self) -> f32 {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).smoothed().unwrap_or(-1.0)
+    }
 }
-

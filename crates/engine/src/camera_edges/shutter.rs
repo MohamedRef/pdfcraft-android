@@ -129,45 +129,61 @@ pub struct BookShutter {
 
 /// Appearance of the detected spread on a 16×16 grid in paper coordinates.
 /// Subtracting the mean distinguishes a turn from a global change in exposure.
+/// Fires the book scene's shutter once the view has held still on a new spread.
+///
+/// It watches a 16x16 grey sample of the whole preview (a page found or not), taken about every
+/// 100 ms. Tuned on 27 page-turning videos and checked on 10 others: pages lie still for about two
+/// seconds between turns, so it waits only 0.6 s.
 #[derive(Default)]
 pub struct PortableBookShutter {
-    gate: BookShutter,
     previous: Option<[i16; 256]>,
     captured: Option<[i16; 256]>,
-    anchor_next: bool,
+    still_since: Option<i64>,
+    moved: bool,
 }
 
 impl PortableBookShutter {
+    /// How long the view must hold still before a photo, in milliseconds.
+    pub const HOLD_MS: i64 = 600;
+    /// Below this mean step between two samples the view counts as still.
+    const STILL: f64 = 1.0;
+    /// A new photo needs this much difference from the last one (a turned page).
+    const CHANGE: f64 = 4.0;
+    /// Below this the view shows no print (a blank wall, a covered lens).
+    const INK: f64 = 3.0;
+
+    /// The photo was taken: what the view shows now is the page already photographed.
     pub fn released(&mut self) {
         self.captured = self.previous;
-        self.anchor_next = self.previous.is_none();
-        self.gate.released();
+        self.still_since = None;
+        self.moved = false;
     }
 
-    pub fn observe(&mut self, pixels: &[u8], bounds: &[i32]) -> bool {
-        let (Ok(pixels), Ok(bounds)) = (<&[u8; 256]>::try_from(pixels), <[i32; 4]>::try_from(bounds)) else {
+    /// One sample of the whole view at `now` (milliseconds); true when the shutter should fire.
+    pub fn observe(&mut self, pixels: &[u8], now: i64) -> bool {
+        let Ok(pixels) = <&[u8; 256]>::try_from(pixels) else {
             self.previous = None;
-            self.gate.observe(BookObservation { bounds: [0; 4], blur: 0., ready: false, turning: false });
+            self.still_since = None;
             return false;
         };
         let mean = pixels.iter().map(|&v| i32::from(v)).sum::<i32>() / 256;
         let grid = pixels.map(|v| i16::from(v) - mean as i16);
         let difference = |other: &[i16; 256]| grid.iter().zip(other).map(|(a, b)| u32::from(a.abs_diff(*b))).sum::<u32>() as f64 / 256.;
-        if self.anchor_next {
-            self.captured = Some(grid);
-            self.anchor_next = false;
-        }
-        let motion = self.previous.as_ref().map_or(f64::INFINITY, difference);
-        let changed = self.captured.as_ref().is_some_and(|last| difference(last) > 16.);
-        let ink_detail = grid.iter().map(|v| u32::from(v.unsigned_abs())).sum::<u32>() as f64 / 256.;
+        let step = self.previous.as_ref().map_or(f64::INFINITY, difference);
+        let from_last = self.captured.as_ref().map(difference);
+        let ink = grid.iter().map(|v| u32::from(v.unsigned_abs())).sum::<u32>() as f64 / 256.;
         self.previous = Some(grid);
-        if self.gate.observe(BookObservation {
-            bounds,
-            blur: ink_detail,
-            ready: ink_detail > 5. && motion < 5. && (self.captured.is_none() || changed),
-            turning: changed,
-        }) {
-            self.captured = self.previous;
+        if from_last.is_none_or(|d| d > Self::CHANGE) {
+            self.moved = true;
+        }
+        if step < Self::STILL && ink > Self::INK {
+            self.still_since.get_or_insert(now);
+        } else {
+            self.still_since = None;
+        }
+        let held = self.still_since.is_some_and(|since| now - since >= Self::HOLD_MS);
+        if held && self.moved && from_last.is_none_or(|d| d > Self::CHANGE) {
+            self.released();
             return true;
         }
         false
@@ -217,17 +233,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn portable_book_requires_a_page_and_only_rearms_on_new_content() {
+    fn portable_book_waits_for_stillness_and_only_rearms_on_new_content() {
         let mut gate = PortableBookShutter::default();
-        let bounds = [10, 20, 300, 200];
         let page: [u8; 256] = std::array::from_fn(|i| if i % 5 == 1 { 60 } else { 200 });
         let other: [u8; 256] = std::array::from_fn(|i| if i % 5 == 3 { 60 } else { 200 });
-        assert!(!(0..16).any(|_| gate.observe(&[128; 256], &bounds)));
-        assert_eq!((0..24).filter(|_| gate.observe(&page, &bounds)).count(), 1);
+        let mut now = 0;
+        let mut run = |gate: &mut PortableBookShutter, sample: &[u8], frames: usize| {
+            (0..frames)
+                .filter(|_| {
+                    now += 100;
+                    gate.observe(sample, now)
+                })
+                .count()
+        };
+        assert_eq!(run(&mut gate, &[128; 256], 20), 0, "a blank view has no print");
+        assert_eq!(run(&mut gate, &page, 7), 0, "still for 0.6 s only after the first look");
+        assert_eq!(run(&mut gate, &page, 1), 1);
+        assert_eq!(run(&mut gate, &page, 30), 0, "the same page is not taken twice");
         let brighter = page.map(|v| v + 22);
-        assert!(!(0..20).any(|_| gate.observe(&brighter, &bounds)));
-        assert!(!(0..15).any(|_| gate.observe(&[], &[])));
-        assert_eq!((0..24).filter(|_| gate.observe(&other, &bounds)).count(), 1);
+        assert_eq!(run(&mut gate, &brighter, 30), 0, "a change of light is not a new page");
+        assert_eq!(run(&mut gate, &[], 5), 0);
+        assert_eq!(run(&mut gate, &other, 30), 1, "a turned page is taken once");
     }
 
     #[test]
