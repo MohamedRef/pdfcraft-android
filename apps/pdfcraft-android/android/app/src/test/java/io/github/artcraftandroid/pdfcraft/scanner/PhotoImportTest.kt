@@ -43,6 +43,24 @@ class PhotoImportTest {
     }
 
     @Test
+    fun oneFileCanSupplySeveralPagesBeforeTheUiCatchesUp() {
+        val a = activity()
+        val stage = PhotoImport(a, 1)
+        a.importing = stage
+        stage.pages(3)
+        val files = listOf("front", "middle", "back")
+        for (index in files.indices) {
+            val sample = Bitmap.createBitmap(300, 100, Bitmap.Config.ARGB_8888)
+            stage.preview(index, sample)
+            sample.recycle()
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        val result = stage.placeholders(files)
+        assertEquals(files.toSet(), result.keys)
+        assertTrue(result.values.all { it.width == 192 && !it.isRecycled })
+    }
+
+    @Test
     fun aLatePreviewNeverReplacesAnotherImport() {
         val a = activity()
         val stage = PhotoImport(a, 1)

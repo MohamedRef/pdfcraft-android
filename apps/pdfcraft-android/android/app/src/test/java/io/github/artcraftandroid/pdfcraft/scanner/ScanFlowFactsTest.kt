@@ -2,11 +2,17 @@ package io.github.artcraftandroid.pdfcraft.scanner
 
 import android.app.Application
 import android.content.Intent
+import io.github.artcraftandroid.pdfcraft.engine.Diag
+import io.github.artcraftandroid.pdfcraft.engine.DiagSink
+import java.io.File
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** After Enhance, a picture shared from another app opens its document (#1042). */
@@ -48,6 +54,42 @@ class ScanFlowFactsTest {
         assertFalse(ScanFlowFacts.needsReview(CaptureScenes.editedCrop(flagged, Images.corners(flagged))))
         assertFalse(ScanFlowFacts.needsReview(ScanFlowFacts.flagFrame(edge.replace("0.998", "0.90"))))
         assertFalse(ScanFlowFacts.needsReview(ScanFlowFacts.flagFrame(edge + OverlapCrop.RECOVERED)))
+    }
+
+    @Test
+    fun frameChecksLogOnlyPositionsAndKeepTheDecisionWithTheModelWhenOptedIn() {
+        val app = RuntimeEnvironment.getApplication()
+        val settings = app.getSharedPreferences("app", 0)
+        val source = File(app.cacheDir, "private.jpg").apply { writeText("local test") }
+        val scans = File(app.filesDir, "scan-tests")
+        val sink = DiagSink(File(app.cacheDir, "log"))
+        val original = Diag.sink
+        try {
+            Diag.sink = sink
+            val clear = "0.1,0.1,0.9,0.1,0.9,0.9,0.1,0.9"
+            assertEquals(clear, PhotoFrameCheck(1, 2).finish(app, source, clear))
+            assertFalse(scans.exists())
+            settings.edit().putString("scanLab", "keep=1").commit()
+            val check = PhotoFrameCheck(2, 2)
+            check.model = JSONObject().put("operation", "still_corner_model").put("found", false)
+            assertTrue(ScanFlowFacts.needsReview(check.finish(app, source, Store.FULL)))
+            val facts = JSONObject(scans.walk().single { it.extension == "json" }.readText())
+            assertEquals("still_corner_model", facts.getString("operation"))
+            assertFalse(facts.getBoolean("found"))
+            assertEquals(2, facts.getInt("page"))
+            assertTrue(facts.getBoolean("check_frame"))
+            assertEquals(1, scans.walk().count { it.extension == "jpg" })
+            sink.flush()
+            assertEquals(listOf(
+                "photo_frame_check page=1 pages=2 flagged=false",
+                "photo_frame_check page=2 pages=2 flagged=true",
+            ), sink.lines().map { it.substringAfter("] ") })
+        } finally {
+            Diag.sink = original
+            settings.edit().remove("scanLab").commit()
+            scans.deleteRecursively()
+            source.delete()
+        }
     }
 
     @Test

@@ -7,6 +7,10 @@ Use **Scan to PDF** when sharing pictures or **Scan from photos** from the launc
 the edge detector reads them, with the current stage at the bottom. Cancel or Back stops the
 import before saving. The worker checks cancellation between files and claims the save before
 the transaction. The grid becomes editable only after the transaction succeeds.
+Reading counts files. Before detection the grid switches to the expanded page count, including
+when a provider reports several PDF pages for one item in a photo share. The diagnostics event
+`photo_frame_check` reports the page position and decision. With scan keeping enabled, the same
+decision is in `check_frame` alongside the model facts, without making another photo copy.
 
 - One detected page opens Enhance with the saved filter. Crop remains available. An outline
   within 1% of the frame in all eight coordinates starts in Crop for review. The hint uses

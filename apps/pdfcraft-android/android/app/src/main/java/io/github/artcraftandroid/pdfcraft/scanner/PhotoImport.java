@@ -19,13 +19,15 @@ final class PhotoImport {
   private final GridView grid;
   private final TextView cancel;
   private final ScanProgress footer;
-  private final Bitmap[] photos;
+  private Bitmap[] photos;  // Main thread only, including when a PDF expands to several pages.
+  private int pageCount;  // Worker after construction, used to budget the preview pixels.
   private final BaseAdapter previews = new Previews();
   private boolean cancelled, saving;
 
   PhotoImport(ScanActivity activity, int count) {
     a = activity;
     photos = new Bitmap[count];
+    pageCount = count;
     grid = new GridView(a);
     cancel = a.text(a.getString(R.string.scan_caption_cancel), 15, a.theme.ink, false);
     footer = new ScanProgress(a);
@@ -91,11 +93,23 @@ final class PhotoImport {
     });
   }
 
+  /** Called once after reading all files, before posting the first page preview. */
+  void pages(int count) throws InterruptedIOException {
+    check();
+    if (count == pageCount) return;
+    pageCount = count;
+    a.handler.post(() -> {
+      if (!current()) return;
+      photos = new Bitmap[count];
+      grid.setNumColumns(count > 1 ? 2 : 1);
+      previews.notifyDataSetChanged();
+    });
+  }
+
   /** Reuse the edge detector's small decode. A long batch never retains full-resolution photos. */
   void preview(int index, Bitmap sample) throws InterruptedIOException {
     check();
-    if (index >= photos.length) return;
-    int limit = photos.length == 1 ? 350 : Math.min(192, (int) Math.sqrt(3200000.0 / photos.length));
+    int limit = pageCount == 1 ? 350 : Math.min(192, (int) Math.sqrt(3200000.0 / pageCount));
     float scale = Math.min(1f, (float) limit / Math.max(sample.getWidth(), sample.getHeight()));
     Bitmap scaled = Bitmap.createScaledBitmap(sample, Math.max(1, Math.round(sample.getWidth() * scale)),
         Math.max(1, Math.round(sample.getHeight() * scale)), true);
