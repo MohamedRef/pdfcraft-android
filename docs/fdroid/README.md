@@ -5,6 +5,19 @@
 The store listing (title, descriptions, changelogs, icon, screenshots) is in
 `fastlane/metadata/android/en-US/` at the repository root; F-Droid reads it from there.
 
+## Keeping the recipe in sync
+
+Once submitted, edit the recipe in fdroiddata and let F-Droid check it against the signed
+release. This folder mirrors the tested recipe. With the tested fdroiddata branch checked out
+next to this repository, refresh the copy from the Android repository root with one command.
+
+```sh
+cp ../fdroiddata/metadata/io.github.mohamedref.pdfcraft.yml docs/fdroid/
+```
+
+Review the diff before committing. The pinned commit must still identify the source of the
+published APK. A change to this copy alone does not update F-Droid or require a new APK.
+
 ## A reproducible build, signed with our key
 
 F-Droid builds each tagged release (`v<version>`) from source on its own server, unsigned, and
@@ -18,6 +31,13 @@ two APKs) and fix it in the next release.
 
 What keeps the build the same wherever it runs:
 
+- **Rustup from Debian.** Debian selects the installer version. The
+  [Debian package](https://packages.debian.org/trixie/amd64/rustup/filelist) provides
+  `/usr/bin/cargo` on the build server's PATH. No per-user `.cargo/env` file is needed.
+  The recipe installs the pinned compiler with the minimal profile and the
+  `aarch64-linux-android` target. The [F-Droid build for PdfCraft 2026.12.13 (2026120132)](https://gitlab.com/MohamedRef/fdroiddata/-/jobs/18913282584)
+  used Debian rustup 1.27.1-3+b1, installed Rust 1.99.0 and cargo-ndk 4.1.2, and
+  verified the resulting APK against the signed release.
 - **One Rust release** (`rust-toolchain.toml`), **one cargo-ndk** (the "cargo install cargo-ndk"
   line in `.github/workflows/release.yml`, which the recipe reads) and **one NDK** (29.0.14206865).
 - **No build paths in the native libraries**: the cargo-ndk task remaps the checkout and the Cargo
