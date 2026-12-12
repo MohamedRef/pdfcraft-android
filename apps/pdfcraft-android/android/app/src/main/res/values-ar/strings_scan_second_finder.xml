@@ -3,4 +3,5 @@
     <!-- Scanner testing (#1055): a second network looks for the page in a still photo -->
     <string name="scan_lab_second_finder">باحث ثانٍ عن الصفحة عندما يكون الأول غير متأكد</string>
     <string name="scan_lab_fit_still_edges">البحث عن الأوراق الأصغر وضبط الأركان في الصور الثابتة</string>
+    <string name="scan_lab_adjust_still_corners">ضبط الأركان في الصور الثابتة</string>
 </resources>

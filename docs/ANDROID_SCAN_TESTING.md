@@ -340,7 +340,8 @@ moving a handle. Check a small card on a large desk, a complete sheet with all f
 a page that runs out of the frame and a close-up with a printed box. The box should stay inside
 the page. A detected inner outline should have four supported sides.
 
-With the second finder off there is no search for a smaller sheet, even with this option on.
+Switch off the second finder. The label should change to **Adjust corners in still photos**
+without changing the switch value. There is no search for a smaller sheet in this mode.
 Small adjustments to clear paper edges remain available. Turning this option off restores the
 previous network proposal. The camera preview, manual handles and existing crops are unchanged.
 

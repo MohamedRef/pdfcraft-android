@@ -28,7 +28,7 @@ internal data class ScanLab(
     val sheetCheck: Boolean = true,
     /** A still photo whose page the first page finder misses or is unsure of is shown to a second one (#1055). Off: the first finder only, as before. */
     val secondFinder: Boolean = true,
-    /** Check clipped outlines for a smaller sheet and refine well-supported edges in still photos. */
+    /** Refine supported edges in still photos. Searching for smaller sheets also requires the second finder. */
     val fitStillEdges: Boolean = true,
     /** Markup's eraser offers "Continue lines and patterns" (#506), the patch fill. Off until judged on real pages. */
     val markupPatch: Boolean = false,
