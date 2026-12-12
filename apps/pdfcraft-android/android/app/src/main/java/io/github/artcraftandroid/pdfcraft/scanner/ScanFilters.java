@@ -22,7 +22,8 @@ public final class ScanFilters {
         // Color Boost too, when its network's file is there.
         if (preset == 2 && ScanRust.getColorBoostNetwork()) return "|pdfcraft-color-boost-net-v1";
         // Remove Shadows is PdfCraft's own on every device, a scanner pack or not.
-        if (preset == 7) return "|pdfcraft-remove-shadows-v1";
+        // v2 (#1114, #1116): a softer white where the page was lit; v1 pages are made again.
+        if (preset == 7) return "|pdfcraft-remove-shadows-v2";
         if (preset != 2) return "";
         return colorBoostRecipe(colorBoostSelector(fastestCpuKHz()));
     }
