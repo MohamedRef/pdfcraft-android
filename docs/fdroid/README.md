@@ -44,6 +44,10 @@ F-Droid's inclusion policy forbids an app that downloads and installs APKs itsel
 manages it. Because F-Droid ships the very same APK, the app decides at run time: when Android says an
 F-Droid client installed it (`STORE_INSTALLERS` in `ApkUpdates.kt`), the daily check never runs and
 the Updates rows in Settings and About are hidden. Installed from GitHub, the updater works as before.
+The manifest still declares `REQUEST_INSTALL_PACKAGES` in every build, F-Droid's included: removing it
+for F-Droid would make its APK differ from ours and break the reproducible build. Android grants it
+only when the person allows "Install unknown apps" for PdfCraft, which the hidden updater never asks
+for. Mention this in the fdroiddata merge request.
 
 ## A release
 
