@@ -332,6 +332,18 @@ With **Keep scans for testing** on, a still photo that reaches the network also 
 same decision flags, options and proposed coordinates. No coordinates or image contents enter
 the diagnostics log.
 
+## Small colored documents in imported photos
+
+The saved `small_sheets` option defaults to false. In `still_corner_model` and the
+optional kept page record, `small_sheets` reports whether this import enabled
+the extra check. Both the second finder and still-photo adjustment must be on.
+The selected preference is also recorded in the options.
+
+An accepted document sets `chosen_view=card`, `inner_sheet=true` and
+`second_finder=true`. The search adds at most one to `extra_views`, including
+a rejected look. A rejected proposal keeps the earlier source and fit flags.
+No image data or coordinates are logged.
+
 ## Fewer passes and Remove Shadows colour checks
 
 Both `fast_still_edges` and `shadows_speckles` appear in the testing options and the kept options. Both default to false. The `still_corner_model` event and its kept record include the selected `fast_still_edges` preference. The preference only acts when both still adjustment and the second finder are enabled. Read `extra_views` for the actual work.

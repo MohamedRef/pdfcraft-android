@@ -160,3 +160,56 @@ fn repeat_support_requires_four_edges_and_limits_outside_corners() {
     assert!(!Evidence { margin: -0.08, ..evidence }.repeatable());
     assert!(!Evidence { peak: 0.22, ..evidence }.repeatable());
 }
+
+fn pile() -> (Photo, Quad) {
+    // The rear page occupies the right side of the photo. Its left edge
+    // passes behind the front page. Leave a 3 px shadow on the right.
+    let mut rgb = vec![51; 200 * 160 * 3];
+    for y in 0..160 {
+        for x in 0..200 {
+            let c = if (52..133).contains(&x) && (40..120).contains(&y) {
+                239
+            } else if (49..136).contains(&x) && (37..123).contains(&y) {
+                99
+            } else if (91..186).contains(&x) && (13..146).contains(&y) {
+                203
+            } else {
+                51
+            };
+            let at = (y * 200 + x) * 3;
+            rgb[at..at + 3].fill(c);
+        }
+    }
+    (Photo { width: 200, height: 160, rgb }, Quad([[91., 13.], [186., 13.], [186., 146.], [91., 146.]]))
+}
+
+#[test]
+fn extra_sheet_checks_are_disabled_without_the_second_finder_or_valid_pixels() {
+    let (mut photo, rear) = pile();
+    let mut found = crate::detect::detect_with(&photo, crate::detect::Finder::Off);
+    found.quad = Some(rear);
+    let normal = verify_with(&photo, &found, false, false);
+    let no_finder = verify_import(&photo, &found, false, false, true);
+    assert_eq!(no_finder.quad, normal.quad);
+    assert_eq!(no_finder.extra_views, 0);
+    photo.rgb.pop();
+    assert_eq!(verify_import(&photo, &found, true, false, true).quad, Some(rear));
+}
+
+#[test]
+fn blank_pages_skip_the_extra_network_pass() {
+    for color in [[235, 235, 235], [238, 220, 196], [90, 140, 210]] {
+        let photo = Photo { width: 200, height: 160, rgb: color.repeat(200 * 160) };
+        let mut result = Proposal::initial(None);
+        check_sheets(&photo, &mut result);
+        assert_eq!((result.quad, result.extra_views, result.chosen_view), (None, 0, "none"));
+    }
+}
+
+#[test]
+fn monochrome_sheets_skip_the_extra_network_pass() {
+    let (photo, _) = pile();
+    let mut result = Proposal::initial(None);
+    check_sheets(&photo, &mut result);
+    assert_eq!((result.quad, result.extra_views), (None, 0));
+}
