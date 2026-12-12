@@ -1,5 +1,32 @@
 # Scanner: handover
 
+## Reduce time and peak allocations in Remove Shadows (2026-12-12)
+
+The print pass reflects the ends of a row once, accumulates the Gaussian
+in tap order across whole rows and reuses the padded row for vertical sums.
+The rolling cache still holds only the rows needed for the blur. Each coarse
+colour share becomes its gain in place. The three channel light fields and
+the lift are released before allocating the full-size output.
+
+This changes how the existing filter is computed. The Scanner testing
+settings, saved page metadata, diagnostics and cache keys are unchanged.
+A test compares block minima to an independent full-plane Gaussian on
+11 shapes including single-pixel edges and incomplete blocks.
+
+On a Mac, paired calls to the old and new Rust filters produced identical
+RGB bytes and identical deep-shadow and white-level reports for both
+soft-white settings on 416 inputs. A standalone ARM64 comparison on the
+Android 15 emulator matched on 12 of those photos and four generated
+edge cases in both modes.
+
+For 20 full-resolution photos (9.6–12.8 MP), two additional passes on the
+Mac alternated which version ran first across photos. With soft white on,
+the median filter time went from 472.5 to 361.0 ms. The median paired time
+reduction was 21.5%. The median reduction in peak live bytes requested by
+the filter was 4.16 MiB, measured above the preallocated input. Timing
+excludes decoding. Smaller photos saw smaller gains. Whole-app memory,
+physical phone performance and battery impact remain unmeasured.
+
 ## Preserve printed graphics during finger removal (2026-12-12)
 
 A printed panel can look like skin after uneven lighting is corrected. On

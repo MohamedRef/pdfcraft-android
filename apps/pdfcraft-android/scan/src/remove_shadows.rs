@@ -75,29 +75,24 @@ pub fn render_with(pixels: &[u8], w: usize, h: usize, soft_white: bool) -> Optio
     let ((bright, level), channels) = light_fields_rgb(rgb, w, h);
     let (field_level, level) = (level, level.max(1.0));
     let lift = Plane { w: WORK, h: WORK, v: bright.v.iter().map(|f| (level / f.max(1.0)).clamp(LIFT_MIN, LIFT_MAX)).collect() };
-    let mut gains = Vec::with_capacity(3);
-    let mut whites = [0f32; 3];
-    for (c, (field, channel_level)) in channels.iter().enumerate() {
-        let channel_level = channel_level.max(1.0);
-        // each channel's light as a share of the brightest channel's, at a coarse scale
-        let share = coarse(&Plane { w: WORK, h: WORK, v: field.v.iter().zip(&bright.v).map(|(f, b)| f / b.max(1.0)).collect() });
-        let paper_share = channel_level / level;
-        let gain: Vec<f32> =
-            lift.v.iter().zip(&share.v).map(|(&g, &s)| (g * paper_share / s.max(1e-3)).clamp(g * (1.0 - TINT), g * (1.0 + TINT))).collect();
-        gains.push(Plane { w: WORK, h: WORK, v: gain });
-        whites[c] = channel_level;
-    }
     let white_lit = if soft_white { WHITE_LIT } else { WHITE };
-    for gain in gains.iter_mut() {
-        for (g, l) in gain.v.iter_mut().zip(&lift.v) {
-            *g /= white_lit + (WHITE - white_lit) * ((l - 1.0) / (LIFT_DEEP - 1.0)).clamp(0.0, 1.0);
-        }
-    }
     let deep = lift.v.iter().filter(|&&l| l >= LIFT_DEEP).count() as f32 / lift.v.len() as f32;
+    // Turn each channel's coarse share into its gain in place. Release the light fields
+    // and lift before allocating the full-resolution output.
+    let gains = channels.map(|(field, channel_level)| {
+        let channel_level = channel_level.max(1.0);
+        let mut gain = coarse(&Plane { w: WORK, h: WORK, v: field.v.iter().zip(&bright.v).map(|(f, b)| f / b.max(1.0)).collect() });
+        let paper_share = channel_level / level;
+        for (share, &g) in gain.v.iter_mut().zip(&lift.v) {
+            let tinted = (g * paper_share / share.max(1e-3)).clamp(g * (1.0 - TINT), g * (1.0 + TINT));
+            *share = tinted / (white_lit + (WHITE - white_lit) * ((g - 1.0) / (LIFT_DEEP - 1.0)).clamp(0.0, 1.0));
+        }
+        (gain, channel_level)
+    });
+    drop(lift);
     let mut out = vec![0u8; w * h * 3];
-    for (c, gain) in gains.iter().enumerate() {
-        let white = whites[c];
-        spread(gain, w, h, |i, g| {
+    for (c, (gain, white)) in gains.into_iter().enumerate() {
+        spread(&gain, w, h, |i, g| {
             let x = (f32::from(rgb[i][c]) * g / white).clamp(0.0, 1.0);
             out[i * 3 + c] = (x * 255.0 + 0.5) as u8;
         });
@@ -111,43 +106,65 @@ pub fn render_with(pixels: &[u8], w: usize, h: usize, soft_white: bool) -> Optio
     Some((out, ShadowReport { deep, white_lit }))
 }
 
-/// Each square's darkest print towards `INK_TARGET`: every pixel's distance from white (its
-/// brightest channel's) scaled by `(1 - INK_TARGET) / (1 - darkest)`, 1 to `INK_KMAX`, that scale
-/// smoothed across squares.
-fn darken_print(out: &mut [u8], w: usize, h: usize) {
+/// Find the darkest blurred pixel in each block. Accumulate whole rows one tap at a
+/// time, in the same order as the full-plane Gaussian. Only the margins need reflection.
+fn darkest_print(out: &[u8], w: usize, h: usize) -> Plane {
     let block = (w.max(h) / INK_BLOCKS).max(8);
     let (gw, gh) = (w.div_ceil(block), h.div_ceil(block));
     let luma = |px: &[u8]| (f32::from(px[0]) / 255.0 + f32::from(px[1]) / 255.0 + f32::from(px[2]) / 255.0) / 3.0;
     // the darkest of the brightness blurred by one pixel (OpenCV's `GaussianBlur`, σ 1), row by
     // row: the rows a blurred row needs are kept, blurred across, in a ring
     let taps = gaussian_taps(1.0);
-    let (n, r) = (taps.len(), (taps.len() / 2) as isize);
+    let (n, r) = (taps.len(), taps.len() / 2);
     let mut ring = vec![vec![0f32; w]; n];
     let mut held = vec![usize::MAX; n];
-    let mut plain = vec![0f32; w];
+    // Reuse the padded row for the vertical sums once all the source rows are cached.
+    let mut row = vec![0f32; w + 2 * r];
     let mut darkest = vec![f32::INFINITY; gw * gh];
     for y in 0..h {
         for t in 0..n {
-            let sy = reflect(y as isize + t as isize - r, h);
+            let sy = reflect((y + t) as isize - r as isize, h);
             if held[sy % n] != sy {
-                for (x, v) in plain.iter_mut().enumerate() {
-                    *v = luma(&out[(sy * w + x) * 3..(sy * w + x) * 3 + 3]);
+                for (value, px) in row[r..r + w].iter_mut().zip(out[sy * w * 3..(sy + 1) * w * 3].chunks_exact(3)) {
+                    *value = luma(px);
                 }
-                for (x, v) in ring[sy % n].iter_mut().enumerate() {
-                    *v = taps.iter().enumerate().map(|(k, &tap)| tap * plain[reflect(x as isize + k as isize - r, w)]).sum();
+                for x in 0..r {
+                    row[x] = row[r + reflect(x as isize - r as isize, w)];
+                    row[r + w + x] = row[r + reflect((w + x) as isize, w)];
+                }
+                let blurred = &mut ring[sy % n];
+                blurred.fill(-0.0);
+                for (k, &tap) in taps.iter().enumerate() {
+                    for (dst, &v) in blurred.iter_mut().zip(&row[k..k + w]) {
+                        *dst += tap * v;
+                    }
                 }
                 held[sy % n] = sy;
             }
         }
-        let row = (y / block) * gw;
-        for x in 0..w {
-            let v: f32 = taps.iter().enumerate().map(|(t, &tap)| tap * ring[reflect(y as isize + t as isize - r, h) % n][x]).sum();
-            let b = row + x / block;
-            darkest[b] = darkest[b].min(v);
+        let sums = &mut row[..w];
+        sums.fill(-0.0);
+        for (t, &tap) in taps.iter().enumerate() {
+            let sy = reflect((y + t) as isize - r as isize, h);
+            for (dst, &v) in sums.iter_mut().zip(&ring[sy % n]) {
+                *dst += tap * v;
+            }
+        }
+        let offset = (y / block) * gw;
+        for (min, chunk) in darkest[offset..offset + gw].iter_mut().zip(sums.chunks(block)) {
+            *min = chunk.iter().copied().fold(*min, f32::min);
         }
     }
+    Plane { w: gw, h: gh, v: darkest }
+}
+
+/// Each square's darkest print towards `INK_TARGET`: every pixel's distance from white (its
+/// brightest channel's) scaled by `(1 - INK_TARGET) / (1 - darkest)`, 1 to `INK_KMAX`, that scale
+/// smoothed across squares.
+fn darken_print(out: &mut [u8], w: usize, h: usize) {
+    let mut darkest = darkest_print(out, w, h);
+    let (gw, gh) = (darkest.w, darkest.h);
     // a square with no print takes its nearest print's (no grey step at a square's edge)
-    let mut darkest = Plane { w: gw, h: gh, v: darkest };
     for _ in 0..3 {
         let near = morph(&darkest, &[1, 1, 1], false);
         for (v, n) in darkest.v.iter_mut().zip(&near.v) {
@@ -219,7 +236,26 @@ fn coarse(p: &Plane) -> Plane {
 
 #[cfg(test)]
 mod tests {
-    use super::{WHITE, WHITE_LIT, render, render_with};
+    use super::{INK_BLOCKS, Plane, WHITE, WHITE_LIT, darkest_print, gaussian, render, render_with};
+
+    #[test]
+    fn streamed_print_levels_match_a_full_gaussian_at_borders_and_partial_blocks() {
+        for (w, h) in [(1usize, 1), (1, 14), (2, 3), (3, 20), (4, 1), (5, 6), (8, 8), (9, 11), (17, 18), (161, 85), (89, 207)] {
+            let rgb: Vec<u8> = (0..w * h * 3).map(|i| ((i * 193 + i / 7 * 17) % 256) as u8).collect();
+            let light = rgb.chunks_exact(3).map(|p| (f32::from(p[0]) / 255.0 + f32::from(p[1]) / 255.0 + f32::from(p[2]) / 255.0) / 3.0).collect();
+            let full = gaussian(&Plane { w, h, v: light }, 1.0);
+            let block = (w.max(h) / INK_BLOCKS).max(8);
+            let (gw, gh) = (w.div_ceil(block), h.div_ceil(block));
+            let mut expected = vec![f32::INFINITY; gw * gh];
+            for (i, v) in full.v.into_iter().enumerate() {
+                let cell = (i / w / block) * gw + i % w / block;
+                expected[cell] = expected[cell].min(v);
+            }
+            let actual = darkest_print(&rgb, w, h);
+            assert_eq!((actual.w, actual.h), (gw, gh));
+            assert_eq!(actual.v, expected, "{w} x {h}");
+        }
+    }
 
     /// A page lit from the left, its right half in a bluish shadow, with dark print and a
     /// small blue box (a mid blue: one paler than `WHITE` of the paper comes out white).
