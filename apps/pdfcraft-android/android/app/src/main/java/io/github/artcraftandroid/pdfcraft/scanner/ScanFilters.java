@@ -16,9 +16,10 @@ public final class ScanFilters {
     static String portableRecipe(android.content.Context context, int preset) {
         if (preset == 8) return "|pdfcraft-eco-v2";
         if (preset == REMOVE_WATERMARK) return "|pdfcraft-remove-watermark-v1";
+        // Bump a look's tag whenever its output changes (#1116): cached pages are keyed by it.
         // Pro Scan runs PdfCraft's own network with or without a scanner pack: pages made before
         // it (or by a pack) are made again.
-        if (preset == 3) return ScanRust.getProScanNetwork() ? "|pdfcraft-pro-scan-net-v1" : "|pdfcraft-pro-scan-tone-v2";
+        if (preset == 3) return ScanRust.getProScanNetwork() ? "|pdfcraft-pro-scan-net-v2" : "|pdfcraft-pro-scan-tone-v2";
         // Color Boost too, when its network's file is there.
         if (preset == 2 && ScanRust.getColorBoostNetwork()) return "|pdfcraft-color-boost-net-v1";
         // Remove Shadows is PdfCraft's own on every device, a scanner pack or not.

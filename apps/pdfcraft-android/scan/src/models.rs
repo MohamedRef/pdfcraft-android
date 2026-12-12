@@ -204,3 +204,37 @@ pub fn states() -> Vec<(&'static ModelSpec, ModelState)> {
 pub fn release() {
     loaded().lock().unwrap_or_else(PoisonError::into_inner).clear();
 }
+
+#[cfg(test)]
+mod look_tag_tests {
+    use super::*;
+
+    /// The Android app keys cached scan pages by a look tag (`ScanFilters.portableRecipe`). A
+    /// look's network file that changes without its tag changing leaves old pages showing the
+    /// old look (#1116). When this fails: bump the tag in `ScanFilters.java`, then pin the new
+    /// hash and tag here together.
+    const LOOK_TAGS: &[(&str, &str, &str)] = &[
+        (PRO_GRID, "8155e2dde1e247fd211b2f17eabf1cb28450da369e06b261e67cb26d60093ac0", "|pdfcraft-pro-scan-net-v2"),
+        (PRO_EDGE, "f9658bc2bcc3e2fc71fc302e47128f171dbcd46278d16cb125ce6e3c01387b89", "|pdfcraft-pro-scan-net-v2"),
+        (COLOR_GRID, "bc747e66363537219e739bd77423e305e7465c8564080918bd347a5c23bd42ff", "|pdfcraft-color-boost-net-v1"),
+    ];
+
+    const SCAN_FILTERS: &str = include_str!(
+        "../../android/app/src/main/java/io/github/artcraftandroid/pdfcraft/scanner/ScanFilters.java"
+    );
+
+    #[test]
+    fn a_look_network_changes_only_with_its_cache_tag() {
+        for (id, sha, tag) in LOOK_TAGS {
+            let spec = MODELS.iter().find(|m| m.id == *id).expect("look model listed");
+            assert_eq!(
+                spec.sha256, *sha,
+                "{id} changed: bump its look tag {tag} in ScanFilters.java and pin both here (#1116)"
+            );
+            assert!(
+                SCAN_FILTERS.contains(&format!("\"{tag}\"")),
+                "ScanFilters.java no longer returns {tag}: pin the new tag here (#1116)"
+            );
+        }
+    }
+}
