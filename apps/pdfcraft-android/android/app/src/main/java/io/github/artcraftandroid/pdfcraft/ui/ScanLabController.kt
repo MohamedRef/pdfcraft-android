@@ -99,6 +99,7 @@ internal class ScanLabController(private val vm: AppViewModel) {
                                 taken (capture: which camera, still size, exposure, light, focus, time); with the
                                 detectors' report on, what they saw (inspect: moire, fingers, glare, stains)
               page-NN.out.jpg   the page as the app made it (.png for black and white); saved scans only
+            shadows-* folders contain only page-01.json with the Remove Shadows settings and affected pixel count.
             diagnostics.txt     the diagnostics log at the time of sharing
 
             These files contain the scanned documents.

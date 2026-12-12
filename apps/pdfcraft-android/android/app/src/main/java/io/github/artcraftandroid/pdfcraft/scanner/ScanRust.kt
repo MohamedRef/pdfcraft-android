@@ -139,7 +139,7 @@ internal object ScanRust {
                 pack(pixels, rgb, 0)
                 val options = requireNotNull(lab)
                 val found = io.github.artcraftandroid.pdfcraft.core.scanGalleryCorners(
-                    rgb, w.toUInt(), h.toUInt(), options.secondFinder, options.fitStillEdges)
+                    rgb, w.toUInt(), h.toUInt(), options.secondFinder, options.fitStillEdges, options.fastStillEdges)
                 second = found.second
                 fitted = found.fitted
                 recovered = found.recovered
@@ -153,7 +153,7 @@ internal object ScanRust {
                     "still_corner_model", "found" to (corners != null), "second_finder" to (corners != null && second),
                     "inner_sheet" to (corners != null && recovered),
                     "extra_views" to extraViews, "chosen_view" to if (corners == null) "none" else chosenView,
-                    "fit_still_edges" to lab.fitStillEdges, "edges_fitted" to (corners != null && fitted),
+                    "fast_still_edges" to lab.fastStillEdges, "fit_still_edges" to lab.fitStillEdges, "edges_fitted" to (corners != null && fitted),
                     "ms" to (android.os.SystemClock.elapsedRealtime() - start))
                 if (lab.keep && source != null) runCatching {
                     StillCornerFacts.keep(context, source, lab, corners, second, fitted, recovered, extraViews, chosenView)
@@ -198,23 +198,27 @@ internal object ScanRust {
     }
 
     /** Remove Shadows; [softWhite]: a softer white where the page was lit (#1114). A full page's decisions go to the log. */
-    @JvmStatic fun applyRemoveShadows(bitmap: Bitmap, softWhite: Boolean) {
+    @JvmStatic fun applyRemoveShadows(bitmap: Bitmap, softWhite: Boolean, speckles: Boolean): Long {
         val started = android.os.SystemClock.uptimeMillis()
         var deep = 0f
         var whiteLit = 0f
+        var reduced = 0L
         transform(bitmap) { rgb ->
-            val result = io.github.artcraftandroid.pdfcraft.core.scanRemoveShadowsRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), softWhite)
+            val result = io.github.artcraftandroid.pdfcraft.core.scanRemoveShadowsRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), softWhite, speckles)
             deep = result.deep
             whiteLit = result.whiteLit
+            reduced = result.speckles.toLong()
             result.rgb
         }
         // thumbnails of the filter strip are not logged
         if (minOf(bitmap.width, bitmap.height) >= 600) {
             io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Scan, "remove_shadows",
                 "width" to bitmap.width, "height" to bitmap.height, "soft_white" to softWhite,
+                "shadows_speckles" to speckles, "speckles_reduced" to reduced,
                 "white_lit_pct" to Math.round(whiteLit * 100f), "deep_pct" to Math.round(deep * 1000f) / 10f,
                 "ms" to android.os.SystemClock.uptimeMillis() - started)
         }
+        return reduced
     }
 
     /** True once this process has unpacked the bundled models and told Rust where they are. */

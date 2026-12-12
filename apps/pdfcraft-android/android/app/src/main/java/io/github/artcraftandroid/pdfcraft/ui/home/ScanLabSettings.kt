@@ -67,6 +67,9 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_second_finder, o.secondFinder) { lab.update(o.copy(secondFinder = it)) }
     val stillEdgesLabel = if (o.secondFinder) R.string.scan_lab_fit_still_edges else R.string.scan_lab_adjust_still_corners
     Sw(stillEdgesLabel, o.fitStillEdges) { lab.update(o.copy(fitStillEdges = it)) }
+    if (o.fitStillEdges && o.secondFinder) {
+        Sw(R.string.scan_lab_fast_still_edges, o.fastStillEdges) { lab.update(o.copy(fastStillEdges = it)) }
+    }
 
     SettingsHeader(stringResource(R.string.scan_lab_group_borders))
     Sw(R.string.scan_lab_book_gutter, o.bookGutter) { lab.update(o.copy(bookGutter = it)) }
@@ -79,6 +82,7 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_remove_fingers, o.removeFingers) { lab.update(o.copy(removeFingers = it)) }
     // Remove Shadows: a softer white where the page was lit, so thin print reads (#1114)
     Sw(R.string.scan_lab_shadows_soft_white, o.shadowsSoftWhite) { lab.update(o.copy(shadowsSoftWhite = it)) }
+    Sw(R.string.scan_lab_shadows_speckles, o.shadowsSpeckles) { lab.update(o.copy(shadowsSpeckles = it)) }
     // Pro Scan's last step: white paper, darker print (#1041)
     Sw(R.string.scan_lab_pro_scan_finish, o.proScanCrisp) { lab.update(o.copy(proScanCrisp = it)) }
     // Pro Scan's finish sharpens text edges first (#1052)

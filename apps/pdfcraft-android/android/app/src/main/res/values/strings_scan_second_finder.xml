@@ -4,4 +4,5 @@
     <string name="scan_lab_second_finder">A second page finder when the first is unsure</string>
     <string name="scan_lab_fit_still_edges">Check for smaller sheets and adjust corners in still photos</string>
     <string name="scan_lab_adjust_still_corners">Adjust corners in still photos</string>
+    <string name="scan_lab_fast_still_edges">Use fewer passes for difficult still photos (experimental)</string>
 </resources>

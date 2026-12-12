@@ -350,3 +350,11 @@ quarter turn. Check `extra_views`, `chosen_view`, `inner_sheet` and `edges_fitte
 `still_corner_model` event. With the second finder off there must be zero extra views.
 The first proposal may still win after several unsuccessful checks. When keeping test scans
 the page file also records the proposal before trim. Disable keeping for normal use.
+
+## Fewer still-photo passes and colour speckles
+
+Under Scanner testing, leave both experiments off to reproduce the existing settings.
+
+1. Enable the second finder and still-photo adjustment. Turn on **Use fewer passes for difficult still photos (experimental)** and import the same oblique, clipped and distant pages. Compare `extra_views`, `chosen_view` and all four corners before moving handles. Fewer passes can change which sheet wins. Switching either prerequisite off hides the switch and disables the extra search.
+2. Turn on **Remove Shadows: reduce color speckles in dark areas (experimental)**. Compare the same dark page with the switch off and on, keeping the softer white switch fixed. Check isolated coloured dots, marks in pencil, stamps and photographs. Check that a fresh render uses the new setting. Review `speckles_reduced` on a full page. A count of zero is valid.
+3. With test storage explicitly enabled, inspect the options in the saved corner record. A qualifying Remove Shadows render also writes a small decision record without another photo. Disable keeping and both experiments after the test.

@@ -16,6 +16,7 @@ internal object StillCornerFacts {
             .put("inner_sheet", corners != null && recovered)
             .put("extra_views", extraViews).put("chosen_view", if (corners == null) "none" else chosenView)
             .put("found", corners != null).put("second_finder", corners != null && second)
+            .put("fast_still_edges", lab.fastStillEdges)
             .put("fit_still_edges", lab.fitStillEdges).put("edges_fitted", corners != null && fitted)
             .put("corners", JSONArray(corners?.map { it.toDouble() }.orEmpty()))
 

@@ -2,4 +2,5 @@
 <resources>
     <!-- Scanner testing (#1114): Remove Shadows keeps a softer white where the page was lit -->
     <string name="scan_lab_shadows_soft_white">إزالة الظلال: بياض أخف حيث كانت الصفحة مضاءة</string>
+    <string name="scan_lab_shadows_speckles">إزالة الظلال: تقليل النقط الملونة في المناطق الداكنة (تجريبي)</string>
 </resources>

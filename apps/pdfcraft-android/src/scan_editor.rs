@@ -75,7 +75,7 @@ pub struct GalleryCorners {
 /// (#1055). With `fit_edges`, check for an interior sheet and verify its edges in the thumbnail.
 /// An unavailable model or an inconclusive result has no proposal.
 #[uniffi::export]
-pub fn scan_gallery_corners(rgb: Vec<u8>, width: u32, height: u32, second_finder: bool, fit_edges: bool) -> GalleryCorners {
+pub fn scan_gallery_corners(rgb: Vec<u8>, width: u32, height: u32, second_finder: bool, fit_edges: bool, fast: bool) -> GalleryCorners {
     use pdfcraft_scan::detect::{CornerRule, Finder, LookOrder, QuadSource, detect_full};
     let none = GalleryCorners { points: Vec::new(), second: false, fitted: false, recovered: false, extra_views: 0, chosen_view: "none".into() };
     if width.min(height) < 16 || width.max(height) > 350 || rgb.len() != width as usize * height as usize * 3 {
@@ -83,8 +83,11 @@ pub fn scan_gallery_corners(rgb: Vec<u8>, width: u32, height: u32, second_finder
     }
     let photo = pdfcraft_scan::Photo { width, height, rgb };
     let found = detect_full(&photo, Finder::Network, CornerRule::default(), LookOrder::Fixed, second_finder);
-    let checked =
-        if fit_edges { pdfcraft_scan::still::verify(&photo, &found, second_finder) } else { pdfcraft_scan::still::Proposal::initial(found.quad) };
+    let checked = if fit_edges {
+        pdfcraft_scan::still::verify_with(&photo, &found, second_finder, fast)
+    } else {
+        pdfcraft_scan::still::Proposal::initial(found.quad)
+    };
     let Some(quad) = checked.quad else { return GalleryCorners { extra_views: checked.extra_views, ..none } };
     GalleryCorners {
         points: quad.to_shares(width, height).to_vec(),
@@ -104,15 +107,25 @@ pub struct RemoveShadowsPixels {
     pub deep: f32,
     /// The paper's share of its level that came out white where the page was lit.
     pub white_lit: f32,
+    /// Number of lifted pixels with an isolated tint reduced.
+    pub speckles: u32,
 }
 
-/// Remove Shadows with Scanner testing's switch: `soft_white` off makes paper white from 75 % of
-/// its level all over the page, as before #1114.
+/// Turning off `soft_white` restores the paper threshold from before #1114.
+/// `reduce_speckles` optionally corrects isolated tints after rendering.
 #[uniffi::export]
-pub fn scan_remove_shadows_rgb(rgb: Vec<u8>, width: u32, height: u32, soft_white: bool) -> Result<RemoveShadowsPixels, MobileError> {
+pub fn scan_remove_shadows_rgb(
+    rgb: Vec<u8>,
+    width: u32,
+    height: u32,
+    soft_white: bool,
+    reduce_speckles: bool,
+) -> Result<RemoveShadowsPixels, MobileError> {
     let (w, h) = (width as usize, height as usize);
-    let (rgb, done) = pdfcraft_scan::remove_shadows::render_with(&rgb, w, h, soft_white).ok_or_else(|| MobileError::Command("invalid scan image size".into()))?;
-    Ok(RemoveShadowsPixels { rgb, deep: done.deep, white_lit: done.white_lit })
+    let (mut out, done) =
+        pdfcraft_scan::remove_shadows::render_with(&rgb, w, h, soft_white).ok_or_else(|| MobileError::Command("invalid scan image size".into()))?;
+    let changed = if reduce_speckles { pdfcraft_scan::shadow_speckles::suppress(&rgb, &mut out, w, h) } else { 0 };
+    Ok(RemoveShadowsPixels { rgb: out, deep: done.deep, white_lit: done.white_lit, speckles: changed as u32 })
 }
 
 #[uniffi::export]
@@ -307,7 +320,30 @@ pub fn scan_encode_trim_jpeg(rgb: Vec<u8>, width: u32, height: u32, geometry: Ve
 
 #[cfg(test)]
 mod gallery_tests {
-    use super::scan_gallery_corners;
+    use super::{scan_gallery_corners, scan_remove_shadows_rgb};
+
+    #[test]
+    fn shadow_correction_is_opt_in_and_reports_the_pixel_count() {
+        let (w, h) = (160, 120);
+        let mut rgb = vec![0; w * h * 3];
+        for (i, pixel) in rgb.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+            let x = i % w;
+            let grey = (40 + x * 200 / w) as u8;
+            *pixel = if x < 30 && i % 17 == 0 { [grey, grey - 18, grey - 8] } else { [grey; 3] };
+        }
+        for soft_white in [true, false] {
+            let (expected, report) = pdfcraft_scan::remove_shadows::render_with(&rgb, w, h, soft_white).unwrap();
+            let original = scan_remove_shadows_rgb(rgb.clone(), w as u32, h as u32, soft_white, false).unwrap();
+            assert_eq!(original.rgb, expected);
+            assert_eq!((original.deep, original.white_lit, original.speckles), (report.deep, report.white_lit, 0));
+            let corrected = scan_remove_shadows_rgb(rgb.clone(), w as u32, h as u32, soft_white, true).unwrap();
+            let before = expected.as_chunks::<3>().0;
+            let after = corrected.rgb.as_chunks::<3>().0;
+            let changed = before.iter().zip(after).filter(|(a, b)| a != b).count();
+            assert!(changed > 0);
+            assert_eq!(corrected.speckles as usize, changed);
+        }
+    }
 
     #[test]
     fn gallery_corners_use_the_bundled_model_on_a_printed_sheet() {
@@ -320,18 +356,25 @@ mod gallery_tests {
                 rgb.extend(if text { [40, 40, 40] } else if page { [242, 242, 238] } else { [63, 94, 108] });
             }
         }
-        let original = scan_gallery_corners(rgb.clone(), w as u32, h as u32, true, false);
+        let original = scan_gallery_corners(rgb.clone(), w as u32, h as u32, true, false, false);
         assert!(!original.fitted && !original.recovered);
         assert_eq!(original.extra_views, 0);
         assert_eq!(original.chosen_view, "initial");
-        let updated = scan_gallery_corners(rgb.clone(), w as u32, h as u32, true, true);
+        // A saved fast-pass preference must have no effect while either parent switch is off.
+        let no_fit = scan_gallery_corners(rgb.clone(), w as u32, h as u32, true, false, true);
+        assert_eq!(no_fit.points, original.points);
+        assert_eq!(no_fit.extra_views, 0);
+        let no_second = scan_gallery_corners(rgb.clone(), w as u32, h as u32, false, true, true);
+        assert_eq!(no_second.extra_views, 0);
+        let updated = scan_gallery_corners(rgb.clone(), w as u32, h as u32, true, true, false);
         assert!(updated.fitted);
         let q = updated.points;
-        assert_eq!(scan_gallery_corners(rgb, w as u32, h as u32, false, true).points, q, "a sure first finder is not asked again");
+        assert_eq!(no_second.points, q);
+        assert_eq!(scan_gallery_corners(rgb, w as u32, h as u32, false, true, false).points, q, "a sure first finder is not asked again");
         let truth = [74. / 320., 18. / 200., 246. / 320., 18. / 200., 246. / 320., 185. / 200., 74. / 320., 185. / 200.];
         assert_eq!(q.len(), 8);
         assert!(q.iter().zip(truth).all(|(actual, expected)| (actual - expected).abs() < 0.025), "{q:?}");
-        assert!(scan_gallery_corners(Vec::new(), 320, 200, true, true).points.is_empty());
+        assert!(scan_gallery_corners(Vec::new(), 320, 200, true, true, false).points.is_empty());
     }
 }
 

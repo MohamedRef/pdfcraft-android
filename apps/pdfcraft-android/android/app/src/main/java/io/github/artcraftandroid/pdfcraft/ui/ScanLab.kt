@@ -30,6 +30,8 @@ internal data class ScanLab(
     val secondFinder: Boolean = true,
     /** Refine supported edges in still photos. Searching for smaller sheets also requires the second finder. */
     val fitStillEdges: Boolean = true,
+    /** Stop after matching still-photo outlines or skip redundant views. */
+    val fastStillEdges: Boolean = false,
     /** Markup's eraser offers "Continue lines and patterns" (#506), the patch fill. Off until judged on real pages. */
     val markupPatch: Boolean = false,
     /** The filter strip offers Remove Watermark (#1043). Off: hidden, except on a page that already uses it. */
@@ -62,6 +64,8 @@ internal data class ScanLab(
     val galleryPicker: Boolean = true,
     /** Remove Shadows makes paper white from 90 % of its level where the page was lit, 75 % in a deep shadow (#1114). Off: 75 % all over, as before. */
     val shadowsSoftWhite: Boolean = true,
+    /** Reduce isolated colour noise only in strongly lifted shadow pixels. */
+    val shadowsSpeckles: Boolean = false,
     /** The document grid makes again, in order, every page whose tile is not its latest result each time it opens (#1123). Off: only tiles on screen, as they are drawn. */
     val gridRemake: Boolean = true,
 ) {
@@ -71,7 +75,7 @@ internal data class ScanLab(
         "book_ready_net" to bookReadyNet,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds,
         "edit_from_viewer" to editFromViewer, "sheet_check" to sheetCheck, "second_finder" to secondFinder,
-        "fit_still_edges" to fitStillEdges, "markup_patch" to markupPatch,
+        "fit_still_edges" to fitStillEdges, "fast_still_edges" to fastStillEdges, "markup_patch" to markupPatch,
         "remove_watermark" to removeWatermark,
         "shared_to_document" to sharedToDocument, "pro_scan_finish" to proScanCrisp,
         "pro_scan_sharp" to proScanSharp,
@@ -84,6 +88,7 @@ internal data class ScanLab(
         "screen_motion" to screenMotion,
         "gallery_picker" to galleryPicker,
         "shadows_soft_white" to shadowsSoftWhite,
+        "shadows_speckles" to shadowsSpeckles,
         "grid_remake" to gridRemake,
     )
 
@@ -96,7 +101,7 @@ internal data class ScanLab(
         "book_ready_net" to bookReadyNet,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds,
         "edit_viewer" to editFromViewer, "sheet_check" to sheetCheck, "second_finder" to secondFinder,
-        "fit_still_edges" to fitStillEdges, "markup_patch" to markupPatch,
+        "fit_still_edges" to fitStillEdges, "fast_still_edges" to fastStillEdges, "markup_patch" to markupPatch,
         "remove_watermark" to removeWatermark,
         "shared_to_document" to sharedToDocument, "pro_scan_finish" to proScanCrisp,
         "pro_scan_sharp" to proScanSharp,
@@ -109,6 +114,7 @@ internal data class ScanLab(
         "screen_motion" to screenMotion,
         "gallery_picker" to galleryPicker,
         "shadows_soft_white" to shadowsSoftWhite,
+        "shadows_speckles" to shadowsSpeckles,
         "grid_remake" to gridRemake,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
@@ -135,6 +141,7 @@ internal data class ScanLab(
                 sheetCheck = on("sheet_check", default.sheetCheck),
                 secondFinder = on("second_finder", default.secondFinder),
                 fitStillEdges = on("fit_still_edges", default.fitStillEdges),
+                fastStillEdges = on("fast_still_edges", default.fastStillEdges),
                 markupPatch = on("markup_patch", default.markupPatch),
                 removeWatermark = on("remove_watermark", default.removeWatermark),
                 markupWatermark = on("markup_watermark", default.markupWatermark),
@@ -151,6 +158,7 @@ internal data class ScanLab(
                 screenMotion = on("screen_motion", default.screenMotion),
                 galleryPicker = on("gallery_picker", default.galleryPicker),
                 shadowsSoftWhite = on("shadows_soft_white", default.shadowsSoftWhite),
+                shadowsSpeckles = on("shadows_speckles", default.shadowsSpeckles),
                 gridRemake = on("grid_remake", default.gridRemake),
             )
         }

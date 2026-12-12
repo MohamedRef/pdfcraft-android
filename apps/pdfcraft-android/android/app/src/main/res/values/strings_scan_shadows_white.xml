@@ -2,4 +2,5 @@
 <resources>
     <!-- Scanner testing (#1114): Remove Shadows keeps a softer white where the page was lit -->
     <string name="scan_lab_shadows_soft_white">Remove Shadows: a softer white where the page was lit</string>
+    <string name="scan_lab_shadows_speckles">Remove Shadows: reduce color speckles in dark areas (experimental)</string>
 </resources>
