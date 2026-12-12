@@ -465,11 +465,31 @@ final class DocumentSurface {
       return;
     }
     int previewPixels = previewPixels(list, true);
-    tokens = new String[pages.size()];
-    for (int i = 0; i < pages.size(); i++) tokens[i] = token(pages.get(i), previewPixels);
+    String[] wanted = gridTokens(previewPixels);
+    BitSet all = new BitSet(wanted.length);
+    all.set(0, wanted.length);
+    queueTiles(wanted, previewPixels, all);
+  }
+
+  private String[] gridTokens(int previewPixels) {
+    String[] wanted = new String[pages.size()];
+    for (int i = 0; i < pages.size(); i++) wanted[i] = token(pages.get(i), previewPixels);
+    return wanted;
+  }
+
+  // Keep the full denominator for progress, but do not decode disk hits into memory off screen.
+  private void queueTiles(String[] wanted, int previewPixels, BitSet pending) {
+    tokens = wanted;
     gridStarted = android.os.SystemClock.uptimeMillis();
-    for (int i = 0; i < pages.size(); i++) makeTile(pages.get(i), tokens[i], previewPixels, gridStarted);
+    for (int i = pending.nextSetBit(0); i >= 0; i = pending.nextSetBit(i + 1))
+      makeTile(pages.get(i), tokens[i], previewPixels, gridStarted);
     showProgress();
+  }
+
+  static BitSet pendingTiles(String[] wanted, java.util.function.Predicate<String> settled) {
+    BitSet pending = new BitSet(wanted.length);
+    for (int i = 0; i < wanted.length; i++) if (!settled.test(wanted[i])) pending.set(i);
+    return pending;
   }
 
   /**
@@ -485,27 +505,29 @@ final class DocumentSurface {
       return;
     }
     int previewPixels = previewPixels(list, true);
-    String[] wanted = new String[pages.size()];
-    for (int i = 0; i < pages.size(); i++) wanted[i] = token(pages.get(i), previewPixels);
+    String[] wanted = gridTokens(previewPixels);
     a.drafts.execute(() -> {
-      int changed = 0;
-      for (String t : wanted) {
-        boolean failed;
+      BitSet pending = pendingTiles(wanted, t -> {
         synchronized (a.tilesMade) {
-          failed = a.tilesFailed.contains(t);
+          if (a.tilesFailed.contains(t)) return true;
         }
-        if (failed || a.tiles.get(t) != null || TileCache.has(a, t)) {
-          synchronized (a.tilesMade) {
-            a.tilesMade.add(t);
-          }
-        } else changed++;
-      }
-      if (changed == 0) return;
-      int count = changed;
+        if (a.tiles.get(t) == null && !TileCache.has(a, t)) return false;
+        synchronized (a.tilesMade) {
+          a.tilesMade.add(t);
+        }
+        return true;
+      });
+      if (pending.isEmpty()) return;
       a.handler.post(() -> {
         if (a.docSurface != DocumentSurface.this) return;
-        ScanTileFacts.remade(count, wanted.length);
-        makeEveryPage();
+        // The off-thread check used positions. A reorder, edit or resize needs a fresh snapshot.
+        if (list.getWidth() == 0 || previewPixels != previewPixels(list, true)
+            || !Arrays.equals(wanted, gridTokens(previewPixels))) {
+          remakeChangedPages();
+          return;
+        }
+        ScanTileFacts.remade(pending.cardinality(), wanted.length);
+        queueTiles(wanted, previewPixels, pending);
       });
     });
   }

@@ -262,13 +262,13 @@ jobs:
   # and the experimental 32-bit armeabi-v7a one (#1090). publish-release takes both.
   signed-apk:
     name: Signed APK (${{ matrix.abi }})
-    # One-time owner-approved 2026.12.12 (2026120122) release on the exact squash-merge commit.
+    # One-time owner-approved 2026.12.13 (2026120132) release on the exact squash-merge commit.
     # Keep manual dispatch for all other batches; normal main pushes never sign.
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, 'chore(release): publish 2026.12.12 (2026120122)')))
+      startsWith(github.event.head_commit.message, 'chore(release): publish 2026.12.13 (2026120132)')))
     needs: [repo-checks, rust-tests, rust-scan, rust-checks, android-tests]
     strategy:
       fail-fast: false
@@ -297,9 +297,9 @@ jobs:
         run: |
           set -euo pipefail
           prop=apps/pdfcraft-android/android/gradle.properties
-          grep -Fxq 'pdfcraft.version=2026.12.12' "$prop"
-          grep -Fxq 'pdfcraft.versionCode=202612012' "$prop"
-          echo 'Exact approved 2026.12.12 (2026120122) release properties verified.' >> "$GITHUB_STEP_SUMMARY"
+          grep -Fxq 'pdfcraft.version=2026.12.13' "$prop"
+          grep -Fxq 'pdfcraft.versionCode=202612013' "$prop"
+          echo 'Exact approved 2026.12.13 (2026120132) release properties verified.' >> "$GITHUB_STEP_SUMMARY"
       - name: Refuse to re-sign a version that is already tagged
         if: github.event_name == 'push'
         run: |
@@ -438,7 +438,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, 'chore(release): publish 2026.12.12 (2026120122)')))
+      startsWith(github.event.head_commit.message, 'chore(release): publish 2026.12.13 (2026120132)')))
     needs: [signed-apk]
     concurrency:
       # One signed publication at a time across runs; never cancel one in progress.
@@ -531,7 +531,7 @@ jobs:
             } >> "$notes_file"
           fi
           # The title uses the app family's calendar label (Batna, Steps, Kabar). Since 2026.11.32 the
-          # version itself is that label, so tag, APK, title and the app's versionName all match.
+          # version itself is that label. Append the verified ARM64 manifest build for readers.
           release_label="$(awk -F= '$1=="pdfcraft.releaseLabel" {print $2; exit}' apps/pdfcraft-android/android/gradle.properties)"
           if ! [[ "$release_label" =~ ^[0-9]{4}\.(0?[1-9]|1[0-2])\.[1-9][0-9]*$ ]]; then
             echo "::error::pdfcraft.releaseLabel must use YYYY.MM.sequence"
@@ -541,7 +541,7 @@ jobs:
             echo "::error::pdfcraft.releaseLabel ($release_label) must equal the calendar version ($version)"
             exit 1
           fi
-          release_title="PdfCraft $release_label"
+          release_title="PdfCraft $release_label ($build)"
           # The channel is not in a calendar version: pdfcraft.channel (beta unless stable) sets the flag.
           channel="$(awk -F= '$1=="pdfcraft.channel" {print $2; exit}' apps/pdfcraft-android/android/gradle.properties)"
           # Tag creation is deliberately last: a failed notes/signing gate leaves no release tag.
