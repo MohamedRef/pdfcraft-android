@@ -221,10 +221,26 @@ internal object ScanRust {
         return runCatching { ask() }.getOrDefault(false)
     }
 
-    /** The portable Pro Scan; [shadowGrey]: shadowed paper loses its colour noise (#1054). */
-    @JvmStatic fun applyProScan(bitmap: Bitmap, removeFingers: Boolean, shadowGrey: Boolean) {
+    /**
+     * Pro Scan; [shadowGrey]: shadowed paper loses its colour noise on the fitted route (#1054);
+     * [printedFills] and [flashGlare]: the network route's light step keeps printed fills and takes a
+     * flash's glare away (#1112). A full page's light-step decisions go to the log.
+     */
+    @JvmStatic fun applyProScan(bitmap: Bitmap, removeFingers: Boolean, shadowGrey: Boolean, printedFills: Boolean, flashGlare: Boolean) {
+        val started = android.os.SystemClock.uptimeMillis()
+        var found: io.github.artcraftandroid.pdfcraft.core.ProScanPixels? = null
         transform(bitmap) { rgb ->
-            io.github.artcraftandroid.pdfcraft.core.scanProScanRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), removeFingers, shadowGrey)
+            io.github.artcraftandroid.pdfcraft.core.scanProScanRgb(rgb, bitmap.width.toUInt(), bitmap.height.toUInt(), removeFingers, shadowGrey, printedFills, flashGlare)
+                .also { found = it }.rgb
+        }
+        // thumbnails of the filter strip are not logged
+        val light = found ?: return
+        if (minOf(bitmap.width, bitmap.height) >= 600) {
+            io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Scan, "pro_scan_light",
+                "width" to bitmap.width, "height" to bitmap.height, "network" to light.network,
+                "printed_fills" to printedFills, "fills_pct" to Math.round(light.fills * 1000f) / 10f,
+                "flash_glare" to flashGlare, "flash_pct" to Math.round(light.flash * 1000f) / 10f, "glare_taken" to light.glareTaken,
+                "ms" to android.os.SystemClock.uptimeMillis() - started)
         }
     }
 

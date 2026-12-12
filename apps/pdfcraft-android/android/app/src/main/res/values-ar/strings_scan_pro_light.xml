@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Scanner testing (#1112): Pro Scan's light step keeps printed grey fills and takes a flash's glare away -->
+    <string name="scan_lab_pro_scan_fills">المسح الاحترافي: التظليل الرمادي المطبوع يبقى رماديًا</string>
+    <string name="scan_lab_pro_scan_glare">المسح الاحترافي: إزالة لمعة الفلاش</string>
+</resources>
