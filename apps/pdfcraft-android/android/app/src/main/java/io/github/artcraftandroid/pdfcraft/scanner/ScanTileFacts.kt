@@ -22,6 +22,10 @@ internal object ScanTileFacts {
     @JvmStatic
     fun gridReady(pages: Int, ms: Long) = Diag.event(DiagArea.Scan, "grid_ready", "pages" to pages, "ms" to ms)
 
+    /** #1123: the grid found [pages] of [total] tiles not made for their latest result and makes them again. */
+    @JvmStatic
+    fun remade(pages: Int, total: Int) = Diag.event(DiagArea.Scan, "tiles_remade", "pages" to pages, "total" to total)
+
     @JvmStatic
     fun failed(failure: Throwable) =
         Diag.event(DiagArea.Scan, "tile_failed", "error" to failure.javaClass.simpleName)

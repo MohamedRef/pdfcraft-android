@@ -207,7 +207,7 @@ final class DocumentSurface {
     if (multi && (a.makeAllTiles || stillMaking)) {
       a.makeAllTiles = false;
       list.post(this::makeEveryPage);
-    }
+    } else if (multi) list.post(this::remakeChangedPages);
     list.setAdapter(
         new BaseAdapter() {
           public int getCount() {
@@ -429,10 +429,23 @@ final class DocumentSurface {
   }
 
   String token(Store.Page p, int previewPixels) {
-    // everything that changes the made page, so an edited page (crop, turn, markup) gets a new tile;
-    // not its place, so a moved page keeps its tile (#1057)
-    return p.file + ":" + p.filter + ":" + ProScanOptions.forFilter(p.filter, p.lookOptions) + ":" + p.brightness + ":" + p.contrast + ":" + p.sharpness + ":" + previewPixels
-        + ":" + p.corners + ":" + p.turns + ":" + p.curvedCrop + ":" + (p.ink == null ? 0 : p.ink.hashCode()) + ProScanFinishOption.recipe(a);
+    return tileToken(p, previewPixels, ProScanFinishOption.recipe(a) + ScanFilters.portableRecipe(a, p.filter), CurvedPage.recipe());
+  }
+
+  /** Bump when a tile made before must be made again even though its page did not change. */
+  static final String TILE_VERSION = "tile-v2";
+
+  /**
+   * Everything that changes the made page, so an edited page (crop, turn, markup) gets a new tile;
+   * not its place, so a moved page keeps its tile (#1057). It holds what the page masters' own keys
+   * hold too (#1123): the look's tag (a retrained Pro Scan or Remove Shadows, #1116), the curved
+   * page recipe and Batch render, so a page the editor makes again never keeps its old tile.
+   */
+  static String tileToken(Store.Page p, int previewPixels, String lookRecipe, String curveRecipe) {
+    boolean flatten = ProScanOptions.has(p.lookOptions, ProScanOptions.FLATTEN);
+    return TILE_VERSION + ":" + p.file + ":" + p.filter + ":" + ProScanOptions.forFilter(p.filter, p.lookOptions) + ":" + p.brightness + ":" + p.contrast + ":" + p.sharpness + ":" + previewPixels
+        + ":" + p.corners + ":" + p.turns + ":" + p.curvedCrop + ":" + p.batchRender + ":" + (p.ink == null ? 0 : p.ink.hashCode())
+        + ":" + RegularPageMaster.VERSION + ":" + ProScanPageCache.VERSION + lookRecipe + (flatten || p.curvedCrop ? curveRecipe : "");
   }
 
   /**
@@ -452,6 +465,40 @@ final class DocumentSurface {
     gridStarted = android.os.SystemClock.uptimeMillis();
     for (int i = 0; i < pages.size(); i++) makeTile(pages.get(i), tokens[i], previewPixels, gridStarted);
     showProgress();
+  }
+
+  /**
+   * #1123: coming back to the grid (from the page editor, or after an update changed a look), a
+   * page whose tile was not made for its latest result is made again, every such page in order and
+   * not only those on screen, each with its spinner and the progress line, and the new tile is kept.
+   * The check reads the disk off the main thread; when every tile is made nothing shows.
+   */
+  void remakeChangedPages() {
+    if (a.docSurface != this) return;
+    if (list.getWidth() == 0) {
+      list.postDelayed(this::remakeChangedPages, 50);
+      return;
+    }
+    int previewPixels = previewPixels(list, true);
+    String[] wanted = new String[pages.size()];
+    for (int i = 0; i < pages.size(); i++) wanted[i] = token(pages.get(i), previewPixels);
+    a.drafts.execute(() -> {
+      int changed = 0;
+      for (String t : wanted) {
+        if (a.tiles.get(t) != null || TileCache.has(a, t)) {
+          synchronized (a.tilesMade) {
+            a.tilesMade.add(t);
+          }
+        } else changed++;
+      }
+      if (changed == 0) return;
+      int count = changed;
+      a.handler.post(() -> {
+        if (a.docSurface != DocumentSurface.this) return;
+        ScanTileFacts.remade(count, wanted.length);
+        makeEveryPage();
+      });
+    });
   }
 
   /** "Processing pages 3/13" above the grid while pages are still being made; hidden when all are. */

@@ -15,7 +15,7 @@ import java.util.Comparator;
 /** Store the rectified source and enhanced master once; all view sizes derive from those masters. */
 final class ProScanPageCache {
     private static final long DISK_LIMIT = 500L * 1024 * 1024;
-    private static final String VERSION = "trim3000-prewarp-q3-trellis-pointer-size-fingers-even-v16-lookopts";
+    static final String VERSION = "trim3000-prewarp-q3-trellis-pointer-size-fingers-even-v16-lookopts";
     private ProScanPageCache() {}
 
     /** Every cut-out page, flattened or not, is made once and then only read (opening, Enhance, save, PDF). */
