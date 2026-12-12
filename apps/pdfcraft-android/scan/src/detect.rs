@@ -155,7 +155,7 @@ pub(crate) const CELLS: usize = 64;
 /// An unturned answer this sure is taken as it is.
 const ACCEPT: f32 = 0.5;
 /// Any answer this sure ends the search.
-const SURE: f32 = 0.7;
+pub(crate) const SURE: f32 = 0.7;
 /// A turned answer must be this much surer than the unturned one to replace it: with weak
 /// answers all round, a turned one is no better a guess.
 const MARGIN: f32 = 0.1;

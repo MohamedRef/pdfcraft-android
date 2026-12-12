@@ -28,6 +28,8 @@ internal data class ScanLab(
     val sheetCheck: Boolean = true,
     /** A still photo whose page the first page finder misses or is unsure of is shown to a second one (#1055). Off: the first finder only, as before. */
     val secondFinder: Boolean = true,
+    /** Check clipped outlines for a smaller sheet and refine well-supported edges in still photos. */
+    val fitStillEdges: Boolean = true,
     /** Markup's eraser offers "Continue lines and patterns" (#506), the patch fill. Off until judged on real pages. */
     val markupPatch: Boolean = false,
     /** The filter strip offers Remove Watermark (#1043). Off: hidden, except on a page that already uses it. */
@@ -68,7 +70,8 @@ internal data class ScanLab(
         "keep" to keep, "remove_fingers" to removeFingers, "book_gutter" to bookGutter,
         "book_ready_net" to bookReadyNet,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds,
-        "edit_from_viewer" to editFromViewer, "sheet_check" to sheetCheck, "second_finder" to secondFinder, "markup_patch" to markupPatch,
+        "edit_from_viewer" to editFromViewer, "sheet_check" to sheetCheck, "second_finder" to secondFinder,
+        "fit_still_edges" to fitStillEdges, "markup_patch" to markupPatch,
         "remove_watermark" to removeWatermark,
         "shared_to_document" to sharedToDocument, "pro_scan_finish" to proScanCrisp,
         "pro_scan_sharp" to proScanSharp,
@@ -92,7 +95,8 @@ internal data class ScanLab(
         "keep" to keep, "fingers" to removeFingers, "gutter" to bookGutter,
         "book_ready_net" to bookReadyNet,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds,
-        "edit_viewer" to editFromViewer, "sheet_check" to sheetCheck, "second_finder" to secondFinder, "markup_patch" to markupPatch,
+        "edit_viewer" to editFromViewer, "sheet_check" to sheetCheck, "second_finder" to secondFinder,
+        "fit_still_edges" to fitStillEdges, "markup_patch" to markupPatch,
         "remove_watermark" to removeWatermark,
         "shared_to_document" to sharedToDocument, "pro_scan_finish" to proScanCrisp,
         "pro_scan_sharp" to proScanSharp,
@@ -130,6 +134,7 @@ internal data class ScanLab(
                 editFromViewer = on("edit_viewer", default.editFromViewer),
                 sheetCheck = on("sheet_check", default.sheetCheck),
                 secondFinder = on("second_finder", default.secondFinder),
+                fitStillEdges = on("fit_still_edges", default.fitStillEdges),
                 markupPatch = on("markup_patch", default.markupPatch),
                 removeWatermark = on("remove_watermark", default.removeWatermark),
                 markupWatermark = on("markup_watermark", default.markupWatermark),

@@ -65,6 +65,7 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_sheet_check, o.sheetCheck) { lab.update(o.copy(sheetCheck = it)) }
     // a still photo the first page finder is unsure of goes to a second one (#1055)
     Sw(R.string.scan_lab_second_finder, o.secondFinder) { lab.update(o.copy(secondFinder = it)) }
+    Sw(R.string.scan_lab_fit_still_edges, o.fitStillEdges) { lab.update(o.copy(fitStillEdges = it)) }
 
     SettingsHeader(stringResource(R.string.scan_lab_group_borders))
     Sw(R.string.scan_lab_book_gutter, o.bookGutter) { lab.update(o.copy(bookGutter = it)) }

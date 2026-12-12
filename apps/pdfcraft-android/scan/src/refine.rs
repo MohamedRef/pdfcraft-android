@@ -546,3 +546,27 @@ pub fn refine(pyramid: &Pyramid, quad: &Quad, options: &RefineOptions) -> Refine
     }
     Refined { quad: refined, sides }
 }
+
+/// Refine a still-photo proposal on the same thumbnail used by the networks. In a close-up the
+/// frame itself may be the only visible boundary. Leave it alone, even if a printed rule inside
+/// the page makes a better line. A single weak or bent side keeps the entire original proposal.
+pub fn still_edges(photo: &crate::Photo, quad: Quad) -> Quad {
+    let (w, h) = (f64::from(photo.width), f64::from(photo.height));
+    let inside = |q: &Quad| q.0.iter().all(|&[x, y]| x >= 4.0 && y >= 4.0 && x <= w - 4.0 && y <= h - 4.0);
+    if !inside(&quad) || quad.side_lengths().iter().any(|&len| len < 32.0) {
+        return quad;
+    }
+    let pyramid = Pyramid::new(photo.luma());
+    let fit = refine(&pyramid, &quad, &RefineOptions::default());
+    if fit.sides.iter().any(|s| !s.refined || s.curved || s.inlier_ratio < 0.7) || !inside(&fit.quad) {
+        return quad;
+    }
+    // Restrict the fit to small corrections. A frame printed inside a sheet or a shadow on the
+    // desk can be straighter than the paper but must not replace it.
+    let ratio = fit.quad.area() / quad.area();
+    let far = quad.0.iter().zip(fit.quad.0).any(|(p, q)| (q[0] - p[0]).hypot(q[1] - p[1]) > 4.0);
+    if far || !(0.94..=1.06).contains(&ratio) {
+        return quad;
+    }
+    fit.quad
+}

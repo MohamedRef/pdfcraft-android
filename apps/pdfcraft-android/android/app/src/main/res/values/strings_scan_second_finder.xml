@@ -2,4 +2,5 @@
 <resources>
     <!-- Scanner testing (#1055): a second network looks for the page in a still photo -->
     <string name="scan_lab_second_finder">A second page finder when the first is unsure</string>
+    <string name="scan_lab_fit_still_edges">Check for smaller sheets and adjust corners in still photos</string>
 </resources>

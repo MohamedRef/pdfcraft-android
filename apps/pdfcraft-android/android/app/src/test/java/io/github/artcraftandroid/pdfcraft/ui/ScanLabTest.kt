@@ -51,6 +51,15 @@ class ScanLabTest {
     }
 
     @Test
+    fun stillEdgeFitDefaultsOnAndIsIndependentOfTheSecondFinder() {
+        assertTrue(ScanLab.decode("second_finder=0").fitStillEdges)
+        val off = ScanLab(fitStillEdges = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("fit_still_edges"))
+        assertTrue(off.json().getBoolean("second_finder"))
+    }
+
+    @Test
     fun theSecondFinderIsOnUnlessSwitchedOff() {
         assertTrue(ScanLab().secondFinder)
         assertTrue(ScanLab.decode("keep=1;sheet_check=0").secondFinder)
