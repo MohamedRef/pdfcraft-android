@@ -14,13 +14,17 @@ AutoName: PdfCraft Custom
 
 RepoType: git
 Repo: https://github.com/MohamedRef/pdfcraft-android.git
-Binaries: https://github.com/MohamedRef/pdfcraft-android/releases/download/v%v/pdfcraft-android-%v.apk
+Binaries: 
+  https://github.com/MohamedRef/pdfcraft-android/releases/download/v%v/pdfcraft-android-%v.apk
 
 Builds:
   - versionName: 2026.12.12
     versionCode: 2026120122
     commit: v2026.12.12
     subdir: apps/pdfcraft-android/android/app
+    sudo:
+      - apt-get update
+      - apt-get install -y build-essential
     gradle:
       - yes
     srclibs:
@@ -48,6 +52,7 @@ AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v\d+\.\d+\.\d+$
 VercodeOperation:
   - '%c * 10 + 2'
-UpdateCheckData: apps/pdfcraft-android/android/gradle.properties|pdfcraft\.versionCode=(\d+)|.|pdfcraft\.version=(.+)
+UpdateCheckData: 
+  apps/pdfcraft-android/android/gradle.properties|pdfcraft\.versionCode=(\d+)|.|pdfcraft\.version=(.+)
 CurrentVersion: 2026.12.12
 CurrentVersionCode: 2026120122
