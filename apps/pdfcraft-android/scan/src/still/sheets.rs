@@ -4,17 +4,28 @@ use crate::{Photo, Quad};
 
 /// Keep printed illustrations and charts in place. White paper filling the
 /// border, or a large amount of near-white stock, is common on close-up scans.
-fn colour_samples(photo: &Photo) -> Option<(usize, usize)> {
+fn colour_samples(photo: &Photo) -> Option<(usize, usize, bool)> {
     let (w, h) = (photo.width as usize, photo.height as usize);
     let (mut pale, mut ink, mut border, mut white, mut count) = (0, 0, 0, 0, 0);
+    let (mut strokes, mut edge) = (0usize, 0usize);
+    let rgb = photo.rgb.as_chunks::<3>().0;
     for y in (0..h).step_by(3) {
         for x in (0..w).step_by(3) {
-            let [r, g, b] = photo.rgb.as_chunks::<3>().0[y * w + x];
+            let [r, g, b] = rgb[y * w + x];
             let colour = r.max(g).max(b) - r.min(g).min(b);
             let light = u16::from(r) + u16::from(g) + u16::from(b);
             if x.min(w - 1 - x) < 6 || y.min(h - 1 - y) < 6 {
                 border += 1;
                 pale += usize::from(light > 525 && colour < 44);
+            }
+            // Text behind a card continues toward the frame. Check for
+            // frequent transitions in the outer fifth before running a model.
+            if x > 0 && y > 0 && (x.min(w - 1 - x) < w / 5 || y.min(h - 1 - y) < h / 5) {
+                for ix in [y * w + x - 1, (y - 1) * w + x] {
+                    let [r, g, b] = rgb[ix];
+                    strokes += usize::from(light.abs_diff(u16::from(r) + u16::from(g) + u16::from(b)) > 45);
+                    edge += 1;
+                }
             }
             white += usize::from(light > 690 && colour < 44);
             ink += usize::from(colour >= 38);
@@ -23,13 +34,12 @@ fn colour_samples(photo: &Photo) -> Option<(usize, usize)> {
     }
     // Require both colour and some neutral surface. A uniform coloured
     // background must not trigger the model just because it is saturated.
-    (pale * 4 <= border * 3 && white * 5 <= count && ink > 0 && ink * 20 < count * 19).then_some((ink, count))
+    (pale * 4 <= border * 3 && white * 5 <= count && ink > 0 && ink * 20 < count * 19).then_some((ink, count, strokes * 10 >= edge))
 }
 
 // A slanted sheet can contain a well-defined table parallel to its edges.
-// Keep it whenever more than one side's worth of coordinates distinguish
-// the current outline from the frame. Compare each corner with its own
-// frame corner so an edge on the opposite side cannot count twice.
+// Compare each corner to its own frame corner. If the two outlines differ
+// by more than one side, require evidence of print around the candidate.
 fn frame_like(q: Quad, w: f64, h: f64) -> bool {
     let frame = [[0., 0.], [w, 0.], [w, h], [0., h]];
     q.0.into_iter().flatten().zip(frame.into_iter().flatten()).filter(|(a, b)| (a - b).abs() < 0.001).count() >= 6
@@ -41,29 +51,97 @@ pub(super) fn find(photo: &Photo, original: Option<Quad>, views: &mut u8) -> Opt
         return None;
     }
     let area = original.map_or(1., |q| q.area() / (w * h));
-    if area < 0.65 || original.is_some_and(|q| !frame_like(q, w, h)) {
+    if area < 0.60 {
         return None;
     }
-    let (ink, count) = colour_samples(photo)?;
-    if area >= 0.90 {
-        let bg = super::surroundings(photo);
-        if !bg.printed
-            && !bg.busy_margin
-            && let Some(window) = card_window(photo)
-        {
-            return zoom(photo, views, window);
-        }
+    let frame = area >= 0.65 && original.is_none_or(|q| frame_like(q, w, h));
+    if !frame && original.is_some_and(|q| !clipped(q, w, h)) {
+        return None;
     }
-    // A second sheet behind the card may carry print. Only reconsider a large
-    // clipped guess when there is colour and a well-supported, tilted outline.
-    if 100 * ink < 3 * count {
+    let (ink, count, dense) = colour_samples(photo)?;
+    let ordinary = frame && ink * 100 >= count * 3;
+    let check_print = dense && ink * 100 >= count;
+    let check_window = frame && area >= 0.90;
+    if !check_window && !ordinary && !check_print {
+        return None;
+    }
+    let bg = super::surroundings(photo);
+    if check_window
+        && !bg.printed
+        && !bg.busy_margin
+        && let Some(window) = card_window(photo)
+    {
+        return zoom(photo, views, window);
+    }
+    let printed = check_print && bg.printed;
+    if !ordinary && !printed {
         return None;
     }
     *views += 1;
     let answer = crate::aligner::look(photo)?;
     let q = Quad::new(answer.corners).ok()?;
     let e = super::Evidence::measure(photo, q, answer.peak);
-    supported(q, e, area).then_some(q)
+    if ordinary && supported(q, e, area) {
+        return Some(q);
+    }
+    (printed && supported_on_print(photo, q, e)).then_some(q)
+}
+
+// At least two corners must have run into the frame. A complete page
+// outline should not be replaced by one of the illustrations it encloses.
+fn clipped(q: Quad, w: f64, h: f64) -> bool {
+    q.0.into_iter().filter(|&[x, y]| x <= 0. || y <= 0. || x >= w || y >= h).count() >= 2
+}
+
+// An aligned card has no tilt to distinguish it from an inset figure.
+// Require stronger corner and edge scores and visible strokes just outside it.
+fn supported_on_print(photo: &Photo, q: Quad, e: super::Evidence) -> bool {
+    e.peak >= 0.83
+        && (0.055..0.34).contains(&e.area)
+        && e.margin >= 0.01
+        && e.skew < 0.31
+        && e.mean >= 0.66
+        && e.least >= 0.50
+        && print_beyond(photo, q)
+}
+
+// A document on printed text cuts through the text lines. Illustrations tend
+// to have a quiet gutter, even when the rest of the page is densely printed.
+fn print_beyond(photo: &Photo, q: Quad) -> bool {
+    let (w, h) = (photo.width as usize, photo.height as usize);
+    let rgb = photo.rgb.as_chunks::<3>().0;
+    let mut busy = 0;
+    for i in 0..4 {
+        let [x, y] = q.0[i];
+        let [a, b] = q.0[(i + 1) % 4];
+        let (dx, dy) = (a - x, b - y);
+        let len = dx.hypot(dy).max(1.);
+        let mut hits = 0;
+        // Probe 32 normals away from the corners. Leave two pixels for
+        // the border itself and look for a stroke with two transitions.
+        for j in 0..32 {
+            let t = (f64::from(j) + 3.) / 38.;
+            let mut previous = None;
+            let mut count = 0;
+            for step in 3..=12 {
+                let distance = f64::from(step) / len;
+                let u = (x + t * dx + dy * distance).floor() as i32;
+                let v = (y + t * dy - dx * distance).floor() as i32;
+                if u < 0 || v < 0 || u as usize >= w || v as usize >= h {
+                    break;
+                }
+                let [r, g, b] = rgb[v as usize * w + u as usize];
+                let light = u16::from(r) + u16::from(g) + u16::from(b);
+                if previous.is_some_and(|p| light.abs_diff(p) > 45) {
+                    count += 1;
+                }
+                previous = Some(light);
+            }
+            hits += usize::from(count >= 2);
+        }
+        busy += usize::from(hits >= 10);
+    }
+    busy >= 3
 }
 
 fn supported(q: Quad, e: super::Evidence, area: f64) -> bool {
@@ -221,5 +299,42 @@ mod tests {
         let mut views = 0;
         assert_eq!(find(&photo, Some(q), &mut views), None);
         assert_eq!(views, 0);
+    }
+
+    #[test]
+    fn an_interior_page_or_a_single_clipped_corner_is_protected() {
+        let mut q = Quad([[4., 2.], [198., 3.], [194., 150.], [9., 152.]]);
+        assert!(!clipped(q, 200., 160.));
+        q.0[0] = [0., 0.];
+        assert!(!clipped(q, 200., 160.));
+        q.0[2] = [200., 150.];
+        assert!(clipped(q, 200., 160.));
+    }
+
+    #[test]
+    fn an_aligned_card_needs_print_outside_three_sides_and_four_clear_edges() {
+        let mut photo = Photo { width: 200, height: 160, rgb: vec![165; 200 * 160 * 3] };
+        let q = Quad([[50., 40.], [150., 40.], [150., 120.], [50., 120.]]);
+        let e = super::super::Evidence { area: 0.25, margin: 0.25, peak: 0.91, mean: 0.80, least: 0.65, skew: 0.0 };
+        for y in 0..160 {
+            for x in 0..200 {
+                if (50..150).contains(&x) || !(40..120).contains(&y) {
+                    continue;
+                }
+                let i = (y * 200 + x) * 3;
+                photo.rgb[i..i + 3].fill(if x % 4 == 0 { 45 } else { 165 });
+            }
+        }
+        assert!(!supported_on_print(&photo, q, e));
+        for y in [30, 34] {
+            photo.rgb[(y * 200 + 50) * 3..(y * 200 + 150) * 3].fill(45);
+        }
+        assert!(supported_on_print(&photo, q, e));
+        assert!(!supported_on_print(&photo, q, super::super::Evidence { least: 0.46, ..e }));
+        assert!(!supported_on_print(&photo, q, super::super::Evidence { peak: 0.78, ..e }));
+        // Leave the print farther away, with an empty gutter near the card.
+        photo.rgb[28 * 200 * 3..40 * 200 * 3].fill(165);
+        photo.rgb[21 * 200 * 3..23 * 200 * 3].fill(45);
+        assert!(!supported_on_print(&photo, q, e));
     }
 }

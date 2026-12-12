@@ -9,49 +9,51 @@ to off. The faster passes option is independent.
 
 A colored card on another sheet can be missed when the print on the lower
 sheet makes the whole frame look like one page. After the ordinary adjustment,
-an absent or frame-like proposal may justify one more pass of the existing
-second finder on the same RGB thumbnail (350 px maximum side). A frame-like
-proposal covers at least 65% of the frame and retains at least six of its
-eight corner coordinates. This keeps tables on tilted pages intact when the
-outer page already has a distinct outline.
+one more pass of the existing second finder is allowed on the RGB thumbnail
+(350 px maximum side). No extra pass runs when the option is off.
 
-- Skip uniform backgrounds and likely page margins. A close-up page with an
-  illustration or a row of book covers should remain a single page.
-- For a distant, isolated patch of color beside light paper, verify a local
-  crop. Otherwise, look for a smaller tilted document with strong corner
-  scores, support along all four sides and room around the perimeter.
-- Preserve the earlier proposal on an uncertain result. The existing seam
-  selector, camera paths, model weights and saved pages are unchanged.
+- For an absent or frame-like proposal, check a distant, isolated patch of
+  color beside light paper or look for a smaller tilted document. A frame-like
+  proposal covers at least 65% of the frame and retains at least six of its
+  eight corner coordinates.
+- On densely printed backgrounds, the original outline can follow a tilted
+  edge of the backing sheet. If it still covers at least 60% of the image and
+  at least two corners reach the frame, check for print near the frame before
+  running the finder. The new path accepts an aligned or tilted card only
+  with strong corner and edge scores and frequent strokes just beyond at
+  least three sides. White gutters should protect inset figures and tables.
+- Keep the earlier proposal on an uncertain result. The seam selector,
+  camera paths, model weights and previously saved pages are unchanged.
 
-This is an import experiment. A small document aligned with the photo axes,
-overlapping white sheets, glare or weak edges can still defeat the search.
-Review the crop. The additional pass costs time on ambiguous photos.
-See ANDROID_DIAGNOSTICS_LOG.md and ANDROID_SCAN_TESTING.md.
+Dense patterns can resemble print. Glare, similar paper colors, weak edges
+and overlapping white pages remain difficult. Review the crop. The optional
+pass costs time on ambiguous photos. See ANDROID_DIAGNOSTICS_LOG.md and
+ANDROID_SCAN_TESTING.md.
 
 ### Local import checks
 
-On macOS, replayed the standard scanner proposals on 350 px thumbnails with
-the option off and on. The public sets included 315 MIDV-2020 photos, 1,840
-MIDV-LAIT frames, 949 SmartDoc frames and 1,067 Dizaj photos. Of 4,171 labeled
-inputs, 43 improved, 4,128 stayed unchanged and none lost overlap with the
-reference corners. Mean intersection over union went from 93.82% to 94.65%.
-Missing proposals count as the full frame. Some frames show the same document
-or scene. These are regression checks, not independent estimates of accuracy.
+Compared the same proposals with the option off, with the previous version
+of the option, and with the updated version. On macOS the 350 px replay
+covered 315 MIDV-2020 photos, 1,840 MIDV-LAIT frames, 949 SmartDoc frames and
+1,067 Dizaj photos. Of 4,171 labeled inputs, the updated option improved 52
+over off and 9 over the previous option. No labeled input lost overlap.
+Mean intersection over union was 93.82%, 94.65% and 94.81%, respectively.
+A missing proposal counts as the full image. Some frames repeat a document
+or scene. These are regression checks on known cases.
 
-In the 94 MIDV-2020 photos with text behind the document and all corners
-in frame, mean overlap rose from 55.29% to 85.46%. On 5,260 Real5-OmniDocBench
-controls (scanning, illumination, warping and skew), the option changed no
-outlines. Those controls have no reference corners in this test. Earlier
-variants cropped illustrations and tables on seven of these pages.
+On 5,260 Real5-OmniDocBench controls (scanning, illumination, warping and
+skew) and 400 additional DocLayNet pages, enabling the option changed no
+outlines. These controls have no reference corners here. An unchanged crop
+does not establish that the original outline was correct.
 
-On an Android 15 ARM64 emulator, compared the same 315 MIDV-2020 originals
-through the gallery crop path including EXIF rotation and trimming. Of these,
-30 improved and 285 stayed unchanged. On the 94 photos with text behind
-the document, mean overlap rose from 54.66% to 79.35%. The count reaching
-90% overlap went from 43 to 72. Across the separate 81-photo subset,
-26 improved and 55 stayed unchanged. On 147 Real5 pages converted to JPEG
-for import, including the seven earlier failures, the option left all eight
-coordinates unchanged. No physical phone or live camera test.
+On an Android 15 ARM64 emulator, imported the same 315 MIDV-2020 originals
+through the gallery path with EXIF rotation and trimming. With the option
+off, 260 reached 90% overlap. With the previous and updated versions enabled,
+290 and 311 did. The 94 photos with text behind the document went from 43
+to 72 to 93 at that threshold. Their mean overlap rose from 54.66% to 79.35%
+to 96.52%. All 147 Real5 control pages, including seven earlier failures,
+retained all eight coordinates. The default path reproduced the earlier
+default crops. No physical phone or live camera test.
 
 ## Import photos directly into the scanner (2026-12-12)
 
