@@ -840,6 +840,8 @@ pub struct FingerFill {
     pub found: u32,
     pub over_print: u32,
     pub filled: u32,
+    /// Otherwise fillable regions left alone because they resemble printed content or page margins.
+    pub protected: u32,
     pub ms: u32,
 }
 
@@ -864,22 +866,70 @@ pub fn remove_fingers(page: &mut Rgb) -> FingerFill {
 /// brighter thumb keeps its colour, and with skin allowed above the paper's luminance. What is
 /// found is filled on the photo itself, with the photo's own paper.
 pub fn remove_fingers_on_photo(page: &mut Rgb) -> FingerFill {
+    remove_fingers_on_photo_with(page, true)
+}
+
+/// Scanner testing can turn just the printed-content check off. All the usual clean-fill
+/// and print-restoration rules apply in both modes.
+pub fn remove_fingers_on_photo_with(page: &mut Rgb, protect_print: bool) -> FingerFill {
     let clock = std::time::Instant::now();
     let ms = |clock: std::time::Instant| u32::try_from(clock.elapsed().as_millis()).unwrap_or(u32::MAX);
     let Some(work) = Work::new(page) else { return FingerFill { ms: ms(clock), ..FingerFill::default() } };
     let even = even_lit(&work);
-    let Some(found) = find_with(&even, None, PHOTO_SKIN_CEILING) else { return FingerFill { ms: ms(clock), ..FingerFill::default() } };
-    let before = (!found.fingers.is_empty()).then(|| page.data.clone());
-    let filled = if found.fingers.is_empty() { 0 } else { fill_fingers(page, &found) };
+    let Some(mut found) = find_with(&even, None, PHOTO_SKIN_CEILING) else { return FingerFill { ms: ms(clock), ..FingerFill::default() } };
+    let detected = found.fingers.len();
+    if protect_print {
+        found.fingers.retain(|r| !r.fills_clean() || !looks_printed(&work, r));
+    }
+    let can_fill = found.fingers.iter().any(Region::fills_clean);
+    let before = can_fill.then(|| page.data.clone());
+    let filled = if can_fill { fill_fingers(page, &found) } else { 0 };
     if let (Some(before), true) = (before, filled > 0) {
         keep_print(page, &before, &work);
     }
     FingerFill {
-        found: u32::try_from(found.fingers.len()).unwrap_or(u32::MAX),
+        found: u32::try_from(detected).unwrap_or(u32::MAX),
+        protected: u32::try_from(detected - found.fingers.len()).unwrap_or(u32::MAX),
         over_print: u32::try_from(found.fingers_over_print()).unwrap_or(u32::MAX),
         filled: u32::try_from(filled).unwrap_or(u32::MAX),
         ms: ms(clock),
     }
+}
+
+/// The lighting correction can turn a margin, a printed panel or even a cool photograph
+/// into a skin candidate. Check the original working pixels before committing to the fill.
+fn looks_printed(work: &Work, region: &Region) -> bool {
+    let (w, h) = (work.w, work.h);
+    let (mut left, mut top, mut right, mut bottom) = (w, h, 0, 0);
+    let (mut warm, mut blue, mut detail) = (0, 0, 0);
+    for &i in &region.pixels {
+        let (x, y) = (i % w, i / w);
+        left = left.min(x);
+        top = top.min(y);
+        right = right.max(x);
+        bottom = bottom.max(y);
+        let [r, g, b] = work.rgb[i];
+        warm += usize::from(r > g + 8.0 && r > b + 10.0);
+        blue += usize::from(b > r + 6.0);
+        if x > 0 && y > 0 {
+            let here = luma(work.rgb[i]);
+            let change = (here - luma(work.rgb[i - 1])).abs() + (here - luma(work.rgb[i - w])).abs();
+            detail += usize::from(change > 30.0);
+        }
+    }
+    let n = region.pixels.len();
+    if n == 0 {
+        return true;
+    }
+    let (width, height) = (right + 1 - left, bottom + 1 - top);
+    // A long strip, a band across at least half an edge in the outer quarter, or a
+    // near-solid rectangle. Compare edge spans in page coordinates on narrow receipts.
+    let band = (width * 2 >= w && (bottom < h / 4 || top * 4 >= 3 * h)) || (height * 2 >= h && (right < w / 4 || left * 4 >= 3 * w));
+    let strip = width.max(height) > 5 * width.min(height);
+    let rectangle = n * 100 >= 98 * width * height;
+    // Strong local changes throughout the patch suggest printed detail, not a smooth
+    // fingertip. A blue-dominated patch can be warm relative to a bluer background.
+    band || strip || rectangle || detail * 5 >= n || (warm * 10 < n && blue * 2 > n)
 }
 
 /// Print the fill covered but the finger did not (#1081): the region a finger is filled over
@@ -1220,8 +1270,40 @@ fn remove_fingers_where(
     let filled = if filtered.fingers.is_empty() { 0 } else { fill_fingers(page, &filtered) };
     FingerFill {
         found: u32::try_from(found.fingers.len()).unwrap_or(u32::MAX),
+        protected: 0,
         over_print: u32::try_from(found.fingers_over_print()).unwrap_or(u32::MAX),
         filled: u32::try_from(filled).unwrap_or(u32::MAX),
         ms: ms(clock),
+    }
+}
+
+#[cfg(test)]
+mod print_guard_tests {
+    use super::{Region, Work, looks_printed};
+
+    fn patch(width: usize, height: usize) -> Region {
+        // Taper the right end so the bounding rectangle alone does not decide these cases.
+        let pixels = (0..height).flat_map(|y| (0..width - y / 3).map(move |x| y * 100 + x)).collect();
+        Region { pixels, area: 0.0, covers_ink: false, ragged: 0.0 }
+    }
+
+    #[test]
+    fn bands_along_either_edge_and_printed_texture_are_left_alone() {
+        let mut work = Work { w: 100, h: 100, rgb: vec![[192.0, 144.0, 110.0]; 10_000] };
+        let mut band = patch(60, 20);
+        assert!(looks_printed(&work, &band));
+        for p in &mut band.pixels {
+            *p = (*p % 100) * 100 + *p / 100;
+        }
+        assert!(looks_printed(&work, &band));
+        let tip = patch(25, 20);
+        assert!(!looks_printed(&work, &tip));
+        work.rgb.fill([88.0, 103.0, 141.0]);
+        assert!(looks_printed(&work, &tip));
+        for pair in work.rgb.chunks_exact_mut(2) {
+            pair[0] = [192.0, 144.0, 110.0];
+            pair[1] = [100.0, 75.0, 60.0];
+        }
+        assert!(looks_printed(&work, &tip));
     }
 }
