@@ -227,7 +227,17 @@ fn extra_sheet_checks_are_disabled_without_the_second_finder_or_valid_pixels() {
 }
 
 #[test]
-fn blank_and_monochrome_pages_skip_the_extra_network_pass() {
+fn blank_pages_skip_the_extra_network_pass() {
+    for color in [[235, 235, 235], [238, 220, 196], [90, 140, 210]] {
+        let photo = Photo { width: 200, height: 160, rgb: color.repeat(200 * 160) };
+        let mut result = Proposal::initial(None);
+        check_sheets(&photo, &mut result);
+        assert_eq!((result.quad, result.extra_views, result.chosen_view), (None, 0, "none"));
+    }
+}
+
+#[test]
+fn monochrome_sheets_skip_the_extra_network_pass() {
     let (photo, _) = pile();
     let mut result = Proposal::initial(None);
     check_sheets(&photo, &mut result);
