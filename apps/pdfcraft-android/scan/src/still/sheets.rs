@@ -1,166 +1,89 @@
-//! Extra verification for an ambiguous still. The small page must have its own
-//! continuous rim. A bright region inside the proposed page may just be a table.
-use super::obliqueness;
+//! A coloured document on a larger printed page can be missed because the usual
+//! finder deliberately protects inset figures. Allow one extra look on imports.
 use crate::{Photo, Quad};
 
-fn distance(quad: Quad, [x, y]: [f64; 2]) -> f64 {
-    (0..4)
-        .map(|i| {
-            let [a, b] = quad.0[i];
-            let [c, d] = quad.0[(i + 1) % 4];
-            ((c - a) * (y - b) - (d - b) * (x - a)) / (c - a).hypot(d - b).max(1.)
-        })
-        .fold(f64::INFINITY, f64::min)
-}
-
-// The longest diagonal separates the other two corners. Restore the two pixels
-// lost to antialiasing and to the local contrast check at the component border.
-fn outline(pixels: &[usize], w: usize) -> Option<Quad> {
-    let point = |i: usize| [(i % w) as f64 + 0.5, (i / w) as f64 + 0.5];
-    let far = |[x, y]: [f64; 2]| {
-        pixels
-            .iter()
-            .copied()
-            .max_by_key(|&i| {
-                let [u, v] = point(i);
-                ((x - u).powi(2) + (y - v).powi(2)) as usize
-            })
-            .map(point)
-    };
-    let a = far(far(point(*pixels.first()?))?)?;
-    let c = far(a)?;
-    let side = |&i: &usize| {
-        let [u, v] = point(i);
-        ((u - a[0]) * (c[1] - a[1]) - (v - a[1]) * (c[0] - a[0])) as i32
-    };
-    let b = point(pixels.iter().copied().max_by_key(side)?);
-    let d = point(pixels.iter().copied().min_by_key(side)?);
-    let corners = Quad::new([a, b, c, d]).ok()?.0;
-    let mut expanded = corners;
-    for (i, &[x, y]) in corners.iter().enumerate() {
-        for j in [(i + 1) % 4, (i + 3) % 4] {
-            let [u, v] = corners[j];
-            let len = (x - u).hypot(y - v).max(1.);
-            expanded[i][0] += 2. * (x - u) / len;
-            expanded[i][1] += 2. * (y - v) / len;
-        }
-    }
-    Quad::new(expanded).ok()
-}
-
-// Check polarity around the entire rim: the bright face should be above
-// background or cast a thin shadow on the other sheet on each side.
-fn rim(light: &[u8], w: usize, h: usize, q: Quad) -> bool {
-    let mut score = 0;
-    for side in 0..4 {
-        let [x, y] = q.0[side];
-        let [a, b] = q.0[(side + 1) % 4];
-        let (dx, dy) = (a - x, b - y);
-        let len = dx.hypot(dy).max(1.);
-        let mut hits = 0;
-        for sample in 0..32 {
-            let t = (f64::from(sample) + 2.) / 36.;
-            let at = |s: f64| {
-                let u = ((x + t * dx - dy * s / len) as usize).min(w - 1);
-                let v = ((y + t * dy + dx * s / len) as usize).min(h - 1);
-                light[v * w + u]
-            };
-            let inside = at(1.).max(at(2.));
-            let outside = at(-1.).min(at(-2.)).min(at(-3.)).min(at(-4.));
-            hits += usize::from(inside > 135 && inside > outside.saturating_add(12));
-        }
-        if hits < 8 {
-            return false;
-        }
-        score += hits;
-    }
-    score >= 76
-}
-
-// All neighbours of a marked pixel exist. Never mark the outer two rows
-// or columns, so the flood fill needs no padding or unchecked indexing.
-pub(super) fn front(photo: &Photo, original: Quad) -> Option<Quad> {
+/// Keep printed illustrations and charts in place. White paper filling the
+/// border, or a large amount of near-white stock, is common on close-up scans.
+fn colour_samples(photo: &Photo) -> Option<(usize, usize)> {
     let (w, h) = (photo.width as usize, photo.height as usize);
-    let n = w * h;
-    if !(0.12..0.86).contains(&(original.area() / n as f64)) {
+    let (mut pale, mut ink, mut border, mut white, mut count) = (0, 0, 0, 0, 0);
+    for y in (0..h).step_by(3) {
+        for x in (0..w).step_by(3) {
+            let [r, g, b] = photo.rgb.as_chunks::<3>().0[y * w + x];
+            let colour = r.max(g).max(b) - r.min(g).min(b);
+            let light = u16::from(r) + u16::from(g) + u16::from(b);
+            if x.min(w - 1 - x) < 6 || y.min(h - 1 - y) < 6 {
+                border += 1;
+                pale += usize::from(light > 525 && colour < 44);
+            }
+            white += usize::from(light > 690 && colour < 44);
+            ink += usize::from(colour >= 38);
+            count += 1;
+        }
+    }
+    // Require both colour and some neutral surface. A uniform coloured
+    // background must not trigger the model just because it is saturated.
+    (pale * 4 <= border * 3 && white * 5 <= count && ink > 0 && ink * 20 < count * 19).then_some((ink, count))
+}
+
+// A slanted sheet can contain a well-defined table parallel to its edges.
+// Keep it whenever more than one side's worth of coordinates distinguish
+// the current outline from the frame. Compare each corner with its own
+// frame corner so an edge on the opposite side cannot count twice.
+fn frame_like(q: Quad, w: f64, h: f64) -> bool {
+    let frame = [[0., 0.], [w, 0.], [w, h], [0., h]];
+    q.0.into_iter().flatten().zip(frame.into_iter().flatten()).filter(|(a, b)| (a - b).abs() < 0.001).count() >= 6
+}
+
+pub(super) fn find(photo: &Photo, original: Option<Quad>, views: &mut u8) -> Option<Quad> {
+    let (w, h) = (f64::from(photo.width), f64::from(photo.height));
+    if photo.width.min(photo.height) < 100 {
         return None;
     }
-    let centre = [w as f64 / 2., h as f64 / 2.];
-    // A visible section of the rear page can also form a plausible rectangle.
-    // Do not move the selection farther from the centre of the photograph.
-    let offset = |q: Quad| {
-        let [x, y] = q.0.iter().fold([0., 0.], |[x, y], [u, v]| [x + u / 4., y + v / 4.]);
-        ((x - centre[0]) / w as f64).hypot((y - centre[1]) / h as f64)
-    };
-    let light = photo.luma().data;
-    let mut flat = vec![false; n];
-    for y in 2..h - 2 {
-        for x in 2..w - 2 {
-            let i = y * w + x;
-            let [r, g, b] = photo.rgb.as_chunks::<3>().0[i];
-            if light[i] < 135 || r.max(g).max(b) - r.min(g).min(b) > 42 {
-                continue;
-            }
-            let (mut high, mut low) = (0, 255);
-            for k in [i - w, i, i + w] {
-                high = high.max(light[k - 1]).max(light[k]).max(light[k + 1]);
-                low = low.min(light[k - 1]).min(light[k]).min(light[k + 1]);
-            }
-            flat[i] = high - low <= 8;
-        }
+    let area = original.map_or(1., |q| q.area() / (w * h));
+    if area < 0.65 || original.is_some_and(|q| !frame_like(q, w, h)) {
+        return None;
     }
-    let mut pixels = Vec::new();
-    let mut chosen = None;
-    for i in 0..n {
-        if !flat[i] {
-            continue;
-        }
-        pixels.clear();
-        pixels.push(i);
-        flat[i] = false;
-        let mut j = 0;
-        let mut frame = false;
-        while j < pixels.len() {
-            let p = pixels[j];
-            j += 1;
-            if (p % w).min(w - 1 - p % w).min(p / w).min(h - 1 - p / w) < 6 {
-                frame = true;
-            }
-            for k in [p - w, p - 1, p + 1, p + w] {
-                if flat[k] {
-                    flat[k] = false;
-                    pixels.push(k);
-                }
-            }
-        }
-        if frame || pixels.len() * 90 < n {
-            continue;
-        }
-        let Some(q) = outline(&pixels, w) else { continue };
-        let area = q.area();
-        if !(0.14..0.90).contains(&(area / original.area()))
-            || area < n as f64 * 0.035
-            || obliqueness(q) > 0.27
-            || (pixels.len() as f64) < area * 0.14
+    let (ink, count) = colour_samples(photo)?;
+    if area >= 0.90 {
+        let bg = super::surroundings(photo);
+        if !bg.printed
+            && !bg.busy_margin
+            && let Some(window) = card_window(photo)
         {
-            continue;
+            return zoom(photo, views, window);
         }
-        if offset(q) >= offset(original) || distance(q, centre) < 0.07 * area.sqrt() {
-            continue;
-        }
-        let offsets = q.0.map(|p| distance(original, p) / area.sqrt());
-        if !offsets.iter().any(|d| *d < -0.065) || !offsets.iter().any(|d| *d > 0.0) {
-            continue;
-        }
-        if !rim(&light, w, h, q) {
-            continue;
-        }
-        if chosen.is_some() {
-            return None;
-        }
-        chosen = Some(q);
     }
-    chosen
+    // A second sheet behind the card may carry print. Only reconsider a large
+    // clipped guess when there is colour and a well-supported, tilted outline.
+    if 100 * ink < 3 * count {
+        return None;
+    }
+    *views += 1;
+    let answer = crate::aligner::look(photo)?;
+    let q = Quad::new(answer.corners).ok()?;
+    let e = super::Evidence::measure(photo, q, answer.peak);
+    supported(q, e, area).then_some(q)
+}
+
+fn supported(q: Quad, e: super::Evidence, area: f64) -> bool {
+    // A picture inside a page often follows the axes of the scan. Require
+    // at least two sides to deviate by more than about 1.4 degrees.
+    let tilted = (0..4)
+        .filter(|&i| {
+            let [x, y] = q.0[i];
+            let [u, v] = q.0[(i + 1) % 4];
+            (x - u).abs().min((y - v).abs()) > 0.025 * (x - u).hypot(y - v)
+        })
+        .count();
+    tilted >= 2
+        && (0.045..0.36).contains(&e.area)
+        && e.area < area * 0.66
+        && e.peak >= 0.77
+        && e.margin >= 0.02
+        && e.skew < 0.38
+        && e.mean >= 0.60
+        && e.least >= 0.35
 }
 
 // A small coloured card may fall outside the standard centre crop. Locate one
@@ -212,8 +135,7 @@ fn card_window(photo: &Photo) -> Option<(usize, usize, usize)> {
     Some((left, top, size))
 }
 
-pub(super) fn card(photo: &Photo, views: &mut u8) -> Option<Quad> {
-    let (left, top, size) = card_window(photo)?;
+fn zoom(photo: &Photo, views: &mut u8, (left, top, size): (usize, usize, usize)) -> Option<Quad> {
     let mut rgb = Vec::with_capacity(size * size * 3);
     for row in top..top + size {
         let start = (row * photo.width as usize + left) * 3;
@@ -256,5 +178,48 @@ mod tests {
         assert!(x <= 50 && y <= 60 && x + size >= 70 && y + size >= 80);
         paint(&mut photo, 160);
         assert!(card_window(&photo).is_none());
+    }
+
+    #[test]
+    fn a_colour_picture_on_a_printed_page_never_zooms() {
+        for background in [194, 249] {
+            let mut photo = Photo { width: 240, height: 180, rgb: vec![background; 240 * 180 * 3] };
+            for y in 60..80 {
+                for x in 50..70 {
+                    let i = (y * 240 + x) * 3;
+                    let pixel = if y < 70 { [250, 250, 245] } else { [19, 72, 200] };
+                    photo.rgb[i..i + 3].copy_from_slice(&pixel);
+                }
+            }
+            assert!(card_window(&photo).is_some());
+            let mut views = 0;
+            assert_eq!(find(&photo, None, &mut views), None);
+            assert_eq!(views, 0);
+        }
+    }
+
+    #[test]
+    fn sharp_printed_rectangles_and_weak_perimeters_are_not_enough() {
+        let aligned = Quad([[30., 30.], [90., 30.], [90., 70.], [30., 70.]]);
+        let tilted = Quad([[32., 26.], [92., 32.], [88., 72.], [28., 66.]]);
+        let e = super::super::Evidence { area: 0.15, margin: 0.12, peak: 0.91, mean: 0.83, least: 0.67, skew: 0.05 };
+        assert!(supported(tilted, e, 0.95));
+        assert!(!supported(aligned, e, 0.95));
+        assert!(!supported(tilted, super::super::Evidence { least: 0.1, ..e }, 0.95));
+        assert!(!supported(tilted, super::super::Evidence { peak: 0.4, ..e }, 0.95));
+        assert!(!supported(tilted, super::super::Evidence { margin: 0.001, ..e }, 0.95));
+    }
+
+    #[test]
+    fn a_slanted_page_stays_whole_even_if_all_corners_touch_the_frame() {
+        let q = Quad([[13., 0.], [240., 6.], [227., 180.], [0., 172.]]);
+        assert!(!frame_like(q, 240., 180.));
+        let almost_full = Quad([[12., 0.], [240., 0.], [226., 180.], [7., 180.]]);
+        assert!(!frame_like(almost_full, 240., 180.));
+        assert!(frame_like(Quad([[0., 0.], [240., 0.], [240., 165.], [0., 162.]]), 240., 180.));
+        let photo = Photo { width: 240, height: 180, rgb: [[45, 100, 180], [193, 193, 193]].concat().repeat(240 * 90) };
+        let mut views = 0;
+        assert_eq!(find(&photo, Some(q), &mut views), None);
+        assert_eq!(views, 0);
     }
 }

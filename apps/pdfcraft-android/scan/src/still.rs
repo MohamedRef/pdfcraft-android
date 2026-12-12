@@ -57,17 +57,12 @@ pub fn verify_import(photo: &Photo, found: &Detection, second_finder: bool, fast
 mod sheets;
 
 fn check_sheets(photo: &Photo, result: &mut Proposal) {
-    let full = 0.90 * f64::from(photo.width * photo.height);
-    let (candidate, view) = match result.quad {
-        Some(q) if q.area() < full => (sheets::front(photo, q), "front"),
-        _ => (sheets::card(photo, &mut result.extra_views), "card"),
-    };
-    if let Some(q) = candidate {
+    if let Some(q) = sheets::find(photo, result.quad, &mut result.extra_views) {
         let fitted = still_edges(photo, q);
         result.fitted = fitted != q;
         result.quad = Some(fitted);
         result.recovered = true;
-        result.chosen_view = view;
+        result.chosen_view = "card";
     }
 }
 

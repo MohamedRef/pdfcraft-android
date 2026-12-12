@@ -1,47 +1,57 @@
 # Scanner: handover
 
-## Check imported photos for overlapping pages and small cards (2026-12-12)
+## Small colored documents on printed backgrounds (2026-12-12)
 
-In Settings → Diagnostics → Scanner testing, enable the second page finder and still
-edge adjustment, then **Look for overlapping sheets and small colored cards in imported
-photos**. The new `small_sheets` option defaults to off. It does not require faster passes.
-Camera stills, the viewfinder, manually edited pages, the existing seam selector and model
-weights are unchanged.
+In Settings → Diagnostics → Scanner testing, turn on the second page finder
+and still-photo edge adjustment to show **Look for small colored documents
+in imported photos (experimental)**. The new `small_sheets` switch defaults
+to off. The faster passes option is independent.
 
-- A possible front sheet must cross the original outline, lie closer to the centre, have
-  a continuous light region with plausible geometry and show a light-to-dark step on all
-  four sides. Ignore an inset panel, a second competing proposal or a region touching the frame.
-- If the ordinary result is missing or covers at least 90% of the frame, one isolated area of
-  colour beside light paper can trigger one extra look by the existing second finder. Check the
-  weakest corner, geometry, support on every edge and the minimum turn used by Android.
-  No extra network look for overlapping sheets.
-- Both checks use the existing RGB thumbnail (maximum side 350 px). These choices can miss
-  off-centre sheets, patterned paper and monochrome or very small cards. Review the crop when
-  two documents are visible. A higher score on generated scenes does not establish general accuracy.
+A colored card on another sheet can be missed when the print on the lower
+sheet makes the whole frame look like one page. After the ordinary adjustment,
+an absent or frame-like proposal may justify one more pass of the existing
+second finder on the same RGB thumbnail (350 px maximum side). A frame-like
+proposal covers at least 65% of the frame and retains at least six of its
+eight corner coordinates. This keeps tables on tilted pages intact when the
+outer page already has a distinct outline.
 
-After fixing the thresholds, a separate drawn set used 48 layouts with a plain or busy background,
-with or without a second page. Among 96 overlapping cases, mean polygon IoU with the front page
-went from 0.4294 to 0.5539 (19 improved, 77 unchanged). All 96 single-page results were unchanged.
-On 48 additional drawn colour cards, 16 improved and 32 were unchanged (0.1449 to 0.4538).
-The 48 cards cost 41 extra network calls. These are thumbnail-level comparisons on macOS.
+- Skip uniform backgrounds and likely page margins. A close-up page with an
+  illustration or a row of book covers should remain a single page.
+- For a distant, isolated patch of color beside light paper, verify a local
+  crop. Otherwise, look for a smaller tilted document with strong corner
+  scores, support along all four sides and room around the perimeter.
+- Preserve the earlier proposal on an uncertain result. The existing seam
+  selector, camera paths, model weights and saved pages are unchanged.
 
-On the preceding 290 real development photos, two distant cards improved, 288 results were
-unchanged, including the printed panel previously mistaken for a foreground page. The separate
-158 real photos all gave the previous proposals. The latter used positions [800, 960) of the
-prior shuffled list with two duplicates removed. Both comparisons use stored orientation and
-the default search, with or without the new check after edge fitting. A missing proposal is
-scored as the full frame. The real sample does not demonstrate an overlapping-page gain.
-Data from [Shima Dizaj, Mendeley Data V3](https://data.mendeley.com/datasets/x3nm4cxr83/3),
-[associated paper](https://doi.org/10.1109/MVIP49855.2020.9116896), CC BY 4.0. No images included.
+This is an import experiment. A small document aligned with the photo axes,
+overlapping white sheets, glare or weak edges can still defeat the search.
+Review the crop. The additional pass costs time on ambiguous photos.
+See ANDROID_DIAGNOSTICS_LOG.md and ANDROID_SCAN_TESTING.md.
 
-The Android 15 ARM64 emulator ran the actual gallery crop call with EXIF handling and trim
-on a selected 104-photo subset. With the option off, all eight coordinates matched the
-pre-change app on all 104. With it on, 12 of 68 drawn overlaps improved, eight of 18 drawn
-cards improved and one of 18 real photos improved. The other 83 were unchanged. Mean IoU
-in this targeted mix rose from 0.4429 to 0.5684. The 24 overlaps from the additional layouts
-in this Android subset were all unchanged. The emulator and host use different thumbnail
-decoding and trim, so direct gains do not transfer one for one. No physical phone or live
-camera was tested.
+### Local import checks
+
+On macOS, replayed the standard scanner proposals on 350 px thumbnails with
+the option off and on. The public sets included 315 MIDV-2020 photos, 1,840
+MIDV-LAIT frames, 949 SmartDoc frames and 1,067 Dizaj photos. Of 4,171 labeled
+inputs, 43 improved, 4,128 stayed unchanged and none lost overlap with the
+reference corners. Mean intersection over union went from 93.82% to 94.65%.
+Missing proposals count as the full frame. Some frames show the same document
+or scene. These are regression checks, not independent estimates of accuracy.
+
+In the 94 MIDV-2020 photos with text behind the document and all corners
+in frame, mean overlap rose from 55.29% to 85.46%. On 5,260 Real5-OmniDocBench
+controls (scanning, illumination, warping and skew), the option changed no
+outlines. Those controls have no reference corners in this test. Earlier
+variants cropped illustrations and tables on seven of these pages.
+
+On an Android 15 ARM64 emulator, compared the same 315 MIDV-2020 originals
+through the gallery crop path including EXIF rotation and trimming. Of these,
+30 improved and 285 stayed unchanged. On the 94 photos with text behind
+the document, mean overlap rose from 54.66% to 79.35%. The count reaching
+90% overlap went from 43 to 72. Across the separate 81-photo subset,
+26 improved and 55 stayed unchanged. On 147 Real5 pages converted to JPEG
+for import, including the seven earlier failures, the option left all eight
+coordinates unchanged. No physical phone or live camera test.
 
 ## Import photos directly into the scanner (2026-12-12)
 

@@ -360,16 +360,17 @@ Under Scanner testing, leave both experiments off to reproduce the existing sett
 2. Turn on **Remove Shadows: reduce color speckles in dark areas (experimental)**. Compare the same dark page with the switch off and on, keeping the softer white switch fixed. Check isolated coloured dots, marks in pencil, stamps and photographs. Check that a fresh render uses the new setting. Review `speckles_reduced` on a full page. A count of zero is valid.
 3. With test storage explicitly enabled, inspect the options in the saved corner record. A qualifying Remove Shadows render also writes a small decision record without another photo. Disable keeping and both experiments after the test.
 
-## Overlapping sheets and distant cards in imported photos
+## Small colored documents in imported photos
 
-1. Leave both the second page finder and still-photo edge adjustment on. The new option
-   appears below them and defaults to off. The two earlier experimental options can stay off.
-2. Import a photo with two visible sheets, a small colored card and a single page with an
-   inset printed panel. Import each again with **Look for overlapping sheets and small
-   colored cards in imported photos** on. Compare the original corners before manually editing.
-3. Check whether the central sheet on top is selected, the whole card remains visible and the
-   inset panel is left alone. Try an off-centre sheet and a dark desk as well. When the new
-   proposal is wrong, return to Crop, adjust the corners and switch the experiment off before
-   importing more pages. Toggling it never edits saved pages.
-4. With diagnostics enabled, look at `chosen_view` and `extra_views` for `still_corner_model`.
-   See ANDROID_DIAGNOSTICS_LOG.md for the two new values. Scan keeping is optional.
+1. In Scanner testing, enable the second finder and still-photo edge adjustment.
+   Leave **Look for small colored documents in imported photos (experimental)**
+   off for the first import.
+2. Try a small colored document on a printed page, a distant card, a blank
+   sheet and a page with an inset illustration. Enable the switch and import
+   the originals again. Check the four corners before moving any handles.
+3. Look for the document on top of the print. Make sure the illustration stays
+   inside its full page. If the choice is wrong, adjust the corners in Crop.
+   Turning the switch off affects future imports only.
+4. With diagnostics enabled, check `chosen_view`, `small_sheets` and
+   `extra_views` in `still_corner_model`. Try a camera capture and repeat
+   with each prerequisite off. Those paths must skip the new search.

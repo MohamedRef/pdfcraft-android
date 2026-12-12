@@ -184,36 +184,6 @@ fn pile() -> (Photo, Quad) {
 }
 
 #[test]
-fn a_crossing_front_sheet_must_have_its_own_perimeter() {
-    let (mut photo, rear) = pile();
-    let mut checked = Proposal::initial(Some(rear));
-    check_sheets(&photo, &mut checked);
-    let q = checked.quad.unwrap();
-    assert_eq!((checked.chosen_view, checked.extra_views), ("front", 0));
-    assert!(checked.recovered);
-    for ([x, y], [a, b]) in q.0.into_iter().zip([[52., 40.], [133., 40.], [133., 120.], [52., 120.]]) {
-        assert!((x - a).abs() < 3. && (y - b).abs() < 3.);
-    }
-    // Remove the bottom boundary. Do not guess how far that leaf extends.
-    for y in 120..160 {
-        for x in 52..133 {
-            let at = (y * 200 + x) * 3;
-            photo.rgb[at..at + 3].fill(239);
-        }
-    }
-    assert_eq!(sheets::front(&photo, rear), None);
-}
-
-#[test]
-fn inset_print_and_an_unrelated_side_sheet_do_not_replace_a_page() {
-    let (photo, _) = pile();
-    let surrounding = Quad([[18., 10.], [182., 10.], [182., 150.], [18., 150.]]);
-    assert_eq!(sheets::front(&photo, surrounding), None);
-    let separate = Quad([[139., 10.], [189., 10.], [189., 150.], [139., 150.]]);
-    assert_eq!(sheets::front(&photo, separate), None);
-}
-
-#[test]
 fn extra_sheet_checks_are_disabled_without_the_second_finder_or_valid_pixels() {
     let (mut photo, rear) = pile();
     let mut found = crate::detect::detect_with(&photo, crate::detect::Finder::Off);

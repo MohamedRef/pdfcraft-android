@@ -332,15 +332,17 @@ With **Keep scans for testing** on, a still photo that reaches the network also 
 same decision flags, options and proposed coordinates. No coordinates or image contents enter
 the diagnostics log.
 
-## Small and overlapping sheets
+## Small colored documents in imported photos
 
-The `small_sheets` setting is off by default. For `still_corner_model` and its optional
-kept page record, `small_sheets` reports whether the extra checks were enabled for this
-import. The saved preference is also in the options. A selected foreground sheet records
-`chosen_view=front`, `inner_sheet=true` and `second_finder=false`. A confirmed small card
-records `chosen_view=card`, `inner_sheet=true` and `second_finder=true`. The card search
-adds at most one to `extra_views`, even when its proposal is rejected. An unchanged crop
-retains its earlier source and fit flags. No image data or coordinates enter the log.
+The saved `small_sheets` option defaults to false. In `still_corner_model` and the
+optional kept page record, `small_sheets` reports whether this import enabled
+the extra check. Both the second finder and still-photo adjustment must be on.
+The selected preference is also recorded in the options.
+
+An accepted document sets `chosen_view=card`, `inner_sheet=true` and
+`second_finder=true`. The search adds at most one to `extra_views`, including
+a rejected look. A rejected proposal keeps the earlier source and fit flags.
+No image data or coordinates are logged.
 
 ## Fewer passes and Remove Shadows colour checks
 

@@ -32,7 +32,7 @@ internal data class ScanLab(
     val fitStillEdges: Boolean = true,
     /** Stop after matching still-photo outlines or skip redundant views. */
     val fastStillEdges: Boolean = false,
-    /** Look for a front sheet or a distant card only when importing photos. */
+    /** Look for small coloured documents only when importing photos. */
     val smallSheets: Boolean = false,
     /** Markup's eraser offers "Continue lines and patterns" (#506), the patch fill. Off until judged on real pages. */
     val markupPatch: Boolean = false,

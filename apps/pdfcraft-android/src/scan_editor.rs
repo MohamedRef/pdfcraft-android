@@ -99,7 +99,7 @@ pub fn scan_gallery_corners(
     let Some(quad) = checked.quad else { return GalleryCorners { extra_views: checked.extra_views, ..none } };
     GalleryCorners {
         points: quad.to_shares(width, height).to_vec(),
-        second: checked.chosen_view != "front" && (found.source == QuadSource::Aligner || checked.recovered),
+        second: found.source == QuadSource::Aligner || checked.recovered,
         fitted: checked.fitted,
         recovered: checked.recovered,
         extra_views: checked.extra_views,
