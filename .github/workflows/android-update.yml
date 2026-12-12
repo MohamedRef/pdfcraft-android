@@ -404,10 +404,14 @@ jobs:
         run: |
           set -euo pipefail
           echo '## Verified Android release artifacts' >> "$GITHUB_STEP_SUMMARY"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)"
           for apk in dist/*.apk; do
             sha256sum "$apk" > "$apk.sha256"
+            package="$("${tools}aapt" dump badging "$apk" | awk '/^package:/ {print; exit}')"
+            build="$(awk -F"'" '{print $4}' <<< "$package")"
+            version_name="$(awk -F"'" '{print $6}' <<< "$package")"
             {
-              echo "- APK: $(basename "$apk")"
+              echo "- APK: $(basename "$apk"), $version_name ($build)"
               echo "  - SHA-256: $(cut -d' ' -f1 "$apk.sha256")"
             } >> "$GITHUB_STEP_SUMMARY"
           done
