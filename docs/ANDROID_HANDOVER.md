@@ -3,7 +3,7 @@
 ## CURRENT STATE — 2026-12-03
 
 - Engine: upstream PdfCraft v0.23.0 ([`ANDROID_ENGINE_0.23.0_UPGRADE.md`](ANDROID_ENGINE_0.23.0_UPGRADE.md)). Upstream v0.23.2 is out; whether to sync is #1025.
-- Latest release: 2026.12.11 (2026120112), stable channel. Next release: 2026.12.12.
+- Latest release: 2026.12.12 (2026120122), stable channel. Next release: 2026.12.13.
 - APKs: each release publishes the main `arm64-v8a` APK (`pdfcraft-android-<version>.apk`, build `base*10+2`) and, since #1090, an **experimental** 32-bit `armeabi-v7a` APK (`pdfcraft-android-<version>-armeabi-v7a.apk`, build `base*10+1`), each with a `.sha256`. The in-app updater offers each install only its own ABI's asset. Release notes' Installing section names both; their Known limits say the 32-bit APK has a smaller memory space (very large books, big saves and the scanner's models fail sooner) and has not run on a real 32-bit phone unless a document says so.
 - Scanner: the scanner in `io.github.artcraftandroid.pdfcraft.scanner` (app code under `apps/pdfcraft-android/android/app/src/main/java/io/github/artcraftandroid/pdfcraft/scanner`, Rust in `apps/pdfcraft-android/scan`). The old Compose scanner was deleted in #898, and its tracking issue #286 was closed on 2026-11-30; it stays only as history. Scanner state and rules: [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md).
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
@@ -25,6 +25,12 @@
 - The scanner was being rebuilt under tracking issue #286 (`Scan S01`–`S22`). Its own handover is [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md): the state of every issue, the remaining work in order, the rules, and what was learned. Read that file for scanner work; this one does not repeat it.
 - Merged so far: the `pdfcraft-scan` crate and single-pass pipeline (#331, #346), the Auto look (#346), true proportions (#353), edge refinement (#356), 1-bit black and white (#359), the detector network (#360), Flatten page (#365), testing options and kept scans (#367), upright pages (#370), grain and sharpening (#373), the native preview (#376).
 - **The scanner has run on the owner's phone since 13 November 2026** (0.0.27 and 0.0.28-beta, SM-S928B); what his logs showed is in [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md#1a-what-has-run-on-the-owners-phone). He tests with the options and kept scans described in [`ANDROID_SCAN_TESTING.md`](ANDROID_SCAN_TESTING.md). Release 0.0.25-beta (25012) is the first to contain it.
+
+## RELEASE 2026.12.12 (2026120122) — 2026-12-12 (the owner asked to push the finished scan work and release it: "it's ok just push")
+
+- Release PR publishes `2026.12.12` / ARM64 build `2026120122` (`pdfcraft.versionCode=202612012`), and the experimental 32-bit build `2026120121`, same package ID and signer, stable channel. Trigger matches only `chore(release): publish 2026.12.12 (2026120122)`.
+- Included since 2026.12.11: #1112 Pro Scan retrained on phone photos (grain and texture dots, coloured pens, grey fills, flash glare); #1113 book auto-capture with the app's own page-ready networks (`scan-book-ready.onnx`); #1114 Remove Shadows keeps thin print where the page was lit; #1086 per-page Undo and Redo; #1087 (#1078) reading spot kept on swipe-away; #1088 (#1079) the not-in-your-files notice once; #1091 (#1089) standing pens and one icon per tool; #1092 (#1090) experimental 32-bit APK; #1094 (#1093) Scanner database opened once on a fresh install; #1096 (#1095) Studio tablet layout; #1098 (#1097) viewer bottom bar icons; #1101 (#1100) Draw bar captions with a large font; #1103 (#1102) Home tile colours; #1104 (#1099) multi-page drag; #1106 hand icon 5% smaller; #1107 (#1105) Themed icon; #1108 and #1109 README.
+- #1112, #1113 and #1114 were measured on the host on held-out photos and videos; the UI changes were tried on emulators. None run on a phone, and the 32-bit APK has not run on a real 32-bit phone. Next release: 2026.12.13.
 
 ## RELEASE 2026.12.11 (2026120112) — 2026-12-10 (the owner asked: "ادمج الجاهز على طول وصلح واعمل ريليز لو كله تمام")
 
