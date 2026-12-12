@@ -164,8 +164,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          # Gradle downloads, wrapper and build cache, keyed on the Gradle files
-          cache: gradle
+      # Caches Gradle User Home (open-source "basic" provider) and writes the job summary table of
+      # each Gradle build: root project, tasks, Gradle version, outcome. Pull requests read the cache
+      # main saves.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
       - name: Install Rust, cargo-ndk, Android SDK and NDK
         run: |
           rustup toolchain install
@@ -254,8 +258,10 @@ jobs:
             [ "$ANDROID_NEEDED" = true ] || echo '- Android JVM job skipped: this change touches no file it builds or tests.'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # One job per ABI, side by side (a "Matrix: signed-apk" group in the run graph): the arm64-v8a APK
+  # and the experimental 32-bit armeabi-v7a one (#1090). publish-release takes both.
   signed-apk:
-    name: Build and verify signed ARM64 and experimental 32-bit ARM APKs
+    name: Signed APK (${{ matrix.abi }})
     # One-time owner-approved 2026.12.12 (2026120122) release on the exact squash-merge commit.
     # Keep manual dispatch for all other batches; normal main pushes never sign.
     if: >-
@@ -264,9 +270,21 @@ jobs:
       (github.event_name == 'push' &&
       startsWith(github.event.head_commit.message, 'chore(release): publish 2026.12.12 (2026120122)')))
     needs: [repo-checks, rust-tests, rust-scan, rust-checks, android-tests]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            rust: aarch64-linux-android
+            suffix: ''
+            cache: issue55-android-release
+          - abi: armeabi-v7a
+            rust: armv7-linux-androideabi
+            suffix: '-armeabi-v7a'
+            cache: issue1090-android-release-armeabi-v7a
     concurrency:
-      # One signed publication at a time across runs; never cancel one in progress.
-      group: android-publish
+      # One signed build per ABI at a time across runs; never cancel one in progress.
+      group: android-publish-${{ matrix.abi }}
       cancel-in-progress: false
     permissions:
       contents: write  # publish an already signed and verified APK only from main
@@ -297,8 +315,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          # Gradle downloads, wrapper and build cache, keyed on the Gradle files
-          cache: gradle
+      # Caches Gradle User Home (open-source "basic" provider) and writes the job summary table of
+      # each Gradle build: root project, tasks, Gradle version, outcome. Pull requests read the cache
+      # main saves.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          # the signing job only reads the cache: nothing built with the key is saved
+          cache-read-only: true
       - name: Install Rust, cargo-ndk, Android SDK and NDK
         run: |
           rustup toolchain install
@@ -306,7 +330,7 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" >/dev/null
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: issue55-android-release
+          key: ${{ matrix.cache }}
       # The key is decoded only after the third-party cache action has restored, so it never sees it.
       - name: Require permanent personal signing key
         env:
@@ -332,30 +356,23 @@ jobs:
           PDFCRAFT_KEY_PASSWORD: ${{ secrets.PDFCRAFT_KEY_PASSWORD }}
           PDFCRAFT_CERT_SHA256: ${{ vars.PDFCRAFT_CERT_SHA256 }}
         run: java .github/scripts/VerifyAndroidSigning.java
-      - name: Build signed arm64 APK for owner devices
+      # The experimental 32-bit ARM APK (#1090) is for phones running a 32-bit Android: its own asset
+      # (-armeabi-v7a), versionCode base*10+1, offered by the updater only to installs of the same ABI.
+      - name: Build the signed ${{ matrix.abi }} APK
         working-directory: apps/pdfcraft-android/android
         env:
+          ABI: ${{ matrix.abi }}
+          RUST_TARGET: ${{ matrix.rust }}
+          SUFFIX: ${{ matrix.suffix }}
           PDFCRAFT_KEYSTORE_PASSWORD: ${{ secrets.PDFCRAFT_KEYSTORE_PASSWORD }}
           PDFCRAFT_KEY_ALIAS: ${{ secrets.PDFCRAFT_KEY_ALIAS }}
           PDFCRAFT_KEY_PASSWORD: ${{ secrets.PDFCRAFT_KEY_PASSWORD }}
         run: |
           version="$(sed -n 's/^pdfcraft\.version=//p' gradle.properties)"
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          bash "$GITHUB_WORKSPACE/scripts/gradle_with_network_retries.sh" ./gradlew assembleRelease "-Ppdfcraft.abis=arm64-v8a" --no-daemon --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/pdfcraft-android-$version.apk"
-      # Experimental 32-bit ARM APK (#1090) for phones running a 32-bit Android: its own asset, versionCode
-      # base*10+1, offered by the updater only to installs of the same ABI. arm64 stays the main APK.
-      - name: Build signed experimental armeabi-v7a APK
-        working-directory: apps/pdfcraft-android/android
-        env:
-          PDFCRAFT_KEYSTORE_PASSWORD: ${{ secrets.PDFCRAFT_KEYSTORE_PASSWORD }}
-          PDFCRAFT_KEY_ALIAS: ${{ secrets.PDFCRAFT_KEY_ALIAS }}
-          PDFCRAFT_KEY_PASSWORD: ${{ secrets.PDFCRAFT_KEY_PASSWORD }}
-        run: |
-          version="$(sed -n 's/^pdfcraft\.version=//p' gradle.properties)"
-          rustup target add armv7-linux-androideabi
-          bash "$GITHUB_WORKSPACE/scripts/gradle_with_network_retries.sh" ./gradlew assembleRelease "-Ppdfcraft.abis=armeabi-v7a" --no-daemon --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/pdfcraft-android-$version-armeabi-v7a.apk"
+          rustup target add "$RUST_TARGET"
+          bash "$GITHUB_WORKSPACE/scripts/gradle_with_network_retries.sh" ./gradlew assembleRelease "-Ppdfcraft.abis=$ABI" --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/pdfcraft-android-$version$SUFFIX.apk"
       - name: Verify release APK matches validated signing certificate and app ID
         run: |
           tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)"
@@ -382,7 +399,7 @@ jobs:
             grep -qx "native-code: '$abi'" <<< "$badging" || { echo "::error::$apk must hold only $abi native code"; exit 1; }
             grep -q "versionCode='[1-9][0-9]*$digit'" <<< "$badging" || { echo "::error::$apk versionCode must end in $digit"; exit 1; }
           done
-          test "$(find dist -maxdepth 1 -name '*.apk' -type f | wc -l)" = 2 || { echo '::error::Expected the arm64-v8a and armeabi-v7a APKs'; exit 1; }
+          test "$(find dist -maxdepth 1 -name '*.apk' -type f | wc -l)" = 1 || { echo '::error::Expected exactly one APK in this job'; exit 1; }
       - name: Produce checksum and publish build summary
         run: |
           set -euo pipefail
@@ -394,11 +411,11 @@ jobs:
               echo "  - SHA-256: $(cut -d' ' -f1 "$apk.sha256")"
             } >> "$GITHUB_STEP_SUMMARY"
           done
-          echo "- Signing: owner PKCS12 identity, arm64-v8a and armeabi-v7a packages verified" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Signing: owner PKCS12 identity, ${{ matrix.abi }} package verified" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload verified signed APK and checksum
         uses: actions/upload-artifact@v7
         with:
-          name: pdfcraft-custom-signed-apks
+          name: pdfcraft-custom-signed-apk-${{ matrix.abi }}
           path: |
             dist/*.apk
             dist/*.sha256
@@ -430,10 +447,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Download verified APK from this workflow run
+      - name: Download the verified APKs of both ABIs from this workflow run
         uses: actions/download-artifact@v7
         with:
-          name: pdfcraft-custom-signed-apks
+          pattern: pdfcraft-custom-signed-apk-*
+          merge-multiple: true
           path: dist
       - name: Verify checksum, manifest and publish curated release
         env:

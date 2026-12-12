@@ -107,10 +107,15 @@ class WorkflowGateTests(unittest.TestCase):
         # before #1090 take only pdfcraft-android-<version>.apk) and build number base*10+1.
         text = (WORKFLOWS / "android-update.yml").read_text()
         sign = text[text.index("\n  signed-apk:"):text.index("\n  publish-release:")]
-        self.assertIn('-Ppdfcraft.abis=armeabi-v7a', sign)
-        self.assertIn('dist/pdfcraft-android-$version-armeabi-v7a.apk', sign)
+        # one matrix job per ABI builds its APK under the name publish-release expects
+        self.assertIn("- abi: arm64-v8a\n            rust: aarch64-linux-android\n            suffix: ''", sign)
+        self.assertIn("- abi: armeabi-v7a\n            rust: armv7-linux-androideabi\n            suffix: '-armeabi-v7a'", sign)
+        self.assertIn('"-Ppdfcraft.abis=$ABI"', sign)
+        self.assertIn('dist/pdfcraft-android-$version$SUFFIX.apk', sign)
         self.assertIn("native-code: '$abi'", sign)
+        self.assertIn("name: pdfcraft-custom-signed-apk-${{ matrix.abi }}", sign)
         publish = text[text.index("\n  publish-release:"):]
+        self.assertIn('pattern: pdfcraft-custom-signed-apk-*\n          merge-multiple: true', publish)
         self.assertIn('apk32="dist/pdfcraft-android-$version-armeabi-v7a.apk"', publish)
         self.assertIn('sha256sum -c "$apk32.sha256"', publish)
         self.assertIn('test "$build32" = "$((base_code * 10 + 1))"', publish)
@@ -150,6 +155,9 @@ class WorkflowGateTests(unittest.TestCase):
         text = (WORKFLOWS / "android-update.yml").read_text()
         job = text[text.index("\n  signed-apk:"):text.index("\n  publish-release:")]
         self.assertLess(job.index("uses: Swatinem/rust-cache"), job.index("base64 -d"))
+        self.assertLess(job.index("uses: gradle/actions/setup-gradle"), job.index("base64 -d"))
+        # nothing the signing job builds goes back into the shared Gradle cache
+        self.assertIn("cache-read-only: true", job)
 
 
     def test_main_pushes_never_cancel_each_other(self):
