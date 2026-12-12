@@ -4,8 +4,12 @@
 //! on), from each pixel's brightest channel so that bright colour counts as lit paper. Text is
 //! removed by a closing, the result smoothed by a median (keeps the sharp edge of a beam of light)
 //! and a small blur. Pictures and dark blocks are not light: they are found (darker than the paper
-//! around them, or busy with texture) and filled from the paper around them. Each pixel is then
-//! multiplied by `paper level / light`, within 0.6 and 2.
+//! around them, or busy with texture) and filled from the paper around them; for Pro Scan so are
+//! printed fills, grey patches enclosed by sharp edges ([`fills`]). Each pixel is then
+//! multiplied by `paper level / light`, within 0.6 and 2. In Pro Scan a flash spot, lit brighter
+//! than that can bring down, has its glare taken away instead: the glare lies on the ink as on
+//! the paper, so each channel's light outside the spot is carried in under it, the difference is
+//! subtracted and the rest evened ([`flatten`]).
 //!
 //! The steps, sizes and border rules are those of the training code (OpenCV's `INTER_AREA`
 //! resize, elliptical structuring elements, `medianBlur`, `GaussianBlur` and `blur` with their
@@ -23,8 +27,31 @@ const CONTENT_REL: f32 = 0.45;
 const TEXTURE: f32 = 0.06;
 /// Busy areas narrower than this (the edge of a beam of light) still count as light.
 const OPEN: usize = 31;
+/// A step in the text-free light is sharp where its slope (per pixel) is over this share of the
+/// spread of the light within 4 pixels, and that spread is over `FILL_FLOOR` (of 255).
+const FILL_SHARP: f32 = 0.25;
+const FILL_FLOOR: f32 = 12.0;
+/// An enclosed patch is a printed fill when its light is under this share of the light just
+/// outside it.
+const FILL_REL: f32 = 0.93;
+/// Patches smaller than this many pixels (of the 512 × 512 copy) are left to the closing.
+const FILL_AREA: usize = 15 * 15;
+/// Patches larger than this share of the page are left as they were: nothing inside one says how
+/// the light falls across it, and paper far around it is a poor guess (a picture's background
+/// covering a third of the page came out darker than the scan).
+const FILL_MAX: f64 = 0.03;
 const GAIN_MIN: f32 = 0.6;
 const GAIN_MAX: f32 = 2.0;
+/// A flash spot: where the paper is lit brighter than `1 / GAIN_MIN` of its level, wholly from
+/// `1 / FLASH_FULL`. A flash's glare lies on top of the page, on the ink as on the paper, so for
+/// Pro Scan it is taken away there rather than scaled: darkened by a gain, the spot stayed brighter
+/// than the paper (and the network turned the paper around it into a grey ring) or, darkened all
+/// the way, kept the flash's colour and greyed the ink under it.
+const FLASH_FULL: f32 = 0.45;
+/// The light under a flash spot is carried in from paper lit under `1 / FLASH_HALO` of its level and
+/// `FLASH_GROW` pixels clear of brighter paper: the flash's halo around the spot is lit by it too.
+const FLASH_HALO: f32 = 0.95;
+const FLASH_GROW: usize = 31;
 /// The paper level the light is evened to: the median of the paper.
 const LEVEL_PCT: f64 = 50.0;
 
@@ -296,8 +323,14 @@ fn weighted_blur(values: &Plane, weight: &Plane, den: &Plane, sigma: f64) -> Pla
     gaussian(&values.zip(weight, |v, w| v * w), sigma).zip(den, |n, d| n / d.max(1e-4))
 }
 
-/// Where the page is not lit paper: darker than the paper near it, or busy with a picture.
-fn content(smooth: &Plane) -> Plane {
+/// Where the page is not lit paper: darker than the paper near it, or busy with a picture, and
+/// with `printed_fills` a printed fill.
+fn content(smooth: &Plane, printed_fills: bool) -> Plane {
+    content_with(smooth, printed_fills.then(|| fills(smooth)).as_ref())
+}
+
+/// [`content`] with the printed fills already found (`None`: no fills kept).
+fn content_with(smooth: &Plane, printed_fills: Option<&Plane>) -> Plane {
     let nearby = gaussian(&morph(smooth, &ellipse(61), true), 20.0);
     let dark = smooth.zip(&nearby, |s, n| f32::from(s < CONTENT_REL * n));
     let mean = box_mean(smooth, 9);
@@ -306,16 +339,111 @@ fn content(smooth: &Plane) -> Plane {
     // pictures: dense busy networks become solid after a closing; a lone edge of light stays a
     // thin band and opens away
     let busy = open(&close(&busy, &ellipse(15)), &ellipse(OPEN));
-    let found = dark.zip(&busy, f32::max);
+    let mut found = dark.zip(&busy, f32::max);
+    if let Some(fills) = printed_fills {
+        found = found.zip(fills, f32::max);
+    }
     morph(&open(&found, &rect(9)), &rect(5), true)
 }
 
+/// Printed fills: a grey band or a shaded table column wider than the closing stays in the
+/// text-free light as a dim patch, and as light it would be lifted to white. A fill is a patch
+/// enclosed all round by sharp steps, darker than the light just outside it, and clear of the
+/// page's edge. A shadow's edge is soft and leaves no step, so a shadow joins the rest of the
+/// page; a beam of light has sharp edges but runs to the page's edge.
+fn fills(smooth: &Plane) -> Plane {
+    let (w, h) = (smooth.w, smooth.h);
+    let near = ellipse(9);
+    let spread = morph(smooth, &near, true).zip(&morph(smooth, &near, false), |a, b| a - b);
+    let at = |x: isize, y: isize| smooth.v[reflect(y, h) * w + reflect(x, w)];
+    let mut step = Plane::new(w, h, 0.0);
+    for y in 0..h as isize {
+        for x in 0..w as isize {
+            let gx = (at(x + 1, y - 1) + 2.0 * at(x + 1, y) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2.0 * at(x - 1, y) - at(x - 1, y + 1)) / 8.0;
+            let gy = (at(x - 1, y + 1) + 2.0 * at(x, y + 1) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2.0 * at(x, y - 1) - at(x + 1, y - 1)) / 8.0;
+            let i = y as usize * w + x as usize;
+            step.v[i] = f32::from(gx.hypot(gy) > FILL_SHARP * spread.v[i] && spread.v[i] > FILL_FLOOR);
+        }
+    }
+    let step = morph(&step, &rect(3), true);
+    let mut out = Plane::new(w, h, 0.0);
+    let mut seen: Vec<bool> = step.v.iter().map(|&s| s > 0.0).collect();
+    let ring_rows = ellipse(15);
+    let reach = ring_rows.len() / 2;
+    for start in 0..w * h {
+        if seen[start] {
+            continue;
+        }
+        // one patch: the 4-connected pixels without a step
+        seen[start] = true;
+        let (mut patch, mut todo) = (Vec::new(), vec![start]);
+        let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+        while let Some(i) = todo.pop() {
+            let (x, y) = (i % w, i / w);
+            patch.push(i);
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+            let mut visit = |j: usize| {
+                if !seen[j] {
+                    seen[j] = true;
+                    todo.push(j);
+                }
+            };
+            if x > 0 {
+                visit(i - 1);
+            }
+            if x + 1 < w {
+                visit(i + 1);
+            }
+            if y > 0 {
+                visit(i - w);
+            }
+            if y + 1 < h {
+                visit(i + w);
+            }
+        }
+        if patch.len() < FILL_AREA || patch.len() as f64 > FILL_MAX * (w * h) as f64 || x0 == 0 || y0 == 0 || x1 + 1 == w || y1 + 1 == h {
+            continue;
+        }
+        // the light just outside it: within the 15 × 15 ellipse of the patch, not on a step
+        let (bx0, by0) = (x0.saturating_sub(reach), y0.saturating_sub(reach));
+        let (bx1, by1) = ((x1 + reach).min(w - 1), (y1 + reach).min(h - 1));
+        let (bw, bh) = (bx1 - bx0 + 1, by1 - by0 + 1);
+        let mut mask = Plane::new(bw, bh, 0.0);
+        for &i in &patch {
+            mask.v[(i / w - by0) * bw + (i % w - bx0)] = 1.0;
+        }
+        let grown = morph(&mask, &ring_rows, true);
+        let mut outside: Vec<f32> = Vec::new();
+        for y in 0..bh {
+            for x in 0..bw {
+                let (k, i) = (y * bw + x, (y + by0) * w + (x + bx0));
+                if grown.v[k] > 0.0 && mask.v[k] == 0.0 && step.v[i] == 0.0 {
+                    outside.push(smooth.v[i]);
+                }
+            }
+        }
+        if outside.len() < 20 {
+            continue;
+        }
+        let mut inside: Vec<f32> = patch.iter().map(|&i| smooth.v[i]).collect();
+        let (inside, outside) = (percentile(&mut inside, 50.0) as f32, percentile(&mut outside, 50.0) as f32);
+        if inside < FILL_REL * outside {
+            for &i in &patch {
+                out.v[i] = 1.0;
+            }
+        }
+    }
+    out
+}
+
 /// The light on each pixel of the 512 × 512 copy (0–255) and the paper level it is evened to.
-fn light_field(rgb: &[[u8; 3]], w: usize, h: usize) -> (Plane, f32) {
+/// Printed fills are kept out of the light for Pro Scan only: Color Boost's network turns a kept
+/// grey fill darker than the scan.
+fn light_field(rgb: &[[u8; 3]], w: usize, h: usize, printed_fills: bool) -> (Plane, f32) {
     let small = area_resize_rgb(rgb, w, h, WORK, WORK);
     let bright = Plane { w: WORK, h: WORK, v: small.iter().map(|p| f32::from(*p.iter().max().unwrap_or(&0))).collect() };
     let smooth = median(&close(&bright, &ellipse(CLOSE)), MEDIAN);
-    let paper = Paper::new(content(&smooth).map(|c| 1.0 - c));
+    let paper = Paper::new(content(&smooth, printed_fills).map(|c| 1.0 - c));
     paper_field(&smooth, &paper)
 }
 
@@ -327,7 +455,7 @@ pub(crate) fn light_fields_rgb(rgb: &[[u8; 3]], w: usize, h: usize) -> ((Plane, 
     let small = area_resize_rgb(rgb, w, h, WORK, WORK);
     let bright = Plane { w: WORK, h: WORK, v: small.iter().map(|p| f32::from(*p.iter().max().unwrap_or(&0))).collect() };
     let smooth = median(&close(&bright, &ellipse(CLOSE)), MEDIAN);
-    let paper = Paper::new(content(&smooth).map(|c| 1.0 - c));
+    let paper = Paper::new(content(&smooth, false).map(|c| 1.0 - c));
     let channel = |c: usize| {
         let plane = Plane { w: WORK, h: WORK, v: small.iter().map(|p| f32::from(p[c])).collect() };
         paper_field(&median(&close(&plane, &ellipse(CLOSE)), MEDIAN), &paper)
@@ -361,15 +489,25 @@ fn gain_map(field: &Plane, level: f32) -> Plane {
 
 /// A 512 × 512 plane spread over `w` × `h` pixels (OpenCV's `INTER_LINEAR`).
 pub(crate) fn spread(plane: &Plane, w: usize, h: usize, mut each: impl FnMut(usize, f32)) {
+    spread_n([plane], w, h, |i, [v]| each(i, v));
+}
+
+/// [`spread`] for several planes at once.
+fn spread_n<const N: usize>(planes: [&Plane; N], w: usize, h: usize, mut each: impl FnMut(usize, [f32; N])) {
     let (xs, ys) = (linear_table(WORK, w), linear_table(WORK, h));
     for (y, &(sy, fy)) in ys.iter().enumerate() {
         let sy1 = (sy + 1).min(WORK - 1);
-        let (top, bottom) = (&plane.v[sy * WORK..(sy + 1) * WORK], &plane.v[sy1 * WORK..(sy1 + 1) * WORK]);
+        let rows = planes.map(|plane| (&plane.v[sy * WORK..(sy + 1) * WORK], &plane.v[sy1 * WORK..(sy1 + 1) * WORK]));
         for (x, &(sx, fx)) in xs.iter().enumerate() {
             let sx1 = (sx + 1).min(WORK - 1);
-            let upper = top[sx] + (top[sx1] - top[sx]) * fx;
-            let lower = bottom[sx] + (bottom[sx1] - bottom[sx]) * fx;
-            each(y * w + x, upper + (lower - upper) * fy);
+            each(
+                y * w + x,
+                rows.map(|(top, bottom)| {
+                    let upper = top[sx] + (top[sx1] - top[sx]) * fx;
+                    let lower = bottom[sx] + (bottom[sx1] - bottom[sx]) * fx;
+                    upper + (lower - upper) * fy
+                }),
+            );
         }
     }
 }
@@ -392,21 +530,92 @@ pub(crate) fn linear_table(src: usize, dst: usize) -> Vec<(usize, f32)> {
         .collect()
 }
 
-/// The page with its light evened out.
+/// Scanner testing's switches for Pro Scan's light step (#1112). Both on is the scanner as meant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LightOptions {
+    /// Printed fills are kept out of the light, as pictures are. Off: lifted with the light, as
+    /// before.
+    pub printed_fills: bool,
+    /// A flash's glare is taken away. Off: the gain alone darkens a flash spot, as before.
+    pub flash_glare: bool,
+}
+
+impl Default for LightOptions {
+    fn default() -> Self {
+        Self { printed_fills: true, flash_glare: true }
+    }
+}
+
+/// What Pro Scan's light step found on a page, for the diagnostics log.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LightReport {
+    /// Share of the page found as printed fills (0 with them switched off).
+    pub fills: f32,
+    /// Share of the page lit past a flash spot's threshold, whether or not its glare was taken away.
+    pub flash: f32,
+    /// Whether a flash's glare was taken away.
+    pub glare_taken: bool,
+}
+
+/// The page with its light evened out, printed fills kept and a flash's glare taken away (Pro
+/// Scan's).
 pub(crate) fn flatten(rgb: &[[u8; 3]], w: usize, h: usize) -> Vec<[u8; 3]> {
-    let (field, level) = light_field(rgb, w, h);
-    even(rgb, w, h, &gain_map(&field, level))
+    flatten_with(rgb, w, h, LightOptions::default()).0
+}
+
+/// [`flatten`] with Scanner testing's switches, and what it found.
+pub(crate) fn flatten_with(rgb: &[[u8; 3]], w: usize, h: usize, options: LightOptions) -> (Vec<[u8; 3]>, LightReport) {
+    let small = area_resize_rgb(rgb, w, h, WORK, WORK);
+    let bright = Plane { w: WORK, h: WORK, v: small.iter().map(|p| f32::from(*p.iter().max().unwrap_or(&0))).collect() };
+    let smooth = median(&close(&bright, &ellipse(CLOSE)), MEDIAN);
+    let found = options.printed_fills.then(|| fills(&smooth));
+    let mut report = LightReport { fills: found.as_ref().map_or(0.0, share), ..LightReport::default() };
+    let paper = Paper::new(content_with(&smooth, found.as_ref()).map(|c| 1.0 - c));
+    let (field, level) = paper_field(&smooth, &paper);
+    let gain = gain_map(&field, level);
+    let hot = field.map(|f| ((GAIN_MIN - level / f.max(1.0)) / (GAIN_MIN - FLASH_FULL)).clamp(0.0, 1.0));
+    report.flash = share(&hot.map(|h| f32::from(h > 0.0)));
+    if report.flash == 0.0 || !options.flash_glare {
+        return (even(rgb, w, h, &gain), report);
+    }
+    report.glare_taken = true;
+    // the light without the glare: each channel's light over the paper outside the spot, carried in
+    let halo = morph(&field.map(|f| f32::from(level / f.max(1.0) < FLASH_HALO)), &ellipse(FLASH_GROW), true);
+    let outside = Paper::new(paper.weight.zip(&halo, |w, h| if h > 0.0 { 0.0 } else { w }));
+    // each channel's gain and the glare it takes away
+    let [(g0, t0), (g1, t1), (g2, t2)] = [0, 1, 2].map(|c| {
+        let plane = Plane { w: WORK, h: WORK, v: small.iter().map(|p| f32::from(p[c])).collect() };
+        let smooth = median(&close(&plane, &ellipse(CLOSE)), MEDIAN);
+        let ((own, own_level), (under, _)) = (paper_field(&smooth, &paper), paper_field(&smooth, &outside));
+        let (mut each, mut glare) = (Plane::new(WORK, WORK, 0.0), Plane::new(WORK, WORK, 0.0));
+        for i in 0..WORK * WORK {
+            glare.v[i] = hot.v[i] * (own.v[i] - under.v[i]).max(0.0);
+            let clear = (own_level / (own.v[i] - glare.v[i]).max(1.0)).clamp(GAIN_MIN, GAIN_MAX);
+            each.v[i] = gain.v[i] + hot.v[i] * (clear - gain.v[i]);
+        }
+        (each, glare)
+    });
+    let mut out = vec![[0u8; 3]; w * h];
+    spread_n([&g0, &t0, &g1, &t1, &g2, &t2], w, h, |i, v| {
+        out[i] = [0, 1, 2].map(|c| ((f32::from(rgb[i][c]) - v[2 * c + 1]) * v[2 * c] + 0.5).clamp(0.0, 255.0) as u8);
+    });
+    (out, report)
+}
+
+/// The mean of a 0–1 plane: the share of it that is set.
+fn share(plane: &Plane) -> f32 {
+    plane.v.iter().sum::<f32>() / plane.v.len().max(1) as f32
 }
 
 /// The page with its light evened out, and for each pixel how far it sits in a flash spot: 0
 /// where the light is under `low` × the paper level, 1 from `high` × (between, in proportion).
 pub(crate) fn flatten_with_spot(rgb: &[[u8; 3]], w: usize, h: usize, low: f32, high: f32) -> (Vec<[u8; 3]>, Vec<f32>) {
-    let (field, level) = light_field(rgb, w, h);
+    let (field, level) = light_field(rgb, w, h, false);
     flatten_with_spot_in(rgb, w, h, &field, level, low, high)
 }
 
-/// [`flatten_with_spot`] with the light already found ([`light_field`], or the brightness of
-/// [`light_fields_rgb`], which is the same).
+/// [`flatten_with_spot`] with the light already found ([`light_field`] without printed fills, or
+/// the brightness of [`light_fields_rgb`], which is the same).
 pub(crate) fn flatten_with_spot_in(rgb: &[[u8; 3]], w: usize, h: usize, field: &Plane, level: f32, low: f32, high: f32) -> (Vec<[u8; 3]>, Vec<f32>) {
     let flat = even(rgb, w, h, &gain_map(field, level));
     let level = level.max(1.0);
@@ -424,7 +633,7 @@ fn even(rgb: &[[u8; 3]], w: usize, h: usize, gain: &Plane) -> Vec<[u8; 3]> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Plane, area_resize_rgb, ellipse, flatten, median, morph, percentile, rect};
+    use super::{LightOptions, Plane, area_resize_rgb, ellipse, flatten, flatten_with, median, morph, percentile, rect};
 
     #[test]
     fn ellipse_matches_opencv() {
@@ -479,5 +688,65 @@ mod tests {
         let lit = flat[400 * w + 500];
         let shaded = flat[400 * w + 50];
         assert!((i32::from(lit[0]) - i32::from(shaded[0])).abs() < 12, "{lit:?} {shaded:?}");
+    }
+
+    #[test]
+    fn a_printed_grey_band_stays_grey_and_a_soft_shadow_lifts() {
+        let (w, h) = (600, 800);
+        let page: Vec<[u8; 3]> = (0..w * h)
+            .map(|i| {
+                let (x, y) = (i % w, i / w);
+                // a grey band with sharp edges, inside the paper (as a shaded table column)
+                if (380..420).contains(&x) && (250..490).contains(&y) {
+                    return [140, 140, 140];
+                }
+                // a soft shadow fading in over the left half
+                let v = if x < 300 { 130.0 + 70.0 * x as f32 / 300.0 } else { 200.0 };
+                [v as u8; 3]
+            })
+            .collect();
+        let flat = flatten(&page, w, h);
+        let (band, paper, shaded) = (flat[370 * w + 400][0], flat[370 * w + 520][0], flat[370 * w + 60][0]);
+        assert!(f32::from(band) < 0.8 * f32::from(paper), "band {band} paper {paper}");
+        assert!((i32::from(paper) - i32::from(shaded)).abs() < 15, "paper {paper} shaded {shaded}");
+        // the report finds the band; Scanner testing's switch off lifts it with the light, as before
+        let (on, found) = flatten_with(&page, w, h, LightOptions::default());
+        assert_eq!(on, flat);
+        assert!(found.fills > 0.0 && !found.glare_taken, "{found:?}");
+        let (off, none) = flatten_with(&page, w, h, LightOptions { printed_fills: false, ..LightOptions::default() });
+        assert_eq!(none.fills, 0.0);
+        assert!(off[370 * w + 400][0] > band, "switched off, the band {} is lifted past {band}", off[370 * w + 400][0]);
+    }
+
+    #[test]
+    fn a_flash_spot_goes_back_to_the_paper_with_its_ink() {
+        let (w, h) = (600, 800);
+        // yellowish paper with lines of print, under a bluish flash's glare that lies on ink and paper alike
+        let page: Vec<[u8; 3]> = (0..w * h)
+            .map(|i| {
+                let (x, y) = (i % w, i / w);
+                let r2 = ((x as f32 - 300.0).powi(2) + (y as f32 - 400.0).powi(2)) / (2.0 * 70.0f32.powi(2));
+                let glare = 150.0 * (-r2).exp();
+                let base = if y % 24 < 3 && (60..540).contains(&x) { [30.0, 28.0, 25.0] } else { [90.0, 82.0, 68.0] };
+                [base[0] + 0.85 * glare, base[1] + 0.9 * glare, base[2] + glare].map(|v: f32| v.round().min(255.0) as u8)
+            })
+            .collect();
+        let flat = flatten(&page, w, h);
+        let at = |x: usize, y: usize| flat[y * w + x].map(f32::from);
+        let luma = |p: [f32; 3]| 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
+        // paper and print in the spot's middle and far from it (row 414 is paper, row 409 print)
+        let (spot, far) = (at(300, 414), at(560, 414));
+        assert!((luma(spot) - luma(far)).abs() < 0.08 * luma(far), "spot {spot:?} far {far:?}");
+        assert!(((spot[2] - spot[0]) - (far[2] - far[0])).abs() < 8.0, "spot {spot:?} far {far:?}");
+        let (ink, far_ink) = (luma(at(300, 409)), luma(at(100, 409)));
+        let contrast = |paper: [f32; 3], ink: f32| (luma(paper) - ink) / luma(paper);
+        assert!(contrast(spot, ink) > 0.8 * contrast(far, far_ink), "spot {spot:?} ink {ink} far {far:?} ink {far_ink}");
+        // the report finds the spot; Scanner testing's switch off leaves the gain alone, as before
+        let (on, found) = flatten_with(&page, w, h, LightOptions::default());
+        assert_eq!(on, flat);
+        assert!(found.flash > 0.0 && found.glare_taken, "{found:?}");
+        let (off, kept) = flatten_with(&page, w, h, LightOptions { flash_glare: false, ..LightOptions::default() });
+        assert!(kept.flash == found.flash && !kept.glare_taken, "{kept:?}");
+        assert!(luma(off[414 * w + 300].map(f32::from)) > luma(spot) + 10.0, "switched off, the spot stays brighter than the paper");
     }
 }

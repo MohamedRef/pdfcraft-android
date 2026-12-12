@@ -142,12 +142,32 @@ pub fn scan_remove_watermark_rgb(rgb: Vec<u8>, width: u32, height: u32) -> Resul
     Ok(RemoveWatermarkPixels { rgb: out, white: done.white, tone_found: done.tone_found, cleared: done.cleared, photo: done.photo })
 }
 
-/// Apply the portable Pro Scan tone with the editor's per-page finger setting. `shadow_grey`:
-/// shadowed paper loses its amplified colour noise (#1054); Scanner testing can turn it off.
+/// A Pro Scan page and what its network route's light step found (#1112).
+#[derive(uniffi::Record)]
+pub struct ProScanPixels {
+    pub rgb: Vec<u8>,
+    /// Whether PdfCraft's own network made the page (false: the fitted tone curves, and the
+    /// numbers below are 0).
+    pub network: bool,
+    /// Share of the page kept as printed fills.
+    pub fills: f32,
+    /// Share of the page lit past a flash spot's threshold.
+    pub flash: f32,
+    /// Whether a flash's glare was taken away.
+    pub glare_taken: bool,
+}
+
+/// Apply Pro Scan with the editor's per-page finger setting and Scanner testing's switches:
+/// `shadow_grey`, shadowed paper loses its amplified colour noise on the fitted route (#1054);
+/// `printed_fills` and `flash_glare`, the network route's light step keeps printed fills and takes
+/// a flash's glare away (#1112).
 #[uniffi::export]
-pub fn scan_pro_scan_rgb(rgb: Vec<u8>, width: u32, height: u32, remove_fingers: bool, shadow_grey: bool) -> Result<Vec<u8>, MobileError> {
-    pdfcraft_scan::filter_pro_scan(&Rgb { width, height, data: rgb }, remove_fingers, shadow_grey)
-        .ok_or_else(|| MobileError::Command("invalid scan image size".into()))
+pub fn scan_pro_scan_rgb(rgb: Vec<u8>, width: u32, height: u32, remove_fingers: bool, shadow_grey: bool, printed_fills: bool, flash_glare: bool) -> Result<ProScanPixels, MobileError> {
+    let light = pdfcraft_scan::ProScanLightOptions { printed_fills, flash_glare };
+    let (rgb, report) = pdfcraft_scan::filter_pro_scan(&Rgb { width, height, data: rgb }, remove_fingers, shadow_grey, light)
+        .ok_or_else(|| MobileError::Command("invalid scan image size".into()))?;
+    let found = report.unwrap_or_default();
+    Ok(ProScanPixels { rgb, network: report.is_some(), fills: found.fills, flash: found.flash, glare_taken: found.glare_taken })
 }
 
 /// Whether Pro Scan runs PdfCraft's own network (its two model files are there and are the

@@ -40,6 +40,10 @@ internal data class ScanLab(
     val proScanSharp: Boolean = true,
     /** The portable Pro Scan greys the colour noise that shadowed paper gets from the paper division (#1054). Off: as before. */
     val proScanShadowGrey: Boolean = true,
+    /** Pro Scan's light step keeps printed grey fills out of the light, as pictures (#1112). Off: lifted with the light, as before. */
+    val proScanFills: Boolean = true,
+    /** Pro Scan's light step takes a flash's glare away (#1112). Off: the light's gain alone darkens a flash spot, as before. */
+    val proScanGlare: Boolean = true,
     /** The page editor offers Page Title (#1043): a page's own title, on its tile and as the PDF's bookmark. Off: hidden; titles already set stay. */
     val pageTitle: Boolean = true,
     /** The page editor's tools in tabs Images / Markup / Page (#1043). Off: every tool in one row, as before. */
@@ -64,6 +68,7 @@ internal data class ScanLab(
         "shared_to_document" to sharedToDocument, "pro_scan_finish" to proScanCrisp,
         "pro_scan_sharp" to proScanSharp,
         "pro_scan_shadow_grey" to proScanShadowGrey,
+        "pro_scan_fills" to proScanFills, "pro_scan_glare" to proScanGlare,
         "page_title" to pageTitle,
         "editor_tabs" to editorTabs, "edit_text" to editText,
         "markup_watermark" to markupWatermark,
@@ -85,6 +90,7 @@ internal data class ScanLab(
         "shared_to_document" to sharedToDocument, "pro_scan_finish" to proScanCrisp,
         "pro_scan_sharp" to proScanSharp,
         "pro_scan_shadow_grey" to proScanShadowGrey,
+        "pro_scan_fills" to proScanFills, "pro_scan_glare" to proScanGlare,
         "page_title" to pageTitle,
         "editor_tabs" to editorTabs, "edit_text" to editText,
         "markup_watermark" to markupWatermark,
@@ -122,6 +128,8 @@ internal data class ScanLab(
                 proScanCrisp = on("pro_scan_finish", default.proScanCrisp),
                 proScanSharp = on("pro_scan_sharp", default.proScanSharp),
                 proScanShadowGrey = on("pro_scan_shadow_grey", default.proScanShadowGrey),
+                proScanFills = on("pro_scan_fills", default.proScanFills),
+                proScanGlare = on("pro_scan_glare", default.proScanGlare),
                 pageTitle = on("page_title", default.pageTitle),
                 editorTabs = on("editor_tabs", default.editorTabs),
                 editText = on("edit_text", default.editText),

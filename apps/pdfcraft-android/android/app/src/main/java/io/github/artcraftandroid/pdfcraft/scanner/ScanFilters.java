@@ -16,9 +16,10 @@ public final class ScanFilters {
     static String portableRecipe(android.content.Context context, int preset) {
         if (preset == 8) return "|pdfcraft-eco-v2";
         if (preset == REMOVE_WATERMARK) return "|pdfcraft-remove-watermark-v1";
+        // Bump a look's tag whenever its output changes (#1116): cached pages are keyed by it.
         // Pro Scan runs PdfCraft's own network with or without a scanner pack: pages made before
         // it (or by a pack) are made again.
-        if (preset == 3) return ScanRust.getProScanNetwork() ? "|pdfcraft-pro-scan-net-v1" : "|pdfcraft-pro-scan-tone-v2";
+        if (preset == 3) return ScanRust.getProScanNetwork() ? "|pdfcraft-pro-scan-net-v2" : "|pdfcraft-pro-scan-tone-v2";
         // Color Boost too, when its network's file is there.
         if (preset == 2 && ScanRust.getColorBoostNetwork()) return "|pdfcraft-color-boost-net-v1";
         // Remove Shadows is PdfCraft's own on every device, a scanner pack or not.
@@ -103,7 +104,7 @@ public final class ScanFilters {
 
     static Bitmap captureCard(Bitmap image, int preset, int brightness, int contrast, int detail, int options) {
         if (preset != 3) return apply(image, preset, brightness, contrast, detail, null, options);
-        ScanRust.applyProScan(image, ProScanOptions.removeFingers(preset, options), shadowGrey());
+        ScanRust.applyProScan(image, ProScanOptions.removeFingers(preset, options), shadowGrey(), printedFills(), flashGlare());
         image = finishProScan(image);
         return applyAdjustments(image, brightness, contrast, detail, null, false);
     }
@@ -136,6 +137,16 @@ public final class ScanFilters {
     /** Portable Pro Scan greys the colour noise of shadowed paper (#1054) unless Scanner testing turns it off. */
     static boolean shadowGrey() {
         return app == null || ProScanFinishOption.shadowGrey(app);
+    }
+
+    /** Pro Scan's light step keeps printed fills grey (#1112) unless Scanner testing turns it off. */
+    static boolean printedFills() {
+        return app == null || ProScanFinishOption.printedFills(app);
+    }
+
+    /** Pro Scan's light step takes a flash's glare away (#1112) unless Scanner testing turns it off. */
+    static boolean flashGlare() {
+        return app == null || ProScanFinishOption.flashGlare(app);
     }
 
     /** White paper and darker print after Pro Scan (#1041), when Scanner testing leaves it on. */
@@ -174,7 +185,7 @@ public final class ScanFilters {
             case 3:
                 // Pro Scan is PdfCraft's own network on every device: an imported scanner pack
                 // no longer takes part in it.
-                ScanRust.applyProScan(image, ProScanOptions.removeFingers(preset, lookOptions), shadowGrey());
+                ScanRust.applyProScan(image, ProScanOptions.removeFingers(preset, lookOptions), shadowGrey(), printedFills(), flashGlare());
                 image = finishProScan(image);
                 break;
             case REMOVE_WATERMARK:

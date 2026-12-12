@@ -81,6 +81,9 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_pro_scan_sharp, o.proScanSharp) { lab.update(o.copy(proScanSharp = it)) }
     // Shadowed paper loses its colour noise in the portable Pro Scan (#1054)
     Sw(R.string.scan_lab_pro_scan_shadow_grey, o.proScanShadowGrey) { lab.update(o.copy(proScanShadowGrey = it)) }
+    // Pro Scan's light step: printed grey fills stay grey, and a flash's glare is taken away (#1112)
+    Sw(R.string.scan_lab_pro_scan_fills, o.proScanFills) { lab.update(o.copy(proScanFills = it)) }
+    Sw(R.string.scan_lab_pro_scan_glare, o.proScanGlare) { lab.update(o.copy(proScanGlare = it)) }
     // Markup's eraser: continue lines and patterns, patch by patch (#506)
     Sw(R.string.scan_lab_markup_patch, o.markupPatch) { lab.update(o.copy(markupPatch = it)) }
     // The Remove Watermark filter (#1043)
