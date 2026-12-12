@@ -33,7 +33,7 @@ internal object ProScanFinishOption {
 
     /** Part of every rendered result's cache key, so turning any option over remakes the pages. */
     @JvmStatic
-    fun recipe(context: Context): String = when {
+    fun recipe(context: Context): String = RemoveShadowsOption.recipe(context) + when {
         !on(context) -> ""
         sharpen(context) -> "|pro-scan-finish-v1|pro-scan-sharp-v1"
         else -> "|pro-scan-finish-v1"

@@ -23,7 +23,8 @@ public final class ScanFilters {
         // Color Boost too, when its network's file is there.
         if (preset == 2 && ScanRust.getColorBoostNetwork()) return "|pdfcraft-color-boost-net-v1";
         // Remove Shadows is PdfCraft's own on every device, a scanner pack or not.
-        if (preset == 7) return "|pdfcraft-remove-shadows-v1";
+        // v2 (#1114, #1116): a softer white where the page was lit; v1 pages are made again.
+        if (preset == 7) return "|pdfcraft-remove-shadows-v2";
         if (preset != 2) return "";
         return colorBoostRecipe(colorBoostSelector(fastestCpuKHz()));
     }
@@ -162,6 +163,11 @@ public final class ScanFilters {
         return out;
     }
 
+    /** Remove Shadows keeps a softer white where the page was lit (#1114) unless Scanner testing turns it off. */
+    static boolean shadowsSoftWhite() {
+        return app == null || RemoveShadowsOption.softWhite(app);
+    }
+
     private static Bitmap applyLook(Bitmap image, int preset, int brightness, int contrast, int detail,
                                     AdjustmentPreview preview, int lookOptions) {
         // Pro Scan, Color Boost and the others run networks that Rust finds only once prepared (#1080)
@@ -187,7 +193,7 @@ public final class ScanFilters {
                 break;
             case 7:
                 // PdfCraft's own Remove Shadows: an imported scanner pack no longer takes part in it.
-                ScanRust.apply(image, preset);
+                ScanRust.applyRemoveShadows(image, shadowsSoftWhite());
                 break;
         }
         return applyAdjustments(image, brightness, contrast, detail, preview, packed);

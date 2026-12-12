@@ -75,6 +75,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
 
     SettingsHeader(stringResource(R.string.scan_lab_group_looks))
     Sw(R.string.scan_lab_remove_fingers, o.removeFingers) { lab.update(o.copy(removeFingers = it)) }
+    // Remove Shadows: a softer white where the page was lit, so thin print reads (#1114)
+    Sw(R.string.scan_lab_shadows_soft_white, o.shadowsSoftWhite) { lab.update(o.copy(shadowsSoftWhite = it)) }
     // Pro Scan's last step: white paper, darker print (#1041)
     Sw(R.string.scan_lab_pro_scan_finish, o.proScanCrisp) { lab.update(o.copy(proScanCrisp = it)) }
     // Pro Scan's finish sharpens text edges first (#1052)

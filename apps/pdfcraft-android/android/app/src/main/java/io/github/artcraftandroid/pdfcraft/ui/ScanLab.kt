@@ -58,6 +58,8 @@ internal data class ScanLab(
     val screenMotion: Boolean = true,
     /** Photos opens the phone's photo picker or gallery (#1073). Off: the file manager, as before. */
     val galleryPicker: Boolean = true,
+    /** Remove Shadows makes paper white from 90 % of its level where the page was lit, 75 % in a deep shadow (#1114). Off: 75 % all over, as before. */
+    val shadowsSoftWhite: Boolean = true,
 ) {
     /** The options as diagnostics fields: short lowercase words, booleans and numbers only. */
     fun diag(): Array<Pair<String, Any?>> = arrayOf(
@@ -76,6 +78,7 @@ internal data class ScanLab(
         "grid_move" to gridMove,
         "screen_motion" to screenMotion,
         "gallery_picker" to galleryPicker,
+        "shadows_soft_white" to shadowsSoftWhite,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -98,6 +101,7 @@ internal data class ScanLab(
         "grid_move" to gridMove,
         "screen_motion" to screenMotion,
         "gallery_picker" to galleryPicker,
+        "shadows_soft_white" to shadowsSoftWhite,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -137,6 +141,7 @@ internal data class ScanLab(
                 gridMove = on("grid_move", default.gridMove),
                 screenMotion = on("screen_motion", default.screenMotion),
                 galleryPicker = on("gallery_picker", default.galleryPicker),
+                shadowsSoftWhite = on("shadows_soft_white", default.shadowsSoftWhite),
             )
         }
     }

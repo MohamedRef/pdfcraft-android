@@ -28,8 +28,12 @@ use crate::pro_model::{SPOT_HIGH, SPOT_LOW, keep_flash_ink};
 /// A shadow may be lifted up to this many times its light (and a bright spot taken down to 0.6).
 const LIFT_MAX: f32 = 10.0;
 const LIFT_MIN: f32 = 0.6;
-/// Paper this share of its level or lighter comes out white.
+/// Paper this share of its level or lighter comes out white where a shadow was lifted `LIFT_DEEP`
+/// times or more (the lift raises the paper's grain with it), and `WHITE_LIT` where the page was
+/// lit (a firm white there eats the edges of thin print); in proportion between.
 const WHITE: f32 = 0.75;
+const WHITE_LIT: f32 = 0.9;
+const LIFT_DEEP: f32 = 2.0;
 /// How far one channel's lift may differ from the brightness's: where one channel is near black
 /// (a dark edge beyond the page) its noise is not lifted into colour.
 const TINT: f32 = 0.3;
@@ -47,8 +51,23 @@ const INK_KMAX: f32 = 3.0;
 /// A square whose darkest pixel is lighter than this has no print and takes its neighbours'.
 const INK_BLANK: f32 = 0.92;
 
+/// What Remove Shadows did on a page, for the diagnostics log.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ShadowReport {
+    /// Share of the page lifted `LIFT_DEEP` times or more: a deep shadow.
+    pub deep: f32,
+    /// The paper's share of its level that comes out white where the page was lit.
+    pub white_lit: f32,
+}
+
 /// The page without its shadows, RGB rows; `None` for an empty or mis-sized page.
 pub fn render(pixels: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
+    render_with(pixels, w, h, true).map(|(out, _)| out)
+}
+
+/// [`render`] with Scanner testing's switch (#1114): `soft_white` off makes paper white from
+/// `WHITE` of its level all over the page, as before; and what it did.
+pub fn render_with(pixels: &[u8], w: usize, h: usize, soft_white: bool) -> Option<(Vec<u8>, ShadowReport)> {
     if w == 0 || h == 0 || w.checked_mul(h)?.checked_mul(3)? != pixels.len() {
         return None;
     }
@@ -63,18 +82,18 @@ pub fn render(pixels: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
         // each channel's light as a share of the brightest channel's, at a coarse scale
         let share = coarse(&Plane { w: WORK, h: WORK, v: field.v.iter().zip(&bright.v).map(|(f, b)| f / b.max(1.0)).collect() });
         let paper_share = channel_level / level;
-        let gain: Vec<f32> = lift
-            .v
-            .iter()
-            .zip(&share.v)
-            .map(|(&g, &s)| (g * paper_share / s.max(1e-3)).clamp(g * (1.0 - TINT), g * (1.0 + TINT)))
-            .collect();
+        let gain: Vec<f32> =
+            lift.v.iter().zip(&share.v).map(|(&g, &s)| (g * paper_share / s.max(1e-3)).clamp(g * (1.0 - TINT), g * (1.0 + TINT))).collect();
         gains.push(Plane { w: WORK, h: WORK, v: gain });
         whites[c] = channel_level;
     }
+    let white_lit = if soft_white { WHITE_LIT } else { WHITE };
     for gain in gains.iter_mut() {
-        gain.v.iter_mut().for_each(|g| *g /= WHITE);
+        for (g, l) in gain.v.iter_mut().zip(&lift.v) {
+            *g /= white_lit + (WHITE - white_lit) * ((l - 1.0) / (LIFT_DEEP - 1.0)).clamp(0.0, 1.0);
+        }
     }
+    let deep = lift.v.iter().filter(|&&l| l >= LIFT_DEEP).count() as f32 / lift.v.len() as f32;
     let mut out = vec![0u8; w * h * 3];
     for (c, gain) in gains.iter().enumerate() {
         let white = whites[c];
@@ -89,7 +108,7 @@ pub fn render(pixels: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
         let (flat, spot) = flatten_with_spot_in(rgb, w, h, &bright, field_level, SPOT_LOW, SPOT_HIGH);
         keep_flash_ink(&flat, &spot, w, h, &mut out);
     }
-    Some(out)
+    Some((out, ShadowReport { deep, white_lit }))
 }
 
 /// Each square's darkest print towards `INK_TARGET`: every pixel's distance from white (its
@@ -200,7 +219,7 @@ fn coarse(p: &Plane) -> Plane {
 
 #[cfg(test)]
 mod tests {
-    use super::render;
+    use super::{WHITE, WHITE_LIT, render, render_with};
 
     /// A page lit from the left, its right half in a bluish shadow, with dark print and a
     /// small blue box (a mid blue: one paler than `WHITE` of the paper comes out white).
@@ -295,6 +314,44 @@ mod tests {
         let i = (330 * w + 240) * 3;
         let red = [out[i], out[i + 1], out[i + 2]];
         assert!(red[0] >= 200 && red[1] < 90 && red[2] < 90, "the bar {red:?}");
+    }
+
+    #[test]
+    fn thin_print_keeps_its_edges_where_lit_and_grain_goes_white_in_a_deep_shadow() {
+        // lit paper on the left, a third of the light on the right; print with a one-pixel edge
+        // at 0.8 of the paper under it, and specks of grain at 0.8 of the paper
+        let (w, h) = (480, 640);
+        let paper = [230.0f32, 228.0, 222.0];
+        let mut page = Vec::with_capacity(w * h * 3);
+        for y in 0..h {
+            for x in 0..w {
+                let share = if y % 40 < 4 && x % 13 < 8 {
+                    0.18
+                } else if (y % 40 == 4 && x % 13 < 8) || (y % 40 == 20 && x % 17 == 0) {
+                    0.8
+                } else {
+                    1.0
+                };
+                let light = if x >= w / 2 { 0.3 } else { 1.0 };
+                page.extend(paper.map(|v| (v * share * light).round() as u8));
+            }
+        }
+        let out = render(&page, w, h).unwrap();
+        let mean = |x: usize, y: usize| out[(y * w + x) * 3..(y * w + x) * 3 + 3].iter().map(|&v| f32::from(v)).sum::<f32>() / 3.0;
+        // the edge of print where the page was lit stays grey...
+        assert!(mean(67, 204) < 245.0, "lit edge {}", mean(67, 204));
+        // ...and grain where a deep shadow was lifted goes white
+        assert!(mean(306, 220) > 250.0, "shadow grain {}", mean(306, 220));
+        // the report: half the page was in a deep shadow
+        let (same, report) = render_with(&page, w, h, true).unwrap();
+        assert_eq!(same, out);
+        assert!((report.deep - 0.5).abs() < 0.05 && report.white_lit == WHITE_LIT, "{report:?}");
+        // Scanner testing's switch off: one firm white over the whole page, as before, and the lit
+        // edge goes lighter
+        let (firm, report) = render_with(&page, w, h, false).unwrap();
+        let firm_mean = |x: usize, y: usize| firm[(y * w + x) * 3..(y * w + x) * 3 + 3].iter().map(|&v| f32::from(v)).sum::<f32>() / 3.0;
+        assert_eq!(report.white_lit, WHITE);
+        assert!(firm_mean(67, 204) > mean(67, 204), "firm {} soft {}", firm_mean(67, 204), mean(67, 204));
     }
 
     #[test]

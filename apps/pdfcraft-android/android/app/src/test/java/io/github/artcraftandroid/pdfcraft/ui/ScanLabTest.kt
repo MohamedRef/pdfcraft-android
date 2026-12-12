@@ -188,4 +188,14 @@ class ScanLabTest {
         assertEquals(off, ScanLab.decode(off.encode()))
         assertFalse(off.json().getBoolean("gallery_picker"))
     }
+
+    @Test
+    fun removeShadowsKeepsASofterWhiteWhereLitUnlessSwitchedOff() {
+        // #1114: on by default; text saved before the option existed reads as on
+        assertTrue(ScanLab().shadowsSoftWhite)
+        assertTrue(ScanLab.decode("keep=1;gallery_picker=0").shadowsSoftWhite)
+        val off = ScanLab(shadowsSoftWhite = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("shadows_soft_white"))
+    }
 }

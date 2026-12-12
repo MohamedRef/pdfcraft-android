@@ -440,7 +440,9 @@ brightest channel for its brightness, and from each of red, green and blue over 
 for its colour, read only at a coarse scale (a 128 × 128 copy blurred by 10 pixels) so that a
 coloured box on the page is not taken for a coloured light. Each channel is divided by its light
 (lifted up to 10 times, a channel's lift within 30 % of the brightness's), and paper at 75 % of its
-level or lighter comes out white.
+level or lighter comes out white where a shadow was lifted twice or more (the lift raises the
+paper's grain with it), at 90 % where the page was lit (a firm white there eats the grey edges of
+thin print, and small text reads broken), in proportion between.
 
 A photo's print is greyer than a scan's (the lens's blur and stray light), unevenly over the page.
 So last, in each square of 1/16 of the page's longer side, the darkest print (the mean of red,
@@ -457,13 +459,17 @@ Every setting was chosen on 40 held-out Real5 photos with shadows and 38 with a 
 page per document, none that any of our models trained on, never the test pages), against
 flat-bed scans of the same pages. Keeping photographs on the page out of the white point and of
 the print's darkening (`photo_mask`) was tried and made the words read worse, so it is not used.
+The white point's two ends were chosen on those 40 shadowed photos and on 60 more held-out Real5
+photos without a shadow (also one page per document), reading words with tesseract against the
+scan's: one white of 75 % read 0.530 and 0.438 word F1 there, 90 % where lit and 75 % in a deep
+shadow 0.563 and 0.515. A white of 90 % everywhere showed the grain of a lifted shadow, 95 % where
+lit read no better and left more grain, and a soft white only beside print read worse.
 The reference scanner's shadow removal, and an earlier one that followed it step by step
 (`shadow_features.rs`, removed), no longer take part.
 
 On the 40 held-out test pages, against a reference scanner's matching filter in brackets:
-ink F1 0.801 (0.751), paper noise 0.003 (0.662), grey paper's colour 0.67 (1.20), colour
-difference 28.6 dE (37.0); inside flash spots (8 pages) ink F1 0.670 (0.648), on light streaks
-(5 pages) 0.664 (0.690); words read 0.596 word F1 (0.641), most of the gap on one newspaper page
-whose small text the 75 % white point thins. About 230 ms a page of 1.8 megapixels on an M-series
+ink F1 0.787 (0.751), paper noise 0.015 (0.662), grey paper's colour 0.82 (1.20), colour
+difference 26.5 dE (37.0); inside flash spots (8 pages) ink F1 0.675 (0.648), on light streaks
+(5 pages) 0.694 (0.690); words read 0.646 word F1 (0.641). About 230 ms a page of 1.8 megapixels on an M-series
 Mac; the light's blurs and medians were made faster for it (the same results to the bit, Pro
 Scan's light removal included).
