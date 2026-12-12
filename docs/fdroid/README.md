@@ -31,9 +31,13 @@ two APKs) and fix it in the next release.
 
 What keeps the build the same wherever it runs:
 
-- **Rustup from Debian.** The build server installs `rustup` with `apt-get` alongside
-  `build-essential`. The recipe installs the pinned Rust toolchain with the minimal profile
-  and the `aarch64-linux-android` target.
+- **Rustup from Debian.** Debian selects the installer version. The
+  [Debian package](https://packages.debian.org/trixie/amd64/rustup/filelist) provides
+  `/usr/bin/cargo` on the build server's PATH. No per-user `.cargo/env` file is needed.
+  The recipe installs the pinned compiler with the minimal profile and the
+  `aarch64-linux-android` target. The [F-Droid build for PdfCraft 2026.12.13 (2026120132)](https://gitlab.com/MohamedRef/fdroiddata/-/jobs/18913282584)
+  used Debian rustup 1.27.1-3+b1, installed Rust 1.99.0 and cargo-ndk 4.1.2, and
+  verified the resulting APK against the signed release.
 - **One Rust release** (`rust-toolchain.toml`), **one cargo-ndk** (the "cargo install cargo-ndk"
   line in `.github/workflows/release.yml`, which the recipe reads) and **one NDK** (29.0.14206865).
 - **No build paths in the native libraries**: the cargo-ndk task remaps the checkout and the Cargo
