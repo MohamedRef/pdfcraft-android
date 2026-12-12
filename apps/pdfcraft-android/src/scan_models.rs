@@ -65,7 +65,7 @@ mod tests {
     fn lists_every_model_in_order_and_ready_from_the_repository() {
         let states = scan_model_states();
         let ids: Vec<&str> = states.iter().map(|m| m.id.as_str()).collect();
-        assert_eq!(ids, ["edges", "flatten", "upright", "corners", "pro-grid", "pro-edge", "color-grid"]);
+        assert_eq!(ids, ["edges", "flatten", "upright", "corners", "pro-grid", "pro-edge", "color-grid", "book-ready"]);
         for m in &states {
             assert_eq!(m.state, ScanModelState::Ready, "{} should be found in assets/models", m.file);
             assert!(m.bytes > 0 && !m.licence.is_empty() && m.file.ends_with(".onnx"));
