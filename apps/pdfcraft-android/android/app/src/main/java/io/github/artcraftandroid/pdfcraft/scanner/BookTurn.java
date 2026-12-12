@@ -6,8 +6,8 @@ import android.graphics.Bitmap;
 final class BookTurn {
   private final io.github.artcraftandroid.pdfcraft.core.PortableBookTracker portable = new io.github.artcraftandroid.pdfcraft.core.PortableBookTracker();
 
-  // A 16x16 grey sample of the whole view; the tracker's page-ready networks say when a turned page lies ready.
-  boolean capturePortable(Bitmap image, long now) {
+  // A 16x16 grey sample of the whole view (cheap: read it where the frame is read, on the UI thread).
+  static byte[] sample(Bitmap image) {
     int w = image.getWidth(), h = image.getHeight();
     byte[] values = new byte[256];
     for (int y=0; y<16; y++) {
@@ -18,13 +18,18 @@ final class BookTurn {
         values[y*16+x] = (byte)((77*((pixel>>16)&255) + 150*((pixel>>8)&255) + 29*(pixel&255))>>8);
       }
     }
-    return portable.observe(values, now);
+    return values;
   }
+
+  // The tracker's page-ready networks say when a turned page lies ready. Runs the model: call it
+  // off the UI thread (#1117).
+  boolean observe(byte[] values, long now) { return portable.observe(values, now); }
 
   void reset() { portable.reset(); }
   // Scanner testing (#1113): off, the stillness rule takes the photo even with the networks' file there.
   void setNetworks(boolean on) { portable.setNetworks(on); }
   boolean networksAsked() { return portable.networksAsked(); }
+  boolean networksFailed() { return portable.networksFailed(); }
   float chance() { return portable.chance(); }
   void shutterReleased() { portable.released(); }
   void close() { portable.close(); }

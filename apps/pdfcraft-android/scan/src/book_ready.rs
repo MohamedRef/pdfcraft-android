@@ -15,6 +15,7 @@
 //! stillness rule.
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use rten_tensor::NdTensor;
 use rten_tensor::prelude::*;
@@ -80,6 +81,12 @@ pub struct BookReady {
     networks: bool,
     /// Whether the networks decided the latest sample (false: the stillness rule did).
     asked: bool,
+    /// The model as found when first asked this session (`Some(None)`: missing), so a missing
+    /// file is not read again every sample and the shared model lock is taken once (#1117).
+    model: Option<Option<Arc<rten::Model>>>,
+    /// The networks gave no answer this session (a node or shape mismatch): the stillness rule
+    /// decides until the next [`Self::reset`] (#1117).
+    failed: bool,
 }
 
 impl Default for BookReady {
@@ -104,6 +111,8 @@ impl BookReady {
             fallback: PortableBookShutter::default(),
             networks: true,
             asked: false,
+            model: None,
+            failed: false,
         }
     }
 
@@ -138,16 +147,24 @@ impl BookReady {
     /// One sample of the whole view (256 grey values, row by row) at `now` (milliseconds); true
     /// when the shutter should fire.
     pub fn observe(&mut self, pixels: &[u8], now: i64) -> bool {
-        match load(BOOK_READY).filter(|_| self.networks) {
-            Some(model) => {
-                self.asked = true;
-                self.observe_with(&model, pixels).unwrap_or(false)
-            }
-            None => {
-                self.asked = false;
-                self.fallback.observe(pixels, now)
+        if self.networks && !self.failed {
+            let model = self.model.get_or_insert_with(|| load(BOOK_READY)).clone();
+            if let Some(model) = model {
+                if let Some(fire) = self.observe_with(&model, pixels) {
+                    self.asked = true;
+                    return fire;
+                }
+                // the model is there but does not answer: book mode must still take photos
+                self.failed = true;
             }
         }
+        self.asked = false;
+        self.fallback.observe(pixels, now)
+    }
+
+    /// Whether the networks failed to answer this session, so the stillness rule took over.
+    pub fn networks_failed(&self) -> bool {
+        self.failed
     }
 
     /// [`Self::observe`] with the model given; `None` when the model does not answer.
@@ -374,5 +391,39 @@ mod tests {
         shutter.set_networks(true);
         shutter.observe(&spread(5, 0)[..], 6_000);
         assert_eq!(shutter.networks_asked(), load(BOOK_READY).is_some(), "switched on again, the networks decide");
+    }
+
+    #[test]
+    fn a_model_that_does_not_answer_hands_over_to_the_stillness_rule() {
+        // a model without the page-ready networks' inputs stands in for a broken file (#1117)
+        let Some(wrong) = load(crate::models::PRO_EDGE) else { panic!("assets/models/scan-pro-edge.onnx is missing") };
+        let mut shutter = BookReady::default();
+        shutter.model = Some(Some(wrong));
+        let mut still = PortableBookShutter::default();
+        let samples: Vec<[u8; 256]> = [spread(6, 0); 30].into_iter().collect();
+        let (mut ours, mut rule) = (0, 0);
+        for (k, sample) in samples.iter().enumerate() {
+            let now = k as i64 * 100;
+            let (a, b) = (shutter.observe(&sample[..], now), still.observe(&sample[..], now));
+            assert_eq!(a, b, "sample {k}: the same answer as the stillness rule");
+            assert!(!shutter.networks_asked());
+            ours += usize::from(a);
+            rule += usize::from(b);
+        }
+        assert!(shutter.networks_failed());
+        assert!(ours > 0 && ours == rule, "the still page is taken by the stillness rule");
+        shutter.reset();
+        assert!(!shutter.networks_failed(), "a new session asks the networks again");
+    }
+
+    #[test]
+    fn a_missing_model_is_looked_for_once_a_session() {
+        let mut shutter = BookReady::default();
+        shutter.model = Some(None);
+        assert!(!shutter.observe(&spread(7, 0)[..], 0));
+        assert!(!shutter.networks_asked());
+        assert!(matches!(shutter.model, Some(None)), "not looked for again this session");
+        shutter.reset();
+        assert!(shutter.model.is_none(), "a new session looks again");
     }
 }

@@ -46,6 +46,10 @@ public final class CameraActivity extends Activity {
     private long nextBookOutline;
     // Scanner testing's "Book mode: the app's own networks take the photo" (#1113), read when the monitor resets
     private boolean bookNetworks=true;
+    // The book sample and its networks run here, not on the UI thread (#1117); one sample at a time.
+    private HandlerThread bookThread;
+    private Handler bookWorker;
+    private boolean bookPending, bookFailureLogged;
     private static final int DOCUMENT_PREVIEW_MS = 160;
     private static final int GUIDE_MAX_AGE_MS = 450;
     private long retryPreviewModelAt, latestPortableFrame;
@@ -435,10 +439,11 @@ public final class CameraActivity extends Activity {
         publicOutline.close();
         if (guides != null) guides.transition.close();
         autoShutter.close();
-        bookTurn.close();
+        if (bookWorker != null) bookWorker.post(bookTurn::close); else bookTurn.close();
         if (ioThread != null) ioThread.quitSafely();
         if (liveThread != null) liveThread.quitSafely();
         if (previewModelThread != null) previewModelThread.quitSafely();
+        if (bookThread != null) bookThread.quitSafely();
         if (isFinishing() && !delivered && !saving) discard();
         super.onDestroy();
     }
@@ -1306,17 +1311,51 @@ public final class CameraActivity extends Activity {
         outlineSession=new Object();
         portablePage=new PartialPage();
         nextBookOutline=0;
+        bookFailureLogged=false;
         bookNetworks=BookReadyOption.on(this);
         bookTurn.setNetworks(bookNetworks);
         bookTurn.reset();
     }
 
     private void monitorBook(Bitmap image, long now) {
-        if(!autoCapture||taking||saving)return;
-        if (bookTurn.capturePortable(image,now)) {
-            BookReadyOption.fired(bookNetworks, bookTurn.networksAsked(), bookTurn.chance());
-            capture();
+        if(!autoCapture||taking||saving||bookPending)return;
+        if (bookThread==null) {
+            bookThread=new HandlerThread("pdfcraft-book-shutter",android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            bookThread.start();
+            bookWorker=new Handler(bookThread.getLooper());
         }
+        byte[] values=BookTurn.sample(image);
+        Object tracker=outlineSession;
+        long cameraGeneration=generation;
+        boolean option=bookNetworks;
+        bookPending=true;
+        if (!bookWorker.post(()->{
+            long startedAt=SystemClock.uptimeMillis();
+            boolean fire=false, asked=false, failed=false;
+            float chance=-1f;
+            try {
+                fire=bookTurn.observe(values,now);
+                asked=bookTurn.networksAsked();
+                failed=bookTurn.networksFailed();
+                chance=bookTurn.chance();
+            } catch (RuntimeException | LinkageError error) {
+                android.util.Log.w("PdfCraftScan","Book shutter sample failed",error);
+            }
+            long ms=SystemClock.uptimeMillis()-startedAt;
+            final boolean shoot=fire, networks=asked, broken=failed;
+            final float smoothed=chance;
+            ui.post(()->{
+                bookPending=false;
+                if (broken && !bookFailureLogged) {
+                    bookFailureLogged=true;
+                    BookReadyOption.failed();
+                }
+                if (!shoot || scene!=CaptureScenes.BOOK || !autoCapture || taking || saving
+                        || tracker!=outlineSession || cameraGeneration!=generation || !resumed || session==null) return;
+                BookReadyOption.fired(option, networks, smoothed, ms);
+                capture();
+            });
+        })) bookPending=false;
     }
     private void handleOutline(float[] q,int frameWidth,int frameHeight){
         handleOutline(q,frameWidth,frameHeight,true);

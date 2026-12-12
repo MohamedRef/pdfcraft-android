@@ -78,6 +78,10 @@ impl PortableBookTracker {
     pub fn networks_asked(&self) -> bool {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).networks_asked()
     }
+    /// Whether the networks gave no answer this session, so the stillness rule took over (#1117).
+    pub fn networks_failed(&self) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).networks_failed()
+    }
     /// The networks' smoothed chance after the latest sample, or -1 when they gave none.
     pub fn chance(&self) -> f32 {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).smoothed().unwrap_or(-1.0)
