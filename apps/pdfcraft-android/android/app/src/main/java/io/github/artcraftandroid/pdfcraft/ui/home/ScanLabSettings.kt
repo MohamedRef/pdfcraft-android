@@ -102,6 +102,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_edit_text, o.editText) { lab.update(o.copy(editText = it)) }
     // drag the one selected page in the document grid to reorder it (#1057)
     Sw(R.string.scan_lab_grid_move, o.gridMove) { lab.update(o.copy(gridMove = it)) }
+    // the grid makes every page whose tile is not its latest result again (#1123)
+    Sw(R.string.scan_lab_grid_remake, o.gridRemake) { lab.update(o.copy(gridRemake = it)) }
     Sw(R.string.scan_lab_screen_motion, o.screenMotion) { lab.update(o.copy(screenMotion = it)) }
     // Photos opens the photo picker or a gallery app, not the file manager (#1073)
     Sw(R.string.scan_lab_gallery_picker, o.galleryPicker) { lab.update(o.copy(galleryPicker = it)) }

@@ -207,7 +207,7 @@ final class DocumentSurface {
     if (multi && (a.makeAllTiles || stillMaking)) {
       a.makeAllTiles = false;
       list.post(this::makeEveryPage);
-    } else if (multi) list.post(this::remakeChangedPages);
+    } else if (multi && PageOrder.remakeOffered(a)) list.post(this::remakeChangedPages);
     list.setAdapter(
         new BaseAdapter() {
           public int getCount() {
@@ -380,6 +380,11 @@ final class DocumentSurface {
         }
       }
       if (im == null) {
+        // a page that can't be made counts as settled for this token: the progress line ends and
+        // opening the grid again doesn't make it again until the page changes (#1123)
+        synchronized (a.tilesMade) {
+          a.tilesFailed.add(token);
+        }
         a.handler.post(() -> {
           if (a.docSurface != null && a.docSurface.list != null) a.docSurface.refreshTile(token, null);
         });
@@ -485,7 +490,11 @@ final class DocumentSurface {
     a.drafts.execute(() -> {
       int changed = 0;
       for (String t : wanted) {
-        if (a.tiles.get(t) != null || TileCache.has(a, t)) {
+        boolean failed;
+        synchronized (a.tilesMade) {
+          failed = a.tilesFailed.contains(t);
+        }
+        if (failed || a.tiles.get(t) != null || TileCache.has(a, t)) {
           synchronized (a.tilesMade) {
             a.tilesMade.add(t);
           }
@@ -506,7 +515,7 @@ final class DocumentSurface {
     if (progress == null || tokens == null) return;
     int made = 0;
     synchronized (a.tilesMade) {
-      for (String t : tokens) if (a.tilesMade.contains(t)) made++;
+      for (String t : tokens) if (a.tilesMade.contains(t) || a.tilesFailed.contains(t)) made++;
     }
     if (made >= tokens.length) {
       if (progress.getVisibility() == View.VISIBLE)
