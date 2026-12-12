@@ -20,7 +20,7 @@ Binaries:
 Builds:
   - versionName: 2026.12.12
     versionCode: 2026120122
-    commit: v2026.12.12
+    commit: cc3d9c31c4ba769aed4fb71962ff8bb0a85cea7b
     subdir: apps/pdfcraft-android/android/app
     sudo:
       - apt-get update
