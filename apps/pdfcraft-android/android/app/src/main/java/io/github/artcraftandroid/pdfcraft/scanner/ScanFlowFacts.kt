@@ -12,6 +12,37 @@ internal object ScanFlowFacts {
     @JvmStatic
     fun sharedIn(action: String?): Boolean = Intent.ACTION_SEND == action || Intent.ACTION_SEND_MULTIPLE == action
 
+    /** Only fresh photo imports. Inserting into a PDF, retakes and camera scenes keep their flow. */
+    @JvmStatic
+    fun quickPhotos(action: String?, fresh: Boolean, inserting: Boolean, enabled: Boolean): Boolean =
+        enabled && fresh && !inserting && (sharedIn(action) || action == ScanActivity.ACTION_PHOTOS)
+
+    private const val CHECK_FRAME = ",check_frame"
+
+    // Even a full-frame fallback may have a five-pixel trim. Ask the person to check it
+    // without changing any coordinates or bypassing the chosen filter. Accepting Crop
+    // re-encodes the eight coordinates and clears just this hint.
+    @JvmStatic
+    fun flagFrame(crop: String): String {
+        if (crop.count { it == ',' } != 7) return crop
+        val points = Images.corners(crop)
+        val frame = Images.corners(Store.FULL)
+        return if (points.indices.all { kotlin.math.abs(points[it] - frame[it]) < 0.01f }) crop + CHECK_FRAME else crop
+    }
+
+    @JvmStatic
+    fun needsReview(crop: String?): Boolean = crop == OverlapCrop.REVIEW || crop?.endsWith(CHECK_FRAME) == true
+
+    @JvmStatic
+    fun enhanceFirst(quick: Boolean, pages: Int, crop: String?): Boolean =
+        quick && pages == 1 && !crop.isNullOrBlank() && crop != Store.FULL && !needsReview(crop)
+
+    @JvmStatic
+    fun photoResult(count: Int, enhance: Boolean) = Diag.event(
+        DiagArea.Scan, "photo_import_ready", "pages" to count,
+        "next" to if (count > 1) "grid" else if (enhance) "enhance" else "crop",
+    )
+
     /** Whether Enhance's tick opens the document rather than the page review screen. */
     @JvmStatic
     fun straightToDocument(shared: Boolean, optionOn: Boolean): Boolean = shared && optionOn

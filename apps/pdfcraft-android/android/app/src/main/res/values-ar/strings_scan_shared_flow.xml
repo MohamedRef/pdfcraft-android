@@ -2,4 +2,11 @@
 <!-- A picture shared from another app: straight to the document after Enhance (#1042) -->
 <resources>
     <string name="scan_lab_shared_to_document">الصور المُشارَكة: فتح المستند مباشرة بعد التحسين</string>
+    <string name="scan_lab_quick_photo_scan">الصور المُشارَكة والمختارة: عرض تقدّم الاستيراد وفتح الصورة الواحدة في التحسين</string>
+    <string name="scan_photo_read">جارٍ تحميل الصور · %1$d من %2$d</string>
+    <string name="scan_photo_edges">جارٍ تحديد الحواف · %1$d من %2$d</string>
+    <string name="scan_photo_align">جارٍ ضبط اتجاه الصفحات · %1$d من %2$d</string>
+    <string name="scan_photo_saving">جارٍ حفظ المسح…</string>
+    <string name="scan_preview_failed">المعاينة غير متاحة</string>
+    <string name="scan_photo_position">%1$d من %2$d</string>
 </resources>

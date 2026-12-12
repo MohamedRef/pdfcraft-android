@@ -99,6 +99,7 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     // Markup's Watermark tool (#1043)
     Sw(R.string.scan_lab_markup_watermark, o.markupWatermark) { lab.update(o.copy(markupWatermark = it)) }
     // a picture shared from another app: Enhance's tick opens the document (#1042)
+    Sw(R.string.scan_lab_quick_photo_scan, o.quickPhotoScan) { lab.update(o.copy(quickPhotoScan = it)) }
     Sw(R.string.scan_lab_shared_to_document, o.sharedToDocument) { lab.update(o.copy(sharedToDocument = it)) }
     // a page's own title (#1043)
     Sw(R.string.scan_lab_page_title, o.pageTitle) { lab.update(o.copy(pageTitle = it)) }

@@ -42,6 +42,11 @@ public final class ScanActivity extends Activity {
   int[] replacementLook;
   boolean extractAfterScan = false;
   boolean busy = false;
+  PhotoImport importing;
+  // Remember the visible row across a visit to a page or Batch Edit.
+  Parcelable gridState;
+  long gridDoc;
+  Map<String, Bitmap> openingPhotos;
   EditorSurface editor;
   Bitmap openingCapturePreview;
   int docTab = 0;
@@ -109,6 +114,8 @@ public final class ScanActivity extends Activity {
       restoredEditor = b.getBundle("editor");
       batch = BatchEditSession.from(b.getBundle("batch"));
       docTab = b.getInt("docTab");
+      gridState = b.getParcelable("gridState");
+      gridDoc = b.getLong("gridDoc");
       extractAfterScan = b.getBoolean("extractAfterScan");
     }
     for (File file : Optional.ofNullable(getCacheDir().listFiles()).orElse(new File[0]))
@@ -163,6 +170,9 @@ public final class ScanActivity extends Activity {
     b.putLong("replacePage", replacePage);
     b.putLong("insertAfter", insertAfter);
     b.putIntArray("replacementLook",replacementLook);
+    rememberGrid();
+    b.putParcelable("gridState", gridState);
+    b.putLong("gridDoc", gridDoc);
     b.putInt("docTab", docTab);
     b.putBoolean("extractAfterScan", extractAfterScan);
     if (editor != null) b.putBundle("editor", editor.save());
@@ -269,6 +279,15 @@ public final class ScanActivity extends Activity {
     return t;
   }
 
+  /** Center a 24 dp directional icon inside its full touch target, independent of text size. */
+  View navigationIcon(String glyph, int color) {
+    FrameLayout box = new FrameLayout(this);
+    ImageView image = new ImageView(this);
+    image.setImageDrawable(new LineIcon("✓".equals(glyph) ? "check" : LineIcon.forGlyph(glyph), color));
+    box.addView(image, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+    return box;
+  }
+
   boolean embeddedScan() {
     String action = getIntent().getAction();
     return ACTION_CAMERA.equals(action) || ACTION_PHOTOS.equals(action)
@@ -276,8 +295,15 @@ public final class ScanActivity extends Activity {
         || Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action);
   }
 
+  private void rememberGrid() {
+    if (docSurface == null || !docSurface.multi || docSurface.pages.isEmpty() || docSurface.list.getChildCount() == 0) return;
+    gridState = docSurface.list.onSaveInstanceState();
+    gridDoc = docSurface.pages.get(0).doc;
+  }
+
   void draw() {
     if (isDestroyed()) return;
+    rememberGrid();
     docSurface = null;
     if (editor != null) editor.detach();
     editor = null;
@@ -377,7 +403,10 @@ public final class ScanActivity extends Activity {
     int prior = getRequestedOrientation();
     setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED);
     ProgressDialog progress;
-    if (capturePreview == null) {
+    if (importing != null) {
+      progress = null;
+      importing.show();
+    } else if (capturePreview == null) {
       progress = new ProgressDialog(this);
       progress.setMessage(label);
       progress.setCancelable(false);
@@ -411,6 +440,7 @@ public final class ScanActivity extends Activity {
               () -> {
                 if (isFinishing() || isDestroyed()) return;
                 if (progress != null) progress.dismiss();
+                importing = null;
                 busy = false;
                 try {
                   if (problem != null) {
@@ -689,6 +719,12 @@ public final class ScanActivity extends Activity {
 
   private void importImages(List<Uri> uris, long dest, boolean openDocument, Intent capture,
                            Bitmap capturePreview) {
+    if (busy) return;
+    boolean quick = ScanFlowFacts.quickPhotos(getIntent().getAction(),
+        capture == null && dest == 0 && replacePage == 0, getIntent().getBooleanExtra(EXTRA_INSERT, false),
+        BookScanFacts.options(this).getQuickPhotoScan());
+    final PhotoImport stage = quick ? new PhotoImport(this, uris.size()) : null;
+    importing = stage;
     final int preferred = ScanPreferences.enhanceMode(this);
     final SceneOutput scene = new SceneOutput(capture);
     final int defaultMode = scene.pageFilter(this, preferred);
@@ -708,12 +744,14 @@ public final class ScanActivity extends Activity {
           boolean committed = false;
           Store.Page old = null;
           try {
+            int read = 0;
             for (Uri u : uris) {
+              if (stage != null) stage.step(R.string.scan_photo_read, read++, uris.size());
               if ("application/pdf".equalsIgnoreCase(getContentResolver().getType(u)))
                 inputs.addAll(PdfImport.read(this, store, u));
               else inputs.add(Images.ingest(this, store, u));
             }
-            scene.prepare(store, inputs, preferred);
+            scene.prepare(store, inputs, preferred, stage);
             if (files.isEmpty()) throw new IOException(ScanActivity.this.getString(R.string.scan_caption_there_are_no_pages_in_this_selection));
             for (Store.Page p : store.pages(dest)) if (p.id == replace) old = p;
             int[] uprightTurns = new int[files.size()];
@@ -721,11 +759,14 @@ public final class ScanActivity extends Activity {
                 && ScanRust.autoUprightEnabled(this);
             for (int i = 0; i < files.size(); i++) {
               if (old != null && i == 0) uprightTurns[i] = old.turns;
-              else if (autoUpright) uprightTurns[i] = classifyUpright(new File(store.photos, files.get(i)), scene.crops.get(i));
+              else if (autoUpright) {
+                if (stage != null) stage.step(R.string.scan_photo_align, i, files.size());
+                uprightTurns[i] = classifyUpright(new File(store.photos, files.get(i)), scene.crops.get(i));
+              }
             }
-            String title =
-                new SimpleDateFormat("'Scan' · MMM d, HH:mm", Locale.getDefault())
-                    .format(new Date());
+            if (stage != null) stage.saving();
+            String title = getString(R.string.scan_caption_scan) + " · "
+                + new SimpleDateFormat("MMM d, HH:mm", getResources().getConfiguration().getLocales().get(0)).format(new Date());
             android.database.sqlite.SQLiteDatabase db = store.getWritableDatabase();
             db.beginTransaction();
             long used = dest, first = 0;
@@ -799,17 +840,24 @@ public final class ScanActivity extends Activity {
           if (modify) {
             List<Store.Page> saved = store.pages(doc);
             active = saved.get(saved.size()-1).id;
-          } else active = openDocument || galleryBatch(capture, ids[2]) ? 0 : ids[1];
+          } else active = (openDocument && !quick) || galleryBatch(capture, ids[2]) ? 0 : ids[1];
           docTab = 0;
           if (active == 0 && galleryBatch(capture, ids[2])) {
             makeAllTiles = true;
             ScanTileFacts.importedToGrid((int) ids[2]);
           }
           boolean cameraSingle = capture != null && capture.getIntExtra(CaptureScenes.EXTRA_MODE, -1) == CaptureScenes.SINGLE;
-          nextEditor = cameraSingle || modify ? EditorSurface.FILTER : openDocument ? EditorSurface.EDIT : EditorSurface.CROP;
+          boolean enhance = ScanFlowFacts.enhanceFirst(quick, (int) ids[2], scene.crops.get(0));
+          if (quick) ScanFlowFacts.photoResult((int) ids[2], enhance);
+          nextEditor = cameraSingle || modify || enhance ? EditorSurface.FILTER
+              : openDocument && !quick ? EditorSurface.EDIT : EditorSurface.CROP;
           openingCapturePreview = capturePreview;
+          if (stage != null && active == 0) openingPhotos = stage.placeholders(scene.files);
           try { draw(); }
-          finally { openingCapturePreview = null; }
+          finally {
+            openingCapturePreview = null;
+            openingPhotos = null;
+          }
           if (openDocument && saveGallery) publishScansToGallery(doc, 0);
         });
   }
@@ -1062,6 +1110,10 @@ public final class ScanActivity extends Activity {
 
   @Override
   public void onBackPressed() {
+    if (importing != null) {
+      importing.cancel();
+      return;
+    }
     if (busy) return;
     if (editor != null) {
       editor.back();

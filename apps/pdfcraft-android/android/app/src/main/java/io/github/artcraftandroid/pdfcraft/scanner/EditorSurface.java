@@ -287,31 +287,18 @@ final class EditorSurface {
     });
   }
 
-  TextView topButton(
+  void topButton(
       LinearLayout top, String icon, String description, Runnable click, boolean light) {
-    TextView t = iconLabel(icon, 26, light ? TEXT : WHITE);
+    View t = a.navigationIcon(icon, light ? TEXT : WHITE);
     t.setContentDescription(description);
     t.setFocusable(true);
     t.setOnClickListener(v -> click.run());
     top.addView(t, new LinearLayout.LayoutParams(dp(56), -1));
-    return t;
-  }
-
-  /** A label showing [glyph] as its Lucide line icon (#829) when there is one, else as text. */
-  TextView iconLabel(String glyph, int size, int color) {
-    String line = LineIcon.forGlyph(glyph);
-    TextView t = label(line == null ? glyph : "", size, color);
-    if (line != null) {
-      LineIcon drawable = new LineIcon(line, color);
-      drawable.setBounds(0, 0, dp(24), dp(24));
-      t.setCompoundDrawables(null, drawable, null, null);
-    }
-    return t;
   }
 
   void done(LinearLayout bar, Runnable action) {
     LinearLayout box = new LinearLayout(a);
-    box.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+    box.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
     box.setPadding(0, 0, dp(2), 0);
     FrameLayout b = new FrameLayout(a);
     ImageView check = new ImageView(a);
@@ -347,7 +334,10 @@ final class EditorSurface {
     LinearLayout top = line(DARK);
     layout.addView(top, new LinearLayout.LayoutParams(-1, dp(56)));
     topButton(top, "←", batchEdit ? a.getString(R.string.scan_caption_cancel) : a.getString(R.string.scan_caption_back), this::back, false);
-    String heading = screen == CROP ? a.getString(R.string.scan_caption_crop) + (batchCropNavigation() ? " " + (index + 1) + "/" + pages.size() : "") : screen == FILTER ? a.getString(R.string.scan_caption_enhance) + " " + (index + 1) + "/" + pages.size() : a.store.title(page.doc);
+    String position = a.getString(R.string.scan_photo_position, index + 1, pages.size());
+    String heading = screen == CROP
+        ? cropLabelText() + (batchCropNavigation() ? " " + position : "")
+        : screen == FILTER ? a.getString(R.string.scan_caption_enhance) + " " + position : a.store.title(page.doc);
     TextView title = label(heading, 18, WHITE);
     title.setSingleLine(true);
     title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -373,6 +363,7 @@ final class EditorSurface {
       CheckBox all = new CheckBox(a);
       all.setText(a.getString(R.string.scan_caption_apply_to_all_pages));
       all.setTextColor(WHITE);
+      all.setButtonTintList(android.content.res.ColorStateList.valueOf(TEAL));
       all.setChecked(applyAll);
       all.setEnabled(!batchEdit);
       all.setOnCheckedChangeListener((v, checked) -> {
@@ -965,8 +956,13 @@ final class EditorSurface {
     });
   }
 
+  private String cropLabelText() {
+    return a.getString(ScanFlowFacts.needsReview(page.corners)
+        ? R.string.scan_caption_review_crop : R.string.scan_caption_crop);
+  }
+
   private String cropLabel() {
-    return OverlapCrop.REVIEW.equals(page.corners) ? a.getString(R.string.scan_caption_review_crop) : "Crop";
+    return ScanFlowFacts.needsReview(page.corners) ? a.getString(R.string.scan_caption_review_crop) : "Crop";
   }
 
   void crop() {
@@ -1072,15 +1068,16 @@ final class EditorSurface {
   /** A ‹ n / N › row; [go] receives the page index to open. */
   private void pageNavigation(java.util.function.IntConsumer go) {
     LinearLayout nav = line(DARK);
-    layout.addView(nav, new LinearLayout.LayoutParams(-1, dp(43)));
-    TextView prev = iconLabel("‹", 28, WHITE);
+    layout.addView(nav, new LinearLayout.LayoutParams(-1, dp(48)));
+    View prev = a.navigationIcon("‹", WHITE);
     prev.setContentDescription(a.getString(R.string.scan_caption_previous_page));
     prev.setEnabled(index > 0);
     prev.setAlpha(index > 0 ? 1f : .3f);
     prev.setOnClickListener(v -> go.accept(index - 1));
     nav.addView(prev, new LinearLayout.LayoutParams(0, -1, 1));
-    nav.addView(label((index + 1) + " / " + pages.size(), 15, WHITE), new LinearLayout.LayoutParams(dp(80), -1));
-    TextView next = iconLabel("›", 28, WHITE);
+    nav.addView(label(a.getString(R.string.scan_photo_position, index + 1, pages.size()), 15, WHITE),
+        new LinearLayout.LayoutParams(dp(110), -1));
+    View next = a.navigationIcon("›", WHITE);
     next.setContentDescription(a.getString(R.string.scan_caption_next_page));
     next.setEnabled(index + 1 < pages.size());
     next.setAlpha(index + 1 < pages.size() ? 1f : .3f);

@@ -11,6 +11,7 @@ import java.util.*;
 final class DocumentSurface {
   final ScanActivity a;
   final List<Store.Page> pages;
+  final Map<String, Bitmap> incoming;
   static final int TEAL = 0xff00b59c, WHITE = 0xffffffff;
   /** Text and icons, screen and grid colours, light or dark (#844). */
   final int INK, SURFACE, SHEET;
@@ -18,7 +19,7 @@ final class DocumentSurface {
   AbsListView list;
   /** The grid tile of every page, so the whole document is made in order and progress shown. */
   String[] tokens;
-  TextView progress;
+  ScanProgress progress;
   long gridStarted;
   LinearLayout head, bar;
   boolean multi;
@@ -41,6 +42,7 @@ final class DocumentSurface {
   DocumentSurface(ScanActivity a) {
     this.a = a;
     pages = a.store.pages(a.doc);
+    incoming = a.openingPhotos;
     INK = a.theme.ink;
     SURFACE = a.theme.surface;
     SHEET = a.theme.sheet;
@@ -56,13 +58,12 @@ final class DocumentSurface {
     return t;
   }
 
-  TextView button(LinearLayout row, String caption, String desc, int width, Runnable action) {
-    TextView v = label(caption, 19, INK);
+  void button(LinearLayout row, String caption, String desc, int width, Runnable action) {
+    View v = a.navigationIcon(caption, INK);
     v.setContentDescription(desc);
     v.setFocusable(true);
     v.setOnClickListener(x -> action.run());
-    row.addView(v, new LinearLayout.LayoutParams(dp(width), -1));
-    return v;
+    row.addView(v, new LinearLayout.LayoutParams(dp(Math.max(width, 48)), -1));
   }
 
   /** The document's own title row, or the selection's row while pages are selected (#853). */
@@ -100,7 +101,9 @@ final class DocumentSurface {
           a.onBackPressed();
         });
     TextView title = a.text(a.store.title(a.doc), 19, INK, false);
-    title.setGravity(Gravity.CENTER_VERTICAL);
+    title.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+    title.setTextDirection(View.TEXT_DIRECTION_LOCALE);
+    title.setPaddingRelative(0, 0, dp(8), 0);
     title.setSingleLine(true);
     title.setEllipsize(android.text.TextUtils.TruncateAt.END);
     title.setFocusable(true);
@@ -108,13 +111,14 @@ final class DocumentSurface {
     // a double tap renames (#912)
     TitleRename.attach(title, this::rename);
     if (multi) {
-      TextView batch = label(a.getString(R.string.scan_caption_batch_edit), 12, INK);
+      TextView batch = label(a.getString(R.string.scan_caption_batch_edit), 13, a.theme.dark ? 0xff72e7d2 : 0xff00695c);
+      batch.setBackground(a.bg(a.theme.dark ? 0xff103f39 : 0xffe0f6f2, 10));
       batch.setSingleLine(true);
       batch.setEllipsize(android.text.TextUtils.TruncateAt.END);
       batch.setContentDescription(a.getString(R.string.scan_caption_batch_edit));
       batch.setFocusable(true);
       batch.setOnClickListener(v -> batchEdit());
-      head.addView(batch, new LinearLayout.LayoutParams(dp(88), -1));
+      head.addView(batch, new LinearLayout.LayoutParams(dp(92), dp(48)));
     }
     button(head, "⋮", a.getString(R.string.scan_caption_document_options), 40, this::more);
   }
@@ -191,13 +195,12 @@ final class DocumentSurface {
     }
     list.setBackgroundColor(SHEET);
     list.setPadding(dp(12), dp(10), dp(12), dp(8));
-    if (multi) {
-      progress = label("", 13, INK);
-      progress.setVisibility(View.GONE);
-      progress.setBackgroundColor(SHEET);
-      container.addView(progress, new LinearLayout.LayoutParams(-1, dp(26)));
-    }
     container.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+    if (multi) {
+      progress = new ScanProgress(a);
+      progress.setVisibility(View.GONE);
+      container.addView(progress, new LinearLayout.LayoutParams(-1, -2));
+    }
     // after an import, and again on coming back while pages are still being made (#849), the grid
     // makes the rest in order and shows its progress; finished pages come from the tile cache
     boolean stillMaking;
@@ -217,6 +220,8 @@ final class DocumentSurface {
           public Object getItem(int i) {
             return pages.get(i);
           }
+
+          @Override public boolean hasStableIds() { return true; }
 
           public long getItemId(int i) {
             return pages.get(i).id;
@@ -248,22 +253,26 @@ final class DocumentSurface {
             String token = token(p, previewPixels);
             iv.setTag(token);
             showTile(iv, tile, p, token, previewPixels);
-            if (a.tiles.get(token) == null && !TileCache.has(a, token)) {
+            if (failed(token)) {
+              markFailed(tile);
+            } else if (a.tiles.get(token) == null && !TileCache.has(a, token)) {
               SpokeSpinner busy = new SpokeSpinner(a, a.theme.dark);
               busy.setTag(BUSY);
               FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.BOTTOM | Gravity.END);
-              corner.setMargins(0, 0, dp(6), dp(6));
+              corner.setMarginEnd(dp(6));
+              corner.bottomMargin = dp(6);
               tile.addView(busy, corner);
             }
-            TextView position = label(multi ? String.format(Locale.getDefault(), "%02d", i+1) : (i + 1) + "/" + pages.size(), 13, WHITE);
+            TextView position = label(multi ? String.format(Locale.getDefault(), "%02d", i+1) : a.getString(R.string.scan_photo_position, i + 1, pages.size()), 13, WHITE);
             position.setBackground(a.bg(0xaa242424, 2));
             position.setPadding(dp(5), 0, dp(5), 0);
             FrameLayout.LayoutParams badge =
-                new FrameLayout.LayoutParams(-2, dp(25), Gravity.TOP | Gravity.LEFT);
+                new FrameLayout.LayoutParams(-2, dp(25), Gravity.TOP | Gravity.START);
+            badge.setMarginStart(dp(5));
             badge.topMargin = dp(5);
             tile.addView(position, badge);
             String description = a.getString(R.string.scan_caption_page_number, i + 1);
-            if (OverlapCrop.REVIEW.equals(p.corners)) {
+            if (ScanFlowFacts.needsReview(p.corners)) {
               String review = a.getString(R.string.scan_caption_review_crop);
               position.append(" · " + review);
               description += ", " + review;
@@ -283,6 +292,10 @@ final class DocumentSurface {
             return tile;
           }
         });
+    if (multi && a.gridState != null && a.gridDoc == a.doc) {
+      list.onRestoreInstanceState(a.gridState);
+      a.gridState = null;
+    }
     list.setOnItemClickListener(
         (parent, view, i, id) -> {
           if (a.picking) {
@@ -327,8 +340,11 @@ final class DocumentSurface {
     Bitmap done = a.tiles.get(token);
     if (done != null && !done.isRecycled()) {
       iv.setImageBitmap(done);
+      if (incoming != null) incoming.remove(p.file);
       return;
     }
+    if (incoming != null) iv.setImageBitmap(incoming.get(p.file));
+    android.graphics.drawable.Drawable placeholder = iv.getDrawable();
     long started = android.os.SystemClock.uptimeMillis();
     a.drafts.execute(() -> {
       if (a.tiles.get(token) != null) return;
@@ -349,18 +365,19 @@ final class DocumentSurface {
       if (draft == null) return;
       a.handler.post(() -> {
         if (a.docSurface == DocumentSurface.this && iv.getParent() == tile && token.equals(iv.getTag())
-            && iv.getDrawable() == null) {
+            && iv.getDrawable() == placeholder) {
+          if (incoming != null) incoming.remove(p.file);
           iv.setImageBitmap(draft);
           ScanTileFacts.draft(android.os.SystemClock.uptimeMillis() - started);
         } else draft.recycle();
       });
     });
-    makeTile(p, token, previewPixels, started);
+    if (!failed(token)) makeTile(p, token, previewPixels, started);
   }
 
   /** Makes one page's tile on the tile worker, once per token, and puts it in the cache. */
   private void makeTile(Store.Page p, String token, int previewPixels, long started) {
-    if (a.tiles.get(token) != null) return;
+    if (a.tiles.get(token) != null || failed(token)) return;
     synchronized (a.tilesInFlight) {
       if (!a.tilesInFlight.add(token)) return;
     }
@@ -404,7 +421,7 @@ final class DocumentSurface {
 
   /**
    * Puts a page that finished making into its tile when that tile is still on screen, and takes
-   * the tile's busy spinner away. A null page (a failed make) only takes the spinner away.
+   * the tile's busy spinner away. A failed preview keeps the draft and explains what happened.
    */
   void refreshTile(String token, Bitmap made) {
     for (int i = 0; i < list.getChildCount(); i++) {
@@ -414,14 +431,36 @@ final class DocumentSurface {
       if (tile.getChildCount() == 0 || !(tile.getChildAt(0) instanceof ImageView)) continue;
       ImageView iv = (ImageView) tile.getChildAt(0);
       if (!token.equals(iv.getTag())) continue;
-      if (made != null) iv.setImageBitmap(made);
+      if (made != null) {
+        if (incoming != null) {
+          int index = list.getFirstVisiblePosition() + i;
+          if (index >= 0 && index < pages.size()) incoming.remove(pages.get(index).file);
+        }
+        iv.setImageBitmap(made);
+      }
       View busy = tile.findViewWithTag(BUSY);
       if (busy != null) tile.removeView(busy);
+      if (made == null) markFailed(tile);
     }
     showProgress();
   }
 
   static final String BUSY = "busy";
+
+  private boolean failed(String token) {
+    synchronized (a.tilesMade) {
+      return a.tilesFailed.contains(token);
+    }
+  }
+
+  private void markFailed(FrameLayout tile) {
+    if (tile.findViewWithTag("preview_failed") != null) return;
+    TextView message = label(a.getString(R.string.scan_preview_failed), 12, WHITE);
+    message.setTag("preview_failed");
+    message.setBackgroundColor(0xcc242424);
+    message.setPadding(dp(4), dp(5), dp(4), dp(5));
+    tile.addView(message, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+  }
 
   int tileHeight(View parent, boolean multi) {
     android.util.DisplayMetrics dm = a.getResources().getDisplayMetrics();
@@ -532,7 +571,7 @@ final class DocumentSurface {
     });
   }
 
-  /** "Processing pages 3/13" above the grid while pages are still being made; hidden when all are. */
+  /** Progress stays below the pictures so the first row does not jump when the line disappears. */
   void showProgress() {
     if (progress == null || tokens == null) return;
     int made = 0;
@@ -545,8 +584,7 @@ final class DocumentSurface {
       progress.setVisibility(View.GONE);
       return;
     }
-    progress.setText(a.getString(R.string.scan_caption_processing_pages, made, tokens.length));
-    progress.setVisibility(View.VISIBLE);
+    progress.update(a.getString(R.string.scan_caption_processing_pages, made, tokens.length), made, tokens.length);
   }
 
   int current() {
@@ -1011,7 +1049,7 @@ final class DocumentSurface {
 
   void open(int index) {
     a.active = pages.get(index).id;
-    a.nextEditor = OverlapCrop.REVIEW.equals(pages.get(index).corners) ? EditorSurface.CROP : EditorSurface.EDIT;
+    a.nextEditor = ScanFlowFacts.needsReview(pages.get(index).corners) ? EditorSurface.CROP : EditorSurface.EDIT;
     a.draw();
   }
 

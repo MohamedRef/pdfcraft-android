@@ -1,5 +1,32 @@
 # Scanner: handover
 
+## Import photos directly into the scanner (2026-12-12)
+
+Use **Scan to PDF** when sharing pictures or **Scan from photos** from the launcher. The new
+`quick_photo_scan` option in Scanner testing defaults to on. New scans show the photos as
+the edge detector reads them, with the current stage at the bottom. Cancel or Back stops the
+import before saving. The worker checks cancellation between files and claims the save before
+the transaction. The grid becomes editable only after the transaction succeeds.
+
+- One detected page opens Enhance with the saved filter. Crop remains available. An outline
+  within 1% of the frame in all eight coordinates starts in Crop for review. The hint uses
+  a `,check_frame` suffix. The coordinates stay unchanged, processing still uses the chosen
+  filter and accepting the crop clears the hint. A batch shows **Review crop** on those tiles.
+- Several photos open the existing grid. It retains small temporary previews until draft or
+  finished tiles arrive and shows rendering progress above the bottom tools. The grid restores
+  its scroll position after editing. A failed preview keeps its draft and shows a label.
+- Camera scenes, page replacement, adding to a document, opening a PDF and the viewer's
+  **Edit as scan** entry retain their routes. Neither of the previous experimental image
+  processing options is enabled by this change.
+
+The frame check was explored on the two previous Android gallery runs, 235 and 290 photos.
+Three outlines in each run matched, all six with polygon IoU below 0.40. This is a review
+prompt, not a new detector. A correctly framed photo can also trigger it. No new crop accuracy
+or physical device speed measurement. On an Android 15 ARM64 emulator, synthetic page shares
+opened Enhance for one photo and the grid for ten. The PDFs opened with one and ten pages,
+respectively. Tested Batch Edit, cancellation and returning to the scrolled grid. Test real
+gallery providers, low memory and physical devices next.
+
 ## Two opt-in checks for still photos and Remove Shadows (2026-12-12)
 
 Both switches in Scanner testing default to off. Existing preferences are valid. Neither option requires a new model, changes the live camera detector or rewrites stored crops.

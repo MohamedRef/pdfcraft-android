@@ -1,0 +1,164 @@
+package io.github.artcraftandroid.pdfcraft.scanner;
+
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.*;
+import io.github.artcraftandroid.pdfcraft.R;
+import java.io.InterruptedIOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** A read-only contact sheet until all the pages can be saved in a single transaction. */
+final class PhotoImport {
+  private final ScanActivity a;
+  private final GridView grid;
+  private final TextView cancel;
+  private final ScanProgress footer;
+  private final Bitmap[] photos;
+  private final BaseAdapter previews = new Previews();
+  private boolean cancelled, saving;
+
+  PhotoImport(ScanActivity activity, int count) {
+    a = activity;
+    photos = new Bitmap[count];
+    grid = new GridView(a);
+    cancel = a.text(a.getString(R.string.scan_caption_cancel), 15, a.theme.ink, false);
+    footer = new ScanProgress(a);
+  }
+
+  void show() {
+    a.theme.bars(a.getWindow());
+    LinearLayout panel = a.col();
+    panel.setBackgroundColor(a.theme.surface);
+    LinearLayout head = a.row(panel);
+    TextView title = a.text(a.getString(R.string.scan_share_label), 20, a.theme.ink, true);
+    title.setGravity(Gravity.CENTER_VERTICAL);
+    title.setPaddingRelative(a.dp(16), 0, 0, 0);
+    head.addView(title, new LinearLayout.LayoutParams(0, a.dp(56), 1));
+    cancel.setPaddingRelative(a.dp(16), 0, a.dp(16), 0);
+    cancel.setGravity(Gravity.CENTER);
+    cancel.setFocusable(true);
+    cancel.setOnClickListener(v -> cancel());
+    head.addView(cancel, new LinearLayout.LayoutParams(-2, a.dp(56)));
+    grid.setBackgroundColor(a.theme.sheet);
+    grid.setNumColumns(photos.length > 1 ? 2 : 1);
+    grid.setPadding(a.dp(12), a.dp(10), a.dp(12), a.dp(8));
+    grid.setVerticalSpacing(a.dp(8));
+    grid.setHorizontalSpacing(a.dp(8));
+    grid.setAdapter(previews);
+    panel.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
+    panel.addView(footer);
+    footer.update(a.getString(R.string.scan_caption_adding_pages), 0, 0);
+    a.screen("import_photos", 1, -1);
+    a.setContentView(panel);
+  }
+
+  // Back and the button cancel only before the worker claims the transaction.
+  synchronized void cancel() {
+    if (!saving && !cancelled) {
+      cancelled = true;
+      a.finish();
+    }
+  }
+
+  private synchronized void check() throws InterruptedIOException {
+    if (cancelled) throw new InterruptedIOException();
+  }
+
+  synchronized void saving() throws InterruptedIOException {
+    check();
+    saving = true;
+    a.handler.post(() -> {
+      if (!current()) return;
+      cancel.setVisibility(View.INVISIBLE);
+      footer.update(a.getString(R.string.scan_photo_saving), 0, 0);
+    });
+  }
+
+  private boolean current() {
+    return !a.isDestroyed() && !a.isFinishing() && a.importing == this;
+  }
+
+  void step(int label, int index, int total) throws InterruptedIOException {
+    check();
+    a.handler.post(() -> {
+      if (current()) footer.update(a.getString(label, index + 1, total), index, total);
+    });
+  }
+
+  /** Reuse the edge detector's small decode. A long batch never retains full-resolution photos. */
+  void preview(int index, Bitmap sample) throws InterruptedIOException {
+    check();
+    if (index >= photos.length) return;
+    int limit = photos.length == 1 ? 350 : Math.min(192, (int) Math.sqrt(3200000.0 / photos.length));
+    float scale = Math.min(1f, (float) limit / Math.max(sample.getWidth(), sample.getHeight()));
+    Bitmap scaled = Bitmap.createScaledBitmap(sample, Math.max(1, Math.round(sample.getWidth() * scale)),
+        Math.max(1, Math.round(sample.getHeight() * scale)), true);
+    // createScaledBitmap may return its input, which the detector is about to recycle.
+    Bitmap copy = scaled == sample ? sample.copy(Bitmap.Config.ARGB_8888, false) : scaled;
+    a.handler.post(() -> {
+      if (!current()) return;
+      photos[index] = copy;
+      // Scrolling binds from photos[]. Only touch the visible cell that still owns this index.
+      View view = grid.getChildAt(index - grid.getFirstVisiblePosition());
+      if (view instanceof FrameLayout && Integer.valueOf(index).equals(view.getTag()))
+        bindPhoto((FrameLayout) view, copy);
+    });
+  }
+
+  /** Transfer only the tiny pictures, keyed by file so a reorder cannot swap two previews. */
+  Map<String, Bitmap> placeholders(List<String> files) {
+    Map<String, Bitmap> pending = new HashMap<>();
+    for (int i = 0; i < Math.min(photos.length, files.size()); i++) {
+      if (photos[i] != null) pending.put(files.get(i), photos[i]);
+    }
+    return pending;
+  }
+
+  private static void bindPhoto(FrameLayout tile, Bitmap photo) {
+    ((ImageView) tile.getChildAt(0)).setImageBitmap(photo);
+    tile.getChildAt(2).setVisibility(photo == null ? View.VISIBLE : View.GONE);
+  }
+
+  private final class Previews extends BaseAdapter {
+    @Override public int getCount() { return photos.length; }
+    @Override public Bitmap getItem(int i) { return photos[i]; }
+    @Override public long getItemId(int i) { return i; }
+    @Override public boolean isEnabled(int position) { return false; }
+    @Override public boolean areAllItemsEnabled() { return false; }
+
+    @Override public View getView(int i, View convert, ViewGroup parent) {
+      FrameLayout tile = (FrameLayout) convert;
+      if (tile == null) {
+        tile = new FrameLayout(a);
+        tile.setBackground(a.bg(a.theme.surface, 6));
+        ImageView image = new ImageView(a);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        tile.addView(image, new FrameLayout.LayoutParams(-1, -1));
+        TextView number = a.text("", 13, Color.WHITE, true);
+        number.setGravity(Gravity.CENTER);
+        number.setPadding(a.dp(6), 0, a.dp(6), 0);
+        number.setBackground(a.bg(0xb5242424, 4));
+        FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(-2, a.dp(25), Gravity.TOP | Gravity.START);
+        at.topMargin = a.dp(5);
+        at.setMarginStart(a.dp(5));
+        tile.addView(number, at);
+        tile.addView(new SpokeSpinner(a, a.theme.dark),
+            new FrameLayout.LayoutParams(a.dp(26), a.dp(26), Gravity.CENTER));
+      }
+      int height = photos.length > 1 ? Math.max(a.dp(120), (parent.getWidth() - a.dp(32)) * 2 / 3)
+          : Math.max(a.dp(210), parent.getHeight() - a.dp(18));
+      tile.setLayoutParams(new AbsListView.LayoutParams(-1, height));
+      tile.setTag(i);
+      bindPhoto(tile, photos[i]);
+      ((TextView) tile.getChildAt(1)).setText(String.format(Locale.getDefault(), "%02d", i + 1));
+      tile.setContentDescription(a.getString(R.string.scan_caption_page_number, i + 1));
+      return tile;
+    }
+  }
+}

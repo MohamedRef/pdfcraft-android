@@ -31,6 +31,15 @@ class ScanLabTest {
     }
 
     @Test
+    fun quickImportCanBeDisabledIndependentlyOfWhereEnhanceGoes() {
+        assertTrue(ScanLab.decode("shared_to_document=0").quickPhotoScan)
+        val off = ScanLab(quickPhotoScan = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("quick_photo_scan"))
+        assertTrue(off.sharedToDocument)
+    }
+
+    @Test
     fun sharedPicturesGoStraightToTheDocumentUnlessSwitchedOff() {
         // #1042: on by default; text saved before the option existed reads as on
         assertTrue(ScanLab().sharedToDocument)

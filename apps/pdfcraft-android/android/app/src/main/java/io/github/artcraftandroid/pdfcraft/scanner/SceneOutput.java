@@ -1,5 +1,6 @@
 package io.github.artcraftandroid.pdfcraft.scanner;
 
+import io.github.artcraftandroid.pdfcraft.R;
 import android.content.Intent;
 import android.graphics.*;
 import java.io.*;
@@ -30,6 +31,10 @@ final class SceneOutput {
   }
 
   void prepare(Store store, List<String> inputs, int preferred) throws IOException {
+    prepare(store, inputs, preferred, null);
+  }
+
+  void prepare(Store store, List<String> inputs, int preferred, PhotoImport stage) throws IOException {
     List<Bitmap> cards = new ArrayList<>();
     try {
       for (int i = 0; i < inputs.size(); i++) {
@@ -37,8 +42,10 @@ final class SceneOutput {
         File file = new File(store.photos, input);
         String crop = at(reviewed, i);
         if (mode != CaptureScenes.BOOK && crop.isEmpty()) {
+          if (stage != null) stage.step(R.string.scan_photo_edges, i, inputs.size());
           Bitmap small = Images.readPage(file, 350);
           try {
+            if (stage != null) stage.preview(i, small);
             crop = Images.guessCrop(store.context, file, small, gallery || ((mode == CaptureScenes.SINGLE || mode == CaptureScenes.BATCH) && CameraCaptureDiagnostics.modelBounds(store.context)), !gallery);
           } finally {
             small.recycle();
@@ -87,7 +94,7 @@ final class SceneOutput {
             crop = CertificateBounds.check(crop, source.displayWidth, source.displayHeight);
           }
           files.add(input);
-          crops.add(crop);
+          crops.add(stage == null ? crop : ScanFlowFacts.flagFrame(crop));
         }
       }
     } finally {
