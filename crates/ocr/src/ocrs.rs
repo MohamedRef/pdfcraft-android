@@ -82,6 +82,10 @@ impl Models {
         if let Some(exe) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
             dirs.extend(Self::dirs_beside_exe(&exe));
         }
+        // the source tree's models, for tests and tools on a computer. Never in an Android build:
+        // the checkout's path would end up in the library, and the F-Droid build (another path)
+        // would no longer match the published APK byte for byte (#1110).
+        #[cfg(not(target_os = "android"))]
         dirs.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/models"));
         dirs
     }

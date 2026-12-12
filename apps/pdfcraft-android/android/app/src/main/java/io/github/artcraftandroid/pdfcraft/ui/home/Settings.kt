@@ -405,7 +405,9 @@ private fun RootPage(vm: AppViewModel, open: (SettingsPage) -> Unit) {
         else -> stringResource(R.string.backup_folder_is, backupName ?: "")
     }
     SettingsRow(stringResource(R.string.backup_section), { open(SettingsPage.Backup) }, backupSummary, LucideIcons.FileArchive, chevron = true)
-    SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, stringResource(R.string.settings_updates_summary), LucideIcons.CircleFadingArrowUp, chevron = true)
+    if (UpdaterState.enabled(context)) {
+        SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, stringResource(R.string.settings_updates_summary), LucideIcons.CircleFadingArrowUp, chevron = true)
+    }
 
     SettingsHeader(stringResource(R.string.settings_group_support))
     SettingsRow(
@@ -609,7 +611,7 @@ private fun AboutPage(vm: AppViewModel, open: (SettingsPage) -> Unit) = Group {
         Text(copyLabel, color = c.accent, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
     }
     SheetDivider()
-    SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, icon = LucideIcons.CircleFadingArrowUp, chevron = true)
+    if (UpdaterState.enabled(context)) SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, icon = LucideIcons.CircleFadingArrowUp, chevron = true)
     // Settings > About > Diagnostics, the path the owner shares logs with
     SettingsRow(
         stringResource(R.string.home_section_diagnostics), { open(SettingsPage.Diagnostics) },

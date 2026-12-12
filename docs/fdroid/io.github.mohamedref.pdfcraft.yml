@@ -1,0 +1,53 @@
+Categories:
+  - Note
+  - OCR
+  - Reading
+  - Writing
+License: MIT
+AuthorName: Mohamed Refaat
+SourceCode: https://github.com/MohamedRef/pdfcraft-android
+IssueTracker: https://github.com/MohamedRef/pdfcraft-android/issues
+Translation: https://github.com/MohamedRef/pdfcraft-android/blob/main/docs/TRANSLATING.md
+Changelog: https://github.com/MohamedRef/pdfcraft-android/releases
+
+AutoName: PdfCraft Custom
+
+RepoType: git
+Repo: https://github.com/MohamedRef/pdfcraft-android.git
+Binaries: https://github.com/MohamedRef/pdfcraft-android/releases/download/v%v/pdfcraft-android-%v.apk
+
+Builds:
+  - versionName: 2026.12.12
+    versionCode: 2026120122
+    commit: v2026.12.12
+    subdir: apps/pdfcraft-android/android/app
+    gradle:
+      - yes
+    srclibs:
+      - rustup@1.29.3
+      - tesseract4android@4.9.0
+    rm:
+      - apps/pdfcraft-android/android/app/libs/tesseract4android-4.9.0.aar
+    prebuild:
+      - sed -i -e '/GITHUB_ACTIONS/,/^        }$/d' ../settings.gradle.kts
+      - $$rustup$$/rustup-init.sh -y --profile minimal --default-toolchain $(sed -n
+        -E 's/^channel = "(.*)"/\1/p' ../../../../rust-toolchain.toml) --target aarch64-linux-android
+      - source $HOME/.cargo/env
+      - cargo install --locked --version $(sed -n -E 's/.*cargo install cargo-ndk
+        --version ([0-9.]+).*/\1/p' ../../../../.github/workflows/release.yml) cargo-ndk
+      - GRADLE=gradle ../../../../scripts/build_tesseract4android.sh $$tesseract4android$$
+        libs/tesseract4android-4.9.0.aar arm64-v8a
+    ndk: 29.0.14206865
+    gradleprops:
+      - pdfcraft.abis=arm64-v8a
+      - pdfcraft.unsigned=true
+
+AllowedAPKSigningKeys: 373976ad691fee59ffb7c7b149f6e0f5d654b79361157a05d8b3b48c0eec8704
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v\d+\.\d+\.\d+$
+VercodeOperation:
+  - '%c * 10 + 2'
+UpdateCheckData: apps/pdfcraft-android/android/gradle.properties|pdfcraft\.versionCode=(\d+)|.|pdfcraft\.version=(.+)
+CurrentVersion: 2026.12.12
+CurrentVersionCode: 2026120122
