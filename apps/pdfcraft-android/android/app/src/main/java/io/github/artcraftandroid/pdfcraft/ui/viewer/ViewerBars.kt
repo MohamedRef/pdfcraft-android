@@ -144,7 +144,8 @@ fun ViewerTopBar(
     ) {
         Box(Modifier.width(TopBarBackWidth), contentAlignment = Alignment.Center) {
             if (toolActive) {
-                BarIcon(LucideIcons.Hand, stringResource(R.string.viewer_hand_tool), onBack)
+                // 5% smaller than the bar's other icons: the hand is wide (owner, 2026-12-11)
+                BarIcon(LucideIcons.Hand, stringResource(R.string.viewer_hand_tool), onBack, iconSize = 22.8.dp)
             } else {
                 BarIcon(LucideIcons.ArrowLeft, stringResource(R.string.common_back), onBack, iconSize = 27.dp)
             }

@@ -1,14 +1,20 @@
-An Android native open-source PDF reader and editor written in Rust.
+An unofficial, independent fork of PdfCraft Android: a native, open-source PDF reader, pen annotator, editor and document scanner, built on the Rust PdfCraft engine. Not affiliated with or endorsed by the ArtCraft Team.
 
-PdfCraft is a PDF reader and editor for Android, built on the PdfCraft engine. It follows the layout and the tools of Acrobat Reader for phones, and everything stays on your phone: no account, no cloud.
+Everything runs on the device: no account, no ads, no analytics, no Google Play services.
+
+Pens
+* Six pens with their own nibs, eraser, lasso, colours, shapes and guides
 
 Read
 * Continuous or single page, Reading Mode (text reflowed to the screen), Night Mode
-* Find, text selection, links, bookmarks and the table of contents, attachments
+* Find, text selection, links, bookmarks, contents from the outline, attachments
 * Read aloud with the phone's voice, the words marked as they're read
 
+Navigate long documents
+* Page thumbnails; drag one page or several selected pages to a new place
+
 Comment
-* Notes and voice comments, highlight, underline, strikethrough, drawing (snap to shape) and text
+* Notes and voice comments, highlight, underline, strikethrough and text
 * The Comment List, threads and replies
 
 Fill and sign
@@ -18,11 +24,16 @@ Edit
 * Edit text, add text and images, move, resize and turn pictures
 * Organize pages: move, turn, insert, extract and delete; crop pages
 
+Scan
+* Document scanner with corner finding, page flattening, shadow removal and finger removal, on the app's own models
+
 Make new files
-* Compress, combine, set a password, create PDFs from images, text or office documents, scan
+* Compress, combine, set a password, create PDFs from images, text or office documents
 * Export to Word, RTF, Excel, PowerPoint, JPEG or PNG
 * Recognize text on scanned pages
 
-Changes are saved back into the file you opened. Works upright and sideways, in the light and dark themes. PdfCraft is in beta.
+Large PDFs open, mark up and save quickly: the engine reads only the pages on screen and saves changes back into the file you opened.
 
-PdfCraft is not affiliated with or endorsed by Adobe. Acrobat is a trademark of Adobe Inc.
+Tablets get their own layout: a preview pane on Home, a floating pen case and side panels. The interface mirrors for right-to-left languages; Arabic ships today, and new translations are welcome.
+
+A personal project; contributions are welcome.

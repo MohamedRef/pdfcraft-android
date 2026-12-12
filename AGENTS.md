@@ -46,3 +46,13 @@ Gitar must not commit. Never tick its "Apply fix" boxes and never comment `gitar
 ```
 
 This runs the tasks CI runs so that everything they resolve is listed. Run it with an empty Gradle home (`GRADLE_USER_HOME=$(mktemp -d)`, plus any init script you need to reach Maven Central): with a warm cache Gradle skips parent POMs and BOMs it already knows, the list comes out short, and CI's cold resolution then fails (#970 missed four that way). Then delete entries for versions no longer used, and keep the hand-added macOS and Windows `aapt2` jars, which a Linux run doesn't download, in the regenerated `aapt2` component. Their `<version>` is that component's full version, the AGP version plus a build number (e.g. `9.2.1-15009934`), not the bare AGP version (sha256 of `https://dl.google.com/android/maven2/com/android/tools/build/aapt2/<version>/aapt2-<version>-{osx,windows}.jar`). Review the diff: a checksum that changed for an unchanged version is a red flag, not something to accept. Robolectric's `android-all` jars are fetched by Robolectric at test time, not by Gradle, and are not covered.
+
+## Translations (owner decision, 2026-12-11)
+
+The interface ships in English (`res/values/`, the source) and Arabic (`res/values-ar/`), and the repository is open to new languages. How to add one, the text rules and the checks are in `docs/TRANSLATING.md`; keep it current when any of that changes.
+
+- A language is a `res/values-<code>` folder of `strings*.xml` files. The build lists those folders into `BuildConfig.LANGUAGES`, and `AppLanguage.shipped` and the Settings language list follow it: never hard-code a language list.
+- `TranslationCompletenessTest` requires every language folder to have every English key, the same placeholders, and an `other` plural. Never weaken it or skip it to get green.
+- A pull request that adds or changes an English string updates every language folder in the same pull request. Arabic is always translated properly. A language the author can't translate gets the English text with a `<!-- TODO translate -->` comment above it, plus an issue labelled `translation`.
+- Keep the glossary at the top of `res/values/strings.xml` and the scanner look names (Magic Pro, Magic Color, No Shadow, Eco) as they are in every language.
+- Check with `python3 scripts/translation_status.py` and the two translation tests named in `docs/TRANSLATING.md`.
