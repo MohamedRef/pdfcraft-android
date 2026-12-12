@@ -1,44 +1,60 @@
 # F-Droid
 
-PdfCraft for Android is built for F-Droid as a **reproducible build**: F-Droid's build server
-builds each tagged release from source and checks it is byte-for-byte the APK on GitHub Releases,
-then ships ours (signed with our key), so people can move between F-Droid and GitHub builds without
-reinstalling.
-
-`io.github.artcraftandroid.pdfcraft.yml` is the recipe for
-[fdroiddata](https://gitlab.com/fdroid/fdroiddata) (`metadata/io.github.artcraftandroid.pdfcraft.yml`).
+`io.github.mohamedref.pdfcraft.yml` is the build recipe for
+[fdroiddata](https://gitlab.com/fdroid/fdroiddata) (`metadata/io.github.mohamedref.pdfcraft.yml`).
 The store listing (title, descriptions, changelogs, icon, screenshots) is in
 `fastlane/metadata/android/en-US/` at the repository root; F-Droid reads it from there.
 
-## What makes the build reproducible
+## How F-Droid builds the app
 
-- **One Rust release** (`rust-toolchain.toml`), **one cargo-ndk** (4.1.2) and **one NDK**
-  (29.0.14206865) everywhere: CI, F-Droid and your machine.
-- **No build paths in the Rust library**: the Gradle task that runs cargo-ndk remaps the checkout
-  and the Cargo home (`--remap-path-prefix`), and no crate built for Android keeps its source
-  folder's path (`env!("CARGO_MANIFEST_DIR")`), so where it was built leaves no trace.
-- **No AGP extras that differ**: no VCS info and no dependency metadata block in the APK
-  (F-Droid's checker rejects the latter), and no baseline profile.
-- **The text-recognition models are in the repository** (`assets/models/`, CC-BY-SA-4.0, with
-  their licence and attribution), so the build downloads nothing but source.
-  `apps/pdfcraft-android/fetch-models.sh` fetches them again and checks their SHA-256.
-- **One APK, for 64-bit ARM**, with version code (version code × 10) + 2. F-Droid builds it with
-  `pdfcraft.unsigned=true` and compares it with ours. GitHub releases also carry an experimental
-  32-bit ARM APK (`-Ppdfcraft.abis=armeabi-v7a`, code × 10 + 1, #1090); the F-Droid recipe does not
-  build it yet.
+F-Droid builds each tagged release (`v<version>`) from source on its own build server and signs it
+with **F-Droid's key**. So an F-Droid install and a GitHub install can't update each other: moving
+between them means uninstalling first (export your work first).
 
-Releases are built by the release workflow on Linux, as F-Droid's are, so Windows line endings in
-a local checkout don't matter.
+What the recipe does, and why:
+
+- **No in-app updater.** F-Droid's inclusion policy forbids an app that downloads and installs APKs
+  itself. The recipe builds with `-Ppdfcraft.selfUpdate=false`: `BuildConfig.SELF_UPDATE` is false,
+  so the daily check never runs, the Updates rows in Settings and About are hidden, and the release
+  manifest drops `REQUEST_INSTALL_PACKAGES` (`app/src/noSelfUpdate/AndroidManifest.xml`). GitHub
+  builds keep the updater.
+- **The OCR library is built from source.** The repository carries a prebuilt
+  `app/libs/tesseract4android-4.9.0.aar`; F-Droid deletes it and rebuilds it from the
+  `tesseract4android@4.9.0` srclib with `scripts/build_tesseract4android.sh` (standard flavour, the
+  app's NDK, arm64-v8a only).
+- **Rust** comes from the `rustup` srclib, at the release named in `rust-toolchain.toml`;
+  **cargo-ndk** at the version in `.github/workflows/release.yml` (keep the "cargo install
+  cargo-ndk" line there); **NDK** 29.0.14206865, as `app/build.gradle.kts`.
+- **Models are data in the repository** (`assets/models/`, each with its licence file, and
+  `app/src/main/assets/eng.traineddata`), so the build downloads nothing but source and tools.
+- **Only Google and Maven Central repositories.** The prebuild step deletes the Maven Central
+  mirror that `settings.gradle.kts` adds on GitHub Actions only, which F-Droid's scanner doesn't know.
+- **One APK, 64-bit ARM**, version code (`pdfcraft.versionCode` × 10) + 2, the same as the GitHub
+  APK of that release. The experimental 32-bit ARM APK (#1090) is not built for F-Droid yet.
 
 ## A release
 
-1. Set `pdfcraft.version` and `pdfcraft.versionCode` in
-   `apps/pdfcraft-android/android/gradle.properties` (the build checks they agree: the code is
-   `((major·100 + minor)·100 + patch)·100 + (pre-release number, or 99)`, e.g. 0.0.2-beta → 201).
-2. Add `fastlane/metadata/android/en-US/changelogs/<code>2.txt` (at most 500 characters).
-3. Commit, tag `v<version>` and push the tag; the workflow refuses a tag that isn't the version in
-   gradle.properties. Publish the draft release it makes.
-4. F-Droid's update check finds the tag and adds the build itself (`AutoUpdateMode: Version`).
+Nothing extra: the release procedure already sets `pdfcraft.version` and `pdfcraft.versionCode` in
+`apps/pdfcraft-android/android/gradle.properties` and tags `v<version>`. F-Droid's update checker
+finds the new tag (`UpdateCheckMode: Tags`), reads the two properties (`UpdateCheckData`) and adds
+the build itself (`AutoUpdateMode: Version`). F-Droid usually publishes a few days after the tag.
 
-The release key's certificate SHA-256 (`AllowedAPKSigningKeys`):
-`7356d58ae3446b3e6cc457d0b9901700376c787310c9dba14e9c11866588eeb5`.
+Optional: a store changelog for that build goes in
+`fastlane/metadata/android/en-US/changelogs/<arm64 versionCode>.txt` (at most 500 characters).
+
+## Submitting (once, from the owner's GitLab account)
+
+1. Fork https://gitlab.com/fdroid/fdroiddata on GitLab.
+2. Add `metadata/io.github.mohamedref.pdfcraft.yml` with this folder's recipe.
+3. Open a merge request with the "App inclusion" template and answer its checklist. F-Droid's CI
+   runs `fdroid lint` and a test build; reviewers may ask for changes in the merge request.
+
+## Checking the recipe locally
+
+With fdroidserver and a fdroiddata checkout:
+
+```
+fdroid readmeta && fdroid lint io.github.mohamedref.pdfcraft
+fdroid rewritemeta io.github.mohamedref.pdfcraft
+fdroid build -v -l io.github.mohamedref.pdfcraft
+```

@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.artcraftandroid.pdfcraft.BuildConfig
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
@@ -265,6 +266,9 @@ internal object UpdaterState {
 
     private fun prefs(context: Context) = context.getSharedPreferences("updater", Context.MODE_PRIVATE)
 
+    /** False in F-Droid's build (-Ppdfcraft.selfUpdate=false): F-Droid updates the app, so it never checks or downloads. */
+    val enabled: Boolean get() = BuildConfig.SELF_UPDATE
+
     /** Whether PdfCraft looks for an update once a day when it opens (#193); on unless turned off. */
     fun autoCheckOn(context: Context) = prefs(context).getBoolean("autoCheck", true)
 
@@ -273,7 +277,7 @@ internal object UpdaterState {
     /** At most once a day, and only when the switch is on: a quiet check whose only sign is an update found. */
     fun autoCheck(context: Context, now: Long = System.currentTimeMillis()) {
         val app = context.applicationContext
-        if (!autoCheckOn(app) || candidate != null || !autoCheckDue(prefs(app).getLong("lastCheck", 0L), now)) return
+        if (!enabled || !autoCheckOn(app) || candidate != null || !autoCheckDue(prefs(app).getLong("lastCheck", 0L), now)) return
         check(app, quiet = true)
     }
 
@@ -289,7 +293,7 @@ internal object UpdaterState {
 
     /** Look for a newer release; [quiet] (the daily check) leaves the message alone. */
     fun check(context: Context, quiet: Boolean = false) {
-        if (checking || downloading) return
+        if (!enabled || checking || downloading) return
         val app = context.applicationContext
         checking = true
         if (!quiet) message = null
