@@ -101,7 +101,8 @@ internal object ScanRust {
     /** Coordinates are shares of the upright input. Still images may retry rotated looks.
      * The viewfinder spends at most one network pass per frame. Both run on scanner workers. */
     @JvmStatic @JvmOverloads
-    fun modelCorners(context: Context, bitmap: Bitmap, preview: Boolean, source: java.io.File? = null): FloatArray? {
+    fun modelCorners(context: Context, bitmap: Bitmap, preview: Boolean, source: java.io.File? = null,
+                     frame: PhotoFrameCheck? = null): FloatArray? {
         val scale = minOf(1f, 350f / maxOf(bitmap.width, bitmap.height))
         val w = Math.round(bitmap.width * scale)
         val h = Math.round(bitmap.height * scale)
@@ -156,7 +157,8 @@ internal object ScanRust {
                     "fast_still_edges" to lab.fastStillEdges, "fit_still_edges" to lab.fitStillEdges, "edges_fitted" to (corners != null && fitted),
                     "ms" to (android.os.SystemClock.elapsedRealtime() - start))
                 if (lab.keep && source != null) runCatching {
-                    StillCornerFacts.keep(context, source, lab, corners, second, fitted, recovered, extraViews, chosenView)
+                    val facts = StillCornerFacts.facts(lab, corners, second, fitted, recovered, extraViews, chosenView)
+                    if (frame == null) StillCornerFacts.keep(context, source, facts) else frame.model = facts
                 }
             }
             corners

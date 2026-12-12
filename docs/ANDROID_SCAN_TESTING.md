@@ -32,6 +32,7 @@ page, Borders, Flattening, Looks, Camera, Reports. The table below lists them by
 
 | Option | Default | The other choices |
 |---|---|---|
+| Shared and picked photos: show import progress and open one page in Enhance | On | Off restores the initial import dialog and Crop for a single photo. With it on, share an image to Scan to PDF or choose Scan from photos. Check that a clear sheet opens Enhance, a frame-like outline asks for review, and several pictures open the grid in order. Cancel before saving to discard the import. Scroll, edit a later page and return to the same row. |
 | Find the page with | Automatic: the network (#290), or the line detector when its model is missing | Neural network only · Lines only (the detector before #290) · Nothing (the whole photo) |
 | Refine edges on the full photo (#291) | On | Off: the corners are the detector's own, from its small copy of the photo |
 | Ask the line detector too when the network is unsure (#290) | On | Off: the network alone, as before. On: when the network finds nothing, or an unsure page (under 0.7) with at most two sides on edges of the photo, the line detector is asked too; its page is taken with three sides on edges over nothing, all four over an unsure page. Only with the detector on Auto and Refine edges on. Log: `second_look`, `network_sides`, `lines_sides` on `photo`; the page file's `finding` has the same three |

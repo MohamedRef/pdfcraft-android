@@ -2,4 +2,11 @@
 <!-- A picture shared from another app: straight to the document after Enhance (#1042) -->
 <resources>
     <string name="scan_lab_shared_to_document">Shared images: open the document right after Enhance</string>
+    <string name="scan_lab_quick_photo_scan">Shared and picked photos: show import progress and open one page in Enhance</string>
+    <string name="scan_photo_read">Reading files · %1$d/%2$d</string>
+    <string name="scan_photo_edges">Finding edges · %1$d/%2$d</string>
+    <string name="scan_photo_align">Orienting pages · %1$d/%2$d</string>
+    <string name="scan_photo_saving">Saving scan…</string>
+    <string name="scan_preview_failed">Preview unavailable</string>
+    <string name="scan_photo_position">%1$d/%2$d</string>
 </resources>

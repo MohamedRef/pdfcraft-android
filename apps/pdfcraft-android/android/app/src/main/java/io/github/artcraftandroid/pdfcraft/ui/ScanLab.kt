@@ -36,6 +36,8 @@ internal data class ScanLab(
     val markupPatch: Boolean = false,
     /** The filter strip offers Remove Watermark (#1043). Off: hidden, except on a page that already uses it. */
     val removeWatermark: Boolean = true,
+    /** Show progress while importing photos and open a single detected page in Enhance. */
+    val quickPhotoScan: Boolean = true,
     /** A picture shared from another app goes from Enhance straight to the document (#1042). Off: the page review screen first, as before. */
     val sharedToDocument: Boolean = true,
     /** Markup offers Watermark (#1043): see-through words across the page. Off: the tool is hidden; watermarks already made stay. */
@@ -77,6 +79,7 @@ internal data class ScanLab(
         "edit_from_viewer" to editFromViewer, "sheet_check" to sheetCheck, "second_finder" to secondFinder,
         "fit_still_edges" to fitStillEdges, "fast_still_edges" to fastStillEdges, "markup_patch" to markupPatch,
         "remove_watermark" to removeWatermark,
+        "quick_photo_scan" to quickPhotoScan,
         "shared_to_document" to sharedToDocument, "pro_scan_finish" to proScanCrisp,
         "pro_scan_sharp" to proScanSharp,
         "pro_scan_shadow_grey" to proScanShadowGrey,
@@ -103,6 +106,7 @@ internal data class ScanLab(
         "edit_viewer" to editFromViewer, "sheet_check" to sheetCheck, "second_finder" to secondFinder,
         "fit_still_edges" to fitStillEdges, "fast_still_edges" to fastStillEdges, "markup_patch" to markupPatch,
         "remove_watermark" to removeWatermark,
+        "quick_photo_scan" to quickPhotoScan,
         "shared_to_document" to sharedToDocument, "pro_scan_finish" to proScanCrisp,
         "pro_scan_sharp" to proScanSharp,
         "pro_scan_shadow_grey" to proScanShadowGrey,
@@ -145,6 +149,7 @@ internal data class ScanLab(
                 markupPatch = on("markup_patch", default.markupPatch),
                 removeWatermark = on("remove_watermark", default.removeWatermark),
                 markupWatermark = on("markup_watermark", default.markupWatermark),
+                quickPhotoScan = on("quick_photo_scan", default.quickPhotoScan),
                 sharedToDocument = on("shared_to_document", default.sharedToDocument),
                 proScanCrisp = on("pro_scan_finish", default.proScanCrisp),
                 proScanSharp = on("pro_scan_sharp", default.proScanSharp),

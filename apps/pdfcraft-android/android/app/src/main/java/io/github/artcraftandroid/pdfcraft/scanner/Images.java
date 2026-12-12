@@ -286,6 +286,11 @@ final class Images {
   }
 
   static String guessCrop(Context context, File file, Bitmap sample, boolean useModel, boolean camera) {
+    return guessCrop(context, file, sample, useModel, camera, null);
+  }
+
+  static String guessCrop(Context context, File file, Bitmap sample, boolean useModel, boolean camera,
+                          PhotoFrameCheck frame) {
     PageJpeg header;
     try {
       header = PageJpeg.describe(file);
@@ -303,7 +308,7 @@ final class Images {
     // check finds that front page, keep it even if the network favours the larger one.
     if (camera && useModel && front == null) front = ScanRust.foregroundPage(sample, proposal, false);
     if (useModel && front == null) {
-      float[] learned = ScanRust.modelCorners(context, sample, false, file);
+      float[] learned = ScanRust.modelCorners(context, sample, false, file, frame);
       // The seam selector is calibrated on the colour detector's enclosing sheet. A second
       // pass on a different outline can interpret a printed panel as a separate page.
       if (learned != null) proposal = learned;
