@@ -1,5 +1,30 @@
 # Scanner: handover
 
+## Verify ambiguous still-photo outlines (2026-12-12)
+
+In Scanner testing use “Check for smaller sheets and adjust corners in still photos” (`fit_still_edges`, on by default). Turning it off restores the original network proposal. The second finder has its own switch. Turning it off changes the label to “Adjust corners in still photos” and limits the feature to a small correction to four well-supported straight sides. The saved preference stays the same. See ANDROID_SCAN_TESTING.md and ANDROID_DIAGNOSTICS_LOG.md.
+
+- `scan/src/still.rs` checks clipped, very oblique and missing proposals. It scores alternative views from the existing second finder using its weakest corner, contrast relative to texture on all four sides, area and corner geometry. It can stop on a strong proposal. A small central crop can help with a distant card. This adds up to six views on a hard still. Strong interior proposals skip this search. No live preview, manual edit, model weight or filter changes.
+- A light page with dense print or a large coloured inset is protected by a thumbnail check. It can still lose an outer page in clutter or retain too much desk. The final straight-edge fit needs support on all four sides, at most four pixels of motion in the thumbnail and an area change of at most 6%. The scanner log and saved test page include option, selected view, extra view count, recovery and fit flags. Source copies in private test storage require the existing explicit keep option.
+- Tests cover rotation and crop mapping, repetition at image borders, a missing side, close-up panels, tiny photos and bad buffers, disabling the second finder, retaining the initial proposal, fit bounds, persisted options and saved metadata. The gallery path was exercised through the debug application on an isolated Android 15 ARM64 emulator. No physical phone or camera was tested.
+
+Host benchmark on the raw JPEGs from [Shima Dizaj, V3](https://data.mendeley.com/datasets/x3nm4cxr83/3), CC BY 4.0. Shuffle sorted paired numeric IDs with Python Random(20261212). The first 260 records are now development data, including the 137-image test from round 1. We fixed the next 240 for evaluation, discarding three out-of-frame labels and two exact duplicate images. The mean polygon IoU is clipped to the frame. A missing proposal counts as the whole image. The reference is a prior local import-border component. No training on its outputs.
+
+| Check | Count | Original | First round | Current | Reference |
+|---|---:|---:|---:|---:|---:|
+| Held out, raw JPEG coordinates | 235 | 0.7931 | 0.8780 | 0.8996 | 0.9126 |
+| Same set after EXIF rotation | 235 | 0.8007 | 0.8801 | 0.8966 | 0.9138 |
+| Subset covering less than a quarter of the frame | 66 | 0.6604 | 0.8175 | 0.8538 | 0.8185 |
+| Android gallery proposal on the same set | 235 | 0.8027 | 0.8855 | 0.8998 | — |
+| Earlier SmartDoc frames | 67 | 0.9564 | 0.9631 | 0.9631 | 0.8731 |
+| Earlier close-up test | 24 | 0.9717 | 0.9717 | 0.9717 | 0.9471 |
+
+On the 235 raw host images, 172 → 183 reached 0.90 (reference 196). The 95% image-paired bootstrap interval for the mean gain over the first round is 0.0066–0.0382. The gap against the reference remains inconclusive. The small-sheet subgroup is exploratory. Of the 235 images, 228 report the same phone model. An extra view helped recover the tiny document in image 1105 while retaining the initial proposal in image 515 admitted too much background. Review near-border cases and extra passes on phones next.
+
+The Android rows use Images.readPage and Images.guessCrop in gallery mode, including EXIF handling, foreground selection and trim. They measure the initial crop before editing. The raw benchmark compares only the networks and still checks, with a 350 px maximum side for our input. Neither measures final export or live shutter quality.
+
+On the Android 15 ARM64 emulator, 70 initial crops improved over the original, 154 were unchanged within 0.000001 IoU and 11 got worse. Two lost more than 0.10 IoU. Recheck photos containing several sheets or a sheet close to the border. Across the paired host runs, median processing time rose from 34.64 ms in the first round to 35.94 ms in the second. The 95th percentile rose from 135.78 to 160.68 ms. No physical phone timings are available.
+
 ## Queue only the missing grid tiles (#1123, 2026-12-12)
 
 The automatic grid remake check used to count the missing tiles and then request every page. A single edit could decode the other pages from disk again and retry failed tokens. The check now passes only missing positions to the worker, in document order. It rechecks page identities and size before using those positions. Progress still covers the whole document. First imports still request every page. The existing `grid_remake` testing switch, diagnostics, kept settings and `tiles_remade` event apply.

@@ -79,6 +79,7 @@ mod quad;
 pub mod refine;
 pub mod sharpness;
 pub mod size;
+pub mod still;
 pub mod straightness;
 #[cfg(any(test, feature = "synth"))]
 pub mod synth;

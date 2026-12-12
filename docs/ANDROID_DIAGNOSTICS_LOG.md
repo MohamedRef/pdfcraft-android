@@ -316,3 +316,17 @@ Rules:
   before. Permission prompts and the print dialog are not counted.
 - The log measures; it does not show that anything got faster. A speed-up is claimed only from
   before/after reports from the owner's phone.
+
+## Still-photo page edges
+
+The `still_corner_model` event records the following values before the final trim.
+
+- `found` and `second_finder` say whether the bridge accepted a proposal and whether the second network supplied it.
+- `fit_still_edges` is the option. It also appears in `test_options`. `inner_sheet` means the verifier replaced the first proposal. `edges_fitted` means the final four-side check made a small adjustment.
+- `extra_views` counts verification views only (0–6). `chosen_view` identifies the result before fitting. Values are `initial`, `original` (second finder on the original), `extended`, `half`, `left`, `right`, `centre` and `none`. A rejected result has no accepted outline but keeps the attempt count.
+- `ms` measures the work up to logging. Live preview skips this check.
+
+With **Keep scans for testing** on, a still photo that reaches the network also gets a
+`corners-…/page-01.json` record alongside its source in private scan storage. It includes the
+same decision flags, options and proposed coordinates. No coordinates or image contents enter
+the diagnostics log.

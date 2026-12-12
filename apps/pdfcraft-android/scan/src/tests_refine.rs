@@ -365,3 +365,39 @@ fn a_corner_outside_the_frame_is_where_its_sides_meet() {
         assert!((-300.0..=2300.0).contains(&x) && (-225.0..=1725.0).contains(&y), "({x}, {y})");
     }
 }
+
+fn thumbnail_sheet(bottom: u32) -> crate::Photo {
+    let (width, height) = (320, 210);
+    let mut rgb = Vec::new();
+    for y in 0..height {
+        for x in 0..width {
+            let page = (50..270).contains(&x) && (21..bottom).contains(&y);
+            rgb.extend(if page { [233; 3] } else { [55; 3] });
+        }
+    }
+    crate::Photo { width, height, rgb }
+}
+
+#[test]
+fn still_edges_correct_a_small_error_on_four_visible_sides() {
+    let guess = Quad([[52., 23.], [268., 19.], [273., 191.], [49., 188.]]);
+    let fitted = crate::refine::still_edges(&thumbnail_sheet(190), guess);
+    let expected = [[50., 21.], [270., 21.], [270., 190.], [50., 190.]];
+    for (p, q) in fitted.0.iter().zip(expected) {
+        assert!((p[0] - q[0]).hypot(p[1] - q[1]) < 0.5, "{fitted:?}");
+    }
+}
+
+#[test]
+fn still_edges_require_the_entire_sheet_and_all_four_sides() {
+    let guess = Quad([[52., 23.], [268., 19.], [273., 191.], [49., 188.]]);
+    assert_eq!(crate::refine::still_edges(&thumbnail_sheet(210), guess), guess);
+    let cropped = Quad([[0., 23.], [268., 19.], [273., 191.], [0., 188.]]);
+    assert_eq!(crate::refine::still_edges(&thumbnail_sheet(190), cropped), cropped);
+}
+
+#[test]
+fn still_edges_do_not_jump_to_a_more_distant_rectangle() {
+    let guess = Quad([[44., 21.], [270., 21.], [270., 190.], [44., 190.]]);
+    assert_eq!(crate::refine::still_edges(&thumbnail_sheet(190), guess), guess);
+}

@@ -100,7 +100,8 @@ internal object ScanRust {
 
     /** Coordinates are shares of the upright input. Still images may retry rotated looks.
      * The viewfinder spends at most one network pass per frame. Both run on scanner workers. */
-    @JvmStatic fun modelCorners(context: android.content.Context, bitmap: Bitmap, preview: Boolean): FloatArray? {
+    @JvmStatic @JvmOverloads
+    fun modelCorners(context: Context, bitmap: Bitmap, preview: Boolean, source: java.io.File? = null): FloatArray? {
         val scale = minOf(1f, 350f / maxOf(bitmap.width, bitmap.height))
         val w = Math.round(bitmap.width * scale)
         val h = Math.round(bitmap.height * scale)
@@ -118,6 +119,11 @@ internal object ScanRust {
                 if (small !== bitmap) small.recycle()
             }
             var second = false
+            var fitted = false
+            var recovered = false
+            var extraViews = 0
+            var chosenView = "none"
+            val lab = if (preview) null else BookScanFacts.options(context)
             val points = if (preview) {
                 val rgba = ByteArray(pixels.size * 4)
                 for ((i, color) in pixels.withIndex()) {
@@ -131,15 +137,28 @@ internal object ScanRust {
             } else {
                 val rgb = ByteArray(pixels.size * 3)
                 pack(pixels, rgb, 0)
-                val secondFinder = io.github.artcraftandroid.pdfcraft.ui.ScanLab.decode(
-                    context.getSharedPreferences("app", android.content.Context.MODE_PRIVATE).getString("scanLab", null)).secondFinder
-                val found = io.github.artcraftandroid.pdfcraft.core.scanGalleryCorners(rgb, w.toUInt(), h.toUInt(), secondFinder)
+                val options = requireNotNull(lab)
+                val found = io.github.artcraftandroid.pdfcraft.core.scanGalleryCorners(
+                    rgb, w.toUInt(), h.toUInt(), options.secondFinder, options.fitStillEdges)
                 second = found.second
+                fitted = found.fitted
+                recovered = found.recovered
+                extraViews = found.extraViews.toInt()
+                chosenView = found.chosenView
                 found.points
             }
             val corners = points?.takeIf { it.size == 8 }?.toFloatArray()?.takeIf(Images::valid)
-            if (!preview) io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Scan,
-                "still_corner_model", "found" to (corners != null), "second_finder" to (corners != null && second), "ms" to (android.os.SystemClock.elapsedRealtime() - start))
+            if (lab != null) {
+                io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Scan,
+                    "still_corner_model", "found" to (corners != null), "second_finder" to (corners != null && second),
+                    "inner_sheet" to (corners != null && recovered),
+                    "extra_views" to extraViews, "chosen_view" to if (corners == null) "none" else chosenView,
+                    "fit_still_edges" to lab.fitStillEdges, "edges_fitted" to (corners != null && fitted),
+                    "ms" to (android.os.SystemClock.elapsedRealtime() - start))
+                if (lab.keep && source != null) runCatching {
+                    StillCornerFacts.keep(context, source, lab, corners, second, fitted, recovered, extraViews, chosenView)
+                }
+            }
             corners
         } catch (e: Exception) {
             android.util.Log.w("PdfCraftScan", "Page corner model unavailable", e)

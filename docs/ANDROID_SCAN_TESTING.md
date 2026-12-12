@@ -331,3 +331,22 @@ those photos alone.
 
 None of this has run on a phone: the Kotlin is checked by CI's build and unit tests, the Rust
 options and the replay tool by tests and by hand on a desktop.
+
+## Check for smaller sheets and adjust corners in still photos
+
+In Scanner testing, turn **Check for smaller sheets and adjust corners in still photos** off,
+import a file, turn it on and import the same file again. Compare the initial proposals before
+moving a handle. Check a small card on a large desk, a complete sheet with all four sides visible,
+a page that runs out of the frame and a close-up with a printed box. The box should stay inside
+the page. A detected inner outline should have four supported sides.
+
+Switch off the second finder. The label should change to **Adjust corners in still photos**
+without changing the switch value. There is no search for a smaller sheet in this mode.
+Small adjustments to clear paper edges remain available. Turning this option off restores the
+previous network proposal. The camera preview, manual handles and existing crops are unchanged.
+
+Try a nearly frame-filling page with a printed box, a small central card, and a page at each
+quarter turn. Check `extra_views`, `chosen_view`, `inner_sheet` and `edges_fitted` in the
+`still_corner_model` event. With the second finder off there must be zero extra views.
+The first proposal may still win after several unsuccessful checks. When keeping test scans
+the page file also records the proposal before trim. Disable keeping for normal use.
