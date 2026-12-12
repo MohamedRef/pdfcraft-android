@@ -184,6 +184,31 @@ internal suspend fun fetchApkUpdates(installedVersionCode: Long): List<ApkUpdate
         }
     }
 
+/**
+ * F-Droid and its clients (#1110). F-Droid ships the same APK as GitHub Releases (a reproducible
+ * build signed with our key), so the app can't tell the two apart by its build: it asks Android who
+ * installed it. An app such a store installed is updated by that store, so PdfCraft's own updater
+ * stays out of the way, as F-Droid's inclusion policy requires.
+ */
+internal val STORE_INSTALLERS = setOf(
+    "org.fdroid.fdroid", "org.fdroid.basic", "org.fdroid.fdroid.privileged",
+    "com.looker.droidify", "com.machiav3lli.fdroid",
+)
+
+/** The package that installed (or last updated) PdfCraft, or null when Android doesn't say. */
+internal fun installerPackage(context: Context): String? = runCatching {
+    val pm = context.packageManager
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        pm.getInstallSourceInfo(context.packageName).installingPackageName
+    } else {
+        @Suppress("DEPRECATION")
+        pm.getInstallerPackageName(context.packageName)
+    }
+}.getOrNull()
+
+/** Whether a store (F-Droid) keeps PdfCraft up to date, so its own updater is off. */
+internal fun storeUpdates(installer: String?): Boolean = installer in STORE_INSTALLERS
+
 internal fun installedVersionCode(context: Context): Long {
     val info = context.packageManager.getPackageInfo(context.packageName, 0)
     return info.longVersionCode

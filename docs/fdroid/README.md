@@ -5,56 +5,72 @@
 The store listing (title, descriptions, changelogs, icon, screenshots) is in
 `fastlane/metadata/android/en-US/` at the repository root; F-Droid reads it from there.
 
-## How F-Droid builds the app
+## A reproducible build, signed with our key
 
-F-Droid builds each tagged release (`v<version>`) from source on its own build server and signs it
-with **F-Droid's key**. So an F-Droid install and a GitHub install can't update each other: moving
-between them means uninstalling first (export your work first).
+F-Droid builds each tagged release (`v<version>`) from source on its own server, unsigned, and
+compares it with the arm64 APK on that GitHub release (`Binaries`). When the two are the same apart
+from the signature, F-Droid publishes **our** APK (`AllowedAPKSigningKeys` is the release key's
+certificate SHA-256). So an F-Droid install and a GitHub install are the same app: either can update
+the other, and moving between them needs no uninstall.
 
-What the recipe does, and why:
+When they differ, F-Droid publishes nothing for that version: find the difference (diffoscope on the
+two APKs) and fix it in the next release.
 
-- **No in-app updater.** F-Droid's inclusion policy forbids an app that downloads and installs APKs
-  itself. The recipe builds with `-Ppdfcraft.selfUpdate=false`: `BuildConfig.SELF_UPDATE` is false,
-  so the daily check never runs, the Updates rows in Settings and About are hidden, and the release
-  manifest drops `REQUEST_INSTALL_PACKAGES` (`app/src/noSelfUpdate/AndroidManifest.xml`). GitHub
-  builds keep the updater.
-- **The OCR library is built from source.** The repository carries a prebuilt
-  `app/libs/tesseract4android-4.9.0.aar`; F-Droid deletes it and rebuilds it from the
-  `tesseract4android@4.9.0` srclib with `scripts/build_tesseract4android.sh` (standard flavour, the
-  app's NDK, arm64-v8a only).
-- **Rust** comes from the `rustup` srclib, at the release named in `rust-toolchain.toml`;
-  **cargo-ndk** at the version in `.github/workflows/release.yml` (keep the "cargo install
-  cargo-ndk" line there); **NDK** 29.0.14206865, as `app/build.gradle.kts`.
-- **Models are data in the repository** (`assets/models/`, each with its licence file, and
-  `app/src/main/assets/eng.traineddata`), so the build downloads nothing but source and tools.
-- **Only Google and Maven Central repositories.** The prebuild step deletes the Maven Central
-  mirror that `settings.gradle.kts` adds on GitHub Actions only, which F-Droid's scanner doesn't know.
-- **One APK, 64-bit ARM**, version code (`pdfcraft.versionCode` × 10) + 2, the same as the GitHub
-  APK of that release. The experimental 32-bit ARM APK (#1090) is not built for F-Droid yet.
+What keeps the build the same wherever it runs:
+
+- **One Rust release** (`rust-toolchain.toml`), **one cargo-ndk** (the "cargo install cargo-ndk"
+  line in `.github/workflows/release.yml`, which the recipe reads) and **one NDK** (29.0.14206865).
+- **No build paths in the native libraries**: the cargo-ndk task remaps the checkout and the Cargo
+  home (`--remap-path-prefix`); no crate built for Android keeps `env!("CARGO_MANIFEST_DIR")` (the
+  OCR crate's source-tree models folder is off on Android); `Android.mk` maps the checkout and the NDK
+  (`-ffile-prefix-map`) for the C++ library.
+- **The OCR library from source.** `app/libs/tesseract4android-4.9.0.aar` is the output of
+  `scripts/build_tesseract4android.sh` on Tesseract4Android 4.9.0 (standard flavour, the app's NDK,
+  arm64-v8a, JDK 21). The script maps the checkout and NDK folders to fixed names
+  (`-ffile-prefix-map`), so two builds in different folders give the same AAR byte for byte.
+  F-Droid deletes the committed AAR and runs the same script on its `tesseract4android@4.9.0`
+  srclib. **Replace the AAR only with the script's output**, never with a downloaded one.
+- **No AGP extras that differ**: no VCS info, no dependency metadata block, no baseline profile.
+- **Models are data in the repository** (`assets/models/` with their licence files,
+  `app/src/main/assets/eng.traineddata`): the build downloads only source and tools.
+- **JDK 21**, as CI (`temurin 21`) and F-Droid's Debian trixie build server (`default-jdk`).
+
+The recipe also deletes the Maven Central mirror that `settings.gradle.kts` adds only on GitHub
+Actions (F-Droid's scanner doesn't know it); it changes nothing in the APK.
+
+## The updater
+
+F-Droid's inclusion policy forbids an app that downloads and installs APKs itself when the store
+manages it. Because F-Droid ships the very same APK, the app decides at run time: when Android says an
+F-Droid client installed it (`STORE_INSTALLERS` in `ApkUpdates.kt`), the daily check never runs and
+the Updates rows in Settings and About are hidden. Installed from GitHub, the updater works as before.
 
 ## A release
 
-Nothing extra: the release procedure already sets `pdfcraft.version` and `pdfcraft.versionCode` in
+Nothing extra: the release procedure sets `pdfcraft.version` and `pdfcraft.versionCode` in
 `apps/pdfcraft-android/android/gradle.properties` and tags `v<version>`. F-Droid's update checker
-finds the new tag (`UpdateCheckMode: Tags`), reads the two properties (`UpdateCheckData`) and adds
-the build itself (`AutoUpdateMode: Version`). F-Droid usually publishes a few days after the tag.
+finds the tag (`UpdateCheckMode: Tags`), reads the two properties (`UpdateCheckData`), adds the
+build (`AutoUpdateMode: Version`) and publishes it, usually a few days later. The arm64 APK's
+version code is (`pdfcraft.versionCode` × 10) + 2. The experimental 32-bit ARM APK (#1090) is not
+built for F-Droid.
 
-Optional: a store changelog for that build goes in
+Optional: a store changelog goes in
 `fastlane/metadata/android/en-US/changelogs/<arm64 versionCode>.txt` (at most 500 characters).
 
 ## Submitting (once, from the owner's GitLab account)
 
-1. Fork https://gitlab.com/fdroid/fdroiddata on GitLab.
-2. Add `metadata/io.github.mohamedref.pdfcraft.yml` with this folder's recipe.
-3. Open a merge request with the "App inclusion" template and answer its checklist. F-Droid's CI
-   runs `fdroid lint` and a test build; reviewers may ask for changes in the merge request.
+1. Fork https://gitlab.com/fdroid/fdroiddata (public, default branch only).
+2. Add `metadata/io.github.mohamedref.pdfcraft.yml` with this folder's recipe. Its first build must
+   be a tag that contains this setup.
+3. Open a merge request with the "App inclusion" template. F-Droid's CI runs `fdroid lint` and a
+   test build; reviewers may ask for changes in the merge request.
 
 ## Checking the recipe locally
 
 With fdroidserver and a fdroiddata checkout:
 
 ```
-fdroid readmeta && fdroid lint io.github.mohamedref.pdfcraft
+fdroid lint io.github.mohamedref.pdfcraft
 fdroid rewritemeta io.github.mohamedref.pdfcraft
 fdroid build -v -l io.github.mohamedref.pdfcraft
 ```

@@ -63,12 +63,6 @@ val appVersionCode: Int = run {
 val releaseKeystore: String? = providers.environmentVariable("PDFCRAFT_KEYSTORE").orNull
 val unsignedRelease: Boolean = providers.gradleProperty("pdfcraft.unsigned").orNull == "true"
 
-// F-Droid's build passes -Ppdfcraft.selfUpdate=false: F-Droid's inclusion policy forbids an app that
-// downloads and installs APKs itself, so that build has no updater (BuildConfig.SELF_UPDATE, the
-// Updates rows hidden, no daily check) and no install-packages permission (src/noSelfUpdate).
-// GitHub release builds keep the updater.
-val selfUpdate: Boolean = providers.gradleProperty("pdfcraft.selfUpdate").orNull != "false"
-
 /** rustup's `cargo` (Android Studio may not see rustup's PATH), else `cargo` from PATH; `CARGO` overrides. */
 val cargoExecutable: String = run {
     val exe = if (System.getProperty("os.name").lowercase().startsWith("windows")) "cargo.exe" else "cargo"
@@ -310,10 +304,7 @@ android {
             }
             .map { it.name.removePrefix("values-").substringBefore("-r") }.distinct().sorted()
         buildConfigField("String", "LANGUAGES", "\"${languages.joinToString(",")}\"")
-        buildConfigField("boolean", "SELF_UPDATE", selfUpdate.toString())
     }
-    // without the updater, the release build's manifest drops REQUEST_INSTALL_PACKAGES
-    if (!selfUpdate) sourceSets.getByName("release").manifest.srcFile("src/noSelfUpdate/AndroidManifest.xml")
 
     signingConfigs {
         if (releaseKeystore != null) {

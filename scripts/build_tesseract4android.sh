@@ -27,6 +27,17 @@ quoted=$(printf "'%s'," ${abis//,/ }); quoted=${quoted%,}
 sed -i -e "s/ndkVersion \"[^\"]*\"/ndkVersion \"$ndk\"/" \
     -e "s#//abiFilters .*#abiFilters $quoted#" tesseract4android/build.gradle
 grep -q "abiFilters $quoted" tesseract4android/build.gradle || { echo "could not set abiFilters" >&2; exit 1; }
+# Reproducible (F-Droid compares its build with the GitHub APK): no build folder or NDK folder may
+# reach the libraries (Tesseract's asserts keep __FILE__, and the debug info feeds the build ID), so
+# both are mapped to fixed names.
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$(sed -n 's/^sdk.dir=//p' local.properties 2>/dev/null)}}
+ndkdir=${ANDROID_NDK_HOME:-$sdk/ndk/$ndk}
+case "$ndkdir" in */$ndk|*/$ndk/) ;; *) ndkdir=$sdk/ndk/$ndk ;; esac
+test -d "$ndkdir" || { echo "NDK $ndk not found at $ndkdir (set ANDROID_HOME or ANDROID_NDK_HOME)" >&2; exit 1; }
+maps="-ffile-prefix-map=$(pwd -P)=/t4a -ffile-prefix-map=$(cd "$ndkdir" && pwd -P)=/ndk"
+sed -i -e "s#arguments \"-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON\"#&\n\t\t\t\tcFlags \"$maps\"\n\t\t\t\tcppFlags \"$maps\"#" \
+    tesseract4android/build.gradle
+grep -q "cppFlags \"-ffile-prefix-map" tesseract4android/build.gradle || { echo "could not set the path maps" >&2; exit 1; }
 # No JitPack repository and no sample app: only the library is built, from Maven Central and Google.
 sed -i -e "/jitpack.io/d" build.gradle
 

@@ -7,6 +7,17 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ApkUpdatesTest {
+    // #1110: F-Droid ships this same APK; installed by an F-Droid client, the own updater is off.
+    @Test fun storeInstallsTurnTheUpdaterOff() {
+        assertTrue(storeUpdates("org.fdroid.fdroid"))
+        assertTrue(storeUpdates("org.fdroid.basic"))
+        assertTrue(storeUpdates("com.looker.droidify"))
+        assertFalse(storeUpdates(null))
+        assertFalse(storeUpdates("com.google.android.packageinstaller"))
+        assertFalse(storeUpdates("com.android.vending"))
+        assertFalse(storeUpdates("com.sec.android.app.myfiles"))
+    }
+
     @Test fun gradleVersionCodeParity() {
         assertEquals(101L, updateVersionBase("0.0.1-beta"))
         assertEquals(102L, updateVersionBase("0.0.1-beta.2"))
