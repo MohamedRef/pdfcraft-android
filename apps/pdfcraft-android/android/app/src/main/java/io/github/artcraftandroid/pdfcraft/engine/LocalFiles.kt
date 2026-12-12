@@ -15,6 +15,13 @@ import io.github.artcraftandroid.pdfcraft.core.fileThumbnailLent
 import java.io.File
 import java.security.MessageDigest
 
+/** Document IDs are unique within one provider. Overlapping trees share its IDs. */
+internal class SeenDocuments {
+    private val keys = HashSet<Pair<String?, String>>()
+
+    fun add(authority: String?, documentId: String): Boolean = keys.add(authority to documentId)
+}
+
 /** A PDF on the phone: where it is, its name, folder, size and when it was last changed. */
 data class LocalPdf(val uri: Uri, val path: String?, val name: String, val folder: String, val size: Long, val modified: Long)
 
@@ -67,7 +74,7 @@ object LocalFiles {
     fun scan(context: Context): List<LocalPdf> {
         val resolver = context.contentResolver
         val out = ArrayList<LocalPdf>()
-        val seen = HashSet<String>()
+        val seen = SeenDocuments()
         var looked = 0
         val cols = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -98,7 +105,7 @@ object LocalFiles {
                             }
                             if (mime != "application/pdf" && !name.endsWith(".pdf", ignoreCase = true)) continue
                             // a folder added twice (or inside another) lists its files once
-                            if (!seen.add(id)) continue
+                            if (!seen.add(tree.authority, id)) continue
                             val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
                             val size = if (c.isNull(3)) 0L else c.getLong(3)
                             val modified = if (c.isNull(4)) 0L else c.getLong(4)
