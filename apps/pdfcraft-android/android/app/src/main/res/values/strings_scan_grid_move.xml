@@ -3,4 +3,5 @@
 <resources>
     <string name="scan_lab_grid_move">Document grid: hold the selected page again to drag it</string>
     <string name="scan_grid_page_moved">Page moved to %1$d</string>
+    <string name="scan_lab_grid_remake">Document grid: make old page images again when it opens</string>
 </resources>

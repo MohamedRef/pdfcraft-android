@@ -3,4 +3,5 @@
 <resources>
     <string name="scan_lab_grid_move">شبكة المستند: اضغط مطولًا على الصفحة المحددة مرة أخرى لسحبها</string>
     <string name="scan_grid_page_moved">تم نقل الصفحة إلى %1$d</string>
+    <string name="scan_lab_grid_remake">شبكة المستند: أعِد صنع صور الصفحات القديمة عند فتحها</string>
 </resources>

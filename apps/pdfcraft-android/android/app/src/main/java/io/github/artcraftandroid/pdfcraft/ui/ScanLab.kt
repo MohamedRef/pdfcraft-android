@@ -60,6 +60,8 @@ internal data class ScanLab(
     val galleryPicker: Boolean = true,
     /** Remove Shadows makes paper white from 90 % of its level where the page was lit, 75 % in a deep shadow (#1114). Off: 75 % all over, as before. */
     val shadowsSoftWhite: Boolean = true,
+    /** The document grid makes again, in order, every page whose tile is not its latest result each time it opens (#1123). Off: only tiles on screen, as they are drawn. */
+    val gridRemake: Boolean = true,
 ) {
     /** The options as diagnostics fields: short lowercase words, booleans and numbers only. */
     fun diag(): Array<Pair<String, Any?>> = arrayOf(
@@ -79,6 +81,7 @@ internal data class ScanLab(
         "screen_motion" to screenMotion,
         "gallery_picker" to galleryPicker,
         "shadows_soft_white" to shadowsSoftWhite,
+        "grid_remake" to gridRemake,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -102,6 +105,7 @@ internal data class ScanLab(
         "screen_motion" to screenMotion,
         "gallery_picker" to galleryPicker,
         "shadows_soft_white" to shadowsSoftWhite,
+        "grid_remake" to gridRemake,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -142,6 +146,7 @@ internal data class ScanLab(
                 screenMotion = on("screen_motion", default.screenMotion),
                 galleryPicker = on("gallery_picker", default.galleryPicker),
                 shadowsSoftWhite = on("shadows_soft_white", default.shadowsSoftWhite),
+                gridRemake = on("grid_remake", default.gridRemake),
             )
         }
     }

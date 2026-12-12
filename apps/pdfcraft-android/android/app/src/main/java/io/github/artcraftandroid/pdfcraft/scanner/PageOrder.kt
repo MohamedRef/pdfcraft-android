@@ -38,6 +38,11 @@ internal object PageOrder {
     fun dragOffered(context: Context): Boolean =
         ScanLab.decode(context.getSharedPreferences("app", Context.MODE_PRIVATE).getString("scanLab", null)).gridMove
 
+    /** Whether the grid makes every page whose tile is not its latest result again when it opens (#1123, ScanLab). */
+    @JvmStatic
+    fun remakeOffered(context: Context): Boolean =
+        ScanLab.decode(context.getSharedPreferences("app", Context.MODE_PRIVATE).getString("scanLab", null)).gridRemake
+
     /** A page was dragged from place [from] to [to] (0-based) of [pages]; [ms] the hold's length. */
     @JvmStatic
     fun logMoved(from: Int, to: Int, pages: Int, ms: Long) =

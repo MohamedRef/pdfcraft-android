@@ -65,7 +65,12 @@ public final class ScanFilters {
     /** The application context given to [initialize], or null before it. */
     static android.content.Context context() { return app; }
 
+    private static volatile long fastestKHz = -1;
+
+    /** The fastest core's top speed, read once: grid tiles ask for it on the main thread (#1123). */
     private static long fastestCpuKHz() {
+        long known = fastestKHz;
+        if (known >= 0) return known;
         long fastest = 0;
         for (int index = 0; ; index++) {
             java.io.File core = new java.io.File("/sys/devices/system/cpu/cpu" + index);
@@ -78,6 +83,7 @@ public final class ScanFilters {
                 if (line != null) fastest = Math.max(fastest, Long.parseLong(line));
             } catch (java.io.IOException | NumberFormatException | SecurityException ignored) { }
         }
+        fastestKHz = fastest;
         return fastest;
     }
 

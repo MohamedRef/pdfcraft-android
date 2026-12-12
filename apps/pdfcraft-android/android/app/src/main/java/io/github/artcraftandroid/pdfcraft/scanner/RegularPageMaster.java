@@ -17,7 +17,7 @@ import java.util.Comparator;
 
 /** Full-resolution, encoded output of an ordinary local page and its saved edit recipe. */
 final class RegularPageMaster {
-    private static final String VERSION = "regular-save-v7-page-options";
+    static final String VERSION = "regular-save-v7-page-options";
     private static final long LIMIT = 500L * 1024 * 1024;
 
     private RegularPageMaster() {}

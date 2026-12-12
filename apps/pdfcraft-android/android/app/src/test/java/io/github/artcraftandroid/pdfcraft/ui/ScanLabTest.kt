@@ -198,4 +198,14 @@ class ScanLabTest {
         assertEquals(off, ScanLab.decode(off.encode()))
         assertFalse(off.json().getBoolean("shadows_soft_white"))
     }
+
+    @Test
+    fun theGridRemakesOldTilesUnlessSwitchedOff() {
+        // #1123: on by default; text saved before the option existed reads as on
+        assertTrue(ScanLab().gridRemake)
+        assertTrue(ScanLab.decode("keep=1;grid_move=0").gridRemake)
+        val off = ScanLab(gridRemake = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("grid_remake"))
+    }
 }

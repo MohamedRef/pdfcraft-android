@@ -69,6 +69,8 @@ public final class ScanActivity extends Activity {
   final java.util.Set<String> tilesInFlight = new java.util.HashSet<>();
   /** Tiles made at least once; the grid's progress line counts these, since the bitmap cache can drop some. */
   final java.util.Set<String> tilesMade = new java.util.HashSet<>();
+  /** Tiles whose make failed on this run (#1123); guarded by [tilesMade]. */
+  final java.util.Set<String> tilesFailed = new java.util.HashSet<>();
   final Handler handler = new Handler(Looper.getMainLooper());
 
   interface Job<T> {
