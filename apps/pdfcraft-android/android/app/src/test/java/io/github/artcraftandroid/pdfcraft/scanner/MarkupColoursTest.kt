@@ -2,10 +2,16 @@ package io.github.artcraftandroid.pdfcraft.scanner
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -49,5 +55,40 @@ class MarkupColoursTest {
         val hsv = MarkupColours.toHsv(0xFFFF0000.toInt())
         assertEquals(0f, hsv[0], 1e-3f)
         assertEquals(0xFFFF0000.toInt(), MarkupColours.fromHsv(hsv[0], hsv[1], hsv[2]))
+    }
+
+    @Test
+    fun pickerReusesGradientsUntilTheHueOrSizeChanges() {
+        val picker = MarkupColourSheet.HsvPicker(ApplicationProvider.getApplicationContext<Application>())
+        val shaders = mutableListOf<Shader>()
+        val canvas = object : Canvas() {
+            override fun drawRoundRect(rect: RectF, rx: Float, ry: Float, paint: Paint) {
+                shaders.add(requireNotNull(paint.shader))
+            }
+        }
+        fun draw(): Pair<Shader, Shader> {
+            shaders.clear()
+            picker.draw(canvas)
+            assertEquals(2, shaders.size)
+            return shaders[0] to shaders[1]
+        }
+
+        picker.set(0xFFFF0000.toInt())
+        picker.layout(0, 0, 500, 440)
+        val red = draw()
+        picker.set(0xFF802020.toInt())
+        val darker = draw()
+        assertSame(red.first, darker.first)
+        assertSame(red.second, darker.second)
+
+        picker.set(0xFF0000FF.toInt())
+        val blue = draw()
+        assertNotSame(red.first, blue.first)
+        assertSame(red.second, blue.second)
+
+        picker.layout(0, 0, 640, 480)
+        val resized = draw()
+        assertNotSame(blue.first, resized.first)
+        assertNotSame(blue.second, resized.second)
     }
 }

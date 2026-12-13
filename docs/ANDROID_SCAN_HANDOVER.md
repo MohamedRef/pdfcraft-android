@@ -1,5 +1,29 @@
 # Scanner: handover
 
+## Markup colour picker gradients (2026-12-13)
+
+The hue bar and the brightness gradient depend on the size of the control.
+The square also depends on the pure hue. The picker now reuses these
+gradients until the relevant input changes. Selecting a swatch before
+the first layout still sets the initial colour. No scan processing,
+diagnostics, saved page settings or colour calculations changed.
+
+The Android 15 ARM64 emulator rendered the same sequence before and after
+the change. A local test counted distinct shader objects passed to the
+canvas for the square and hue bar. It also hashed the rendered pixels and
+accessibility descriptions together for each sequence.
+
+| Sequence | Draws | Before | After |
+| --- | ---: | ---: | ---: |
+| Swatches, drags, redraws and resizes | 112 | 224 | 56 |
+| Eyedropper samples from 32 document photos, two draws per sample | 320 | 640 | 163 |
+
+Both sequences matched their original hashes. The second used five
+samples per photo and both layout directions. The counts describe the
+shaders submitted for drawing. Frame time, memory use and physical-device
+rendering were not measured. The JVM regression checks reuse when only
+saturation and brightness change, and refresh on hue or size changes.
+
 ## Small cards near the photo boundary (2026-12-13)
 
 A card over a printed page can have a faint edge or too little space for

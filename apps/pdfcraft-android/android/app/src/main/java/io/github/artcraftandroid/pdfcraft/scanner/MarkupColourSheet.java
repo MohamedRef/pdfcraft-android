@@ -131,6 +131,8 @@ final class MarkupColourSheet {
         final float[] hsv = {0, 0, 0};
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF square = new RectF(), bar = new RectF();
+        private Shader hueBar, valueGradient, squareGradient;
+        private int squareColour;
         private boolean onBar;
 
         HsvPicker(Context c) { super(c); }
@@ -138,6 +140,7 @@ final class MarkupColourSheet {
         void set(int argb) {
             float[] v = MarkupColours.toHsv(argb);
             hsv[0] = v[0]; hsv[1] = v[1]; hsv[2] = v[2];
+            updateHue();
             describe();
             invalidate();
         }
@@ -151,20 +154,31 @@ final class MarkupColourSheet {
             float d = getResources().getDisplayMetrics().density;
             square.set(0, 0, w, h - 40 * d);
             bar.set(0, h - 26 * d, w, h - 4 * d);
+            int[] hues = new int[7];
+            for (int i = 0; i < hues.length; i++) hues[i] = MarkupColours.fromHsv(i * 60f, 1, 1);
+            hueBar = new LinearGradient(bar.left, 0, bar.right, 0, hues, null, Shader.TileMode.CLAMP);
+            valueGradient = new LinearGradient(0, square.top, 0, square.bottom, Color.WHITE, Color.BLACK, Shader.TileMode.CLAMP);
+            squareGradient = null;
+            updateHue();
+        }
+
+        // Changing saturation or brightness moves the marker over the same gradient.
+        private void updateHue() {
+            if (valueGradient == null) return; // a swatch can be set before layout
+            int pure = MarkupColours.fromHsv(hsv[0], 1, 1);
+            if (squareGradient != null && squareColour == pure) return;
+            squareColour = pure;
+            squareGradient = new ComposeShader(
+                    new LinearGradient(square.left, 0, square.right, 0, Color.WHITE, pure, Shader.TileMode.CLAMP),
+                    valueGradient, PorterDuff.Mode.MULTIPLY);
         }
 
         @Override protected void onDraw(Canvas c) {
             float d = getResources().getDisplayMetrics().density;
-            int pure = MarkupColours.fromHsv(hsv[0], 1, 1);
             paint.setStyle(Paint.Style.FILL);
-            paint.setShader(new ComposeShader(
-                    new LinearGradient(square.left, 0, square.right, 0, Color.WHITE, pure, Shader.TileMode.CLAMP),
-                    new LinearGradient(0, square.top, 0, square.bottom, Color.WHITE, Color.BLACK, Shader.TileMode.CLAMP),
-                    PorterDuff.Mode.MULTIPLY));
+            paint.setShader(squareGradient);
             c.drawRoundRect(square, 6 * d, 6 * d, paint);
-            int[] hues = new int[7];
-            for (int i = 0; i < 7; i++) hues[i] = MarkupColours.fromHsv(i * 60f, 1, 1);
-            paint.setShader(new LinearGradient(bar.left, 0, bar.right, 0, hues, null, Shader.TileMode.CLAMP));
+            paint.setShader(hueBar);
             c.drawRoundRect(bar, bar.height() / 2, bar.height() / 2, paint);
             paint.setShader(null);
             paint.setStyle(Paint.Style.STROKE);
@@ -183,8 +197,10 @@ final class MarkupColourSheet {
                 getParent().requestDisallowInterceptTouchEvent(true);
             }
             float fx = Math.max(0, Math.min(1, (e.getX() - square.left) / Math.max(1, square.width())));
-            if (onBar) hsv[0] = Math.min(359.9f, fx * 360f);
-            else {
+            if (onBar) {
+                hsv[0] = Math.min(359.9f, fx * 360f);
+                updateHue();
+            } else {
                 hsv[1] = fx;
                 hsv[2] = 1 - Math.max(0, Math.min(1, (e.getY() - square.top) / Math.max(1, square.height())));
             }
