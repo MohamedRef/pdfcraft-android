@@ -2,5 +2,6 @@
 <resources>
     <string name="scan_lab_book_gutter">Modo libro: cortar por el lomo encontrado en la foto</string>
     <string name="scan_lab_book_turn_auto">Modo libro. La detección automática busca el pliegue en la vista girada</string>
+    <string name="scan_lab_book_avoid_print">Intentar colocar la línea divisoria entre las páginas sin cortar el texto (experimental)</string>
     <string name="scan_lab_book_edge_drag">Modo libro. Arrastra el punto más cercano por el borde de la foto</string>
 </resources>

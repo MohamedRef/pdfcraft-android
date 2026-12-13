@@ -171,6 +171,20 @@ class BookReviewTurnTest {
 
     @Test
     fun keptPagesRecordTheSelectedSplitAfterFallback() {
+        checkFallback(false)
+    }
+
+    @Test
+    fun aFallbackMustNotClaimToHaveUsedTheProposedCorrection() {
+        checkFallback(true)
+    }
+
+    @Test
+    fun uprightFallbackRecordsBothLeavesWithoutTheCorrection() {
+        checkFallback(true, splitTurns = 0)
+    }
+
+    private fun checkFallback(corrected: Boolean, splitTurns: Int = 3) {
         val app = RuntimeEnvironment.getApplication()
         val prefs = app.getSharedPreferences("app", Context.MODE_PRIVATE)
         val previous = prefs.getString("scanLab", null)
@@ -180,12 +194,13 @@ class BookReviewTurnTest {
         val directory = File(app.filesDir, "scan-tests")
         val old = directory.listFiles().orEmpty().toSet()
         try {
-            prefs.edit().putString("scanLab", ScanLab(keep = true).encode()).commit()
+            prefs.edit().putString("scanLab", ScanLab(keep = true, bookAvoidPrint = corrected).encode()).commit()
             val facts = BookScanFacts(app)
-            // Invalid quads force the fallback. The user turned again after requesting Auto.
-            val recipe = (listOf(.5f, .5f, .5f, 0f, 2f, 1f) + List(16) { 0f } + 3f).joinToString(",")
+            // Invalid quads force the fallback. The final turn is independent of the split axis.
+            val fields = listOf(.5f, .5f, .5f, 0f, 2f, 1f) + List(16) { 0f } + splitTurns.toFloat()
+            val recipe = (if (corrected) fields + 1f else fields).joinToString(",")
             val pages = CaptureScenes.bookPages(app, source, recipe, facts)
-            assertEquals(listOf(3, 4), pages.map { it.height })
+            assertEquals(if (splitTurns == 0) listOf(7, 7) else listOf(3, 4), pages.map { it.height })
             pages.forEach { it.recycle() }
             facts.keep(photo, app.cacheDir, listOf(photo.name, photo.name), recipe)
             val kept = directory.listFiles().orEmpty().filterNot { it in old }.single()
@@ -193,11 +208,13 @@ class BookReviewTurnTest {
             assertEquals(2, records.size)
             records.forEach {
                 val record = JSONObject(it.readText())
-                assertEquals(3, record.getInt("split_turns"))
+                assertEquals(splitTurns, record.getInt("split_turns"))
                 assertTrue(record.getBoolean("book_turn_auto"))
                 assertTrue(record.getBoolean("book_edge_drag"))
                 assertTrue(record.getBoolean("finger_print_guard"))
                 assertEquals(0, record.getInt("protected_regions"))
+                assertEquals(corrected, record.getBoolean("book_avoid_print"))
+                assertFalse(record.getBoolean("moved_from_print"))
                 assertEquals("halves", record.getString("geometry"))
                 assertEquals(recipe, record.getString("reviewed_spread"))
             }

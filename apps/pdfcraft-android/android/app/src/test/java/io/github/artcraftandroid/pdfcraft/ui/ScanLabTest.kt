@@ -9,6 +9,14 @@ import io.github.artcraftandroid.pdfcraft.scanner.StoredNames
 /** The scanner's testing options (#288) as the scanner reads them (#877). */
 class ScanLabTest {
     @Test
+    fun bookPrintAvoidanceRequiresOptIn() {
+        assertFalse(ScanLab.decode("gutter=1").bookAvoidPrint)
+        val on = ScanLab(bookAvoidPrint = true)
+        assertEquals(on, ScanLab.decode(on.encode()))
+        assertTrue(on.json().getBoolean("book_avoid_print"))
+    }
+
+    @Test
     fun bookEdgeDraggingDefaultsOnForSavedSettings() {
         assertTrue(ScanLab.decode("book_turn_auto=0").bookEdgeDrag)
         val off = ScanLab(bookEdgeDrag = false)

@@ -13,6 +13,24 @@ pub fn scan_book_leaves_rgb(rgb: Vec<u8>, width: u32, height: u32, look_for_gutt
     [found.spread.left.to_shares(width, height), found.spread.right.to_shares(width, height)].concat()
 }
 
+/// Initial guides shown for review. An empty pair leaves the centred guides in place.
+#[derive(uniffi::Record)]
+pub struct BookGuides {
+    pub corners: Vec<f32>,
+    pub moved_from_print: bool,
+}
+
+#[uniffi::export]
+pub fn scan_book_guides_rgb(rgb: Vec<u8>, width: u32, height: u32, look_for_gutter: bool, avoid_print: bool) -> BookGuides {
+    match book::review_spread(&Photo { width, height, rgb }, look_for_gutter, avoid_print) {
+        Some((spread, moved_from_print)) => BookGuides {
+            corners: [spread.left.to_shares(width, height), spread.right.to_shares(width, height)].concat(),
+            moved_from_print,
+        },
+        None => BookGuides { corners: Vec::new(), moved_from_print: false },
+    }
+}
+
 /// A guarded mapping for the editor's Curved crop. Empty coordinates keep the planar crop.
 #[derive(uniffi::Record)]
 pub struct EditorCurveGrid {
@@ -93,6 +111,28 @@ pub fn scan_book_finish_rgb(rgb: Vec<u8>, width: u32, height: u32, protect_print
 mod tests {
     use super::*;
     use pdfcraft_scan::page::PageRoute;
+
+    #[test]
+    fn book_guides_require_a_detected_spread_and_keep_the_original_with_the_guard_off() {
+        let invalid = scan_book_guides_rgb(Vec::new(), 600, 400, true, true);
+        assert!(invalid.corners.is_empty() && !invalid.moved_from_print);
+        let mut pixels = vec![222; 480 * 320 * 3];
+        for line in pixels.chunks_exact_mut(480 * 3) {
+            line[222 * 3..240 * 3].fill(90);
+        }
+        for search in [true, false] {
+            let previous = scan_book_leaves_rgb(pixels.clone(), 480, 320, search);
+            if search {
+                assert_eq!(previous.len(), 16);
+            }
+            let original = scan_book_guides_rgb(pixels.clone(), 480, 320, search, false);
+            assert_eq!(original.corners, previous);
+            assert!(!original.moved_from_print);
+            let guarded = scan_book_guides_rgb(pixels.clone(), 480, 320, search, true);
+            assert_eq!(guarded.corners, previous);
+            assert!(!guarded.moved_from_print);
+        }
+    }
 
     #[test]
     fn book_ink_guard_reports_retained_regions_and_rejects_bad_lengths() {
