@@ -230,5 +230,62 @@ class ChangedPathsTests(unittest.TestCase):
             self.assertIn("needs: [changes]", body, job)
             self.assertRegex(body, r"if: needs\.changes\.outputs\.(rust|android) == 'true'", job)
 
+class GradleDownloadRetries(unittest.TestCase):
+    """Exercise the wrapper with the short console output Gradle prints in CI."""
+
+    def run_wrapper(self, errors, *, stale=False, reported=None):
+        import os
+        import subprocess
+        import tempfile
+        import xml.etree.ElementTree as ET
+
+        script = pathlib.Path(__file__).resolve().with_name("gradle_with_network_retries.sh")
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            reports = root / "app/build/test-results/testDebugUnitTest"
+            reports.mkdir(parents=True)
+            suite = ET.Element("testsuite")
+            for error in errors:
+                message = "Failed to fetch maven artifact org.robolectric:android-all-instrumented"
+                failure = ET.SubElement(ET.SubElement(suite, "testcase"), "failure", message=message)
+                failure.text = (
+                    f"Caused by: java.io.IOException: Server returned HTTP response code: {error} "
+                    "for URL: https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/sdk.jar"
+                )
+                if error == "assertion":
+                    failure.set("message", "expected 4, got 5")
+                    failure.text = "java.lang.AssertionError"
+            fixture = root / "report.xml"
+            ET.ElementTree(suite).write(fixture)
+            if stale:
+                old = reports / "TEST-old.xml"
+                fixture.rename(old)
+                os.utime(old, (1, 1))
+            (root / "sleep").write_text("#!/bin/sh\nexit 0\n")
+            (root / "sleep").chmod(0o755)
+            (root / "gradle").write_text(
+                "if [ -e attempted ]; then exit 0; fi\n"
+                "touch attempted\n"
+                "if [ -f report.xml ]; then cp report.xml app/build/test-results/testDebugUnitTest/TEST-sdk.xml; fi\n"
+                "echo 'java.lang.AssertionError at MavenArtifactFetcher.java:129'\n"
+                f"echo '60 tests completed, {len(errors) if reported is None else reported} failed'\n"
+                "exit 17\n"
+            )
+            return subprocess.run(
+                ["bash", str(script), "bash", "gradle"], cwd=root,
+                env={**os.environ, "PATH": folder + os.pathsep + os.environ["PATH"]},
+                capture_output=True, timeout=10,
+            ).returncode
+
+    def test_retries_when_all_failures_are_transient_sdk_downloads(self):
+        self.assertEqual(0, self.run_wrapper([429, 503]))
+
+    def test_does_not_retry_real_or_unexplained_test_failures(self):
+        self.assertEqual(17, self.run_wrapper([429, "assertion"]))
+        self.assertEqual(17, self.run_wrapper([404]))
+        self.assertEqual(17, self.run_wrapper([429], reported=2))
+        self.assertEqual(17, self.run_wrapper([429], stale=True))
+
+
 if __name__ == "__main__":
     unittest.main()
