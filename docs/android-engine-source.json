@@ -39,6 +39,7 @@
   ],
   "vendors": [
     "craft-pdf",
+    "craft-pkcs7",
     "hayro",
     "hayro-cmap",
     "hayro-interpret",
@@ -63,7 +64,8 @@
     "Retain Android render cancellation, sticky-note palette and decoded-image cache.",
     "Keep the Android camera, bounded XMP metadata, save trace, job cancellation and native tool contracts.",
     "Keep 3D model creation and rendering out of the Android workspace.",
-    "Use Android bundled RTEN OCR assets and preserve local regression coverage."
+    "Use Android bundled RTEN OCR assets and preserve local regression coverage.",
+    "Use the pinned craft-pkcs7 sources with stable RustCrypto RSA for Android signature verification (#1028)."
   ],
   "component_sources": {
     "shared_pdf_and_hayro": {
@@ -83,6 +85,13 @@
       "commit": "0a6e42b80bfd586aee6ee1144aa98cf1ea37a844",
       "paths": [
         "vendor/hayro-postscript"
+      ]
+    },
+    "craft_pkcs7": {
+      "repository": "https://github.com/storytold/craft-libs",
+      "commit": "0a6e42b80bfd586aee6ee1144aa98cf1ea37a844",
+      "paths": [
+        "vendor/craft-pkcs7"
       ]
     }
   }

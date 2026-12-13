@@ -9,6 +9,12 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Android signature verification (#1028)
+
+- The Android build uses RustCrypto `rsa` 0.10.0 for public-key verification. Private-key operations still use `aws-lc-rs`. This change leaves the APK signing identity and the F-Droid recipe untouched.
+- The pinned `craft-libs` revision requires the RSA release candidate. The local `vendor/craft-pkcs7` copy uses the same revision recorded in `android-engine-source.json`, with standalone manifest fields and the stable `PublicKey` type name. The upstream blob hashes and adaptations are in `android-engine-provenance-lock.json`.
+- When the shared upstream revision supports stable RSA, restore the git dependency in `crates/sign`, remove this copy and its provenance and notice entries, and refresh the lockfile. Check the Android dependency tree for both ABIs, run the signature and Android tests (including the OpenSSL fixture and tamper check), and compare the unsigned builds again.
+
 ## ENGINE v0.23.0 — 2026-11-30
 
 - The Rust engine moves from upstream v0.22.0 to v0.23.0, with every craft-libs dependency on upstream's single revision. Method, conflicts, new adaptations and the old-vs-new page text comparison: [`ANDROID_ENGINE_0.23.0_UPGRADE.md`](ANDROID_ENGINE_0.23.0_UPGRADE.md). Owner chose the full sync on 2026-11-30.
