@@ -863,7 +863,7 @@ pub fn remove_book_fingers(page: &mut Rgb, protect_print: bool) -> FingerFill {
     }
     let mut protected = 0;
     let mut result = remove_fingers_where(page, true, |region, _, work, paper_luma| {
-        let keep = region.fills_clean() && work.is_some_and(|w| book_ink(w, region, paper_luma));
+        let keep = region.fills_clean() && work.is_some_and(|w| red_strokes(w, region, paper_luma));
         protected += u32::from(keep);
         !keep
     });
@@ -874,7 +874,7 @@ pub fn remove_book_fingers(page: &mut Rgb, protect_print: bool) -> FingerFill {
 /// Look for two separated warm strokes crossing each of several scan lines.
 /// Their flanks must look like similar, lighter paper. A single warm band, or
 /// a dark letter beside a finger, is not enough. Ink need not touch black text.
-fn book_ink(work: &Work, region: &Region, paper_luma: f32) -> bool {
+fn red_strokes(work: &Work, region: &Region, paper_luma: f32) -> bool {
     let (w, h) = (work.w, work.h);
     let radius = (w.min(h) / 90).clamp(3, 8);
     for (horizontal, step, bound, lines) in [(true, 1, w, h), (false, w, h, w)] {
@@ -933,11 +933,17 @@ pub fn remove_fingers_on_photo_with(page: &mut Rgb, protect_print: bool) -> Fing
     let clock = std::time::Instant::now();
     let ms = |clock: std::time::Instant| u32::try_from(clock.elapsed().as_millis()).unwrap_or(u32::MAX);
     let Some(work) = Work::new(page) else { return FingerFill { ms: ms(clock), ..FingerFill::default() } };
-    let even = even_lit(&work);
+    let original_paper = paper(&work);
+    let even = even_lit(&work, original_paper);
     let Some(mut found) = find_with(&even, None, PHOTO_SKIN_CEILING) else { return FingerFill { ms: ms(clock), ..FingerFill::default() } };
     let detected = found.fingers.len();
     if protect_print {
-        found.fingers.retain(|r| !r.fills_clean() || !looks_printed(&work, r));
+        // Red lettering near a photo edge can merge into a skin-coloured patch
+        // when the lighting is evened out. Check the original colours, as for books.
+        let paper_luma = luma(original_paper).max(1.0);
+        found.fingers.retain(|r| {
+            !r.fills_clean() || !(looks_printed(&work, r) || red_strokes(&work, r, paper_luma))
+        });
     }
     let can_fill = found.fingers.iter().any(Region::fills_clean);
     let before = can_fill.then(|| page.data.clone());
@@ -959,7 +965,7 @@ pub fn remove_fingers_on_photo_with(page: &mut Rgb, protect_print: bool) -> Fing
 fn looks_printed(work: &Work, region: &Region) -> bool {
     let (w, h) = (work.w, work.h);
     let (mut left, mut top, mut right, mut bottom) = (w, h, 0, 0);
-    let (mut warm, mut blue, mut detail) = (0, 0, 0);
+    let (mut warm, mut blue, mut detail, mut crimson, mut skin_tone) = (0, 0, 0, 0, 0);
     for &i in &region.pixels {
         let (x, y) = (i % w, i / w);
         left = left.min(x);
@@ -969,6 +975,10 @@ fn looks_printed(work: &Work, region: &Region) -> bool {
         let [r, g, b] = work.rgb[i];
         warm += usize::from(r > g + 8.0 && r > b + 10.0);
         blue += usize::from(b > r + 6.0);
+        // A solid crimson graphic can touch the edge without isolated strokes.
+        // A painted nail can also be red. Count the warmer skin around it.
+        crimson += usize::from(r > g + 70.0 && g < 0.55 * r && b > g + 10.0);
+        skin_tone += usize::from(r > g + 10.0 && g > b + 5.0);
         if x > 0 && y > 0 {
             let here = luma(work.rgb[i]);
             let change = (here - luma(work.rgb[i - 1])).abs() + (here - luma(work.rgb[i - w])).abs();
@@ -987,7 +997,9 @@ fn looks_printed(work: &Work, region: &Region) -> bool {
     let rectangle = n * 100 >= 98 * width * height;
     // Strong local changes throughout the patch suggest printed detail, not a smooth
     // fingertip. A blue-dominated patch can be warm relative to a bluer background.
-    band || strip || rectangle || detail * 5 >= n || (warm * 10 < n && blue * 2 > n) || printed_strokes(work, region, width, height)
+    let red_graphic = crimson * 2 >= n && skin_tone * 5 <= n;
+    band || strip || rectangle || red_graphic || detail * 5 >= n || (warm * 10 < n && blue * 2 > n)
+        || printed_strokes(work, region, width, height)
 }
 
 /// Sparse lettering can survive the texture check above. Look for strokes in either
@@ -1136,9 +1148,8 @@ const EVEN_PAPER: f32 = 150.0;
 /// luminance (pixels near the paper's colour and not much darker than the surface, so print,
 /// shadow and skin do not pull it), each pixel scaled so the paper comes out at [`EVEN_PAPER`].
 /// One scale per pixel for all three channels, so colours keep their hue.
-fn even_lit(work: &Work) -> Rgb {
+fn even_lit(work: &Work, paper: [f32; 3]) -> Rgb {
     let (w, h) = (work.w, work.h);
-    let paper = paper(work);
     let (pb, pr) = chroma(paper);
     let neutral: Vec<bool> = work.rgb.iter().map(|&c| {
         let (cb, cr) = chroma(c);
@@ -1452,7 +1463,7 @@ mod print_guard_tests {
 }
 
 #[cfg(test)]
-mod book_ink_tests {
+mod red_ink_tests {
     use super::*;
 
     fn page(across: bool, solid: bool, second: bool) -> Rgb {
@@ -1500,5 +1511,82 @@ mod book_ink_tests {
         assert_eq!((result.found, result.filled, result.protected), (2, 1, 1));
         assert_eq!(&mixed.data[132 * 3..133 * 3], &[183, 117, 127]);
         assert_ne!(&mixed.data[270 * 3..271 * 3], &[190, 135, 113]);
+    }
+
+    #[test]
+    fn photo_keeps_two_red_strokes_but_fills_a_separate_finger() {
+        for across in [false, true] {
+            let mut page = Rgb { width: 400, height: 400, data: vec![208; 400 * 400 * 3] };
+            let offset = |x: usize, y: usize| if across { (x * 400 + y) * 3 } else { (y * 400 + x) * 3 };
+            for y in 0..62 {
+                for x in 0..400 {
+                    let i = offset(x, y);
+                    if (132..136).contains(&x) || (y < 45 && (144..148).contains(&x)) {
+                        page.data[i..i + 3].copy_from_slice(&[183, 117, 127]);
+                    } else if (255..292 - y / 4).contains(&x) {
+                        page.data[i..i + 3].copy_from_slice(&[190, 135, 113]);
+                    }
+                }
+            }
+            let mut off = page.clone();
+            let before = remove_fingers_on_photo_with(&mut off, false);
+            assert_eq!((before.found, before.filled, before.protected), (2, 2, 0));
+            let mut on = page.clone();
+            let result = remove_fingers_on_photo(&mut on);
+            assert_eq!((result.found, result.filled, result.protected), (2, 1, 1));
+            for (x, y) in [(133, 20), (145, 20)] {
+                let i = offset(x, y);
+                assert_ne!(&off.data[i..i + 3], &page.data[i..i + 3]);
+                assert_eq!(&on.data[i..i + 3], &page.data[i..i + 3]);
+            }
+            let i = offset(270, 20);
+            assert_ne!(&on.data[i..i + 3], &page.data[i..i + 3]);
+            assert_eq!(&on.data[i..i + 3], &off.data[i..i + 3]);
+        }
+    }
+
+    #[test]
+    fn solid_crimson_graphic_survives_without_protecting_a_separate_finger() {
+        let mut page = Rgb { width: 400, height: 400, data: vec![208; 400 * 400 * 3] };
+        // Neither tapered region has the paired marks of lettering.
+        for y in 0..62 {
+            for x in 0..37 - y / 4 {
+                let i = (y * 400 + x + 80) * 3;
+                page.data[i..i + 3].copy_from_slice(&[150, 40, 55]);
+                let j = (y * 400 + x + 255) * 3;
+                page.data[j..j + 3].copy_from_slice(&[190, 135, 113]);
+            }
+        }
+        let mut off = page.clone();
+        let unguarded = remove_fingers_on_photo_with(&mut off, false);
+        assert_eq!((unguarded.found, unguarded.filled, unguarded.protected), (2, 2, 0));
+        let mut on = page.clone();
+        let result = remove_fingers_on_photo_with(&mut on, true);
+        assert_eq!((result.found, result.filled, result.protected), (2, 1, 1));
+        let ink = (20 * 400 + 95) * 3;
+        let thumb = (20 * 400 + 270) * 3;
+        assert_ne!(&off.data[ink..ink + 3], &page.data[ink..ink + 3]);
+        assert_eq!(&on.data[ink..ink + 3], &page.data[ink..ink + 3]);
+        assert_ne!(&on.data[thumb..thumb + 3], &page.data[thumb..thumb + 3]);
+        assert_eq!(&on.data[thumb..thumb + 3], &off.data[thumb..thumb + 3]);
+    }
+
+    #[test]
+    fn a_crimson_nail_surrounded_by_skin_is_still_removed() {
+        let mut page = Rgb { width: 400, height: 400, data: vec![208; 400 * 400 * 3] };
+        for y in 0..120 {
+            for x in 0..74 - y / 5 {
+                let nail = (10..110).contains(&y) && (10..50).contains(&x);
+                let i = (y * 400 + x + 80) * 3;
+                page.data[i..i + 3].copy_from_slice(if nail { &[150, 40, 55] } else { &[190, 135, 113] });
+            }
+        }
+        let mut off = page.clone();
+        assert_eq!(remove_fingers_on_photo_with(&mut off, false).filled, 1);
+        let result = remove_fingers_on_photo(&mut page);
+        assert_eq!((result.found, result.filled, result.protected), (1, 1, 0));
+        assert!(page.data == off.data);
+        let i = (40 * 400 + 106) * 3;
+        assert_ne!(&page.data[i..i + 3], &[150, 40, 55]);
     }
 }
