@@ -18,7 +18,8 @@ internal class BookScanFacts(private val context: Context) {
     fun processed(geometry: String, fingers: Int) {
         decisions.add(geometry to fingers)
         Diag.event(DiagArea.Scan, "book_leaf", "geometry" to geometry, "fingers_filled" to fingers,
-            "gutter" to lab.bookGutter, "book_turn_auto" to lab.bookTurnAuto, "split_turns" to splitTurns)
+            "gutter" to lab.bookGutter, "book_turn_auto" to lab.bookTurnAuto,
+            "book_edge_drag" to lab.bookEdgeDrag, "split_turns" to splitTurns)
     }
 
     fun keep(source: File, photos: File, outputs: List<String>, recipe: String) {
@@ -29,6 +30,7 @@ internal class BookScanFacts(private val context: Context) {
             store.addPage(dir, i, source, File(photos, output)) { kept ->
                 JSONObject().put("geometry", decisions[i].first).put("fingers_filled", decisions[i].second)
                     .put("book_gutter", lab.bookGutter)
+                    .put("book_edge_drag", lab.bookEdgeDrag)
                     .put("book_turn_auto", lab.bookTurnAuto).put("split_turns", splitTurns)
                     .put("remove_fingers", lab.removeFingers).put("reviewed_spread", recipe)
                     .put("output", kept).toString()

@@ -1,5 +1,50 @@
 # Scanner: handover
 
+## Adjusting Book guides at the photo edge (2026-12-13)
+
+A guide endpoint can sit at exactly the width or height of a photo.
+Dragging along that edge could leave the endpoint stuck. If a finger
+went just outside the photo, the old bounds check also discarded the
+movement along the edge.
+
+Book review now follows the displacement from the first touch in source
+coordinates. Each coordinate stops at its own edge. Returning from
+outside the photo retains the original finger offset. When touch targets
+overlap, the closest handle within the existing hit boxes wins. **Auto**
+still restores the detected guides. Opening a photo without dragging
+uses the same detector and recipe as before.
+
+Scanner testing can restore the old drag behaviour. The option
+`book_edge_drag` defaults to on and appears in the scan options,
+`book_leaf` diagnostics and kept page records. The saved
+`reviewed_spread` includes the final shared fold.
+
+Local checks used an Android 15 ARM64 emulator and injected motion
+events on the Book review view. The first set had 100 printed spreads
+and 79 notebook photos, including repeated views. A separate set had
+65 open-book photos. Each input used one of four preview orientations,
+cycling through the set. While detection was queued, each gesture started
+with the centred guides. A pass required moving the requested point by
+7% along the edge and leaving all other points in place (0.05 screen
+pixel tolerance). The overshoot check measured only the requested point.
+
+| Gesture | First set before | After | Separate set before | After |
+| --- | ---: | ---: | ---: | ---: |
+| Upper fold along the top | 172/179 | 179/179 | 51/65 | 65/65 |
+| Lower fold along the bottom | 74/179 | 179/179 | 16/65 | 65/65 |
+| Top right corner along the side | 8/179 | 179/179 | 3/65 | 65/65 |
+| Lower fold with a slight overshoot | 0/179 | 179/179 | 0/65 | 65/65 |
+
+The last manual fold survived completion of the queued request on all
+244 inputs. After returning upright, Auto produced identical recipes
+before and after on all 244. Disabling the option reproduced the original
+results on 12 controls. After detection finished, moving the lower fold
+inward and accepting preserved the other coordinates on all 65 inputs
+in the separate set (47 detected pairs and 18 centred defaults).
+
+These checks measure guide placement. Automatic fold accuracy, physical
+touch on a phone and live capture were outside this test.
+
 ## Auto in a rotated Book preview (2026-12-13)
 
 A sideways photograph of an open book can have the fold running across
