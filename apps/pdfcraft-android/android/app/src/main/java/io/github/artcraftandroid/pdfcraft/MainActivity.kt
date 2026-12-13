@@ -31,6 +31,7 @@ import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.FilePickKind
 import io.github.artcraftandroid.pdfcraft.ui.PdfcraftTheme
 import io.github.artcraftandroid.pdfcraft.ui.XFDF_MIME
+import io.github.artcraftandroid.pdfcraft.ui.scan.replayingScanLaunch
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.launch
@@ -122,7 +123,10 @@ class MainActivity : ComponentActivity() {
         waitingForScanViewerExit = savedInstanceState?.getBoolean(STATE_WAITING_FOR_SCAN_VIEWER_EXIT) == true
         // A process recreated from a saved task still needs its incoming PDF. Avoid reopening
         // when the retained ViewModel already owns the document or an open request.
-        if (shouldRouteInitialPdfIntent(
+        // The stopped host can also be recreated when the scanner returns.
+        // Its original share or shortcut has already launched the child.
+        val replay = replayingScanLaunch(savedInstanceState != null, intent?.action, intent?.type)
+        if (!replay && shouldRouteInitialPdfIntent(
                 savedInstanceStatePresent = savedInstanceState != null,
                 hasDocument = vm.document != null,
                 opening = vm.opening,
