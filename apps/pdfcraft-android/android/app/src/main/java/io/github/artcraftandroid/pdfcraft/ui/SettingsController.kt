@@ -128,9 +128,12 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
         }
     }
 
-    fun setStarred(uri: String, starred: Boolean) {
+    fun setStarred(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow, starred: Boolean) {
         vm.viewModelScope.launch {
-            withContext(Dispatchers.IO) { vm.recents.update(uri) { it.copy(starred = starred) } }
+            withContext(Dispatchers.IO) {
+                val entry = io.github.artcraftandroid.pdfcraft.engine.RecentFile(row.key, row.name, System.currentTimeMillis(), 0, row.size)
+                vm.recents.setStarred(entry, row.starSources, starred)
+            }
             vm.refreshRecents()
         }
     }

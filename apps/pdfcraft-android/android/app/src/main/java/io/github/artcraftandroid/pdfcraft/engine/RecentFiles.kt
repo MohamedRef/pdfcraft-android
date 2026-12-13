@@ -53,6 +53,18 @@ class RecentFiles(private val file: File) {
         write(read().map { if (it.uri == uri) f(it) else it })
     }
 
+    /** A device row may not have been opened, or may show a star from a different address. */
+    fun setStarred(entry: RecentFile, sources: Set<String>, starred: Boolean) = synchronized(lock) {
+        val rows = read()
+        if (starred && rows.none { it.uri == entry.uri }) {
+            write(listOf(entry.copy(starred = true)) + rows)
+        } else {
+            write(rows.map { row ->
+                if (row.uri == entry.uri || (!starred && row.uri in sources)) row.copy(starred = starred) else row
+            })
+        }
+    }
+
     fun remove(uris: Set<String>) = synchronized(lock) { write(read().filter { it.uri !in uris }) }
 
     fun clear() = synchronized(lock) { write(emptyList()) }

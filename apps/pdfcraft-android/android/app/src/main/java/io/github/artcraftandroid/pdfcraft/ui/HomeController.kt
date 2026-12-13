@@ -22,6 +22,7 @@ import io.github.artcraftandroid.pdfcraft.ui.viewer.ReadAloud
 import io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerTool
 import io.github.artcraftandroid.pdfcraft.engine.DocumentFiles
 import io.github.artcraftandroid.pdfcraft.engine.RecentFile
+import io.github.artcraftandroid.pdfcraft.ui.home.FileRow
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 
@@ -215,13 +216,13 @@ class HomeController internal constructor(private val vm: AppViewModel) {
         if (starSort == 1) l.sortedBy { it.name.lowercase() } else l.sortedByDescending { it.date }
     }
 
-    fun localRows(): List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow> {
-        val stars = vm.recentList.filter { it.starred }.flatMap { r ->
-            listOfNotNull(r.uri, recentPlaces[r.uri]?.first?.takeIf { it.startsWith("/storage/") })
-        }.toSet()
+    fun localRows(): List<FileRow> {
+        val stars = DeviceStars(vm.recentList, recentPlaces)
+        if (stars.needsNames) for (file in localFiles) stars.count(file.uri.toString(), file.name, file.size)
         return localFiles.map { f ->
             val key = f.uri.toString()
-            io.github.artcraftandroid.pdfcraft.ui.home.FileRow(key, f.name, f.path ?: key, f.folder, f.modified, f.size, key in stars || (f.path != null && f.path in stars)) { vm.open(f.uri) }
+            val via = stars.sources(key, f.path, f.name, f.size)
+            FileRow(key, f.name, f.path ?: key, f.folder, f.modified, f.size, via.isNotEmpty(), via) { vm.open(f.uri) }
         }
     }
 
@@ -466,6 +467,52 @@ class HomeController internal constructor(private val vm: AppViewModel) {
 
     fun onPhotosPicked(uris: List<Uri>) {
         if (uris.isNotEmpty()) vm.onFilesPicked(FilePickKind.Create, uris)
+    }
+}
+
+/**
+ * A document opened in another app may have only a temporary address. Match a
+ * star by URI or shared path first. Use a name and known size only for a single
+ * unresolved Recent entry and a single device row. Never open files to compare
+ * them or use this guess to merge, rename or delete documents.
+ */
+internal class DeviceStars(recent: List<RecentFile>, places: Map<String, Pair<String?, String>>) {
+    private val exact = HashSet<String>()
+    private val paths = HashMap<String, MutableSet<String>>()
+    private val fallback = HashMap<Pair<String, Long>, String>()
+    private val counts = HashMap<Pair<String, Long>, Int>()
+    private val seen = HashSet<String>()
+
+    init {
+        val named = recent.groupingBy { it.name to it.size }.eachCount()
+        for (entry in recent) {
+            if (!entry.starred) continue
+            exact.add(entry.uri)
+            val path = places[entry.uri]?.first
+            if (path != null && path.startsWith("/storage/")) {
+                paths.getOrPut(path) { mutableSetOf() }.add(entry.uri)
+            } else if (entry.size > 0 && entry.uri.startsWith("content://") && named[entry.name to entry.size] == 1) {
+                fallback[entry.name to entry.size] = entry.uri
+            }
+        }
+    }
+
+    val needsNames: Boolean get() = fallback.isNotEmpty()
+
+    fun count(uri: String, name: String, size: Long) {
+        if (uri in exact) seen.add(uri)
+        val key = name to size
+        if (key in fallback) counts[key] = (counts[key] ?: 0) + 1
+    }
+
+    fun sources(uri: String, path: String?, name: String, size: Long): Set<String> {
+        val samePath = paths[path].orEmpty()
+        if (uri in exact) return samePath + uri
+        if (samePath.isNotEmpty()) return samePath
+        if (fallback.isEmpty()) return emptySet()
+        val key = name to size
+        val source = fallback[key] ?: return emptySet()
+        return if (counts[key] == 1 && source !in seen) setOf(source) else emptySet()
     }
 }
 

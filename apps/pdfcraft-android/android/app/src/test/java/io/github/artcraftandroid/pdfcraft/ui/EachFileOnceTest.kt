@@ -1,6 +1,7 @@
 package io.github.artcraftandroid.pdfcraft.ui
 
 import io.github.artcraftandroid.pdfcraft.ui.home.FileRow
+import io.github.artcraftandroid.pdfcraft.engine.RecentFile
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -51,5 +52,46 @@ class EachFileOnceTest {
         val elsewhere = row("content://com.android.externalstorage.documents/document/primary%3ADocuments%2FPdfCraft-test-sample.pdf", 4_200)
         assertEquals(listOf(current, elsewhere), eachFileOnce(listOf(current, elsewhere), emptySet()))
         assertEquals(listOf(current, elsewhere), filesMatching(listOf(current, elsewhere), "test-sample", emptySet()))
+    }
+
+    private val chat = RecentFile("content://chat.example/7", onDevice.name, 1, 3, onDevice.size, starred = true)
+
+    @Test fun aStarFromAnotherAddressFollowsTheOnlyMatchingDeviceRow() {
+        val stars = DeviceStars(listOf(chat), mapOf(chat.uri to ("/data/app/copy" to "Chat")))
+        stars.count(onDevice.key, onDevice.name, onDevice.size)
+        assertEquals(setOf(chat.uri), stars.sources(onDevice.key, null, onDevice.name, onDevice.size))
+        assertEquals(emptySet<String>(), stars.sources("other", null, onDevice.name, onDevice.size + 1))
+    }
+
+    @Test fun aNameAndSizeCollisionDoesNotStarBothCopies() {
+        val stars = DeviceStars(listOf(chat), emptyMap())
+        repeat(2) { stars.count("row", chat.name, chat.size) }
+        assertEquals(emptySet<String>(), stars.sources(onDevice.key, null, chat.name, chat.size))
+        assertEquals(setOf(chat.uri), stars.sources(chat.uri, null, chat.name, chat.size))
+    }
+
+    @Test fun aDeviceFileThatChangedSizeDoesNotStarTheOldCopy() {
+        val stars = DeviceStars(listOf(chat), emptyMap())
+        stars.count(chat.uri, chat.name, chat.size + 1)
+        stars.count("old", chat.name, chat.size)
+        assertEquals(setOf(chat.uri), stars.sources(chat.uri, null, chat.name, chat.size + 1))
+        assertEquals(emptySet<String>(), stars.sources("old", null, chat.name, chat.size))
+    }
+
+    @Test fun aKnownPathWinsOverANameAndSizeMatch() {
+        val path = "/storage/emulated/0/Download/sample.pdf"
+        val stars = DeviceStars(listOf(chat), mapOf(chat.uri to (path to "Download")))
+        stars.count("row", chat.name, chat.size)
+        assertEquals(emptySet<String>(), stars.sources("card", "/storage/card/sample.pdf", chat.name, chat.size))
+        assertEquals(setOf(chat.uri), stars.sources("device", path, chat.name, chat.size + 1))
+    }
+
+    @Test fun ambiguousRecentEntriesAndUnknownLengthsDoNotTransferStars() {
+        for (entries in listOf(listOf(chat, chat.copy(uri = "other", starred = false)), listOf(chat.copy(size = 0)), listOf(chat.copy(starred = false)))) {
+            val stars = DeviceStars(entries, emptyMap())
+            val file = entries.first()
+            stars.count("device", file.name, file.size)
+            assertEquals(emptySet<String>(), stars.sources("device", null, file.name, file.size))
+        }
     }
 }

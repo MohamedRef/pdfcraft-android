@@ -54,4 +54,23 @@ class RecentFilesTest {
         File(dir, "mixed.json").writeText("""[{"name":"x"},{"uri":"content://ok","name":"ok.pdf"},7]""")
         assertEquals(listOf("content://ok"), RecentFiles(File(dir, "mixed.json")).list().map { it.uri })
     }
+
+    @Test fun aDeviceFileCanBeStarredBeforeItIsOpened() {
+        val r = recents()
+        val file = entry("device").copy(pages = 0)
+        r.setStarred(file, emptySet(), true)
+        assertEquals(listOf(file.copy(starred = true)), r.list())
+        r.touch(entry("device", 2))
+        assertEquals(listOf(entry("device", 2).copy(starred = true)), r.list())
+    }
+
+    @Test fun removingAStarViaAnAliasPreservesTheOriginalReadingPosition() {
+        val r = recents()
+        val chat = entry("chat").copy(lastPage = 2, starred = true)
+        val other = entry("other").copy(starred = true)
+        r.touch(chat)
+        r.touch(other)
+        r.setStarred(entry("device"), setOf("chat"), false)
+        assertEquals(listOf(other, chat.copy(starred = false)), r.list())
+    }
 }
