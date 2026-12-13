@@ -86,6 +86,23 @@ glare is clipped light. It works on a copy at most 800 pixels long; its masks ar
   at least 2.5% of it, span at least half its extent on each axis and span at least
   three offsets on the longer axis of the marks. These are empirical thresholds.
   A shared region can retain a finger along with the printed content.
+- **Red strokes on photos.** The photo guard checks the original working
+  pixels before filling. It shares the Book stroke test. Check rows and
+  columns separately. Set the radius to the shorter side divided by 90,
+  rounded down and limited to 3–8 pixels. For a pixel in the region,
+  compare samples one radius to each side. Both samples need at least
+  65% of the estimated paper luminance and must be within 32 levels
+  of each other. Neither can exceed 6 in Cr relative to grey. A mark
+  must be at least 20 luma levels darker than both, with Cr at least 7
+  and at least 7 above both samples. Keep the region if one direction
+  gives at least 12 marks and at least three lines each have marks
+  separated by at least two radii.
+- **Solid crimson graphics on photos.** A solid mark can lack the light
+  gaps between strokes. Keep the region if at least half its pixels
+  satisfy R > G + 70, G < 0.55 × R and B > G + 10. No more than one
+  fifth may have R > G + 10 and G > B + 5. This last limit helps
+  distinguish a painted nail surrounded by skin. These empirical rules
+  can still retain a finger together with print in the same region.
 - **Glare.** In the uncorrected page: regions where at least two channels are 250 or more,
   covering at least 0.2 % of the page, whose surroundings 3 to 8 % of the page's width away
   (print left out) are at least 10 % darker than the region's core (the halo of a highlight,

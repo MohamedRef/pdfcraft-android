@@ -1,5 +1,55 @@
 # Scanner: handover
 
+## Preserve red lettering and graphics at photo edges (2026-12-13)
+
+Finger removal can mistake red lettering at a photo edge for a thumb.
+The photo guard now checks the original colours for separated strokes
+and solid crimson graphics before filling an area. It can still remove
+a separate finger. A finger touching print may remain visible. If a
+finger obscures the page, retake the photo. The [detection rules](ANDROID_SCAN_DEFECTS.md)
+describe the thresholds. The Book filter keeps its existing behaviour.
+
+Under **Scanner testing → Looks**, turn off **Protect printed graphics
+when removing fingers** to compare the unguarded fill. With protection
+on, the photo render key uses `finger-print-guard-v3`. The
+`finger_removal` diagnostics and a kept `page-01.json` record
+`finger_print_guard`, `finger_print_guard_version` (3 enabled, 0 disabled),
+`found`, `filled` and `protected_regions`. An area skipped by more than
+one rule counts once. To keep a record, enable kept scans and run a
+full render with both dimensions at least 600 pixels. The record stores
+the decision without copying the photo.
+
+A rule based only on crimson area stopped removing fingers in 96 of
+108 generated cases with painted nails. We discarded that rule. With
+the surrounding colour check, all 108 fills matched the previous photo
+filter. Another 240 generated cases gave the same output as before,
+including nine where the filter had left the finger in place.
+
+We compared the photo filter directly on a Mac against `4edb0ed9`.
+Two of 69 development crops from 23 receipts changed. Both showed
+the same receipt. In a separate set of 1,315 camera photos, no full
+image changed. We cropped 879 of these photos to place red content
+near a border. Two crops from different sources changed. Across the
+four crops, visual review found that the filter kept the lettering
+and graphics that it had previously filled. We used these cases to
+refine the rules. These examples cannot establish overall accuracy.
+
+The outputs also matched the earlier filter on 196 other receipt
+images and 87 photos with shadows. Of 4,916 rendered pages screened
+for red content, 864 qualified for comparison. Those pages and 762
+edge crops from them were unchanged. Images longer than 2,450 pixels
+on one side were scaled down for the photo comparison.
+
+All 9,881 sampled page-turn frames from 37 videos matched the previous
+photo filter. Frames from a video and crops of a page are correlated.
+Matching the previous output does not establish that every finger was
+removed or every original mark was kept.
+
+For 120 inputs with protection on and off, output hashes and decision
+counts matched between the Mac and an Android 15 ARM64 emulator in
+all 240 comparisons. This tested the filter directly. We have no
+physical phone test, camera measurements or real painted nail study.
+
 ## Keep the photo import visible across configuration changes (2026-12-13)
 
 In Scanner testing, leave the option for progress on shared and picked
@@ -101,7 +151,8 @@ In **Scanner testing → Looks**, turn off **Protect printed graphics when
 removing fingers** to restore the previous Book fill. Turning off removal
 itself still leaves the page unchanged. The existing protection switch
 defaults to on. The Book decision uses the pixels before the page look.
-The ordinary photo filters do not use this extra check. The `book_leaf`
+This check started in Book mode. The photo guard now shares the
+stroke test as described above. The `book_leaf`
 diagnostic and the kept page record include `finger_print_guard`,
 `protected_regions` and `fingers_filled`.
 
@@ -362,7 +413,7 @@ timing or general accuracy claim.
 
 ## Protect sparse lettering during finger removal (2026-12-13)
 
-The photo print guard now checks for light or dark strokes spread across a
+Version 2 added checks for light or dark strokes spread across a
 candidate, including prices and labels with too little texture for the old
 check. Each stroke needs two similar flanks inside the same region. See
 [the detection rules](ANDROID_SCAN_DEFECTS.md) for the thresholds.
@@ -370,10 +421,9 @@ Separate fingers can still be removed. If a fingertip and print form one
 region the scanner may keep both. It cannot reconstruct covered text.
 
 The existing **Protect printed graphics when removing fingers** option
-controls this check with the other print checks. The enabled render key
-now uses `finger-print-guard-v2`. Turning protection off keeps the previous
-unguarded recipe. The `finger_removal` diagnostic and kept `page-01.json`
-include `finger_print_guard_version` (2 enabled, 0 disabled). Skipped
+controls this check with the other print checks. That change used the render
+key `finger-print-guard-v2` and recorded `finger_print_guard_version`
+as 2 when enabled. See the version 3 entry above for current values. Skipped
 regions count toward `protected_regions`. Book leaf processing is unchanged.
 
 On a Mac, we retested ten DocLayNet pages selected because finger removal

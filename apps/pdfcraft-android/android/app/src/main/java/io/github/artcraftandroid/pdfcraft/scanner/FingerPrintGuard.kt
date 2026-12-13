@@ -38,7 +38,7 @@ internal class FingerPrintGuard(private val context: Context?) {
     }
 
     companion object {
-        private const val VERSION = 2
+        private const val VERSION = 3
         private fun version(lab: ScanLab) = if (lab.fingerPrintGuard) VERSION else 0
 
         fun recipe(lab: ScanLab) = if (lab.fingerPrintGuard) "|finger-print-guard-v$VERSION" else ""
