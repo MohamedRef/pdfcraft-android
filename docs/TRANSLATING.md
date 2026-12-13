@@ -6,6 +6,7 @@ The interface is available today in:
 |---|---|---|
 | English | `res/values/` | Source language |
 | العربية Arabic | `res/values-ar/` | Complete, with a full right-to-left layout |
+| Español Spanish | `res/values-es/` | Complete, adapted from the translation credited in NOTICE. New strings await native review. |
 
 **New languages are welcome**, and so is help improving the existing ones. A translation needs no
 Kotlin, Java or Rust: it is one folder of XML files. Once the folder is in the app, the language

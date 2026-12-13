@@ -215,7 +215,7 @@ The same work timed on a computer (4-core Linux, release build) with a 331 MB, 8
 |---|---|
 | Open PDFs in place from files and other apps, and save back into the same file; a copy for files shared from chat apps, with Save to Downloads | ✅ |
 | Pens: six pens with stylus pressure and hover, an oval nib that follows the pen's lean, Tip and Steady lines, three favourite pens, lasso, shapes and guides | ✅ |
-| Reading: continuous and single page, Reading Mode, Night Mode, find, Find and Replace, links, attachments, tabs, Read aloud | ✅ |
+| Reading: continuous and single page, Reading Mode, [Continuous reading](docs/ANDROID_READING.md), Night Mode, find, Find and Replace, links, attachments, tabs, Read aloud | ✅ |
 | Navigation: Pages, the outline, Suggest headings, bookmarks of your own | ✅ |
 | Comments: highlight, underline, strikethrough, notes, voice comments, text boxes; the Comment List and threads | ✅ |
 | Forms, Fill & Sign, digital signatures with a .p12 / .pfx ID | ✅ |
@@ -227,7 +227,7 @@ The same work timed on a computer (4-core Linux, release build) with a 331 MB, 8
 | Diagnostics log of open, render and save timings, exportable from Settings | ✅ |
 | In-app updates that check each APK's SHA-256 and signing certificate | ✅ |
 | A 32-bit ARM (armeabi-v7a) APK | 🚧 |
-| Translations: English and Arabic ✅ · other languages ⬜ ([how](#translating)) | ✅ |
+| Translations: English, Arabic and Spanish ✅ · other languages ⬜ ([how](#translating)) | ✅ |
 | AI assistant, cloud storage, accounts | 🚫 a local, private app |
 
 <sub>✅ works today · 🚧 in progress · ⬜ not started · 🚫 not planned</sub>
@@ -259,7 +259,7 @@ Build time dependencies:
 
 ## Translating
 
-The app is in English and Arabic today, and **new languages are welcome**. All of the text is in [`apps/pdfcraft-android/android/app/src/main/res/values/`](apps/pdfcraft-android/android/app/src/main/res/values/). To add a language:
+The app is in English, Arabic and Spanish today, and **new languages are welcome**. All of the text is in [`apps/pdfcraft-android/android/app/src/main/res/values/`](apps/pdfcraft-android/android/app/src/main/res/values/). To add a language:
 
 * copy the `strings*.xml` files to a `values-<language>` folder beside it: `values-fr` for French, `values-pt-rBR` for Brazilian Portuguese
 * translate the text between the tags; keep each `name`, the placeholders (`%1$s`, `%2$d`, which you may move) and escapes such as `\'`

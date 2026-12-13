@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_lab_finger_print_guard">Proteger las ilustraciones impresas al eliminar los dedos</string>
+    <string name="scan_lab_remove_fingers">Quitar los dedos en el borde de la página</string>
+</resources>

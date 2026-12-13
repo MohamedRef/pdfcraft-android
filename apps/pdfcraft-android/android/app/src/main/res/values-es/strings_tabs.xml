@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tabs_open_another">Abrir otro documento</string>
+    <string name="tabs_open_file">Elegir un archivo PDF</string>
+    <string name="tabs_open_recent">Desde archivos recientes</string>
+    <string name="tabs_parked">%1$s, cerrado para ahorrar memoria</string>
+    <string name="tabs_close">Cerrar %1$s</string>
+    <string name="tabs_split">Vista dividida</string>
+    <string name="tabs_split_close">Cerrar vista dividida</string>
+    <string name="tabs_split_choose">Mostrar junto a este documento</string>
+    <string name="tabs_close_all">Cerrar todo</string>
+    <string name="tabs_resume">Volver a los documentos</string>
+    <string name="tabs_show_all">Mostrar todos los documentos abiertos</string>
+    <string name="tabs_close_others">Cerrar los demás</string>
+    <string name="tabs_overview_parked">Se abre de nuevo al elegirlo</string>
+    <string name="tabs_split_edit_here">Editar aquí</string>
+    <string name="tabs_snip">Copiar un área</string>
+    <string name="tabs_snip_hint">Arrastra sobre el área que quieres copiar</string>
+    <string name="tabs_snip_drag">Arrastra al otro documento</string>
+    <string name="tabs_drop_linked">Agregado, con un enlace a la página de origen</string>
+    <string name="tabs_drop_done">Agregado</string>
+    <string name="tabs_drop_off_page">Suéltalo en una página</string>
+    <plurals name="tabs_open_count">
+        <item quantity="one">%1$d documento abierto</item>
+        <item quantity="other">%1$d documentos abiertos</item>
+    </plurals>
+    <plurals name="tabs_close_all_title">
+        <item quantity="one">¿Cerrar %1$d documento abierto?</item>
+        <item quantity="other">¿Cerrar %1$d documentos abiertos?</item>
+    </plurals>
+    <string name="tabs_close_all_body">Primero se guardan los cambios. Puedes volver a abrir los documentos desde Recientes.</string>
+</resources>

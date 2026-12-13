@@ -208,7 +208,7 @@ fun AppViewModel.ungroupImage(doc: OpenDocument, img: EditImage) {
     runTool(doc, "image_edit", mapOf("page" to img.page + 1, "image" to img.number, "action" to "ungroup")) {
         editEvent(doc, "image_edit", "action" to "ungroup")
         editor.editImage = null
-        editor.paragraphs.remove(img.page)
+        doc.editParagraphs.remove(img.page)
         viewModelScope.launch { editor.loadParagraphs(doc, img.page) }
         tell(text(R.string.edit_image_ungrouped))
     }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_flow">Lectura continua</string>
+    <string name="reader_original">Ver páginas originales</string>
+    <string name="reader_type">Preferencias de lectura</string>
+    <string name="reader_size">Tamaño del texto</string>
+    <string name="reader_tracking">Espacio entre letras latinas</string>
+    <string name="reader_image">Ilustración en la página %1$d</string>
+    <string name="reader_scan">Página sin texto. Toca para ampliar el original.</string>
+    <string name="reader_contents">Índice de lectura</string>
+    <string name="reader_less">Disminuir %1$s</string>
+    <string name="reader_more">Aumentar %1$s</string>
+    <string name="reader_files">Buscar más PDF en este dispositivo</string>
+    <string name="reader_access">Opcional. El acceso a todos los archivos permite mostrar los PDF indexados y guardar cambios en archivos compartidos. También puedes elegir carpetas individuales.</string>
+</resources>

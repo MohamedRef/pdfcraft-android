@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_flow">Continuous reading</string>
+    <string name="reader_original">Show original pages</string>
+    <string name="reader_type">Reading preferences</string>
+    <string name="reader_size">Text size</string>
+    <string name="reader_tracking">Letter spacing (Latin)</string>
+    <string name="reader_image">Illustration on page %1$d</string>
+    <string name="reader_scan">Image only. Tap to zoom in the original.</string>
+    <string name="reader_contents">Reading index</string>
+    <string name="reader_less">Decrease %1$s</string>
+    <string name="reader_more">Increase %1$s</string>
+    <string name="reader_files">Find more PDFs on this device</string>
+    <string name="reader_access">Optional. All files access lets PdfCraft list indexed PDFs and save edits directly to shared files. You can choose individual folders instead.</string>
+</resources>

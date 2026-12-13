@@ -573,6 +573,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 doc.controller.contentsTab = kept?.second
             }
             // a file left in Reading Mode reopens in it, unless it was opened for a tool
+            doc.reader.flow = recent?.flowReading == true
             settings.readingMode = recent?.reading == true && home.pendingTool == null
             document = doc
             tabs.opened(doc, doc.title)
@@ -663,10 +664,14 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     /** The page to show once the viewer has laid the document out (reopening where the reader left off). */
-    var pendingPage: Int? = null
+    var pendingPage: Int?
+        get() = document?.pendingPage
+        set(value) { document?.pendingPage = value }
 
     /** With [pendingPage]: the spot (points) at the screen's top-left and the zoom it was left at. */
-    var pendingSpot: Triple<Float, Float, Float>? = null
+    var pendingSpot: Triple<Float, Float, Float>?
+        get() = document?.pendingSpot
+        set(value) { document?.pendingSpot = value }
 
     /** Intents for the activity to start (share, open a link): the view model has no activity. */
     val intents = Channel<Intent>(Channel.BUFFERED)
@@ -989,14 +994,15 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     private fun readingSpot(doc: OpenDocument, reading: Boolean, pending: Int?): ReadingSpot? {
         val src = doc.source ?: return null
         val v = doc.viewer
-        val spot = if (pending == null && v.mode == io.github.artcraftandroid.pdfcraft.ui.viewer.PageMode.Continuous) v.screenToPage(androidx.compose.ui.geometry.Offset(0f, v.padTop), nearest = true) else null
+        val spot = if (!reading && pending == null && v.mode == io.github.artcraftandroid.pdfcraft.ui.viewer.PageMode.Continuous) v.screenToPage(androidx.compose.ui.geometry.Offset(0f, v.padTop), nearest = true) else null
         val zoom = v.zoom
         val layout = settings.currentLayout(doc).encode()
         val panel = io.github.artcraftandroid.pdfcraft.ui.viewer.encodeContentsPanel(doc.controller.panelOpen, doc.controller.contentsTab)
         // in Reading Mode the page canvas has no layout: the page read is the pending one
-        val page = pending ?: spot?.page ?: v.currentPage
+        val page = pending ?: doc.pendingPage ?: spot?.page ?: v.currentPage
+        val flow = doc.reader.flow
         return ReadingSpot(src.toString()) {
-            it.copy(lastPage = page, reading = reading, lastX = spot?.x ?: -1f, lastY = spot?.y ?: -1f, lastZoom = if (spot != null) zoom else 1f, layout = layout, panel = panel)
+            it.copy(lastPage = page, reading = reading, flowReading = flow, lastX = spot?.x ?: -1f, lastY = spot?.y ?: -1f, lastZoom = if (spot != null) zoom else 1f, layout = layout, panel = panel)
         }
     }
 

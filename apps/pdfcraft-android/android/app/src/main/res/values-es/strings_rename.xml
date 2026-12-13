@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msg_renamed">Se cambió el nombre a %1$s.</string>
+    <string name="msg_rename_not_allowed">PdfCraft no tiene permiso para cambiar el nombre de este archivo. Cámbialo en tu administrador de archivos o ábrelo desde Mis archivos.</string>
+    <string name="rename_open_no_file">Este documento todavía no es un archivo. Guarda una copia para darle un nombre.</string>
+    <string name="rename_open_only_in_app">Este archivo vino de una app de chat o de correo y solo se conserva en PdfCraft. Guárdalo en Descargas y luego cámbiale el nombre ahí.</string>
+    <string name="rename_open_read_only">PdfCraft solo puede leer este archivo, así que no puede cambiarle el nombre. Guarda una copia con un nombre nuevo.</string>
+    <string name="rename_open_save_first">No se pudieron guardar los cambios, así que no se cambió el nombre del archivo.</string>
+    <string name="rename_open_hint">Toca dos veces el nombre para cambiar el nombre del archivo</string>
+    <string name="rename_open_action">Cambiar nombre del archivo</string>
+    <string name="rename_open_reopens">El documento se cierra y se abre de nuevo con su nuevo nombre.</string>
+    <string name="properties_not_set">No definido en este archivo</string>
+    <string name="file_details_edit_value">Editar</string>
+</resources>

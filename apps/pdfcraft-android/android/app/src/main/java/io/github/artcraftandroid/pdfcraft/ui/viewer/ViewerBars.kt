@@ -133,6 +133,8 @@ fun ViewerTopBar(
     showShare: Boolean = true,
     /** Whether the last Undo or Redo is done, so a held button may repeat (#931). */
     undoReady: () -> Boolean = { true },
+    onReader: (() -> Unit)? = null,
+    onTypography: (() -> Unit)? = null,
 ) {
     val c = pdfColors
     Row(
@@ -181,13 +183,21 @@ fun ViewerTopBar(
                 onHoldEnded = { steps, ended, pointer -> logUndoHold("undo", steps, ended, pointer) })
             BarIcon(LucideIcons.Redo2, stringResource(R.string.common_redo), onRedo, enabled = canRedo, repeatWhenReady = undoReady,
                 onHoldEnded = { steps, ended, pointer -> logUndoHold("redo", steps, ended, pointer) })
+        } else if (onReader != null && (onTypography != null || (!canUndo && !canRedo))) {
+            val reading = onTypography != null
+            BarIcon(LucideIcons.BookOpenText, stringResource(if (reading) R.string.reader_original else R.string.reader_flow), onReader, selected = reading)
         } else {
             UndoMenuButton(canUndo, canRedo, onUndo, onRedo, undoLabel, redoLabel, undoReady)
         }
         // Contents is for reading: with a tool active the bar holds Undo and Redo instead
-        if (onContents != null && !toolActive) {
+        // The reader also has a full-width index button in the footer. Leave room for the
+        // filename on compact screens and when Android's text size is increased.
+        val config = androidx.compose.ui.platform.LocalConfiguration.current
+        val useFooter = onTypography != null && config.screenWidthDp < 282 + 72 * config.fontScale
+        if (onContents != null && !toolActive && !useFooter) {
             BarIcon(LucideIcons.List, stringResource(R.string.sheet_bookmarks_contents), onContents, modifier = Modifier.testTag(TOP_BAR_CONTENTS_TAG), selected = contentsOpen)
         }
+        if (onTypography != null) BarIcon(LucideIcons.Type, stringResource(R.string.reader_type), onTypography)
         if (onSearch != null) BarIcon(LucideIcons.Search, stringResource(R.string.viewer_find_in_document), onSearch)
         if (onShare != null && (showShare || onContents == null)) BarIcon(LucideIcons.Share2, stringResource(R.string.common_share), onShare)
         BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.common_more_options), onMore, selected = moreOpen)

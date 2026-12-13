@@ -317,7 +317,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         logBack("tool", doc, "tool" to ctl.tool.name.lowercase(), "searching" to ctl.searching, "selection" to (selection.selection != null))
         when {
             selection.selection != null -> selection.clear()
-            ctl.searching -> closeSearch(doc)
+            ctl.searching -> closeSearch(vm, doc)
             else -> vm.leaveTool(doc)
         }
     }
@@ -340,7 +340,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         if (vm.settings.readingMode) ReadingModeContent(
             vm, doc,
             // the text stays put when the bars hide, as the pages do
-            top = with(density) { (statusPx + topPx).toDp() },
+            top = with(density) { (statusPx + topPx + stripPx).toDp() },
             bottom = with(density) { doc.viewer.padBottom.toDp() },
             onTap = { ctl.toggleBars() },
         ) else PageCanvas(
@@ -589,7 +589,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                                 query = ""
                                 search.clear()
                             },
-                            onClose = { closeSearch(doc) },
+                            onClose = { closeSearch(vm, doc) },
                             onPrev = { search.step(false)?.let { showHit(doc, it) } },
                             onNext = { search.step(true)?.let { showHit(doc, it) } },
                             // which result is on screen, of how many (still growing, with "…", while
@@ -639,8 +639,22 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             undoReady = { doc.stepsSettled() },
                             readingAloud = vm.sharing.readAloud != null,
                             onReadAloud = { vm.sharing.readAloud?.stop() ?: vm.sharing.startReadAloud(doc) },
-                            // Reading Mode has no search, as the reference's bar shows
-                            onSearch = if (vm.settings.readingMode || dockMode) null else startSearch,
+                            onReader = if (ctl.tool != ViewerTool.None || ctl.presenting) null else ({
+                                ctl.sheet = ViewerSheet.None
+                                if (vm.settings.readingMode) vm.settings.closeReadingMode(doc)
+                                else vm.settings.openReadingMode(doc, flow = true)
+                            }),
+                            onTypography = if (vm.settings.readingMode) ({
+                                ctl.sheet = ViewerSheet.None
+                                doc.reader.panel = ReaderPanel.Typography
+                            }) else null,
+                            onSearch = if (vm.settings.readingMode) ({
+                                // Search on the source page so even hits in running headers and
+                                // the geometry of each highlight remain exact.
+                                doc.reader.resumeAfterSearch = true
+                                vm.settings.closeReadingMode(doc)
+                                startSearch()
+                            }) else if (dockMode) null else startSearch,
                             onShare = if (dockMode && !vm.settings.readingMode && vm.sharing.readAloud == null) null else shareDocument,
                             onMore = { ctl.sheet = if (ctl.sheet == ViewerSheet.More) ViewerSheet.None else ViewerSheet.More },
                             moreOpen = ctl.sheet == ViewerSheet.More,
@@ -653,13 +667,15 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             docName = doc.title,
                             onDocName = { selection.clear(); ctl.fileDetailsBack = ViewerSheet.None; ctl.sheet = ViewerSheet.FileDetails },
                             onDocRename = { selection.clear(); ctl.sheet = ViewerSheet.None; ctl.renaming = true },
-                            // Reading Mode keeps its bare bar, as it has no search
-                            onContents = if (vm.settings.readingMode || dockMode) null else ({
+                            onContents = if (vm.settings.readingMode) ({
+                                ctl.sheet = ViewerSheet.None
+                                doc.reader.panel = ReaderPanel.Contents
+                            }) else if (dockMode) null else ({
                                 selection.clear()
                                 toggleContentsFromButton(doc)
                             }),
                             contentsOpen = ctl.sheet == ViewerSheet.Bookmarks,
-                            showShare = topBarHoldsShare(config.screenWidthDp),
+                            showShare = !vm.settings.readingMode && topBarHoldsShare(config.screenWidthDp),
                         )
                 }
                 }
@@ -909,9 +925,15 @@ internal fun runSearch(vm: AppViewModel, doc: OpenDocument, query: String) {
     vm.sharing.whenSearchDone(doc)
 }
 
-private fun closeSearch(doc: OpenDocument) {
+private fun closeSearch(vm: AppViewModel, doc: OpenDocument) {
+    val hit = doc.search.currentHit?.range?.page?.toInt()
     doc.search.clear()
     doc.controller.searching = false
+    if (doc.reader.resumeAfterSearch) {
+        doc.reader.resumeAfterSearch = false
+        doc.pendingPage = hit ?: doc.reader.page.takeIf { it >= 0 }
+        vm.settings.openReadingMode(doc, doc.reader.flow)
+    }
 }
 
 /** Bring a hit into view: its page, with the hit a third of the way down the screen. */

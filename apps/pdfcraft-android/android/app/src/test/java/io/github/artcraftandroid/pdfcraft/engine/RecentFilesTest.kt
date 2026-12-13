@@ -21,10 +21,10 @@ class RecentFilesTest {
     @Test fun openingAgainKeepsTheStarReadingModeAndPlace() {
         val r = recents()
         r.touch(entry("a"))
-        r.update("a") { it.copy(starred = true, reading = true, lastX = 10f, lastY = 20f, lastZoom = 2f, layout = "two", panel = "closed:bookmarks") }
+        r.update("a") { it.copy(starred = true, reading = true, flowReading = true, lastX = 10f, lastY = 20f, lastZoom = 2f, layout = "two", panel = "closed:bookmarks") }
         r.touch(entry("a", opened = 9))
         val a = r.list().single()
-        assertTrue(a.starred && a.reading)
+        assertTrue(a.starred && a.reading && a.flowReading)
         assertEquals(listOf(10f, 20f, 2f), listOf(a.lastX, a.lastY, a.lastZoom))
         assertEquals("two", a.layout)
         assertEquals("closed:bookmarks", a.panel) // the tablet's side panel as it was left (#659)

@@ -22,16 +22,37 @@ internal class SeenDocuments {
     fun add(authority: String?, documentId: String): Boolean = keys.add(authority to documentId)
 }
 
+/** Only Android external storage IDs have a known mapping to MediaStore volumes and paths. */
+internal class BackupTree(private val authority: String, private val id: String) {
+    private val storage = authority == "com.android.externalstorage.documents"
+    private val volume = id.substringBefore(':', "").let {
+        if (it == "primary") MediaStore.VOLUME_EXTERNAL_PRIMARY else it
+    }
+    private val relative = id.substringAfter(':', "").trim('/').takeIf { storage && it.isNotEmpty() }
+    private val prefix = relative?.let { "${id.trimEnd('/')}/" }
+
+    fun contains(provider: String?, documentId: String): Boolean =
+        provider == authority && (documentId == id || (prefix != null && documentId.startsWith(prefix)))
+
+    /** If the volume isn't reported, keep the existing conservative path filter. */
+    fun relativeFor(volumeName: String?): String? =
+        relative?.takeIf {
+            volumeName.isNullOrBlank() || volumeName == MediaStore.VOLUME_EXTERNAL || volume.equals(volumeName, ignoreCase = true)
+        }
+}
+
+/** Never advertise private app data, hidden directories or the configured backup tree. */
+internal fun listedPdf(name: String, relative: String, backup: String?): Boolean {
+    if (name.startsWith(".") || relative.split('/').any { it.startsWith(".") }) return false
+    if (relative == "Android/data" || relative.startsWith("Android/data/") ||
+        relative == "Android/obb" || relative.startsWith("Android/obb/")) return false
+    return backup == null || (relative != backup && !relative.startsWith("$backup/"))
+}
+
 /** A PDF on the phone: where it is, its name, folder, size and when it was last changed. */
 data class LocalPdf(val uri: Uri, val path: String?, val name: String, val folder: String, val size: Long, val modified: Long)
 
-/**
- * The PDFs in the folders the user has chosen for "On this device", and the ones PdfCraft saved
- * itself (copies, scans, combined files in Downloads, which the media store shows an app without
- * any permission), newest first. Folders are picked with the system's folder picker (no access to
- * all files): the app keeps a lasting grant for each one and reads, saves, renames and deletes its
- * files through the document provider.
- */
+/** Explicitly picked folder trees plus visible indexed PDFs, newest first. */
 object LocalFiles {
     /** At most this many entries are looked at in all, and folders this deep, so a huge tree can't stall the list. */
     private const val MAX_ENTRIES = 20_000
@@ -46,8 +67,8 @@ object LocalFiles {
             .map { it.uri }
     }
 
-    /** Whether any folder has been added. */
-    fun hasAccess(context: Context): Boolean = folders(context).isNotEmpty()
+    /** Either explicit folder grants or Android’s optional all-files grant. */
+    fun hasAccess(context: Context): Boolean = AllFilesAccess.granted() || folders(context).isNotEmpty()
 
     /** Keep [tree] (from the folder picker) for good: with writing when the provider allows it. */
     fun addFolder(context: Context, tree: Uri) {
@@ -75,6 +96,13 @@ object LocalFiles {
         val resolver = context.contentResolver
         val out = ArrayList<LocalPdf>()
         val seen = SeenDocuments()
+        val broad = AllFilesAccess.granted()
+        val backup = context.getSharedPreferences("app", Context.MODE_PRIVATE).getString("backupTree", null)?.let {
+            runCatching {
+                val uri = Uri.parse(it)
+                uri.authority?.let { provider -> BackupTree(provider, DocumentsContract.getTreeDocumentId(uri)) }
+            }.getOrNull()
+        }
         var looked = 0
         val cols = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -85,6 +113,7 @@ object LocalFiles {
         )
         for (tree in folders(context)) {
             val rootId = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: continue
+            if (backup?.contains(tree.authority, rootId) == true) continue
             // breadth first: (folder id, its name, depth)
             val queue = ArrayDeque<Triple<String, String, Int>>()
             queue.add(Triple(rootId, folderName(context, tree), 0))
@@ -97,7 +126,7 @@ object LocalFiles {
                             looked++
                             val id = c.getString(0) ?: continue
                             val name = c.getString(1) ?: continue
-                            if (name.startsWith(".")) continue
+                            if (name.startsWith(".") || backup?.contains(tree.authority, id) == true) continue
                             val mime = c.getString(2)
                             if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                                 if (depth + 1 <= MAX_DEPTH) queue.add(Triple(id, name, depth + 1))
@@ -109,19 +138,25 @@ object LocalFiles {
                             val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
                             val size = if (c.isNull(3)) 0L else c.getLong(3)
                             val modified = if (c.isNull(4)) 0L else c.getLong(4)
-                            out.add(LocalPdf(uri, null, name, dirName, size, modified))
+                            val path = if (broad && tree.authority == "com.android.externalstorage.documents") {
+                                AllFilesAccess.candidates(context, uri, query = false).firstOrNull { AllFilesAccess.usable(File(it), size) }
+                            } else null
+                            out.add(LocalPdf(uri, path, name, dirName, size, modified))
                         }
                     }
                 }
             }
         }
-        out.addAll(ownFiles(context))
+        val known = out.mapNotNullTo(HashSet()) { it.path }
+        for (file in indexedFiles(context, broad, backup)) {
+            if (file.path == null || known.add(file.path)) out.add(file)
+        }
         out.sortByDescending { it.modified }
         return out
     }
 
-    /** The PDFs this app put in shared storage itself (the media store lists only those to it). */
-    private fun ownFiles(context: Context): List<LocalPdf> {
+    /** MediaStore enforces the current grant. Use paths for previews only with broad access. */
+    private fun indexedFiles(context: Context, broad: Boolean, backup: BackupTree?): List<LocalPdf> {
         val out = ArrayList<LocalPdf>()
         val collection = MediaStore.Files.getContentUri("external")
         val projection = arrayOf(
@@ -130,15 +165,19 @@ object LocalFiles {
             MediaStore.Files.FileColumns.SIZE,
             MediaStore.Files.FileColumns.DATE_MODIFIED,
             MediaStore.Files.FileColumns.RELATIVE_PATH,
+            MediaStore.Files.FileColumns.DATA,
+            MediaStore.Files.FileColumns.VOLUME_NAME,
         )
         val selection = "${MediaStore.Files.FileColumns.MIME_TYPE} = ? OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?"
         runCatching {
             context.contentResolver.query(collection, projection, selection, arrayOf("application/pdf", "%.pdf"), null)?.use { c ->
-                while (c.moveToNext()) {
+                while (c.position < MAX_ENTRIES - 1 && c.moveToNext()) {
                     val name = c.getString(1) ?: continue
-                    if (name.startsWith(".")) continue
-                    val folder = c.getString(4)?.trimEnd('/')?.substringAfterLast('/') ?: ""
-                    out.add(LocalPdf(ContentUris.withAppendedId(collection, c.getLong(0)), null, name, folder, c.getLong(2), c.getLong(3) * 1000))
+                    val relative = c.getString(4).orEmpty().trim('/')
+                    if (!listedPdf(name, relative, backup?.relativeFor(c.getString(6)))) continue
+                    val size = c.getLong(2)
+                    val path = if (broad) c.getString(5)?.takeIf { AllFilesAccess.usable(File(it), size) } else null
+                    out.add(LocalPdf(ContentUris.withAppendedId(collection, c.getLong(0)), path, name, relative, size, c.getLong(3) * 1000))
                 }
             }
         }
@@ -201,7 +240,9 @@ class Thumbnails(private val context: Context) {
         val resolver = context.contentResolver
         val source = uri.toString()
         val (size, modified) = runCatching {
-            resolver.query(uri, arrayOf(OpenableColumns.SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)?.use { c ->
+            val modifiedColumn = if (uri.authority == MediaStore.AUTHORITY) MediaStore.Files.FileColumns.DATE_MODIFIED
+                else DocumentsContract.Document.COLUMN_LAST_MODIFIED
+            resolver.query(uri, arrayOf(OpenableColumns.SIZE, modifiedColumn), null, null, null)?.use { c ->
                 if (!c.moveToFirst()) null
                 else (if (c.isNull(0)) 0L else c.getLong(0)) to (if (c.columnCount > 1 && !c.isNull(1)) c.getLong(1) else 0L)
             }

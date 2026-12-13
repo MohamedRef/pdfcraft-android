@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_markup_watermark">Marca de agua</string>
+    <string name="scan_markup_watermark_add">Agregar marca de agua</string>
+    <string name="scan_markup_watermark_edit">Editar marca de agua</string>
+    <string name="scan_markup_watermark_hint">Palabras, por ejemplo COPIA</string>
+    <string name="scan_markup_watermark_opacity">Opacidad</string>
+    <string name="scan_markup_watermark_diagonal">En diagonal sobre la página</string>
+    <string name="scan_markup_watermark_remove">Quitar marca de agua</string>
+    <string name="scan_lab_markup_watermark">Marcas: ofrecer Marca de agua</string>
+</resources>

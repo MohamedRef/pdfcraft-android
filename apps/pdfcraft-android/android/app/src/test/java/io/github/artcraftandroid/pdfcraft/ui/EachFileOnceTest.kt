@@ -14,6 +14,14 @@ class EachFileOnceTest {
     private val onDevice = row("content://com.android.externalstorage.documents/tree/primary%3ADownload/document/primary%3ADownload%2FPdfCraft-test-sample.pdf", 210_500)
 
     @Test
+    fun filesOfIdenticalNameAndSizeAtDifferentProvidersSurviveSearch() {
+        val cloud = row("content://cloud.example/7", onDevice.size)
+        val other = row("content://other.example/7", onDevice.size)
+        val rows = listOf(onDevice, cloud, other)
+        assertEquals(rows, filesMatching(rows + cloud, "sample", emptySet()))
+    }
+
+    @Test
     fun searchListsTheFileOnce() {
         // Home › Search said "2 results on this device" for the one file in Download: the old
         // entry has the size the file had then, so name and size did not tell it was the same

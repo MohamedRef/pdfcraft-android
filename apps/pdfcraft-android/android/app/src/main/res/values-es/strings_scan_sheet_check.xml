@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_lab_sheet_check">Rechazar esquinas que no pueden ser una sola hoja de papel</string>
+</resources>

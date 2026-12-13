@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_lab_screen_motion">Usar transiciones fluidas entre las pantallas del escáner</string>
+</resources>

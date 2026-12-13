@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_flow">قراءة متصلة</string>
+    <string name="reader_original">عرض الصفحات الأصلية</string>
+    <string name="reader_type">إعدادات القراءة</string>
+    <string name="reader_size">حجم النص</string>
+    <string name="reader_tracking">تباعد الحروف اللاتينية</string>
+    <string name="reader_image">صورة في الصفحة %1$d</string>
+    <string name="reader_scan">صفحة مصوّرة. اضغط لتكبيرها في العرض الأصلي.</string>
+    <string name="reader_contents">فهرس القراءة</string>
+    <string name="reader_less">تقليل %1$s</string>
+    <string name="reader_more">زيادة %1$s</string>
+    <string name="reader_files">البحث عن مزيد من ملفات PDF على الجهاز</string>
+    <string name="reader_access">اختياري. يسمح إذن الوصول إلى كل الملفات بعرض ملفات PDF المفهرسة وحفظ التعديلات مباشرةً في الملفات المشتركة. يمكنك الاكتفاء باختيار مجلدات محددة.</string>
+</resources>

@@ -379,8 +379,9 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
                         }
                     }
                 } else {
-                    items(rows, key = { it.key }) { r -> FileListRow(vm, r, recent = tab == 0) }
+                    items(rows, key = { it.key }) { r -> FileListRow(vm, r, recent = tab == 0, showFolder = tab == 2) }
                 }
+                if (tab == 2 && rows.isEmpty() && !vm.home.scanning) item { DeviceAccessOption(vm) }
                 if (tab == 2 && vm.home.localFiles.size > 10) {
                     item {
                         Text(stringResource(R.string.home_other_files), color = c.accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().clickable { vm.home.homeTab = HomeTab.Files; vm.home.filesShowLocal = true }.padding(16.dp))
@@ -523,7 +524,7 @@ internal fun thumbSide(cellPx: Float): Int = (((cellPx * 1.5f).toInt() + 63) / 6
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-fun FileListRow(vm: AppViewModel, r: FileRow, recent: Boolean = false) {
+fun FileListRow(vm: AppViewModel, r: FileRow, recent: Boolean = false, showFolder: Boolean = false) {
     val c = pdfColors
     val selecting = vm.home.selectedFiles.isNotEmpty()
     val ticked = r.key in vm.home.selectedFiles
@@ -548,10 +549,12 @@ fun FileListRow(vm: AppViewModel, r: FileRow, recent: Boolean = false) {
             }
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // where it is, then type, date and size: "PDF  •  Yesterday  •  2.3 MB"
-                Icon(LucideIcons.Smartphone, stringResource(R.string.home_stored_on, r.location), tint = c.textTertiary, modifier = Modifier.size(14.dp))
+                val folder = r.location.takeIf { showFolder && it.isNotBlank() && !it.startsWith("/") }
+                Icon(if (folder == null) LucideIcons.Smartphone else LucideIcons.Folder,
+                    stringResource(R.string.home_stored_on, r.location), tint = c.textTertiary, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(listOfNotNull("PDF", whenLabel(r.date), r.size.takeIf { it > 0 }?.let { formatSize(it) }).joinToString("  •  "), color = c.textTertiary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(listOfNotNull(folder ?: "PDF", whenLabel(r.date), r.size.takeIf { it > 0 }?.let { formatSize(it) }).joinToString("  •  "),
+                    color = c.textTertiary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (selecting) {
@@ -766,4 +769,17 @@ internal fun ContinueStudying(vm: AppViewModel) {
         }
     }
     categoryFor?.let { d -> CategorySheet(vm, d.uri, d.name, "card_row") { categoryFor = null } }
+}
+
+/** An optional route to the existing system setting. Folder grants remain the primary action. */
+@Composable
+internal fun DeviceAccessOption(vm: AppViewModel) {
+    val access = io.github.artcraftandroid.pdfcraft.engine.AllFilesAccess
+    if (!access.offered || vm.settings.allFilesAccess) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val c = pdfColors
+    Column(Modifier.fillMaxWidth().clickable { access.openSettings(context) }.padding(horizontal = 28.dp, vertical = 12.dp)) {
+        Text(stringResource(R.string.reader_files), color = c.accent, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        Text(stringResource(R.string.reader_access), color = c.textSecondary, fontSize = 13.sp)
+    }
 }

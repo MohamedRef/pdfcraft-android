@@ -504,6 +504,45 @@ fn view_rect(p: &pdfcraft_render::PageInfo, r: [f32; 4]) -> Vec<f32> {
     vec![ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)]
 }
 
+/// One logical run of a line in page view coordinates, in points.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ReaderLine {
+    pub text: String,
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+}
+
+// Keep the selection engine's Unicode order, including numbers in RTL runs.
+// A wide band of white space can separate two columns on the same baseline.
+fn reader_lines(text: &PageText) -> Vec<ReaderLine> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    while let Some(first) = text.glyphs.get(start) {
+        let [mut left, mut top, mut right, mut bottom] = first.rect;
+        let mut end = start + 1;
+        while let Some(next) = text.glyphs.get(end) {
+            let [x0, y0, x1, y1] = next.rect;
+            let gap = (x0 - right).max(left - x1);
+            if text.line_of[start] != text.line_of[end] || gap > 1.6 * (bottom - top).max(y1 - y0).max(3.0) {
+                break;
+            }
+            left = left.min(x0);
+            right = right.max(x1);
+            top = top.min(y0);
+            bottom = bottom.max(y1);
+            end += 1;
+        }
+        let content = text.text_of(start..end);
+        if !content.trim().is_empty() {
+            out.push(ReaderLine { text: content.trim().to_owned(), left, top, right, bottom });
+        }
+        start = end;
+    }
+    out
+}
+
 /// The paragraphs of `text` (see [`MobileSession::reading_blocks`]).
 fn reading_blocks(text: &PageText, page: u32) -> Vec<ReadingBlock> {
     // each line's glyph span and box
@@ -1667,6 +1706,12 @@ impl MobileSession {
     pub fn text_of(&self, doc: u64, range: TextRange) -> Result<String, MobileError> {
         let text = self.page_text(doc, range.page, true)?;
         Ok(text.text_of(glyph_range(&text, range.start, range.end)))
+    }
+
+    /// Extract all lines in one bridge call. Reading layout never edits the document.
+    pub fn reader_lines(&self, doc: u64, page: u32) -> Result<Vec<ReaderLine>, MobileError> {
+        let text = self.page_text(doc, page, true)?;
+        Ok(reader_lines(&text))
     }
 
     /// Page `page`'s text as paragraphs in reading order (Read Aloud). A new paragraph starts

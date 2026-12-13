@@ -540,6 +540,19 @@ fn tells_document_attachments_from_comment_attachments() {
 }
 
 #[test]
+fn reader_lines_keep_geometry_separate_across_documents() {
+    let s = MobileSession::new();
+    let a = s.open(text_pdf("Lake"), None).unwrap().id;
+    let b = s.open(text_pdf("Nile"), None).unwrap().id;
+    for (doc, expected) in [(a, "Lake"), (b, "Nile"), (a, "Lake")] {
+        let lines = s.reader_lines(doc, 0).unwrap();
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].text, expected);
+        assert!(lines[0].left < lines[0].right && lines[0].top < lines[0].bottom);
+    }
+}
+
+#[test]
 fn reading_blocks_split_paragraphs_and_map_characters_to_glyphs() {
     let s = MobileSession::new();
     let doc = s.open(text_pdf("First paragraph here.\n\nSecond one follows."), None).unwrap().id;
@@ -635,6 +648,7 @@ fn form_scripts_run_when_fields_are_filled_and_buttons_pressed() {
     let big = run("form_fill", json!({"doc": doc, "values": {"b": "8"}}));
     assert_eq!(big["alerts"].as_array().map(Vec::len), Some(1), "{big}");
     assert_eq!(big["alerts"][0]["message"], "Big", "{big}");
+    assert_eq!(total(&s).as_deref(), Some("12"), "{big}");
 }
 
 /// Exercise the exact headless route used by the opt-in Android backgrounds panel.

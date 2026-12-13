@@ -142,7 +142,10 @@ private fun OnThisDevice(vm: AppViewModel) {
         val rows = vm.home.localRows().let { if (sort == 1) it.sortedBy { r -> r.name.lowercase() } else it }
         // what PdfCraft saved itself shows before any folder is added
         if (!vm.home.hasFileAccess && rows.isEmpty()) {
-            EmptyState(LucideIcons.Smartphone, stringResource(R.string.home_device_files_title), stringResource(R.string.home_device_files_body_long), stringResource(R.string.home_add_folder)) { vm.home.requestFileAccess() }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                EmptyState(LucideIcons.Smartphone, stringResource(R.string.home_device_files_title), stringResource(R.string.home_device_files_body_long), stringResource(R.string.home_add_folder)) { vm.home.requestFileAccess() }
+                DeviceAccessOption(vm)
+            }
             return@Column
         }
         if (rows.isEmpty()) {
@@ -330,7 +333,7 @@ fun SearchTab(vm: AppViewModel) {
             // nothing by name: the same words, inside the documents (#539)
             EmptyState(LucideIcons.FileSearch, stringResource(R.string.home_no_results), stringResource(R.string.home_no_results_body), stringResource(R.string.home_search_inside_library)) { vm.home.searchInLibrary(query) }
         } else {
-            LazyColumn(Modifier.weight(1f)) { items(results, key = { it.key }) { r -> FileListRow(vm, r) } }
+            LazyColumn(Modifier.weight(1f)) { items(results, key = { it.key }) { r -> FileListRow(vm, r, showFolder = true) } }
         }
     }
 }

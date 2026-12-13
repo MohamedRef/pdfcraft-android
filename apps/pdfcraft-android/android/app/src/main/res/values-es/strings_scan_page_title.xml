@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_page_title_set">Título de página guardado. Se convierte en un marcador en el PDF.</string>
+    <string name="scan_page_title_removed">Título de página eliminado</string>
+    <string name="scan_lab_page_title">Editor: ofrecer Título de página</string>
+</resources>

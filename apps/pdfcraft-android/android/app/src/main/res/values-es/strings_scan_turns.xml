@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_scan_upright">Enderezar las páginas automáticamente</string>
+    <string name="settings_scan_upright_body">Las páginas escaneadas se giran hacia arriba cuando la app está segura de cuál es la orientación correcta. Girar en la pantalla de escaneo siempre funciona.</string>
+</resources>

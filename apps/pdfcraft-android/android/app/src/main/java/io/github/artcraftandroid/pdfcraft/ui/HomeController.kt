@@ -116,6 +116,8 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     var hasFileAccess by mutableStateOf(io.github.artcraftandroid.pdfcraft.engine.LocalFiles.hasAccess(app))
         internal set
     private var lastScan = 0L
+    private var scanNumber = 0
+    private var listedWithBroadAccess = io.github.artcraftandroid.pdfcraft.engine.AllFilesAccess.granted()
 
     /** The app's version, as the About page shows it. */
     val appVersion: String = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"
@@ -124,12 +126,17 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     fun scanLocal(force: Boolean = false) {
         hasFileAccess = io.github.artcraftandroid.pdfcraft.engine.LocalFiles.hasAccess(app)
         val now = System.currentTimeMillis()
-        if (!force && now - lastScan < 30_000 && localFiles.isNotEmpty()) return
+        if (!force && now - lastScan in 0L until 30_000L) return
         lastScan = now
+        val scan = ++scanNumber
         vm.viewModelScope.launch {
             scanning = true
-            localFiles = withContext(Dispatchers.IO) { io.github.artcraftandroid.pdfcraft.engine.LocalFiles.scan(app) }
-            scanning = false
+            try {
+                val files = withContext(Dispatchers.IO) { io.github.artcraftandroid.pdfcraft.engine.LocalFiles.scan(app) }
+                if (scan == scanNumber) localFiles = files
+            } finally {
+                if (scan == scanNumber) scanning = false
+            }
         }
     }
 
@@ -164,7 +171,14 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     fun onResumed() {
         val had = hasFileAccess
         hasFileAccess = io.github.artcraftandroid.pdfcraft.engine.LocalFiles.hasAccess(app)
-        if (hasFileAccess && !had) scanLocal(force = true)
+        val broad = io.github.artcraftandroid.pdfcraft.engine.AllFilesAccess.granted()
+        if (listedWithBroadAccess != broad || hasFileAccess != had) {
+            listedWithBroadAccess = broad
+            localFiles = emptyList()
+            scanLocal(force = true)
+        } else if (lastScan != 0L && vm.document == null) {
+            scanLocal()
+        }
         vm.refreshRecents()
         vm.study.refreshStudy()
         vm.study.refreshLibrary()
@@ -202,12 +216,12 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     }
 
     fun localRows(): List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow> {
-        // a file opened from another app is known by a different address than the scan's path,
-        // so stars are matched by the file itself (name and size)
-        val stars = vm.recentList.filter { it.starred }.flatMap { listOf(it.uri, sameFile(it.name, it.size)) }.toSet()
+        val stars = vm.recentList.filter { it.starred }.flatMap { r ->
+            listOfNotNull(r.uri, recentPlaces[r.uri]?.first?.takeIf { it.startsWith("/storage/") })
+        }.toSet()
         return localFiles.map { f ->
             val key = f.uri.toString()
-            io.github.artcraftandroid.pdfcraft.ui.home.FileRow(key, f.name, f.path ?: key, f.folder, f.modified, f.size, key in stars || sameFile(f.name, f.size) in stars) { vm.open(f.uri) }
+            io.github.artcraftandroid.pdfcraft.ui.home.FileRow(key, f.name, f.path ?: key, f.folder, f.modified, f.size, key in stars || (f.path != null && f.path in stars)) { vm.open(f.uri) }
         }
     }
 
@@ -455,9 +469,6 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     }
 }
 
-/** A file as Search and stars match it across addresses: its name and size. */
-private fun sameFile(name: String, size: Long) = "$name|$size"
-
 /**
  * [rows] without the ones PdfCraft can no longer open ([unreachable]) when a row it can open has
  * the same name (#712): Recent keeps an entry per address, and a file the picker gave a new
@@ -472,11 +483,24 @@ internal fun eachFileOnce(rows: List<io.github.artcraftandroid.pdfcraft.ui.home.
 
 /**
  * The [rows] (the device's files, then Recent's) whose names contain [query], each file once: the
- * same address, or the same name and size, is listed once, and [eachFileOnce] applies (#712).
+ * same address or resolved file is listed once, and [eachFileOnce] applies (#712).
  */
 internal fun filesMatching(rows: List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow>, query: String, unreachable: Set<String>): List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow> {
     val q = query.trim().lowercase()
-    return eachFileOnce(rows.filter { q in it.name.lowercase() }, unreachable).distinctBy { it.key }.distinctBy { sameFile(it.name, it.size) }
+    val matching = eachFileOnce(rows.filter { q in it.name.lowercase() }, unreachable).distinctBy { it.key }
+    // The system Downloads picker may know a primary Download entry only by a MediaStore
+    // number (#712). Keep that fallback narrow: cloud documents and other folders can be
+    // unrelated files with exactly the same name and length.
+    val downloads = matching.filter {
+        it.key.startsWith("content://com.android.externalstorage.documents/") &&
+            it.key.substringAfterLast("/document/").startsWith("primary%3ADownload%2F", ignoreCase = true)
+    }.groupBy { it.name to it.size }
+    return matching.distinctBy { row ->
+        val alias = if (row.key.startsWith("content://com.android.providers.downloads.documents/document/msf%3A") &&
+            row.thumbPath == null) downloads[row.name to row.size]?.singleOrNull() else null
+        val file = alias ?: row
+        file.thumbPath?.takeIf { it.startsWith("/storage/") } ?: file.key
+    }
 }
 
 /**

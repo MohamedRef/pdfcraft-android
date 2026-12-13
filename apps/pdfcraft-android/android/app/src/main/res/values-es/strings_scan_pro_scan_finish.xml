@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_lab_pro_scan_finish">Pro Scan deja el papel blanco y oscurece la impresión</string>
+    <string name="scan_lab_pro_scan_sharp">Pro Scan mejora la nitidez de los bordes del texto</string>
+    <string name="scan_lab_pro_scan_shadow_grey">Pro Scan elimina las motas de color en las sombras</string>
+</resources>
