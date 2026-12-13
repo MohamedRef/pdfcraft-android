@@ -405,8 +405,10 @@ internal object ScanRust {
             return
         }
         transform(image) { rgb ->
-            val result = io.github.artcraftandroid.pdfcraft.core.scanBookFinishRgb(rgb, image.width.toUInt(), image.height.toUInt())
-            facts.processed(geometry, result.fingersFilled.toInt())
+            val result = io.github.artcraftandroid.pdfcraft.core.scanBookFinishRgb(
+                rgb, image.width.toUInt(), image.height.toUInt(), facts.lab.fingerPrintGuard
+            )
+            facts.processed(geometry, result.fingersFilled.toInt(), result.protectedRegions.toInt())
             result.rgb
         }
     }

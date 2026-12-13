@@ -12,12 +12,15 @@ import java.io.File
 internal class BookScanFacts(private val context: Context) {
     val lab = options(context)
     var splitTurns: Int = 0
-    private val decisions = mutableListOf<Pair<String, Int>>()
+    private data class Decision(val geometry: String, val filled: Int, val protectedRegions: Int)
+    private val decisions = mutableListOf<Decision>()
 
     fun reset() = decisions.clear()
-    fun processed(geometry: String, fingers: Int) {
-        decisions.add(geometry to fingers)
+    @JvmOverloads
+    fun processed(geometry: String, fingers: Int, protectedRegions: Int = 0) {
+        decisions.add(Decision(geometry, fingers, protectedRegions))
         Diag.event(DiagArea.Scan, "book_leaf", "geometry" to geometry, "fingers_filled" to fingers,
+            "finger_print_guard" to lab.fingerPrintGuard, "protected_regions" to protectedRegions,
             "gutter" to lab.bookGutter, "book_turn_auto" to lab.bookTurnAuto,
             "book_edge_drag" to lab.bookEdgeDrag, "split_turns" to splitTurns)
     }
@@ -28,7 +31,9 @@ internal class BookScanFacts(private val context: Context) {
         val dir = store.newScan("book-" + System.currentTimeMillis()) ?: return
         outputs.forEachIndexed { i, output ->
             store.addPage(dir, i, source, File(photos, output)) { kept ->
-                JSONObject().put("geometry", decisions[i].first).put("fingers_filled", decisions[i].second)
+                val decision = decisions[i]
+                JSONObject().put("geometry", decision.geometry).put("fingers_filled", decision.filled)
+                    .put("finger_print_guard", lab.fingerPrintGuard).put("protected_regions", decision.protectedRegions)
                     .put("book_gutter", lab.bookGutter)
                     .put("book_edge_drag", lab.bookEdgeDrag)
                     .put("book_turn_auto", lab.bookTurnAuto).put("split_turns", splitTurns)

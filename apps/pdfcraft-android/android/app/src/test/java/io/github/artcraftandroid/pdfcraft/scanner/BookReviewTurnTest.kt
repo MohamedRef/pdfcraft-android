@@ -196,6 +196,8 @@ class BookReviewTurnTest {
                 assertEquals(3, record.getInt("split_turns"))
                 assertTrue(record.getBoolean("book_turn_auto"))
                 assertTrue(record.getBoolean("book_edge_drag"))
+                assertTrue(record.getBoolean("finger_print_guard"))
+                assertEquals(0, record.getInt("protected_regions"))
                 assertEquals("halves", record.getString("geometry"))
                 assertEquals(recipe, record.getString("reviewed_spread"))
             }
