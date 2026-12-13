@@ -28,12 +28,14 @@ final class BookReview extends View {
     private int splitTurns;
     private volatile int request;
     private int turns, dragging = -1;
-    private float previousX, previousY;
+    private final boolean edgeDrag;
+    private float previousX, previousY, startX, startY;
     private Magnifier magnifier;
 
     private BookReview(Context context, Bitmap image) {
         super(context);
         preview=image;
+        edgeDrag=BookScanFacts.options(context).getBookEdgeDrag();
         setContentDescription(getContext().getString(R.string.scan_caption_book_page_boundaries_drag_a_handle_to_adjust));
         reset();
     }
@@ -276,31 +278,53 @@ final class BookReview extends View {
         switch(event.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
                 float[] points=screenHandles();
-                // The original visits the three lines in order and tests a 200-pixel box.
+                // Keep the original hit boxes. On a narrow preview more than one can match.
+                float nearest=Float.POSITIVE_INFINITY;
                 for(int i=0;i<points.length;i+=2){
                     if(x>=points[i]-100 && x<points[i]+100 && y>=points[i+1]-100 && y<points[i+1]+100){
+                        float dx=x-points[i], dy=y-points[i+1];
+                        float distance=dx*dx+dy*dy;
+                        if(distance>=nearest)continue;
+                        nearest=distance;
                         dragging=i;
-                        previousX=x;
-                        previousY=y;
-                        break;
+                        if(!edgeDrag)break;
                     }
                 }
                 if(dragging<0)return false;
+                previousX=x;
+                previousY=y;
+                startX=handles[dragging];
+                startY=handles[dragging+1];
                 getParent().requestDisallowInterceptTouchEvent(true);
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if(dragging<0)return false;
-                float[] point={handles[dragging]*preview.getWidth(),handles[dragging+1]*preview.getHeight()};
-                display.mapPoints(point);
-                point[0]+=x-previousX;
-                point[1]+=y-previousY;
-                previousX=x;
-                previousY=y;
-                float[] touch=point.clone();
-                inverse.mapPoints(touch);
-                if(touch[0]<0 || touch[0]>=preview.getWidth() || touch[1]<0 || touch[1]>=preview.getHeight())return true;
-                handles[dragging]=touch[0]/preview.getWidth();
-                handles[dragging+1]=touch[1]/preview.getHeight();
+                float[] point;
+                if(edgeDrag){
+                    // Map the displacement from touch-down, not the finger position. The
+                    // finger may start beside the handle and slide past the image edge.
+                    float[] delta={x-previousX,y-previousY};
+                    inverse.mapVectors(delta);
+                    float u=Math.max(0f,Math.min(1f,startX+delta[0]/preview.getWidth()));
+                    float v=Math.max(0f,Math.min(1f,startY+delta[1]/preview.getHeight()));
+                    if(u==handles[dragging] && v==handles[dragging+1])return true;
+                    handles[dragging]=u;
+                    handles[dragging+1]=v;
+                    point=new float[]{u*preview.getWidth(),v*preview.getHeight()};
+                    display.mapPoints(point);
+                }else{
+                    point=new float[]{handles[dragging]*preview.getWidth(),handles[dragging+1]*preview.getHeight()};
+                    display.mapPoints(point);
+                    point[0]+=x-previousX;
+                    point[1]+=y-previousY;
+                    previousX=x;
+                    previousY=y;
+                    float[] touch=point.clone();
+                    inverse.mapPoints(touch);
+                    if(touch[0]<0 || touch[0]>=preview.getWidth() || touch[1]<0 || touch[1]>=preview.getHeight())return true;
+                    handles[dragging]=touch[0]/preview.getWidth();
+                    handles[dragging+1]=touch[1]/preview.getHeight();
+                }
                 adjusted=true;
                 if(magnifier==null)magnifier=new Magnifier(this);
                 magnifier.show(point[0],point[1]);

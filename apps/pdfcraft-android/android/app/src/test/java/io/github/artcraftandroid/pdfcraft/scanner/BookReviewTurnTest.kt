@@ -5,8 +5,10 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Magnifier
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.ui.ScanLab
 import org.json.JSONObject
@@ -20,23 +22,39 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = Application::class, shadows = [BookReviewTurnTest.NoPopup::class])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BookReviewTurnTest {
-    private fun View.button(description: String): View? {
-        if (isClickable && contentDescription?.toString() == description) return this
+    // Robolectric has no popup Surface for Magnifier. Exercise the real view and touch events.
+    @Implements(Magnifier::class)
+    class NoPopup {
+        @Implementation
+        @Suppress("UNUSED_PARAMETER")
+        fun show(x: Float, y: Float) = Unit
+    }
+
+    private fun View.byDescription(description: String): View? {
+        if (contentDescription?.toString() == description) return this
         if (this is ViewGroup) for (i in 0 until childCount) {
-            getChildAt(i).button(description)?.let { return it }
+            getChildAt(i).byDescription(description)?.let { return it }
         }
         return null
     }
 
     // Keep detection queued so the user can accept immediately after pressing Auto.
-    private fun review(turns: Int, auto: Boolean, enabled: Boolean = true): List<Float> {
+    private fun review(
+        turns: Int,
+        auto: Boolean,
+        enabled: Boolean = true,
+        edgeDrag: Boolean = true,
+        adjust: ((View) -> Unit)? = null,
+    ): List<Float> {
         val lifecycle = Robolectric.buildActivity(Activity::class.java).setup()
         val host = lifecycle.get()
         val prefs = host.getSharedPreferences("app", Context.MODE_PRIVATE)
@@ -45,18 +63,78 @@ class BookReviewTurnTest {
         val queued = mutableListOf<Runnable>()
         var accepted = ""
         try {
-            prefs.edit().putString("scanLab", ScanLab(bookTurnAuto = enabled).encode()).commit()
+            prefs.edit().putString("scanLab", ScanLab(bookTurnAuto = enabled, bookEdgeDrag = edgeDrag).encode()).commit()
             BookReview.show(host, preview, File(host.cacheDir, "unused.jpg"), { queued.add(it) }, { accepted = it }, {})
             val root = requireNotNull(ShadowDialog.getLatestDialog().window).decorView
-            fun click(title: String) = assertTrue(requireNotNull(root.button(title)).performClick())
+            fun click(title: String) = assertTrue(requireNotNull(root.byDescription(title)).performClick())
             repeat(turns) { click(ScanCaption.label(host, "Right").toString()) }
             if (auto) click(host.getString(R.string.scan_caption_auto))
+            if (adjust != null) {
+                val label = host.getString(R.string.scan_caption_book_page_boundaries_drag_a_handle_to_adjust)
+                adjust(requireNotNull(root.byDescription(label)))
+            }
             click(host.getString(R.string.scan_caption_use_both_pages))
             return accepted.split(",").map(String::toFloat)
         } finally {
             prefs.edit().putString("scanLab", previous).commit()
             lifecycle.pause().stop().destroy()
         }
+    }
+
+    private fun View.drag(x: Float, y: Float, toX: Float, toY: Float) {
+        fun send(action: Int, u: Float, v: Float) {
+            val event = MotionEvent.obtain(0, 0, action, u, v, 0)
+            try {
+                assertTrue(onTouchEvent(event))
+            } finally {
+                event.recycle()
+            }
+        }
+        send(MotionEvent.ACTION_DOWN, x, y)
+        send(MotionEvent.ACTION_MOVE, toX, toY)
+        send(MotionEvent.ACTION_UP, toX, toY)
+    }
+
+    @Test
+    fun lowerFoldSlidesAtTheBorderAndStaysSharedEvenWhenTheFingerLeavesThePhoto() {
+        val result = review(0, auto = false) { view ->
+            // The 120 by 160 preview fits at 3x, centred horizontally.
+            view.layout(0, 0, 600, 480)
+            view.drag(300f, 478f, 336f, 490f)
+        }
+        assertEquals(22, result.size)
+        assertEquals(.6f, result[10], .00001f)
+        assertEquals(1f, result[11])
+        assertEquals(result.subList(10, 12), result.subList(20, 22))
+        assertEquals(listOf(.5f, 0f), result.subList(8, 10))
+    }
+
+    @Test
+    fun overlappingTargetsUseTheNearestPointAndCanBeSwitchedOff() {
+        fun drag(enabled: Boolean) = review(0, auto = false, edgeDrag = enabled) { view ->
+            // At 1x the top left handle is also within 100 pixels of the fold.
+            view.layout(0, 0, 240, 160)
+            view.drag(120f, 1f, 132f, 9f)
+        }
+        val nearest = drag(true)
+        assertEquals(listOf(0f, 0f), nearest.subList(6, 8))
+        assertEquals(.6f, nearest[8], .00001f)
+        assertEquals(.05f, nearest[9], .00001f)
+        val first = drag(false)
+        assertEquals(.1f, first[6], .00001f)
+        assertEquals(listOf(.5f, 0f), first.subList(8, 10))
+    }
+
+    @Test
+    fun sidewaysPreviewMapsTheEdgeDragBackToTheSource() {
+        val result = review(1, auto = false) { view ->
+            view.layout(0, 0, 600, 360)
+            // The lower fold now appears halfway down the left side.
+            view.drag(61f, 180f, 48f, 216f)
+        }
+        assertEquals(.6f, result[10], .00001f)
+        assertEquals(1f, result[11])
+        assertEquals(listOf(0f, 1f), result.subList(12, 14))
     }
 
     @Test
@@ -117,6 +195,7 @@ class BookReviewTurnTest {
                 val record = JSONObject(it.readText())
                 assertEquals(3, record.getInt("split_turns"))
                 assertTrue(record.getBoolean("book_turn_auto"))
+                assertTrue(record.getBoolean("book_edge_drag"))
                 assertEquals("halves", record.getString("geometry"))
                 assertEquals(recipe, record.getString("reviewed_spread"))
             }
