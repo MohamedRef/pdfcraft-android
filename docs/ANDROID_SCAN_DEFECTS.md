@@ -75,6 +75,17 @@ glare is clipped light. It works on a copy at most 800 pixels long; its masks ar
   its colour, and skin may reach 1.7 times the paper's luminance (`PHOTO_SKIN_CEILING`). The
   Auto look is not used for this copy: it clips such a thumb to white. What is found is filled on
   the photo, with the photo's own paper.
+- **Sparse print on photos.** Before a clean fill, the optional print guard checks
+  the original working copy. For each candidate pixel, compare the samples on opposite
+  sides horizontally, vertically and along both diagonals. The offset per axis is the
+  shorter side divided by 100, rounded down and limited to 2–7 pixels. Skip centres
+  closer than this to an image edge. Both samples must be inside the same candidate
+  and within 38 luma levels of each other. Count a centre once if it is under 115 and
+  more than 42 levels darker than both samples, or over 155 and more than 42 levels
+  brighter than both. Leave the region alone when at least 12 such centres cover
+  at least 2.5% of it, span at least half its extent on each axis and span at least
+  three offsets on the longer axis of the marks. These are empirical thresholds.
+  A shared region can retain a finger along with the printed content.
 - **Glare.** In the uncorrected page: regions where at least two channels are 250 or more,
   covering at least 0.2 % of the page, whose surroundings 3 to 8 % of the page's width away
   (print left out) are at least 10 % darker than the region's core (the halo of a highlight,

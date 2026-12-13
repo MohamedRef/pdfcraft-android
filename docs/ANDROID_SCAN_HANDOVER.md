@@ -1,5 +1,39 @@
 # Scanner: handover
 
+## Protect sparse lettering during finger removal (2026-12-13)
+
+The photo print guard now checks for light or dark strokes spread across a
+candidate, including prices and labels with too little texture for the old
+check. Each stroke needs two similar flanks inside the same region. See
+[the detection rules](ANDROID_SCAN_DEFECTS.md) for the thresholds.
+Separate fingers can still be removed. If a fingertip and print form one
+region the scanner may keep both. It cannot reconstruct covered text.
+
+The existing **Protect printed graphics when removing fingers** option
+controls this check with the other print checks. The enabled render key
+now uses `finger-print-guard-v2`. Turning protection off keeps the previous
+unguarded recipe. The `finger_removal` diagnostic and kept `page-01.json`
+include `finger_print_guard_version` (2 enabled, 0 disabled). Skipped
+regions count toward `protected_regions`. Book leaf processing is unchanged.
+
+On a Mac, we retested ten DocLayNet pages selected because finger removal
+at 47f72bf had changed them. The new rule left three of them untouched.
+The old and new outputs matched byte for byte on 44 sampled PUCIT
+page-turn frames with fills and on 16 receipt crops with fingers. Another 660 rotated or
+resized versions of the frames and 525 variants of receipt crops also
+matched. These variants reuse the same sources.
+
+In a wider PUCIT check, 9,881 frames had fills. A broader stroke test
+identified 425 frames where the stricter rule could change a decision.
+Rechecking those frames changed one. The rule retained text and a finger
+in the same region. Adjacent frames are correlated. These checks do not
+measure overall finger-removal accuracy or performance on physical phones.
+
+A standalone run of the updated Rust filter on an Android 15 ARM64
+emulator matched the Mac on 24 inputs with protection on and off. SHA-256
+covered the RGB bytes and counts of found, filled, protected and
+over-print regions. The check excludes elapsed time and the app UI.
+
 ## Reduce time and peak allocations in Remove Shadows (2026-12-12)
 
 The print pass reflects the ends of a row once, accumulates the Gaussian
