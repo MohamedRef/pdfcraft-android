@@ -79,10 +79,6 @@ final class Images {
     }
   }
 
-  static boolean isHeifPage(String name) {
-    return name.startsWith("heif-");
-  }
-
   private static Bitmap scanInput(Context context, File file, PageJpeg header) throws IOException {
     return header.read(Integer.MAX_VALUE);
   }
