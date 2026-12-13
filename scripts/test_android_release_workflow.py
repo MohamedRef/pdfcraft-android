@@ -148,6 +148,24 @@ class WorkflowGateTests(unittest.TestCase):
                     continue
                 self.assertRegex(ref, r"^[0-9a-f]{40}$", f"{name}: {action}@{ref}")
 
+    def test_robolectric_sdks_are_saved_only_by_successful_main_tests(self):
+        text = (WORKFLOWS / "android-update.yml").read_text()
+        job = text.split("\n  android-tests:", 1)[1].split("\n  merge-gate:", 1)[0]
+        path = "path: ~/.m2/repository/org/robolectric/android-all-instrumented"
+        self.assertEqual(2, text.count(path))
+        restore, tests = job.split("      - name: Run Android JVM unit tests", 1)
+        self.assertIn("uses: actions/cache/restore@", restore)
+        self.assertIn(path, restore)
+        self.assertIn("hashFiles('apps/pdfcraft-android/android/gradle/libs.versions.toml'", restore)
+        before, save = tests.split("      - name: Save Robolectric SDKs", 1)
+        self.assertIn("testDebugUnitTest", before)
+        self.assertIn("lintDebug", before)
+        self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main' && "
+                      "steps.robolectric.outputs.cache-hit != 'true'\n", save)
+        self.assertIn("uses: actions/cache/save@", save)
+        self.assertIn(path, save)
+        self.assertIn("key: ${{ steps.robolectric.outputs.cache-primary-key }}", save)
+
     def test_signing_key_is_decoded_after_the_cache_restores(self):
         # Only android-update.yml may hold the release key; decode it after the third-party cache action.
         holders = {name for name, text in workflow_texts().items() if "PDFCRAFT_KEYSTORE_BASE64" in text}

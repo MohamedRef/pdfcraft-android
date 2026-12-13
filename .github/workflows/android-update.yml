@@ -178,6 +178,13 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: issue55-android-tests
+      # Robolectric fetches the instrumented Android SDKs at test time, outside Gradle User Home.
+      - name: Restore Robolectric SDKs
+        id: robolectric
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-sdk-v1-${{ runner.os }}-${{ hashFiles('apps/pdfcraft-android/android/gradle/libs.versions.toml', 'apps/pdfcraft-android/android/app/build.gradle.kts') }}
       - name: Run Android JVM unit tests
         working-directory: apps/pdfcraft-android/android
         run: bash "$GITHUB_WORKSPACE/scripts/gradle_with_network_retries.sh" ./gradlew testDebugUnitTest "-Ppdfcraft.abis=arm64-v8a" --no-daemon --stacktrace
@@ -212,6 +219,12 @@ jobs:
           name: screen-pictures
           path: apps/pdfcraft-android/android/app/build/screenshots/
           if-no-files-found: error
+      - name: Save Robolectric SDKs
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.robolectric.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: ${{ steps.robolectric.outputs.cache-primary-key }}
 
   # Branch protection should require this single non-skippable PR status check.
   # A test job may be skipped only when the Changed paths job said this change does not need it
