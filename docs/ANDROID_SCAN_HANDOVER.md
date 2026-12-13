@@ -1,5 +1,51 @@
 # Scanner: handover
 
+## Small cards near the photo boundary (2026-12-13)
+
+A card over a printed page can have a faint edge or too little space for
+a full check along one side. The existing three-sided check still accepts
+the same candidates. For corners scoring at least 0.90 with skew below
+0.15, a second rule allows a weaker perimeter if there is print beyond
+**all four sides**. It uses the number of samples inside the photo.
+A blank side or too little visible background rules out this alternative.
+Both checks share the same corner prediction and the same probes.
+
+This runs under the existing experimental **Look for small colored documents
+in imported photos** switch (`small_sheets`, off by default). It requires
+both the second finder and edge adjustment. An accepted crop still records
+`chosen_view=card` and `inner_sheet=true` in `still_corner_model` and the
+kept page. The live camera, saved crops and model weights are unchanged.
+
+### Import check against ecae205
+
+On an Android 15 ARM64 emulator, the test passed original JPEGs through
+`Images.readPage` and the import branch of `Images.guessCrop`, with
+edge adjustment enabled and fast passes disabled. A hit requires at least
+90% intersection over union with the annotated card. Both builds had the
+experimental switch enabled for these MIDV-2020 printed mock documents.
+
+| Sample | Earlier crop | Updated crop |
+| --- | ---: | ---: |
+| 216 frames from 40 clips set aside for this rule | 189 | 198 |
+| Clips in that group with a hit on every eligible frame | 25 | 28 |
+| 168 frames from 60 development clips | 145 | 156 |
+| Development photos with printed backgrounds | 93 of 94 | 94 of 94 |
+
+The 40 clips include 109 frames seen during earlier experiments and 107
+later frames from the same clips. The later frames went from 94 to 97 hits.
+The nine improvements across the 216 frames came from five clips.
+The ten layouts recur across groups. Frames from a clip are correlated.
+We excluded 36 frames with corners outside the image before scoring.
+All 21 changed outlines were closer to the reference and crossed the hit
+threshold. We visually reviewed each change. The eight coordinates stayed
+the same on 82 digital page controls, and on all 560 inputs with the
+switch off. Unchanged controls can still have incorrect initial crops.
+
+Dense illustrations printed without a gutter can resemble a separate card.
+Thirty of 384 frames still missed the threshold. Review the proposed edges.
+The test covers crop selection, with no physical phone, live camera, UI
+timing or general accuracy claim.
+
 ## Protect sparse lettering during finger removal (2026-12-13)
 
 The photo print guard now checks for light or dark strokes spread across a
