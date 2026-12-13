@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/MohamedRef/pdfcraft-android/releases/latest"><img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="60"></a>
   <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/MohamedRef/pdfcraft-android"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="60"></a>
-  <br><sub>Installed as <b>PdfCraft Custom</b>. Signed with this fork's own key, so upstream or F-Droid builds cannot update it. Settings › About › Check for updates installs new releases after checking each APK.</sub>
+  <br><sub>Installed as <b>PdfCraft Custom</b> and signed with this fork’s own key. For direct installs, use <b>Settings › About › Check for updates</b>. If a store manages your installation, update through that store.</sub>
 </p>
 
 <p align="center">
@@ -67,16 +67,54 @@
 
 ## Reading
 
+Tap the **book icon** to start **Continuous reading**. Text fits the screen, illustrations stay with the text and paragraphs can continue across page breaks. Tap the book again to return to the original PDF.
+
+<table align="center" width="100%">
+<tr>
+<td align="center" width="50%"><img src="docs/images/readme/reading-original.png" alt="Two pages of Morning on the lake. The first ends with photo- and the next starts with graphs." width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/reading-continuous.png" alt="The same lake illustration and caption in a single column, with photographs joined into one word and A quiet crossing below." width="100%"></td>
+</tr>
+<tr>
+<td align="center" width="50%"><sub><b>Original PDF</b><br>One page ends with “photo-” and the next starts with “graphs”.</sub></td>
+<td align="center" width="50%"><sub><b>Continuous reading</b><br>The same sentence shows “photographs” as one word.</sub></td>
+</tr>
+</table>
+
+Tap **T** to adjust text size and spacing. Open the **reading index** to jump to a chapter or page. Scans without a text layer appear as images. [Reading guide and limits](docs/ANDROID_READING.md)
+
+<details>
+<summary>Reading preferences and chapter index</summary>
+
+<table align="center" width="100%">
+<tr>
+<td align="center" width="50%"><img src="docs/images/readme/reading-preferences.png" alt="Reading preferences with text size set to 19 and line spacing to 165%." width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/reading-index.png" alt="The reading index lists Morning on the lake, A quiet crossing and Notes at dusk with their page numbers." width="100%"></td>
+</tr>
+<tr>
+<td align="center" width="50%"><sub>Adjust text size, line spacing and Latin letter spacing.</sub></td>
+<td align="center" width="50%"><sub>Jump to a chapter or choose a page in PDFs without an outline.</sub></td>
+</tr>
+</table>
+
+</details>
+
+<details>
+<summary>Page-by-page reading and Night mode</summary>
+
+Open **View settings** to read one page at a time or switch to Night mode.
+
 <table align="center" width="100%">
 <tr>
 <td align="center" width="50%"><img src="docs/images/readme/reading-mode.png" alt="Reading Mode: the foreword reflowed in large type to the width of the screen" width="100%"></td>
 <td align="center" width="50%"><img src="docs/images/readme/night-mode.png" alt="Night Mode: the Scripts of the World page as light text on black" width="100%"></td>
 </tr>
 <tr>
-<td align="center" width="50%"><sub>Reading Mode: text reflowed to the screen</sub></td>
-<td align="center" width="50%"><sub>Night Mode, from View settings</sub></td>
+<td align="center" width="50%"><sub>Reading mode keeps each page separate.</sub></td>
+<td align="center" width="50%"><sub>Choose Night mode in View settings.</sub></td>
 </tr>
 </table>
+
+</details>
 
 <br>
 
@@ -94,6 +132,8 @@
 </table>
 
 <p align="center"><sub>Contents from the outline or suggested from headings, and bookmarks of your own.</sub></p>
+
+Each tab keeps its own reading position. **On device** shows folder names so you can tell files with the same name apart. You can select individual folders without granting access to all files.
 
 <br>
 
@@ -119,6 +159,8 @@
 
 ## Document scanner
 
+Share pictures from your gallery to **Scan to PDF**, or choose **Scan from photos** from the launcher. When you import several photos, the grid shows each page’s preview and progress.
+
 <table align="center" width="100%">
 <tr>
 <td align="center" width="50%"><img src="docs/images/readme/scanner.gif" alt="A photo of a page on a table, the page found by the scanner, then the straightened page in Original, Pro Scan, Color Boost, Remove Shadows and B&W" width="100%"></td>
@@ -137,6 +179,8 @@
   <br>
   <sub>A photo and its Pro Scan page, made by the app's own scanner code and models, on the device.</sub>
 </p>
+
+For an open book, rotate the photo until the pages sit side by side. Tap **Auto** to find the fold, then drag the guides along the edges to adjust the split.
 
 <br>
 
@@ -170,11 +214,18 @@
 
 ## Right-to-left languages
 
-<p align="center">
-  <img src="docs/images/readme/arabic.gif" alt="The app in Arabic, mirrored right to left: Home, Tools, the Scanner tab, a PDF open and the Draw bar" width="400">
-  <br>
-  <sub>The whole interface mirrors for right-to-left languages: screens, toolbars, menus and the Draw bar. Arabic ships today, fully translated.<br>Hebrew, Persian, Urdu and other right-to-left languages get the same layout as soon as they are translated (<a href="#translating">how to add one</a>).</sub>
-</p>
+Choose **English**, **العربية** or **Español** in **Settings › App › Language**. Arabic paragraphs keep their right-to-left direction in Continuous reading, whichever interface language you choose.
+
+<table align="center" width="100%">
+<tr>
+<td align="center" width="50%"><img src="docs/images/readme/arabic.gif" alt="Home, Tools, Scanner and Draw with the Arabic interface mirrored right to left." width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/reading-arabic.png" alt="A story about a morning on the Nile in Continuous reading, with right-aligned Arabic paragraphs, Arabic numerals and the Latin letters PDF." width="100%"></td>
+</tr>
+<tr>
+<td align="center" width="50%"><sub>The Arabic interface mirrors menus and toolbars.</sub></td>
+<td align="center" width="50%"><sub>Arabic text flows across two PDF pages.</sub></td>
+</tr>
+</table>
 
 <br>
 
@@ -215,7 +266,7 @@ The same work timed on a computer (4-core Linux, release build) with a 331 MB, 8
 |---|---|
 | Open PDFs in place from files and other apps, and save back into the same file; a copy for files shared from chat apps, with Save to Downloads | ✅ |
 | Pens: six pens with stylus pressure and hover, an oval nib that follows the pen's lean, Tip and Steady lines, three favourite pens, lasso, shapes and guides | ✅ |
-| Reading: continuous and single page, Reading Mode, [Continuous reading](docs/ANDROID_READING.md), Night Mode, find, Find and Replace, links, attachments, tabs, Read aloud | ✅ |
+| [Reading](#reading) with original pages or reflowed text, Night mode, Find and Replace, links, attachments, tabs and Read aloud | ✅ |
 | Navigation: Pages, the outline, Suggest headings, bookmarks of your own | ✅ |
 | Comments: highlight, underline, strikethrough, notes, voice comments, text boxes; the Comment List and threads | ✅ |
 | Forms, Fill & Sign, digital signatures with a .p12 / .pfx ID | ✅ |
@@ -225,9 +276,9 @@ The same work timed on a computer (4-core Linux, release build) with a 331 MB, 8
 | Document scanner: live page tracking, trained corner finder, curved-page flattening, finger removal, looks, Markup, page grid, folders, optional sync | ✅ |
 | Tablet layout: three columns, file preview, floating pen case, side panels, resizable columns | ✅ |
 | Diagnostics log of open, render and save timings, exportable from Settings | ✅ |
-| In-app updates that check each APK's SHA-256 and signing certificate | ✅ |
-| A 32-bit ARM (armeabi-v7a) APK | 🚧 |
-| Translations: English, Arabic and Spanish ✅ · other languages ⬜ ([how](#translating)) | ✅ |
+| Direct installs verify the APK’s SHA-256 and signing certificate before updating | ✅ |
+| 32-bit ARM (armeabi-v7a) APK, available for testing on phones with 32-bit Android | 🚧 Experimental |
+| [Interface languages](#right-to-left-languages) · [Add a language](#translating) | ✅ |
 | AI assistant, cloud storage, accounts | 🚫 a local, private app |
 
 <sub>✅ works today · 🚧 in progress · ⬜ not started · 🚫 not planned</sub>
@@ -259,7 +310,7 @@ Build time dependencies:
 
 ## Translating
 
-The app is in English, Arabic and Spanish today, and **new languages are welcome**. All of the text is in [`apps/pdfcraft-android/android/app/src/main/res/values/`](apps/pdfcraft-android/android/app/src/main/res/values/). To add a language:
+**New languages are welcome.** The source strings are in [`apps/pdfcraft-android/android/app/src/main/res/values/`](apps/pdfcraft-android/android/app/src/main/res/values/).
 
 * copy the `strings*.xml` files to a `values-<language>` folder beside it: `values-fr` for French, `values-pt-rBR` for Brazilian Portuguese
 * translate the text between the tags; keep each `name`, the placeholders (`%1$s`, `%2$d`, which you may move) and escapes such as `\'`
