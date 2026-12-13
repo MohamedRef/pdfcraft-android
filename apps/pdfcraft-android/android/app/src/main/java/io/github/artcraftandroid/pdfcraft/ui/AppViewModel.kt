@@ -329,6 +329,25 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             val eng = engine ?: application.engine.await().getOrNull() ?: run { tell(engineProblem ?: text(R.string.msg_engine_not_started)); return@withLock }
             // An older request can become obsolete while waiting for the native engine.
             if (!isCurrentOpenRequest(requestId)) return@withLock
+            if (fromOtherApp && password == null && io.github.artcraftandroid.pdfcraft.engine.canMatchDownloadTab(uri, sender)) {
+                val keys = tabs.sources()
+                val alias = withContext(Dispatchers.IO) {
+                    try {
+                        files.downloadTabFor(uri, keys)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // A stale grant or inaccessible provider must not block the ordinary open.
+                        null
+                    }
+                }
+                if (!isCurrentOpenRequest(requestId)) return@withLock
+                if (alias != null && alias.toString() in tabs.sources()) {
+                    // The target is a Downloads document, so it cannot re-enter this MediaStore path.
+                    open(alias, fromOtherApp = true, sender = sender)
+                    return@withLock
+                }
+            }
             openStartedAt = android.os.SystemClock.elapsedRealtime()
             settings.diagDoc = Diag.nextDocNumber()
             // a number per open, never the file's name (#105): the lines after it are about this file
