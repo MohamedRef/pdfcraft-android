@@ -728,8 +728,11 @@ class DocumentFiles(private val context: Context) {
         }
     }
 
-    /** A copy of [file] under [name] that other apps may read, and its URI. */
+    /** A PDF copy of [file] under [name] that other apps may read, and its URI. */
     fun shareable(file: File, name: String = file.name): Uri = shareableAll(listOf(file to safeName(name))).first()
+
+    /** Non-PDF exports and embedded files keep their actual extension. */
+    fun shareableExport(file: File, name: String): Uri = shareableAll(listOf(file to name)).first()
 
     /**
      * Copies of [files] that other apps may read (a document, pictures of pages), each under its
@@ -739,16 +742,15 @@ class DocumentFiles(private val context: Context) {
      */
     fun shareableAll(files: List<Pair<File, String>>): List<Uri> {
         CacheCleanup.removeOlderThan(shareDir, System.currentTimeMillis() - CacheCleanup.SHARE_KEEP_MS, directoriesOnly = true)
-        val dir = File(shareDir, System.nanoTime().toString())
+        var batch: File? = null
         try {
-            if (!dir.mkdirs()) throw IOException("can't make $dir")
-            return files.map { (file, name) ->
-                val copy = File(dir, name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").ifBlank { file.name })
-                file.copyTo(copy, overwrite = true)
+            val dir = java.nio.file.Files.createTempDirectory(shareDir.toPath(), "batch-").toFile()
+            batch = dir
+            return stageSharedCopies(dir, files).map { copy ->
                 FileProvider.getUriForFile(context, "${context.packageName}.files", copy)
             }
         } catch (e: IOException) {
-            dir.deleteRecursively()
+            batch?.deleteRecursively()
             val full = shareDir.usableSpace < files.sumOf { it.first.length() } + 1024 * 1024
             throw IOException(context.getString(if (full) R.string.files_error_share_no_space else R.string.files_error_share), e)
         }

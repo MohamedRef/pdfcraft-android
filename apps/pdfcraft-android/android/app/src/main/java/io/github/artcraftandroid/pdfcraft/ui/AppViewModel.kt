@@ -51,6 +51,7 @@ import io.github.artcraftandroid.pdfcraft.plural
 import io.github.artcraftandroid.pdfcraft.text
 import io.github.artcraftandroid.pdfcraft.core.MobileException
 import io.github.artcraftandroid.pdfcraft.engine.DocumentFiles
+import io.github.artcraftandroid.pdfcraft.engine.cleanShareName
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 import io.github.artcraftandroid.pdfcraft.engine.Diagnostics
@@ -1790,7 +1791,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 val list = eng.command { attachments(doc.id) }
                 val index = list.indexOfFirst { it.name == name }.takeIf { it >= 0 } ?: return@launch
                 val dir = File(getApplication<Application>().cacheDir, "attachments/${System.nanoTime()}").apply { mkdirs() }
-                val out = File(dir, DocumentFiles.safeName(name).let { if (name.lowercase().endsWith(".pdf")) it else name.replace(Regex("[\\\\/:*?\"<>|]"), "_") })
+                val out = File(dir, name.cleanShareName().ifBlank { "attachment" })
                 eng.command { saveAttachment(doc.id, index.toUInt(), out.absolutePath) }
                 if (out.name.lowercase().endsWith(".pdf")) {
                     open(Uri.fromFile(out))
@@ -1803,7 +1804,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                         return@launch
                     }
                     val uri = try {
-                        withContext(Dispatchers.IO) { files.shareable(out, out.name) }
+                        withContext(Dispatchers.IO) { files.shareableExport(out, out.name) }
                     } finally {
                         // the other app reads the share copy; the extracted file is not needed (#105)
                         withContext(NonCancellable + Dispatchers.IO) { dir.deleteRecursively() }
