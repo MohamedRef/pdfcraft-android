@@ -6,6 +6,11 @@ it builds: the engine crates, assets/ and the vendored crates the engine uses.
 Licensed under the MIT License or the Apache License, Version 2.0, at your option
 (LICENSE-MIT, LICENSE-APACHE).
 
+Spanish Android strings (res/values-es) adapted from durich and the PdfCraft contributors,
+https://github.com/durich/pdfcraft-android/tree/6123b1bd89a0162b25c35bb4bacd2b27f714a10b/apps/pdfcraft-android/android/app/src/main/res/values-es
+Copyright (c) 2026 ArtCraft Team and the PdfCraft contributors. Used under LICENSE-MIT.
+Additional translations and updates by the PdfCraft contributors.
+
 Third-party material
 
 This product bundles third-party material under its own licenses, listed below. The per-file

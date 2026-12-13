@@ -128,9 +128,12 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
         }
     }
 
-    fun setStarred(uri: String, starred: Boolean) {
+    fun setStarred(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow, starred: Boolean) {
         vm.viewModelScope.launch {
-            withContext(Dispatchers.IO) { vm.recents.update(uri) { it.copy(starred = starred) } }
+            withContext(Dispatchers.IO) {
+                val entry = io.github.artcraftandroid.pdfcraft.engine.RecentFile(row.key, row.name, System.currentTimeMillis(), 0, row.size)
+                vm.recents.setStarred(entry, row.starSources, starred)
+            }
             vm.refreshRecents()
         }
     }
@@ -319,10 +322,19 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
         }
     }
 
-    fun openReadingMode(doc: OpenDocument) {
+    fun openReadingMode(doc: OpenDocument, flow: Boolean = false) {
         if (doc.info.preparing) { vm.tell(text(R.string.document_preparing)); return }
         if (doc.controller.tool != ViewerTool.None) vm.leaveTool(doc)
+        doc.selection.clear()
+        doc.reader.resumeAfterSearch = false
+        doc.reader.flow = flow
+        doc.pendingSpot = null
         readingMode = true
+    }
+
+    fun closeReadingMode(doc: OpenDocument) {
+        if (doc.viewer.viewW > 0f) doc.pendingPage = null
+        readingMode = false
     }
 
     /** A tool tried in Reading Mode, for the dialog that says it needs another view. */

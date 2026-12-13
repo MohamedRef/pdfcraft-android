@@ -1,0 +1,155 @@
+package io.github.artcraftandroid.pdfcraft.ui.viewer
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/** Immutable page coordinates (points, origin at the top left) used only for reading. */
+internal data class ReadBox(val x: Float, val y: Float, val end: Float, val bottom: Float) {
+    val height get() = bottom - y
+    val width get() = end - x
+    fun union(b: ReadBox) = ReadBox(min(x, b.x), min(y, b.y), max(end, b.end), max(bottom, b.bottom))
+    fun overlap(b: ReadBox) = (min(end, b.end) - max(x, b.x)).coerceAtLeast(0f) *
+        (min(bottom, b.bottom) - max(y, b.y)).coerceAtLeast(0f)
+    fun clip(w: Float, h: Float) = ReadBox(max(x, 0f), max(y, 0f), min(end, w), min(bottom, h))
+        .takeIf { it.width > 0 && it.height > 0 && it.width.isFinite() && it.height.isFinite() }
+}
+
+internal data class ReadPart(
+    val box: ReadBox,
+    val text: String = "",
+    val bold: Boolean = false,
+    val italic: Boolean = false,
+    val heading: Boolean = false,
+) {
+    val figure get() = text.isEmpty()
+}
+
+internal data class ReadPage(val width: Float, val height: Float, val parts: List<ReadPart>)
+
+/** Cap one figure at one megapixel and all figures on one page at two megapixels. */
+internal fun readerFigureBudget(count: Int): Int = minOf(1_048_576, 2_097_152 / max(1, count))
+
+private val digits = Regex("""\p{Nd}+""")
+private val listStart = Regex("""^(?:[•‣▪◦–—-]|\(?\p{Nd}+[.)]|[A-Za-z]\d+)\s""")
+private val spaces = Regex("""[\p{Zs}\t\u000B\u000C]+""")
+
+// PDF producers often use tabs, narrow non-breaking spaces and padding to place words.
+// Normalize within a prose run only. Column boundaries are identified before this step.
+internal fun readingText(text: String): String = text.replace(spaces, " ").trim()
+
+internal fun readingRtl(text: String): Boolean {
+    for (c in text) when (c.directionality) {
+        CharDirectionality.LEFT_TO_RIGHT -> return false
+        CharDirectionality.RIGHT_TO_LEFT, CharDirectionality.RIGHT_TO_LEFT_ARABIC -> return true
+        else -> Unit
+    }
+    return false
+}
+
+private fun connect(a: String, b: String): String {
+    if (a.endsWith('\u00ad') || (a.endsWith('-') && a.getOrNull(a.lastIndex - 1)?.isLowerCase() == true &&
+            b.firstOrNull()?.isLowerCase() == true)) return a.dropLast(1) + b
+    fun compact(c: Char) = c in '\u3400'..'\u9fff' || c in '\u3040'..'\u30ff'
+    return if (compact(a.last()) && compact(b.first())) a + b else "$a $b"
+}
+
+/** Do not suppress a line on its wording alone: it must recur on the same edge of a neighbour. */
+private fun ReadPage.margin(p: ReadPart): String? {
+    if (p.figure || p.heading || p.text.length > 120) return null
+    val edge = when {
+        p.box.bottom <= height * .10f -> "top"
+        p.box.y >= height * .90f -> "bottom"
+        else -> return null
+    }
+    val words = p.text.lowercase().replace(spaces, " ").trim()
+    // Numbered section titles often sit on exactly the same baseline as a running header.
+    // Generalise counters only for page labels or a bare number.
+    val counter = digits.matches(words) || listOf("page ", "صفحة ", "الصفحة ", "página ").any { words.startsWith(it) }
+    return edge + if (counter) words.replace(digits, "#") else words
+}
+
+/**
+ * Look for a persistent gutter near the centre. Full-width material separates independent
+ * groups of columns. Only reorder a band if the columns actually overlap vertically.
+ */
+private fun columns(page: ReadPage, content: List<ReadPart>): List<List<ReadPart>> {
+    val lines = content.sortedBy { it.box.y }
+    if (lines.size < 4) return listOf(lines)
+    val gutter = (6..14).map { page.width * it / 20f }.maxBy { mid ->
+        val a = lines.count { it.box.end <= mid }
+        val b = lines.count { it.box.x >= mid }
+        2 * min(a, b) - (lines.size - a - b)
+    }
+    val pad = page.width * .012f
+    val groups = mutableListOf<List<ReadPart>>()
+    val band = mutableListOf<ReadPart>()
+    fun flush() {
+        if (band.isEmpty()) return
+        val (left, right) = band.partition { it.box.end <= gutter }
+        if (left.isNotEmpty() && right.isNotEmpty() &&
+            left.first().box.y < right.maxOf { it.box.bottom } && right.first().box.y < left.maxOf { it.box.bottom }) {
+            val rtl = band.count { readingRtl(it.text) } > band.count { !it.figure } / 2
+            groups.add(if (rtl) right else left)
+            groups.add(if (rtl) left else right)
+        } else groups.add(band.toList())
+        band.clear()
+    }
+    for (line in lines) {
+        if (line.box.end <= gutter - pad || line.box.x >= gutter + pad) band.add(line)
+        else {
+            flush()
+            groups.add(listOf(line))
+        }
+    }
+    flush()
+    // No actual column split: allow ordinary full-width lines to wrap into paragraphs.
+    return if (groups.flatten() == lines) listOf(lines) else groups
+}
+
+internal fun ReadPage.paragraphs(before: ReadPage?, after: ReadPage?, flow: Boolean): List<ReadPart> {
+    val repeat = if (flow) listOfNotNull(before, after).flatMap { neighbour ->
+        neighbour.parts.mapNotNull { neighbour.margin(it) }
+    }.toSet() else emptySet()
+    val visible = parts.filterNot { margin(it) in repeat }.ifEmpty { parts }
+    val out = mutableListOf<ReadPart>()
+    for (group in columns(this, visible)) {
+        var last: ReadPart? = null
+        for (line in group) {
+            val p = last
+            val gap = if (p == null) 0f else line.box.y - p.box.bottom
+            val join = p != null && !p.figure && !line.figure && !p.heading && !line.heading &&
+                p.bold == line.bold && p.italic == line.italic && !listStart.containsMatchIn(line.text) &&
+                gap in (-.35f * line.box.height)..(.95f * line.box.height) &&
+                abs(p.box.height - line.box.height) < .35f * line.box.height &&
+                line.box.end > p.box.x && line.box.x < p.box.end
+            if (join) {
+                val prev = out.last()
+                out[out.lastIndex] = prev.copy(text = connect(prev.text, line.text), box = prev.box.union(line.box))
+            } else out.add(line)
+            last = line
+        }
+    }
+    return out
+}
+
+/** A one-paragraph middle page cannot be both consumed by its predecessor and own its successor. */
+private fun continues(a: List<ReadPart>, b: List<ReadPart>, firstPage: Boolean): Boolean {
+    if ((!firstPage && a.size == 1) || a.isEmpty() || b.isEmpty()) return false
+    val last = a.last()
+    val first = b.first()
+    return !last.figure && !first.figure && !last.heading && !first.heading &&
+        last.bold == first.bold && last.italic == first.italic &&
+        !listStart.containsMatchIn(first.text) && !listStart.containsMatchIn(last.text) &&
+        last.text.last() !in ".!?؟…。！：:؛" && !first.text.first().isUpperCase()
+}
+
+internal fun bridgePages(page: Int, previous: List<ReadPart>, current: List<ReadPart>, next: List<ReadPart>): List<ReadPart> {
+    val start = if (continues(previous, current, page == 1)) 1 else 0
+    val result = current.drop(start).toMutableList()
+    if (continues(current, next, page == 0)) {
+        val tail = result.last()
+        result[result.lastIndex] = tail.copy(text = connect(tail.text, next.first().text))
+    }
+    return result
+}

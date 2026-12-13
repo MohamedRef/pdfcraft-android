@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_lab_gallery_picker">Fotos abre la galería de fotos en lugar del administrador de archivos</string>
+</resources>

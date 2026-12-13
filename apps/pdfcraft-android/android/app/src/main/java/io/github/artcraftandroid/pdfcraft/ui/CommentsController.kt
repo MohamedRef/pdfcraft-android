@@ -648,37 +648,4 @@ class CommentsController internal constructor(private val vm: AppViewModel) {
             selectedFill = doc.comments.firstOrNull { it.page == c.page && it.index == c.index }
         }
     }
-
-    /**
-     * Page [page]'s text reflowed into paragraphs from its text layer: lines are joined until one
-     * ends a sentence well short of the line width, or a heading-like short line stands alone.
-     */
-    suspend fun reflowParagraphs(doc: OpenDocument, page: Int): List<io.github.artcraftandroid.pdfcraft.ui.viewer.Paragraph> {
-        val eng = vm.engine ?: return emptyList()
-        val text = runCatching { eng.command { pagePlainText(doc.id, page.toUInt()) } }.getOrDefault("")
-        val lines = text.lines().map { it.trim() }
-        if (lines.none { it.isNotEmpty() }) return emptyList()
-        val longest = lines.maxOf { it.length }.coerceAtLeast(1)
-        val out = mutableListOf<io.github.artcraftandroid.pdfcraft.ui.viewer.Paragraph>()
-        val current = StringBuilder()
-        fun flush() {
-            if (current.isNotBlank()) {
-                out += io.github.artcraftandroid.pdfcraft.ui.viewer.Paragraph(page, out.size + 1, current.toString().trim(), floatArrayOf(0f, 0f, 0f, 0f), "", 12f, false, false, null)
-            }
-            current.clear()
-        }
-        for (line in lines) {
-            if (line.isEmpty()) {
-                flush()
-                continue
-            }
-            // a hyphen at a line's end joins the word across it
-            if (current.endsWith("-")) current.setLength(current.length - 1) else if (current.isNotEmpty()) current.append(' ')
-            current.append(line)
-            val short = line.length < longest * 0.6
-            if (short && (line.last() in ".!?:" || line.length < longest * 0.35)) flush()
-        }
-        flush()
-        return out
-    }
 }

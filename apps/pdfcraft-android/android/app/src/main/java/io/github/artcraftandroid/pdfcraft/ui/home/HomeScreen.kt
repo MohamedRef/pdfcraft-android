@@ -101,6 +101,8 @@ data class FileRow(
     val date: Long,
     val size: Long,
     val starred: Boolean,
+    /** Only for changing a star. File actions always use key. */
+    val starSources: Set<String> = emptySet(),
     val open: () -> Unit,
 )
 
@@ -379,8 +381,9 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
                         }
                     }
                 } else {
-                    items(rows, key = { it.key }) { r -> FileListRow(vm, r, recent = tab == 0) }
+                    items(rows, key = { it.key }) { r -> FileListRow(vm, r, recent = tab == 0, showFolder = tab == 2) }
                 }
+                if (tab == 2 && rows.isEmpty() && !vm.home.scanning) item { DeviceAccessOption(vm) }
                 if (tab == 2 && vm.home.localFiles.size > 10) {
                     item {
                         Text(stringResource(R.string.home_other_files), color = c.accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().clickable { vm.home.homeTab = HomeTab.Files; vm.home.filesShowLocal = true }.padding(16.dp))
@@ -523,7 +526,7 @@ internal fun thumbSide(cellPx: Float): Int = (((cellPx * 1.5f).toInt() + 63) / 6
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-fun FileListRow(vm: AppViewModel, r: FileRow, recent: Boolean = false) {
+fun FileListRow(vm: AppViewModel, r: FileRow, recent: Boolean = false, showFolder: Boolean = false) {
     val c = pdfColors
     val selecting = vm.home.selectedFiles.isNotEmpty()
     val ticked = r.key in vm.home.selectedFiles
@@ -548,10 +551,12 @@ fun FileListRow(vm: AppViewModel, r: FileRow, recent: Boolean = false) {
             }
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // where it is, then type, date and size: "PDF  •  Yesterday  •  2.3 MB"
-                Icon(LucideIcons.Smartphone, stringResource(R.string.home_stored_on, r.location), tint = c.textTertiary, modifier = Modifier.size(14.dp))
+                val folder = r.location.takeIf { showFolder && it.isNotBlank() && !it.startsWith("/") }
+                Icon(if (folder == null) LucideIcons.Smartphone else LucideIcons.Folder,
+                    stringResource(R.string.home_stored_on, r.location), tint = c.textTertiary, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(listOfNotNull("PDF", whenLabel(r.date), r.size.takeIf { it > 0 }?.let { formatSize(it) }).joinToString("  •  "), color = c.textTertiary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(listOfNotNull(folder ?: "PDF", whenLabel(r.date), r.size.takeIf { it > 0 }?.let { formatSize(it) }).joinToString("  •  "),
+                    color = c.textTertiary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (selecting) {
@@ -643,7 +648,7 @@ fun FileSheet(vm: AppViewModel, r: FileRow, recent: Boolean, onDismiss: () -> Un
             SheetRow(LucideIcons.Share2, stringResource(R.string.common_share), { act { vm.home.shareFile(r) } })
             SheetRow(LucideIcons.Printer, stringResource(R.string.home_print), { act { vm.home.printFile(r) } })
             SheetRow(LucideIcons.ExternalLink, stringResource(R.string.home_open_with), { act { vm.home.openWith(r) } })
-            SheetRow(LucideIcons.Star, stringResource(if (r.starred) R.string.home_unstar else R.string.home_star), { act { vm.settings.setStarred(r.key, !r.starred) } })
+            SheetRow(LucideIcons.Star, stringResource(if (r.starred) R.string.home_unstar else R.string.home_star), { act { vm.settings.setStarred(r, !r.starred) } })
             if (vm.study.libraryData.item(r.key) == null) SheetRow(LucideIcons.LibraryBig, stringResource(R.string.library_add_to), { act { vm.study.addToLibrary(r.key, r.name) } })
             SheetRow(LucideIcons.Pencil, stringResource(R.string.common_rename), { renaming = true })
             SheetRow(LucideIcons.CopyPlus, stringResource(R.string.home_duplicate), { act { vm.home.duplicateFile(r) } })
@@ -766,4 +771,17 @@ internal fun ContinueStudying(vm: AppViewModel) {
         }
     }
     categoryFor?.let { d -> CategorySheet(vm, d.uri, d.name, "card_row") { categoryFor = null } }
+}
+
+/** An optional route to the existing system setting. Folder grants remain the primary action. */
+@Composable
+internal fun DeviceAccessOption(vm: AppViewModel) {
+    val access = io.github.artcraftandroid.pdfcraft.engine.AllFilesAccess
+    if (!access.offered || vm.settings.allFilesAccess) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val c = pdfColors
+    Column(Modifier.fillMaxWidth().clickable { access.openSettings(context) }.padding(horizontal = 28.dp, vertical = 12.dp)) {
+        Text(stringResource(R.string.reader_files), color = c.accent, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        Text(stringResource(R.string.reader_access), color = c.textSecondary, fontSize = 13.sp)
+    }
 }

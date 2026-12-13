@@ -125,7 +125,7 @@ private fun Info(vm: AppViewModel, row: FileRow, recent: io.github.artcraftandro
             PaneAction(
                 LucideIcons.Star, stringResource(if (row.starred) R.string.home_unstar else R.string.home_star), Modifier.weight(1f),
                 tint = if (row.starred) Color(0xFFF5B800) else null,
-            ) { vm.settings.setStarred(row.key, !row.starred) }
+            ) { vm.settings.setStarred(row, !row.starred) }
             PaneAction(LucideIcons.Printer, stringResource(R.string.home_print), Modifier.weight(1f)) { vm.home.printFile(row) }
             PaneAction(LucideIcons.EllipsisVertical, stringResource(R.string.home_more_options_for, row.name), Modifier.weight(1f)) {
                 // Remove from recent only for a file that is in Recent (an On device file can be shown here too)

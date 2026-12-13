@@ -173,10 +173,11 @@ fun AppViewModel.prepareGroupedText(doc: OpenDocument, at: PagePoint) {
         val refused = refusedGroups(r)
         val prepared = r.optInt("prepared_groups")
         editEvent(doc, "text_prepare", "prepared" to prepared, "refused" to refused.size)
-        editor.paragraphs.remove(at.page)
+        doc.editParagraphs.remove(at.page)
         viewModelScope.launch {
             editor.loadParagraphs(doc, at.page)
-            val hit = editor.paragraphs[at.page].orEmpty().firstOrNull { p -> at.x in (p.box[0] - 4)..(p.box[2] + 4) && at.y in (p.box[1] - 4)..(p.box[3] + 4) }
+            if (document !== doc) return@launch
+            val hit = doc.editParagraphs[at.page].orEmpty().firstOrNull { p -> at.x in (p.box[0] - 4)..(p.box[2] + 4) && at.y in (p.box[1] - 4)..(p.box[3] + 4) }
             if (hit != null) editor.editSelection = hit
             when {
                 refused.isNotEmpty() -> tell(appText(R.string.edit_grouped_refused, refused.joinToString("; ")))

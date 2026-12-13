@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_markup">Marcas</string>
+    <string name="scan_markup_text">Texto</string>
+    <string name="scan_markup_size_small">Pequeño</string>
+    <string name="scan_markup_size_medium">Mediano</string>
+    <string name="scan_markup_size_large">Grande</string>
+    <string name="scan_markup_hint">Un dedo dibuja o borra. Dos dedos mueven y hacen zoom.</string>
+    <string name="scan_markup_text_hint">Toca la página para agregar texto. Toca un texto para moverlo, cambiarlo o eliminarlo.</string>
+    <string name="scan_markup_add_text">Agregar texto</string>
+    <string name="scan_markup_edit_text">Editar texto</string>
+    <string name="scan_markup_delete_text">Eliminar texto</string>
+    <string name="scan_markup_more_colours">Más colores</string>
+    <string name="scan_markup_dropper">Elegir un color de la página</string>
+    <string name="scan_markup_dropper_hint">Toca la página y muévete hasta el color que quieras. Levanta el dedo para tomarlo.</string>
+    <string name="scan_markup_fill_paper">Papel alrededor</string>
+    <string name="scan_markup_fill_colour">Color</string>
+    <string name="scan_markup_fill_edge">Seguir los bordes</string>
+    <string name="scan_markup_stamp_own">Tus propias palabras…</string>
+    <string name="scan_markup_stamp_change">Cambiar sello</string>
+    <string name="scan_markup_stamp_delete">Eliminar sello</string>
+    <string name="scan_markup_remove_any_hint">Frota sobre cualquiera de tus marcas para quitarla: bolígrafos, formas, texto, sellos o borrados.</string>
+</resources>

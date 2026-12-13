@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_markup_fill_patch">Continuar líneas y patrones</string>
+    <string name="scan_lab_markup_patch">Borrador de marcas: ofrecer Continuar líneas y patrones</string>
+</resources>

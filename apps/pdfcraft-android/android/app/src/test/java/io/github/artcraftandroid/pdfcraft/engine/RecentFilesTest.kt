@@ -21,10 +21,10 @@ class RecentFilesTest {
     @Test fun openingAgainKeepsTheStarReadingModeAndPlace() {
         val r = recents()
         r.touch(entry("a"))
-        r.update("a") { it.copy(starred = true, reading = true, lastX = 10f, lastY = 20f, lastZoom = 2f, layout = "two", panel = "closed:bookmarks") }
+        r.update("a") { it.copy(starred = true, reading = true, flowReading = true, lastX = 10f, lastY = 20f, lastZoom = 2f, layout = "two", panel = "closed:bookmarks") }
         r.touch(entry("a", opened = 9))
         val a = r.list().single()
-        assertTrue(a.starred && a.reading)
+        assertTrue(a.starred && a.reading && a.flowReading)
         assertEquals(listOf(10f, 20f, 2f), listOf(a.lastX, a.lastY, a.lastZoom))
         assertEquals("two", a.layout)
         assertEquals("closed:bookmarks", a.panel) // the tablet's side panel as it was left (#659)
@@ -53,5 +53,24 @@ class RecentFilesTest {
         assertTrue(RecentFiles(File(dir, "bad.json")).list().isEmpty())
         File(dir, "mixed.json").writeText("""[{"name":"x"},{"uri":"content://ok","name":"ok.pdf"},7]""")
         assertEquals(listOf("content://ok"), RecentFiles(File(dir, "mixed.json")).list().map { it.uri })
+    }
+
+    @Test fun aDeviceFileCanBeStarredBeforeItIsOpened() {
+        val r = recents()
+        val file = entry("device").copy(pages = 0)
+        r.setStarred(file, emptySet(), true)
+        assertEquals(listOf(file.copy(starred = true)), r.list())
+        r.touch(entry("device", 2))
+        assertEquals(listOf(entry("device", 2).copy(starred = true)), r.list())
+    }
+
+    @Test fun removingAStarViaAnAliasPreservesTheOriginalReadingPosition() {
+        val r = recents()
+        val chat = entry("chat").copy(lastPage = 2, starred = true)
+        val other = entry("other").copy(starred = true)
+        r.touch(chat)
+        r.touch(other)
+        r.setStarred(entry("device"), setOf("chat"), false)
+        assertEquals(listOf(other, chat.copy(starred = false)), r.list())
     }
 }

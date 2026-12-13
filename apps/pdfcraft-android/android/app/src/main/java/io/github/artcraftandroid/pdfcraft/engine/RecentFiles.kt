@@ -26,6 +26,7 @@ data class RecentFile(
     val layout: String? = null,
     /** The tablet's side panel as it was left, open or folded and on which tab (#659); null: never set. */
     val panel: String? = null,
+    val flowReading: Boolean = false,
 )
 
 /**
@@ -41,6 +42,7 @@ class RecentFiles(private val file: File) {
         val old = read().firstOrNull { it.uri == entry.uri }
         val merged = entry.copy(
             starred = old?.starred ?: entry.starred, reading = old?.reading ?: entry.reading,
+            flowReading = old?.flowReading ?: entry.flowReading,
             lastX = old?.lastX ?: entry.lastX, lastY = old?.lastY ?: entry.lastY, lastZoom = old?.lastZoom ?: entry.lastZoom,
             layout = old?.layout ?: entry.layout, panel = old?.panel ?: entry.panel,
         )
@@ -49,6 +51,18 @@ class RecentFiles(private val file: File) {
 
     fun update(uri: String, f: (RecentFile) -> RecentFile) = synchronized(lock) {
         write(read().map { if (it.uri == uri) f(it) else it })
+    }
+
+    /** A device row may not have been opened, or may show a star from a different address. */
+    fun setStarred(entry: RecentFile, sources: Set<String>, starred: Boolean) = synchronized(lock) {
+        val rows = read()
+        if (starred && rows.none { it.uri == entry.uri }) {
+            write(listOf(entry.copy(starred = true)) + rows)
+        } else {
+            write(rows.map { row ->
+                if (row.uri == entry.uri || (!starred && row.uri in sources)) row.copy(starred = starred) else row
+            })
+        }
     }
 
     fun remove(uris: Set<String>) = synchronized(lock) { write(read().filter { it.uri !in uris }) }
@@ -69,7 +83,7 @@ class RecentFiles(private val file: File) {
                     size = o.optLong("size"),
                     lastPage = o.optInt("lastPage"),
                     starred = o.optBoolean("starred"),
-                    reading = o.optBoolean("reading"),
+                    reading = o.optBoolean("reading"), flowReading = o.optBoolean("flowReading"),
                     lastX = o.optDouble("lastX", -1.0).toFloat(),
                     lastY = o.optDouble("lastY", -1.0).toFloat(),
                     lastZoom = o.optDouble("lastZoom", 1.0).toFloat(),
@@ -85,7 +99,7 @@ class RecentFiles(private val file: File) {
         for (r in list.take(MAX)) {
             a.put(
                 JSONObject().put("uri", r.uri).put("name", r.name).put("opened", r.opened).put("pages", r.pages)
-                    .put("size", r.size).put("lastPage", r.lastPage).put("starred", r.starred).put("reading", r.reading)
+                    .put("size", r.size).put("lastPage", r.lastPage).put("starred", r.starred).put("reading", r.reading).put("flowReading", r.flowReading)
                     .put("lastX", r.lastX.toDouble()).put("lastY", r.lastY.toDouble()).put("lastZoom", r.lastZoom.toDouble())
                     .apply { r.layout?.let { put("layout", it) }; r.panel?.let { put("panel", it) } },
             )

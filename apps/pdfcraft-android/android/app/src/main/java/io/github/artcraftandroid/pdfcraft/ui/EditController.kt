@@ -30,20 +30,13 @@ class EditController internal constructor(private val vm: AppViewModel) {
 
     var editMode by mutableStateOf(io.github.artcraftandroid.pdfcraft.ui.viewer.EditMode.Select)
 
-    /** Each page's paragraphs (0-based page), read when Edit PDF shows the page. */
-    val paragraphs = androidx.compose.runtime.mutableStateMapOf<Int, List<io.github.artcraftandroid.pdfcraft.ui.viewer.Paragraph>>()
-    private var paragraphsGen = -1L
-
     /** The paragraph tapped once (outlined), and the one open in the editor. */
     var editSelection by mutableStateOf<io.github.artcraftandroid.pdfcraft.ui.viewer.Paragraph?>(null)
     var editing by mutableStateOf<io.github.artcraftandroid.pdfcraft.ui.viewer.Paragraph?>(null)
 
     suspend fun loadParagraphs(doc: OpenDocument, page: Int) {
         val eng = vm.engine ?: return
-        if (paragraphsGen != doc.info.generation.toLong()) {
-            paragraphs.clear()
-            paragraphsGen = doc.info.generation.toLong()
-        }
+        val paragraphs = doc.editParagraphs
         if (paragraphs.containsKey(page)) return
         val r = runCatching { eng.tool("text_paragraphs", mapOf("doc" to doc.id, "page" to page + 1)) }.getOrNull() ?: return
         val arr = r.optJSONArray("paragraphs") ?: return
@@ -59,6 +52,7 @@ class EditController internal constructor(private val vm: AppViewModel) {
                 color = o.optString("color").takeIf { it.startsWith("#") },
             )
         }
+        if (doc.editParagraphs !== paragraphs || vm.document !== doc) return
         editSelection?.takeIf { it.page == page }?.let { sel -> editSelection = paragraphs[page]?.firstOrNull { it.number == sel.number } }
         editing?.takeIf { it.page == page }?.let { sel -> editing = paragraphs[page]?.firstOrNull { it.number == sel.number } }
     }
@@ -84,7 +78,7 @@ class EditController internal constructor(private val vm: AppViewModel) {
             addImageAt(doc, at)
             return
         }
-        val hit = paragraphs[at.page].orEmpty().firstOrNull { p -> at.x in (p.box[0] - 4)..(p.box[2] + 4) && at.y in (p.box[1] - 4)..(p.box[3] + 4) }
+        val hit = doc.editParagraphs[at.page].orEmpty().firstOrNull { p -> at.x in (p.box[0] - 4)..(p.box[2] + 4) && at.y in (p.box[1] - 4)..(p.box[3] + 4) }
         editSelection = hit
         if (hit == null) selectImageAt(doc, at)
     }

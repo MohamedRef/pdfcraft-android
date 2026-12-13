@@ -282,7 +282,11 @@ fun ViewSettingsSheet(vm: AppViewModel, doc: OpenDocument) {
         SheetRow(LucideIcons.BookOpenText, stringResource(R.string.sheet_reading_mode), {
             ctl.sheet = ViewerSheet.None
             vm.settings.openReadingMode(doc)
-        }, checked = vm.settings.readingMode)
+        }, checked = vm.settings.readingMode && !doc.reader.flow)
+        SheetRow(LucideIcons.BookOpen, stringResource(R.string.reader_flow), {
+            ctl.sheet = ViewerSheet.None
+            vm.settings.openReadingMode(doc, flow = true)
+        }, checked = vm.settings.readingMode && doc.reader.flow)
         GroupDivider()
         SheetRow(LucideIcons.Moon, stringResource(R.string.sheet_night_mode), { vm.settings.setNightMode(doc, !ctl.nightMode); ctl.sheet = ViewerSheet.None }) {
             PdfSwitch(ctl.nightMode, { vm.settings.setNightMode(doc, it); ctl.sheet = ViewerSheet.None })

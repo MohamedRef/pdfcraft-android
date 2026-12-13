@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_from_photos">Escanear desde fotos</string>
+    <string name="shortcut_scan_photos">Escanear fotos</string>
+    <string name="toolbar_label_scan_photos">Desde fotos</string>
+    <string name="scan_share_label">Escanear a PDF</string>
+    <string name="scan_shared_none">Ninguno de los archivos compartidos es una imagen que PdfCraft pueda leer. No se conservó nada.</string>
+    <string name="scan_shared_first">Solo se agregaron las primeras %1$d imágenes.</string>
+</resources>

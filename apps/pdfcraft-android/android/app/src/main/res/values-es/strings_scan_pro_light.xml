@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_lab_pro_scan_fills">Pro Scan conserva los rellenos grises impresos</string>
+    <string name="scan_lab_pro_scan_glare">Pro Scan elimina el reflejo del flash</string>
+</resources>

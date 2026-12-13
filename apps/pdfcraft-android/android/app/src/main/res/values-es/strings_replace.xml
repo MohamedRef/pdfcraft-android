@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="viewer_replace">Reemplazar</string>
+    <string name="viewer_replace_with">Reemplazar con</string>
+    <string name="viewer_replace_page">Esta página</string>
+    <string name="viewer_replace_all">Reemplazar todo</string>
+    <string name="viewer_replaced">Reemplazados: %1$d</string>
+    <string name="viewer_replaced_skipped">Reemplazados: %1$d; no se pudieron cambiar: %2$d</string>
+    <string name="viewer_replace_nothing">No se reemplazó nada: ninguna coincidencia aquí se puede editar</string>
+</resources>

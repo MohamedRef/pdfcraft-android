@@ -22,6 +22,7 @@ import io.github.artcraftandroid.pdfcraft.ui.viewer.ReadAloud
 import io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerTool
 import io.github.artcraftandroid.pdfcraft.engine.DocumentFiles
 import io.github.artcraftandroid.pdfcraft.engine.RecentFile
+import io.github.artcraftandroid.pdfcraft.ui.home.FileRow
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 
@@ -116,6 +117,8 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     var hasFileAccess by mutableStateOf(io.github.artcraftandroid.pdfcraft.engine.LocalFiles.hasAccess(app))
         internal set
     private var lastScan = 0L
+    private var scanNumber = 0
+    private var listedWithBroadAccess = io.github.artcraftandroid.pdfcraft.engine.AllFilesAccess.granted()
 
     /** The app's version, as the About page shows it. */
     val appVersion: String = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"
@@ -124,12 +127,17 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     fun scanLocal(force: Boolean = false) {
         hasFileAccess = io.github.artcraftandroid.pdfcraft.engine.LocalFiles.hasAccess(app)
         val now = System.currentTimeMillis()
-        if (!force && now - lastScan < 30_000 && localFiles.isNotEmpty()) return
+        if (!force && now - lastScan in 0L until 30_000L) return
         lastScan = now
+        val scan = ++scanNumber
         vm.viewModelScope.launch {
             scanning = true
-            localFiles = withContext(Dispatchers.IO) { io.github.artcraftandroid.pdfcraft.engine.LocalFiles.scan(app) }
-            scanning = false
+            try {
+                val files = withContext(Dispatchers.IO) { io.github.artcraftandroid.pdfcraft.engine.LocalFiles.scan(app) }
+                if (scan == scanNumber) localFiles = files
+            } finally {
+                if (scan == scanNumber) scanning = false
+            }
         }
     }
 
@@ -164,7 +172,14 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     fun onResumed() {
         val had = hasFileAccess
         hasFileAccess = io.github.artcraftandroid.pdfcraft.engine.LocalFiles.hasAccess(app)
-        if (hasFileAccess && !had) scanLocal(force = true)
+        val broad = io.github.artcraftandroid.pdfcraft.engine.AllFilesAccess.granted()
+        if (listedWithBroadAccess != broad || hasFileAccess != had) {
+            listedWithBroadAccess = broad
+            localFiles = emptyList()
+            scanLocal(force = true)
+        } else if (lastScan != 0L && vm.document == null) {
+            scanLocal()
+        }
         vm.refreshRecents()
         vm.study.refreshStudy()
         vm.study.refreshLibrary()
@@ -201,13 +216,13 @@ class HomeController internal constructor(private val vm: AppViewModel) {
         if (starSort == 1) l.sortedBy { it.name.lowercase() } else l.sortedByDescending { it.date }
     }
 
-    fun localRows(): List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow> {
-        // a file opened from another app is known by a different address than the scan's path,
-        // so stars are matched by the file itself (name and size)
-        val stars = vm.recentList.filter { it.starred }.flatMap { listOf(it.uri, sameFile(it.name, it.size)) }.toSet()
+    fun localRows(): List<FileRow> {
+        val stars = DeviceStars(vm.recentList, recentPlaces)
+        if (stars.needsNames) for (file in localFiles) stars.count(file.uri.toString(), file.name, file.size)
         return localFiles.map { f ->
             val key = f.uri.toString()
-            io.github.artcraftandroid.pdfcraft.ui.home.FileRow(key, f.name, f.path ?: key, f.folder, f.modified, f.size, key in stars || sameFile(f.name, f.size) in stars) { vm.open(f.uri) }
+            val via = stars.sources(key, f.path, f.name, f.size)
+            FileRow(key, f.name, f.path ?: key, f.folder, f.modified, f.size, via.isNotEmpty(), via) { vm.open(f.uri) }
         }
     }
 
@@ -455,8 +470,51 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     }
 }
 
-/** A file as Search and stars match it across addresses: its name and size. */
-private fun sameFile(name: String, size: Long) = "$name|$size"
+/**
+ * A document opened in another app may have only a temporary address. Match a
+ * star by URI or shared path first. Use a name and known size only for a single
+ * unresolved Recent entry and a single device row. Never open files to compare
+ * them or use this guess to merge, rename or delete documents.
+ */
+internal class DeviceStars(recent: List<RecentFile>, places: Map<String, Pair<String?, String>>) {
+    private val exact = HashSet<String>()
+    private val paths = HashMap<String, MutableSet<String>>()
+    private val fallback = HashMap<Pair<String, Long>, String>()
+    private val counts = HashMap<Pair<String, Long>, Int>()
+    private val seen = HashSet<String>()
+
+    init {
+        val named = recent.groupingBy { it.name to it.size }.eachCount()
+        for (entry in recent) {
+            if (!entry.starred) continue
+            exact.add(entry.uri)
+            val path = places[entry.uri]?.first
+            if (path != null && path.startsWith("/storage/")) {
+                paths.getOrPut(path) { mutableSetOf() }.add(entry.uri)
+            } else if (entry.size > 0 && entry.uri.startsWith("content://") && named[entry.name to entry.size] == 1) {
+                fallback[entry.name to entry.size] = entry.uri
+            }
+        }
+    }
+
+    val needsNames: Boolean get() = fallback.isNotEmpty()
+
+    fun count(uri: String, name: String, size: Long) {
+        if (uri in exact) seen.add(uri)
+        val key = name to size
+        if (key in fallback) counts[key] = (counts[key] ?: 0) + 1
+    }
+
+    fun sources(uri: String, path: String?, name: String, size: Long): Set<String> {
+        val samePath = paths[path].orEmpty()
+        if (uri in exact) return samePath + uri
+        if (samePath.isNotEmpty()) return samePath
+        if (fallback.isEmpty()) return emptySet()
+        val key = name to size
+        val source = fallback[key] ?: return emptySet()
+        return if (counts[key] == 1 && source !in seen) setOf(source) else emptySet()
+    }
+}
 
 /**
  * [rows] without the ones PdfCraft can no longer open ([unreachable]) when a row it can open has
@@ -472,11 +530,24 @@ internal fun eachFileOnce(rows: List<io.github.artcraftandroid.pdfcraft.ui.home.
 
 /**
  * The [rows] (the device's files, then Recent's) whose names contain [query], each file once: the
- * same address, or the same name and size, is listed once, and [eachFileOnce] applies (#712).
+ * same address or resolved file is listed once, and [eachFileOnce] applies (#712).
  */
 internal fun filesMatching(rows: List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow>, query: String, unreachable: Set<String>): List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow> {
     val q = query.trim().lowercase()
-    return eachFileOnce(rows.filter { q in it.name.lowercase() }, unreachable).distinctBy { it.key }.distinctBy { sameFile(it.name, it.size) }
+    val matching = eachFileOnce(rows.filter { q in it.name.lowercase() }, unreachable).distinctBy { it.key }
+    // The system Downloads picker may know a primary Download entry only by a MediaStore
+    // number (#712). Keep that fallback narrow: cloud documents and other folders can be
+    // unrelated files with exactly the same name and length.
+    val downloads = matching.filter {
+        it.key.startsWith("content://com.android.externalstorage.documents/") &&
+            it.key.substringAfterLast("/document/").startsWith("primary%3ADownload%2F", ignoreCase = true)
+    }.groupBy { it.name to it.size }
+    return matching.distinctBy { row ->
+        val alias = if (row.key.startsWith("content://com.android.providers.downloads.documents/document/msf%3A") &&
+            row.thumbPath == null) downloads[row.name to row.size]?.singleOrNull() else null
+        val file = alias ?: row
+        file.thumbPath?.takeIf { it.startsWith("/storage/") } ?: file.key
+    }
 }
 
 /**

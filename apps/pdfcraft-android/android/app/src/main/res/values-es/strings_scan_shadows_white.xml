@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_lab_shadows_soft_white">Quitar sombras suaviza los blancos en las zonas iluminadas</string>
+    <string name="scan_lab_shadows_speckles">Quitar sombras reduce las motas de color en zonas oscuras (experimental)</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_lab_grid_move">En la cuadrícula, vuelve a mantener pulsada la página seleccionada para arrastrarla</string>
+    <string name="scan_grid_page_moved">Se movió la página a la posición %1$d</string>
+    <string name="scan_lab_grid_remake">Regenerar las imágenes antiguas al abrir la cuadrícula del documento</string>
+</resources>
