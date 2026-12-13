@@ -74,24 +74,43 @@ fn route_name(route: pdfcraft_scan::page::PageRoute) -> String {
 pub struct BookLeafPixels {
     pub rgb: Vec<u8>,
     pub fingers_filled: u32,
+    pub protected_regions: u32,
 }
 
 /// Fingers holding the book taken out of a leaf already cut and straightened.
 #[uniffi::export]
-pub fn scan_book_finish_rgb(rgb: Vec<u8>, width: u32, height: u32) -> Result<BookLeafPixels, MobileError> {
+pub fn scan_book_finish_rgb(rgb: Vec<u8>, width: u32, height: u32, protect_print: bool) -> Result<BookLeafPixels, MobileError> {
     let pixels = u64::from(width) * u64::from(height);
     if pixels == 0 || pixels > pdfcraft_scan::MAX_PHOTO_PIXELS || pixels * 3 != rgb.len() as u64 {
         return Err(MobileError::Command("invalid book leaf size".into()));
     }
     let mut leaf = pdfcraft_scan::Rgb { width, height, data: rgb };
-    let filled = pdfcraft_scan::defects::remove_fingers(&mut leaf).filled;
-    Ok(BookLeafPixels { rgb: leaf.data, fingers_filled: filled })
+    let result = pdfcraft_scan::defects::remove_book_fingers(&mut leaf, protect_print);
+    Ok(BookLeafPixels { rgb: leaf.data, fingers_filled: result.filled, protected_regions: result.protected })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use pdfcraft_scan::page::PageRoute;
+
+    #[test]
+    fn book_ink_guard_reports_retained_regions_and_rejects_bad_lengths() {
+        let mut data = vec![208; 400 * 400 * 3];
+        for y in 0..62 {
+            for x in (132..136).chain(144..148) {
+                let i = (y * 400 + x) * 3;
+                data[i..i + 3].copy_from_slice(&[183, 117, 127]);
+            }
+        }
+        let guarded = scan_book_finish_rgb(data.clone(), 400, 400, true).unwrap();
+        assert_eq!((guarded.fingers_filled, guarded.protected_regions), (0, 1));
+        assert_eq!(guarded.rgb, data);
+        let previous = scan_book_finish_rgb(data.clone(), 400, 400, false).unwrap();
+        assert_eq!((previous.fingers_filled, previous.protected_regions), (1, 0));
+        assert_ne!(previous.rgb, data);
+        assert!(scan_book_finish_rgb(data, 400, 401, true).is_err());
+    }
 
     #[test]
     fn the_page_grid_refuses_bad_input_and_names_its_steps() {

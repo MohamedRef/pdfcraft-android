@@ -854,6 +854,64 @@ pub fn remove_fingers(page: &mut Rgb) -> FingerFill {
     remove_fingers_where(page, false, |_, _, _, _| true)
 }
 
+/// Book leaves are filled before the photo looks. The closing step that joins
+/// a fingertip to its nail can also join neighbouring red letters. Check the
+/// original colours in this region before filling it. Keep other fingers eligible.
+pub fn remove_book_fingers(page: &mut Rgb, protect_print: bool) -> FingerFill {
+    if !protect_print {
+        return remove_fingers(page);
+    }
+    let mut protected = 0;
+    let mut result = remove_fingers_where(page, true, |region, _, work, paper_luma| {
+        let keep = region.fills_clean() && work.is_some_and(|w| book_ink(w, region, paper_luma));
+        protected += u32::from(keep);
+        !keep
+    });
+    result.protected = protected;
+    result
+}
+
+/// Look for two separated warm strokes crossing each of several scan lines.
+/// Their flanks must look like similar, lighter paper. A single warm band, or
+/// a dark letter beside a finger, is not enough. Ink need not touch black text.
+fn book_ink(work: &Work, region: &Region, paper_luma: f32) -> bool {
+    let (w, h) = (work.w, work.h);
+    let radius = (w.min(h) / 90).clamp(3, 8);
+    for (horizontal, step, bound, lines) in [(true, 1, w, h), (false, w, h, w)] {
+        // Only the first and last mark per line matter. At most WORK_SIDE pairs.
+        let mut span = vec![(usize::MAX, 0usize); lines];
+        let mut marks = 0;
+        for &i in &region.pixels {
+            let (pos, line) = if horizontal { (i % w, i / w) } else { (i / w, i % w) };
+            if pos < radius || pos + radius >= bound {
+                continue;
+            }
+            let red = chroma(work.rgb[i]).1;
+            if red < 7.0 {
+                continue;
+            }
+            let (a, b) = (work.rgb[i - radius * step], work.rgb[i + radius * step]);
+            let (left, right) = (luma(a), luma(b));
+            let flank_red = chroma(a).1.max(chroma(b).1);
+            if left.min(right) >= 0.65 * paper_luma
+                && (left - right).abs() <= 32.0
+                && luma(work.rgb[i]) + 20.0 <= left.min(right)
+                && flank_red <= 6.0
+                && red >= flank_red + 7.0
+            {
+                marks += 1;
+                let (first, last) = &mut span[line];
+                *first = (*first).min(pos);
+                *last = (*last).max(pos);
+            }
+        }
+        if marks >= 12 && span.iter().filter(|&&(a, b)| b.saturating_sub(a) >= 2 * radius).count() >= 3 {
+            return true;
+        }
+    }
+    false
+}
+
 /// Fingers on a straightened photo whose light has not been evened out yet (#842): the Pro Scan
 /// master and the new scanner's other looks fill fingers before their look. [`find`]'s rules are
 /// measured on a page whose light the Auto look evened out and whose paper it drew white, where
@@ -1308,12 +1366,12 @@ fn visible_print_in_mask(region: &Region, work: &Work, paper_luma: f32) -> bool 
 fn remove_fingers_where(
     page: &mut Rgb,
     needs_work: bool,
-    allowed: impl Fn(&Region, &Defects, Option<&Work>, f32) -> bool,
+    mut allowed: impl FnMut(&Region, &Defects, Option<&Work>, f32) -> bool,
 ) -> FingerFill {
     let clock = std::time::Instant::now();
     let ms = |clock: std::time::Instant| u32::try_from(clock.elapsed().as_millis()).unwrap_or(u32::MAX);
     let Some(found) = find(page, None) else { return FingerFill { ms: ms(clock), ..FingerFill::default() } };
-    let work = needs_work.then(|| Work::new(page)).flatten();
+    let work = (needs_work && !found.fingers.is_empty()).then(|| Work::new(page)).flatten();
     let paper_luma = work.as_ref().filter(|_| !found.fingers.is_empty()).map(|w| luma(paper(w)).max(1.0)).unwrap_or(1.0);
     let eligible: Vec<Region> = found.fingers.iter().filter(|r| allowed(r, &found, work.as_ref(), paper_luma)).cloned().collect();
     let filtered = Defects { work_width: found.work_width, work_height: found.work_height, fingers: eligible, glare: Vec::new(), stains: Vec::new() };
@@ -1390,5 +1448,57 @@ mod print_guard_tests {
             pair[1] = [100.0, 75.0, 60.0];
         }
         assert!(looks_printed(&work, &tip));
+    }
+}
+
+#[cfg(test)]
+mod book_ink_tests {
+    use super::*;
+
+    fn page(across: bool, solid: bool, second: bool) -> Rgb {
+        let mut data = vec![208; 400 * 400 * 3];
+        for y in 0..62 {
+            for x in 0..400 {
+                let ink = (132..136).contains(&x) || (144..148).contains(&x);
+                let finger = (solid && (132..148).contains(&x)) || (second && (255..289).contains(&x));
+                let i = if across { x * 400 + y } else { y * 400 + x };
+                if finger || ink {
+                    data[i * 3..i * 3 + 3].copy_from_slice(if finger { &[190, 135, 113] } else { &[183, 117, 127] });
+                }
+            }
+        }
+        Rgb { width: 400, height: 400, data }
+    }
+
+    #[test]
+    fn paired_red_marks_survive_at_either_edge_only_with_protection() {
+        for across in [false, true] {
+            let original = page(across, false, false);
+            let mut before = original.clone();
+            let mut off = original.clone();
+            let mut on = original.clone();
+            assert_eq!(remove_fingers(&mut before).filled, 1);
+            assert_ne!(before.data, original.data);
+            assert_eq!(remove_book_fingers(&mut off, false).filled, 1);
+            assert_eq!(off.data, before.data);
+            let result = remove_book_fingers(&mut on, true);
+            assert_eq!((result.found, result.filled, result.protected), (1, 0, 1));
+            assert_eq!(on.data, original.data);
+        }
+    }
+
+    #[test]
+    fn solid_finger_is_still_filled_and_separate_print_can_survive() {
+        let mut solid = page(false, true, false);
+        let mut before = solid.clone();
+        assert_eq!(remove_fingers(&mut before).filled, 1);
+        let result = remove_book_fingers(&mut solid, true);
+        assert_eq!((result.filled, result.protected), (1, 0));
+        assert_eq!(solid.data, before.data);
+        let mut mixed = page(false, false, true);
+        let result = remove_book_fingers(&mut mixed, true);
+        assert_eq!((result.found, result.filled, result.protected), (2, 1, 1));
+        assert_eq!(&mixed.data[132 * 3..133 * 3], &[183, 117, 127]);
+        assert_ne!(&mixed.data[270 * 3..271 * 3], &[190, 135, 113]);
     }
 }

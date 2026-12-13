@@ -1,5 +1,49 @@
 # Scanner: handover
 
+## Preserving red marks at Book page edges (2026-12-13)
+
+When Book mode removes a finger from a straightened page, a cluster of
+red strokes at the edge can resemble a fingertip. A check on the original
+colours now looks for separated warm strokes with lighter paper on both
+sides. It leaves that region alone. Other regions on the same page can
+still be filled. A finger touching the strokes may remain visible. A
+single mark can still be missed. Retake a photo if a finger covers text.
+
+In **Scanner testing → Looks**, turn off **Protect printed graphics when
+removing fingers** to restore the previous Book fill. Turning off removal
+itself still leaves the page unchanged. The existing protection switch
+defaults to on. The Book decision uses the pixels before the page look.
+The ordinary photo filters do not use this extra check. The `book_leaf`
+diagnostic and the kept page record include `finger_print_guard`,
+`protected_regions` and `fingers_filled`.
+
+Local checks on the Mac reproduced a lost red notebook annotation and
+preserved it with protection on. With the rule fixed, the Book step was
+also run directly on these inputs.
+
+| Inputs | Tested | Previously filled | Changed |
+| --- | ---: | ---: | ---: |
+| Additional full document photos | 1,315 | 24 | 1 |
+| Edge crops from the same set | 919 | 94 | 26 |
+| Sampled original frames from 37 videos | 9,881 | 1,622 | 0 |
+
+The changed full photo retained a heading. Its source also appears among
+the 26 changed crops. The crops deliberately placed existing red marks at
+the boundary. All 26 retained printed details on inspection. On 24 the
+output matched the input exactly. Two still had separate fills. Successive
+video frames are related and can show the same page. The identical video
+outputs establish stability only on those samples. These counts do not
+estimate everyday accuracy or performance on a physical phone.
+
+A local Android 15 ARM64 emulator ran the Book finishing step through
+the app on 183 inputs with a previous fill, including all 28 changed
+cases above and in development. The sample contains both full photos
+and crops. Ten larger album photos were excluded as a group. Each output
+matched the reference pixels and counts from the Mac in both modes.
+The kept page metadata recorded both decisions for the notebook case
+using a placeholder file. The check did not cover live camera capture,
+a physical phone or a finger obscuring a signature.
+
 ## Adjusting Book guides at the photo edge (2026-12-13)
 
 A guide endpoint can sit at exactly the width or height of a photo.
