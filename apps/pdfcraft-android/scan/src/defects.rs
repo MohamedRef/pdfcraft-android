@@ -1338,24 +1338,22 @@ mod print_guard_tests {
     }
 
     #[test]
-    fn sparse_light_and_dark_print_are_protected_but_a_local_highlight_is_not() {
+    fn sparse_light_and_dark_strokes_must_span_both_axes() {
         let tip = patch(25, 20);
+        let wide = [3, 7, 11, 15];
+        let narrow = [4, 7, 10, 13];
         for ink in [60.0, 224.0] {
-            let mut work = Work { w: 100, h: 100, rgb: vec![[192.0, 144.0, 110.0]; 10_000] };
-            // Sixteen isolated strokes stay below the dense texture threshold.
-            for y in [3, 7, 11, 15] {
-                for x in [3, 7, 11, 15] {
-                    work.rgb[y * 100 + x] = [ink; 3];
+            // All grids have 16 isolated marks with both flanks inside the region.
+            // A span of 12 pixels covers half of either axis. A span of 9 falls short.
+            for (xs, ys, expected) in [(wide, wide, true), (wide, narrow, false), (narrow, wide, false), (narrow, narrow, false)] {
+                let mut work = Work { w: 100, h: 100, rgb: vec![[192.0, 144.0, 110.0]; 10_000] };
+                for y in ys {
+                    for x in xs {
+                        work.rgb[y * 100 + x] = [ink; 3];
+                    }
                 }
+                assert_eq!(looks_printed(&work, &tip), expected, "ink={ink}, xs={xs:?}, ys={ys:?}");
             }
-            assert!(looks_printed(&work, &tip));
-            work.rgb.fill([192.0, 144.0, 110.0]);
-            for y in [5, 8, 11, 14] {
-                for x in [4, 7, 10, 13] {
-                    work.rgb[y * 100 + x] = [ink; 3];
-                }
-            }
-            assert!(!looks_printed(&work, &tip));
         }
     }
 
