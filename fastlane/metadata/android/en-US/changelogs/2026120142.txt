@@ -1,0 +1,5 @@
+Tap the book icon for Continuous reading. Spanish is now available.
+Share photos with Scan to PDF. One page opens in Enhance or Crop. Batches show live previews and keep their progress when the screen is recreated.
+In Book mode, rotate a sideways photo and tap Auto. Review the split before saving.
+Fixes cover reading across tabs, form calculations, reopening saved downloads and files hidden by a backup folder on another drive.
+Finger removal protects more red lettering near page edges.
