@@ -137,16 +137,19 @@ final class CaptureScenes {
       for (Bitmap leaf : leaves) leaf.recycle();
       throw exceeded;
     }
-    if (fields.length == 22) {
-      String[] fallback = Arrays.copyOf(fields, 4);
-      List<Bitmap> fallbackLeaves = split(source, String.join(",", fallback));
+    // BookReview stores the split in source coordinates. The fifth field is the turn
+    // of each finished leaf, unlike the legacy recipe's pre-split clockwise flag.
+    List<Bitmap> fallbackLeaves = split(source, String.join(",", Arrays.copyOf(fields, 4)));
+    try {
       int turns = Math.floorMod(Math.round(Float.parseFloat(fields[4])), 4);
       for (int i = 0; i < fallbackLeaves.size(); i++) {
         fallbackLeaves.set(i, Images.orientPage(fallbackLeaves.get(i), turns));
       }
       return fallbackLeaves;
+    } catch (RuntimeException | OutOfMemoryError failed) {
+      for (Bitmap leaf : fallbackLeaves) leaf.recycle();
+      throw failed;
     }
-    return split(source, recipe);
   }
 
   private static List<Bitmap> splitUpright(Bitmap source, float[] q) {

@@ -1,5 +1,41 @@
 # Scanner: handover
 
+## Book review rotation when no spread is found (2026-12-13)
+
+Book review records the binding in source coordinates. Turning the
+preview rotates the picture and the split guides together. When detection
+returned no pair, the six-field automatic recipe went through the older
+pre-split clockwise flag. One turn changed which part of the source
+belonged to each page. Two or three turns had no effect.
+
+The automatic fallback now splits the source first and turns each leaf
+as in the normal rendering path. The legacy clockwise flag still applies
+before splitting. The fallback also releases its pages if a turn fails.
+This preserves the existing review controls and page order. Detection,
+the binding estimate, ScanLab settings and diagnostic fields are unchanged.
+
+`BookFallbackTest` covers all four orientations and the older flag with a
+small generated spread below the detector's minimum dimensions.
+
+A local Android 15 ARM64 emulator test used 100 Book100 photographs
+resized to 600 × 450 and a clockwise copy of each. The detector returned
+no pair in 7 original and 94 rotated inputs from 96 source photographs.
+For each of these cases the test generated four recipes with BookReview,
+rendered both pages through the app and compared all pixels against the
+source split with the specified turn applied to each output.
+
+| Comparison | Before | After |
+| --- | ---: | ---: |
+| No turn | 101/101 | 101/101 |
+| One, two or three quarter turns | 0/303 | 303/303 |
+
+Both settings of the legacy flag retained the same page hashes in 202
+comparisons. With a detected spread, the output sizes and SHA-256 hashes
+of 64 rendered pages also matched across four photographs, four rotations
+and two automatic recipe formats. These are correlated replay cases.
+The checks cover page orientation and compatibility. They do not measure
+binding accuracy or exercise a physical phone or live camera.
+
 ## Preserving untouched crop corners (2026-12-13)
 
 In Batch Edit, pressing Next on Crop could move a saved corner by one
