@@ -96,27 +96,27 @@ fn clipped(q: Quad, w: f64, h: f64) -> bool {
 // An aligned card has no tilt to distinguish it from an inset figure.
 // Require stronger corner and edge scores and visible strokes just outside it.
 fn supported_on_print(photo: &Photo, q: Quad, e: super::Evidence) -> bool {
-    e.peak >= 0.83
-        && (0.055..0.34).contains(&e.area)
-        && e.margin >= 0.01
-        && e.skew < 0.31
-        && e.mean >= 0.66
-        && e.least >= 0.50
-        && print_beyond(photo, q)
+    let ordinary = e.peak >= 0.83 && (0.055..0.34).contains(&e.area) && e.margin >= 0.01 && e.skew < 0.31 && e.mean >= 0.66 && e.least >= 0.50;
+    // Print beside the card can weaken its measured contrast. Only reconsider a
+    // weaker edge with more confident corners, less skew and print on all sides.
+    let clear_corners = e.peak >= 0.90 && (0.055..0.40).contains(&e.area) && e.margin >= 0.01 && e.skew < 0.15 && e.mean >= 0.50 && e.least >= 0.30;
+    (ordinary || clear_corners) && print_beyond(photo, q, ordinary, clear_corners)
 }
 
 // A document on printed text cuts through the text lines. Illustrations tend
 // to have a quiet gutter, even when the rest of the page is densely printed.
-fn print_beyond(photo: &Photo, q: Quad) -> bool {
+fn print_beyond(photo: &Photo, q: Quad, ordinary: bool, clear_corners: bool) -> bool {
     let (w, h) = (photo.width as usize, photo.height as usize);
     let rgb = photo.rgb.as_chunks::<3>().0;
     let mut busy = 0;
+    let mut covered = true;
+    let (mut strokes, mut possible) = (0_usize, 0_usize);
     for i in 0..4 {
         let [x, y] = q.0[i];
         let [a, b] = q.0[(i + 1) % 4];
         let (dx, dy) = (a - x, b - y);
         let len = dx.hypot(dy).max(1.);
-        let mut hits = 0;
+        let (mut hits, mut seen) = (0_usize, 0_usize);
         // Probe 32 normals away from the corners. Leave two pixels for
         // the border itself and look for a stroke with two transitions.
         for j in 0..32 {
@@ -130,6 +130,7 @@ fn print_beyond(photo: &Photo, q: Quad) -> bool {
                 if u < 0 || v < 0 || u as usize >= w || v as usize >= h {
                     break;
                 }
+                seen += 1;
                 let [r, g, b] = rgb[v as usize * w + u as usize];
                 let light = u16::from(r) + u16::from(g) + u16::from(b);
                 if previous.is_some_and(|p| light.abs_diff(p) > 45) {
@@ -140,8 +141,16 @@ fn print_beyond(photo: &Photo, q: Quad) -> bool {
             hits += usize::from(count >= 2);
         }
         busy += usize::from(hits >= 10);
+        // A full normal contributes ten samples. Near the frame, use only the
+        // part inside the photo. Require two strokes and one per eight full
+        // normals on every side. A blank gutter still rules out this fallback.
+        covered &= hits >= 2 && 80 * hits >= seen;
+        strokes += hits;
+        possible += seen;
     }
-    busy >= 3
+    // Require at least 80 full normals' worth of samples out of 128, with
+    // one stroke per three full normals overall. The original path is unchanged.
+    (ordinary && busy >= 3) || (clear_corners && covered && strokes * 30 >= possible && possible >= 800)
 }
 
 fn supported(q: Quad, e: super::Evidence, area: f64) -> bool {
@@ -336,5 +345,59 @@ mod tests {
         photo.rgb[28 * 200 * 3..40 * 200 * 3].fill(165);
         photo.rgb[21 * 200 * 3..23 * 200 * 3].fill(45);
         assert!(!supported_on_print(&photo, q, e));
+    }
+
+    #[test]
+    fn weak_contrast_needs_confident_corners_and_nearby_print_on_every_side() {
+        let mut photo = Photo { width: 200, height: 160, rgb: vec![165; 200 * 160 * 3] };
+        let q = Quad([[50., 40.], [150., 40.], [150., 120.], [50., 120.]]);
+        let e = super::super::Evidence { area: 0.25, margin: 0.25, peak: 0.93, mean: 0.55, least: 0.42, skew: 0.05 };
+        for y in 40..120 {
+            for x in [44, 156] {
+                let i = (y * 200 + x) * 3;
+                photo.rgb[i..i + 3].fill(45);
+            }
+        }
+        let stripe = |photo: &mut Photo, y: usize| photo.rgb[(y * 200 + 50) * 3..(y * 200 + 150) * 3].fill(45);
+        stripe(&mut photo, 34);
+        assert!(!supported_on_print(&photo, q, e));
+        stripe(&mut photo, 126);
+        assert!(supported_on_print(&photo, q, e));
+        assert!(!supported_on_print(&photo, q, super::super::Evidence { peak: 0.89, ..e }));
+        assert!(!supported_on_print(&photo, q, super::super::Evidence { skew: 0.16, ..e }));
+        assert!(!supported_on_print(&photo, q, super::super::Evidence { least: 0.29, ..e }));
+    }
+
+    #[test]
+    fn only_visible_samples_count_near_the_frame() {
+        // Each full-length probe reads ten pixels. At x = 8.5 only six
+        // fit on the left. Translate the card and all the strokes together.
+        let test = |left: usize, left_hits: usize, top_hits: usize| {
+            let mut photo = Photo { width: 200, height: 160, rgb: vec![165; 200 * 160 * 3] };
+            let x = left as f64 + 0.5;
+            let q = Quad([[x, 40.5], [x + 152., 40.5], [x + 152., 116.5], [x, 116.5]]);
+            let mut mark = |x: usize, y: usize| {
+                let at = (y * 200 + x) * 3;
+                photo.rgb[at..at + 3].fill(45);
+            };
+            // The long sides have a probe every four pixels, the short sides every two.
+            for j in 0..12 {
+                mark(left + 157, 46 + j * 2);
+                mark(left + 140 - j * 4, 121);
+            }
+            for j in 0..top_hits {
+                mark(left + 12 + j * 4, 35);
+            }
+            for j in 0..left_hits {
+                mark(left - 5, 110 - j * 2);
+            }
+            print_beyond(&photo, q, false, true)
+        };
+        // 40 strokes suffice for 1,152 visible samples, but not for 1,280.
+        assert!(test(8, 4, 12));
+        assert!(!test(24, 4, 12));
+        // Keep the same total but move two more strokes off the short side.
+        assert!(!test(8, 2, 14));
+        assert!(test(24, 4, 15));
     }
 }
