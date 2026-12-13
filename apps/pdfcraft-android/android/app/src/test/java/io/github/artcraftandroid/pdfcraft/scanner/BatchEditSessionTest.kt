@@ -105,4 +105,26 @@ class BatchEditSessionTest {
         assertEquals(0, CropView.swipeStep(-60f, 0f, density))
         assertEquals(0, CropView.swipeStep(-200f, 180f, density))
     }
+
+    @Test
+    fun confirmingTheSameCropKeepsTheStoredCoordinatesAtEveryOrientation() {
+        val app = RuntimeEnvironment.getApplication()
+        val photo = android.graphics.Bitmap.createBitmap(120, 160, android.graphics.Bitmap.Config.ARGB_8888)
+        val corners = "0.043650795,0.056213018,0.9111111,0.033136096,0.9539682,0.9426035,0.08650794,0.9656805"
+        val stored = Images.corners(corners)
+        for (turns in 0..3) {
+            val view = CropView(app, photo, EditorSurface.remap(stored, turns))
+            view.setPadding(39, 39, 39, 39)
+            view.layout(0, 0, 1028, 1700)
+            val kept = EditorSurface.confirmedCorners(corners, turns, turns, view, 1260, 1690)
+            assertEquals(corners, Images.encode(kept))
+
+            view.q[0] += 0.01f
+            val edited = EditorSurface.confirmedCorners(corners, turns, turns, view, 1260, 1690)
+            val manual = if (turns % 2 == 0) view.reviewedCorners(1260, 1690) else view.reviewedCorners(1690, 1260)
+            assertEquals(Images.encode(EditorSurface.remap(manual, 4 - turns)), Images.encode(edited))
+            org.junit.Assert.assertNotEquals(corners, Images.encode(edited))
+        }
+        photo.recycle()
+    }
 }

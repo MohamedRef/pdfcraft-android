@@ -1035,20 +1035,26 @@ final class EditorSurface {
     boolean curved = page.curvedCrop;
     page.curvedCrop = draftCurve;
     page.lookOptions = draftLookOptions;
-    boolean quarterTurn = (cropTurns & 1) != 0;
-    float[] selected = cropper.q;
-    // Keep the integer source corners when accepting an untouched HEIF import.
-    boolean unchangedHeif = Images.isHeifPage(page.file) && cropTurns == page.turns
-        && java.util.Arrays.equals(selected, remap(Images.corners(page.corners), cropTurns));
-    if (!unchangedHeif && !CaptureScenes.preserveSource(page.corners) && !CertificateBounds.isCertificate(page.corners))
-      selected = cropper.reviewedCorners(quarterTurn ? cropWorking.displayHeight : cropWorking.displayWidth,
-                                        quarterTurn ? cropWorking.displayWidth : cropWorking.displayHeight);
-    page.corners = CaptureScenes.editedCrop(page.corners, remap(selected, 4 - cropTurns));
+    float[] selected = confirmedCorners(corners, turns, cropTurns, cropper, cropWorking.displayWidth, cropWorking.displayHeight);
+    page.corners = CaptureScenes.editedCrop(corners, selected);
     page.turns = cropTurns % 4;
     boolean moved = !Objects.equals(corners, page.corners) || turns != page.turns
         || options != page.lookOptions || curved != page.curvedCrop;
     if (!batchEdit || moved) storeEdit();
     remember();
+  }
+
+  /** Confirming an untouched crop must not round the same corners down to the pixel grid again. */
+  static float[] confirmedCorners(String previous, int turns, int cropTurns, CropView cropper, int width, int height) {
+    float[] stored = Images.corners(previous);
+    if (cropTurns == turns && Arrays.equals(cropper.q, remap(stored, cropTurns))) return stored;
+
+    float[] selected = cropper.q;
+    if (!CaptureScenes.preserveSource(previous) && !CertificateBounds.isCertificate(previous)) {
+      boolean quarterTurn = (cropTurns & 1) != 0;
+      selected = cropper.reviewedCorners(quarterTurn ? height : width, quarterTurn ? width : height);
+    }
+    return remap(selected, 4 - cropTurns);
   }
 
   /** Batch Edit (#824): keep this page's crop and open page [n] on Crop. */

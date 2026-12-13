@@ -1,5 +1,34 @@
 # Scanner: handover
 
+## Preserving untouched crop corners (2026-12-13)
+
+In Batch Edit, pressing Next on Crop could move a saved corner by one
+source pixel. The preview transform and integer conversion in
+`CropView.reviewedCorners` ran even when the user left the handles alone.
+
+`EditorSurface.confirmedCorners` now returns the original coordinates when
+the rotation and all displayed corners still match the saved selection.
+It compares in display orientation to avoid a lossy inverse rotation.
+Actual edits and rotations retain the existing conversion rules.
+`CaptureScenes.editedCrop` still handles review and certificate markers.
+This fixes confirmation of an existing crop without changing detection,
+ScanLab settings or the diagnostic format.
+
+`BatchEditSessionTest` covers confirming and moving a corner at each of
+the four orientations. A separate local Android 15 ARM64 emulator run
+used the JPEG dimensions and saved import corners of 384 frames from 100
+MIDV-2020 videos and 94 stills. It exercised the crop geometry in a
+1028 × 1700 view with a placeholder bitmap. Before the fix, 446 of 478
+upright selections and 1,775 of 1,912 selections across four orientations
+shifted by about one pixel. After the fix all coordinates matched exactly.
+Output hashes matched the previous implementation for 1,912 simulated
+inward edits and 1,912 quarter turns.
+
+In a separate Arabic UI run with three generated pages, the saved corners
+and processing settings stayed unchanged after Next, page navigation and
+returning to the grid. These checks cover confirmation only. Detection
+accuracy, fresh HEIF imports and physical phone behavior were not tested.
+
 ## Markup colour picker gradients (2026-12-13)
 
 The hue bar and the brightness gradient depend on the size of the control.
