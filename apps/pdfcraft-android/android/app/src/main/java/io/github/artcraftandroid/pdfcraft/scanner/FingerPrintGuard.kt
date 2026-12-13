@@ -18,6 +18,7 @@ internal class FingerPrintGuard(private val context: Context?) {
         if (proScan && (preview || minOf(width, height) < 600)) return
         Diag.event(DiagArea.Scan, "finger_removal", "width" to width, "height" to height,
             "pro_scan" to proScan, "finger_print_guard" to lab.fingerPrintGuard,
+            "finger_print_guard_version" to version(lab),
             "found" to result.found.toInt(), "filled" to result.filled.toInt(),
             "protected_regions" to result.protectedRegions.toInt(), "over_print" to result.overPrint.toInt(),
             "ms" to result.ms.toLong())
@@ -37,12 +38,16 @@ internal class FingerPrintGuard(private val context: Context?) {
     }
 
     companion object {
-        fun recipe(lab: ScanLab) = if (lab.fingerPrintGuard) "|finger-print-guard-v1" else ""
+        private const val VERSION = 2
+        private fun version(lab: ScanLab) = if (lab.fingerPrintGuard) VERSION else 0
+
+        fun recipe(lab: ScanLab) = if (lab.fingerPrintGuard) "|finger-print-guard-v$VERSION" else ""
 
         fun facts(lab: ScanLab, result: PhotoFingerDecision, width: Int, height: Int, proScan: Boolean): JSONObject =
             JSONObject().put("operation", "finger_removal").put("options", lab.json())
                 .put("width", width).put("height", height).put("pro_scan", proScan)
-                .put("finger_print_guard", lab.fingerPrintGuard).put("protected_regions", result.protectedRegions.toInt())
+                .put("finger_print_guard", lab.fingerPrintGuard).put("finger_print_guard_version", version(lab))
+                .put("protected_regions", result.protectedRegions.toInt())
                 .put("found", result.found.toInt()).put("filled", result.filled.toInt())
                 .put("over_print", result.overPrint.toInt()).put("ms", result.ms.toLong())
     }

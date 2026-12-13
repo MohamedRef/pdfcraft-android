@@ -929,7 +929,57 @@ fn looks_printed(work: &Work, region: &Region) -> bool {
     let rectangle = n * 100 >= 98 * width * height;
     // Strong local changes throughout the patch suggest printed detail, not a smooth
     // fingertip. A blue-dominated patch can be warm relative to a bluer background.
-    band || strip || rectangle || detail * 5 >= n || (warm * 10 < n && blue * 2 > n)
+    band || strip || rectangle || detail * 5 >= n || (warm * 10 < n && blue * 2 > n) || printed_strokes(work, region, width, height)
+}
+
+/// Sparse lettering can survive the texture check above. Look for strokes in either
+/// polarity with similar flanks on opposite sides, all three samples inside this fill.
+/// A crease or a few letters beside a fingertip should not veto the whole region.
+fn printed_strokes(work: &Work, region: &Region, width: usize, height: usize) -> bool {
+    const MIN_MARKS: usize = 12;
+    let (w, h) = (work.w, work.h);
+    let radius = (w.min(h) / 100).clamp(2, 7);
+    let n = region.pixels.len();
+    if n < MIN_MARKS || width.max(height) <= 3 * radius {
+        return false;
+    }
+
+    // One bit per working pixel (at most 80,000 bytes at WORK_SIDE = 800).
+    let mut mask = vec![0_u64; work.rgb.len().div_ceil(64)];
+    for &i in &region.pixels {
+        mask[i / 64] |= 1_u64 << (i % 64);
+    }
+    let inside = |i: usize| mask[i / 64] & (1_u64 << (i % 64)) != 0;
+    let offsets = [radius, w * radius, (w - 1) * radius, (w + 1) * radius];
+    let (mut left, mut top, mut right, mut bottom) = (w, h, 0, 0);
+    let mut marks = 0;
+    for &i in &region.pixels {
+        let (x, y) = (i % w, i / w);
+        if x < radius || y < radius || x + radius >= w || y + radius >= h {
+            continue;
+        }
+        let mid = luma(work.rgb[i]);
+        if offsets.iter().any(|&d| {
+            if !inside(i - d) || !inside(i + d) {
+                return false;
+            }
+            let (a, b) = (luma(work.rgb[i - d]), luma(work.rgb[i + d]));
+            (a - b).abs() <= 38.0 && ((mid < 115.0 && mid + 42.0 < a.min(b)) || (mid > 155.0 && mid > a.max(b) + 42.0))
+        }) {
+            marks += 1;
+            left = left.min(x);
+            top = top.min(y);
+            right = right.max(x);
+            bottom = bottom.max(y);
+        }
+    }
+
+    // Require 2.5% coverage and strokes spread over at least half of each axis.
+    if marks < MIN_MARKS || marks * 40 < n {
+        return false;
+    }
+    let (dx, dy) = (right - left, bottom - top);
+    dx.max(dy) >= 3 * radius && 2 * dx >= width - 1 && 2 * dy >= height - 1
 }
 
 /// Print the fill covered but the finger did not (#1081): the region a finger is filled over
@@ -1285,6 +1335,43 @@ mod print_guard_tests {
         // Taper the right end so the bounding rectangle alone does not decide these cases.
         let pixels = (0..height).flat_map(|y| (0..width - y / 3).map(move |x| y * 100 + x)).collect();
         Region { pixels, area: 0.0, covers_ink: false, ragged: 0.0 }
+    }
+
+    #[test]
+    fn sparse_light_and_dark_print_are_protected_but_a_local_highlight_is_not() {
+        let tip = patch(25, 20);
+        for ink in [60.0, 224.0] {
+            let mut work = Work { w: 100, h: 100, rgb: vec![[192.0, 144.0, 110.0]; 10_000] };
+            // Sixteen isolated strokes stay below the dense texture threshold.
+            for y in [3, 7, 11, 15] {
+                for x in [3, 7, 11, 15] {
+                    work.rgb[y * 100 + x] = [ink; 3];
+                }
+            }
+            assert!(looks_printed(&work, &tip));
+            work.rgb.fill([192.0, 144.0, 110.0]);
+            for y in [5, 8, 11, 14] {
+                for x in [4, 7, 10, 13] {
+                    work.rgb[y * 100 + x] = [ink; 3];
+                }
+            }
+            assert!(!looks_printed(&work, &tip));
+        }
+    }
+
+    #[test]
+    fn strokes_must_have_both_flanks_in_the_fill() {
+        let mut work = Work { w: 100, h: 100, rgb: vec![[192.0, 144.0, 110.0]; 10_000] };
+        let mut tip = patch(25, 20);
+        for p in &mut tip.pixels {
+            *p += 1010;
+        }
+        // The two edges contrast with the page, but neither is an interior stroke.
+        for y in 10..30 {
+            work.rgb[y * 100 + 10] = [60.0; 3];
+            work.rgb[y * 100 + 34 - (y - 10) / 3] = [60.0; 3];
+        }
+        assert!(!super::printed_strokes(&work, &tip, 25, 20));
     }
 
     #[test]
