@@ -101,12 +101,14 @@ final class CaptureScenes {
 
   static List<Bitmap> bookPages(Context context, Bitmap source, String recipe, BookScanFacts facts) {
     String[] fields = recipe.split(",");
-    boolean automatic = (fields.length == 6 || fields.length == 22) && Float.parseFloat(fields[5]) == 1f;
+    boolean automatic = (fields.length == 6 || fields.length == 22 || fields.length == 23) && Float.parseFloat(fields[5]) == 1f;
     if (!automatic) return split(source, recipe);
+    int splitTurns = fields.length == 23 ? Math.floorMod(Math.round(Float.parseFloat(fields[22])), 4) : 0;
+    facts.setSplitTurns(splitTurns);
     List<Bitmap> leaves = new ArrayList<>(2);
     try {
       float[][] quads;
-      if (fields.length == 22) {
+      if (fields.length >= 22) {
         quads = new float[2][8];
         for (int side = 0; side < 2; side++)
           for (int i = 0; i < 8; i++) quads[side][i] = Float.parseFloat(fields[6+8*side+i]);
@@ -139,6 +141,12 @@ final class CaptureScenes {
     }
     // BookReview stores the split in source coordinates. The fifth field is the turn
     // of each finished leaf, unlike the legacy recipe's pre-split clockwise flag.
+    if (splitTurns != 0) {
+      List<Bitmap> halves = turnedHalves(source, splitTurns, Math.round(Float.parseFloat(fields[4])));
+      facts.reset();
+      for (int i = 0; i < halves.size(); i++) facts.processed("halves", 0);
+      return halves;
+    }
     List<Bitmap> fallbackLeaves = split(source, String.join(",", Arrays.copyOf(fields, 4)));
     try {
       int turns = Math.floorMod(Math.round(Float.parseFloat(fields[4])), 4);
@@ -148,6 +156,31 @@ final class CaptureScenes {
       return fallbackLeaves;
     } catch (RuntimeException | OutOfMemoryError failed) {
       for (Bitmap leaf : fallbackLeaves) leaf.recycle();
+      throw failed;
+    }
+  }
+
+  // Invalid manual quads still need the selected axis. Cut the two halves directly
+  // so even a large photo needs no second full-resolution rotated bitmap.
+  static List<Bitmap> turnedHalves(Bitmap source, int splitTurns, int turns) {
+    int w = source.getWidth(), h = source.getHeight();
+    boolean horizontal = (splitTurns & 1) != 0;
+    int size = horizontal ? h : w;
+    if (size < 2) throw new IllegalArgumentException("Book spread too small");
+    Matrix rotation = new Matrix();
+    rotation.setRotate(90 * Math.floorMod(turns, 4));
+    List<Bitmap> pages = new ArrayList<>(2);
+    try {
+      for (int i = 0; i < 2; i++) {
+        boolean secondHalf = (i == 0) == (splitTurns == 1 || splitTurns == 2);
+        int start = secondHalf ? size / 2 : 0;
+        int length = secondHalf ? size - start : size / 2;
+        pages.add(Bitmap.createBitmap(source, horizontal ? 0 : start, horizontal ? start : 0,
+            horizontal ? w : length, horizontal ? length : h, rotation, false));
+      }
+      return pages;
+    } catch (RuntimeException | OutOfMemoryError failed) {
+      for (Bitmap page : pages) page.recycle();
       throw failed;
     }
   }

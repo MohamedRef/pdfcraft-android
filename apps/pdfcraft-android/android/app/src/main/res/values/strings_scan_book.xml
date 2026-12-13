@@ -2,4 +2,5 @@
 <!-- Scanner book mode (#303), kept apart from strings.xml so parallel scanner work merges cleanly. -->
 <resources>
     <string name="scan_lab_book_gutter">Book mode: cut at the gutter found in the photo</string>
+    <string name="scan_lab_book_turn_auto">Book mode: Auto finds the fold in the rotated view</string>
 </resources>

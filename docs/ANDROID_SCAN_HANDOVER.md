@@ -1,5 +1,53 @@
 # Scanner: handover
 
+## Auto in a rotated Book preview (2026-12-13)
+
+A sideways photograph of an open book can have the fold running across
+the image. Turning the preview also turns the three guides. Previously
+Auto then restored the original guides, which could split each line of
+text between the two output pages.
+
+Turn the book so the pages appear side by side, then press **Auto**.
+The preview immediately shows a centred split in that orientation. The
+existing detector runs on a rotated thumbnail on the worker. If it finds
+a pair, the review maps the points back to the source, retaining the
+left and right order seen on screen. Earlier requests cannot replace a
+newer selection or a manual drag. Rotation alone keeps the original
+behaviour. Opening a photo does not search multiple orientations.
+
+- Scanner testing has a switch for this action, enabled by default.
+  Switch off `book_turn_auto` to restore the old reset action.
+- The displayed guides and both stored quads remain in source coordinates.
+  The new 23-field record appends the Auto orientation in quarter turns.
+  It can differ from the final page rotation if the user turns again.
+  Earlier recipes are still accepted. If the reviewed crop cannot be
+  rendered, the fallback cuts along the selected axis before turning
+  the pages. It does not rotate a full-resolution copy of the spread.
+- `book_leaf` diagnostics and kept page files include `book_turn_auto`
+  and `split_turns`. The new fallback records `halves` as its geometry.
+
+Local Android 15 ARM64 emulator checks used downscaled photos up to
+1,200 pixels on the long edge. The test drove the review controls and
+inspected both page quads after accepting. The table measures whether
+the split runs in the intended direction, independently of its position.
+
+| Input and action | Original | New |
+| --- | ---: | ---: |
+| 48 sideways notebook photos, turn then Auto | 0/48 | 48/48 |
+| 100 Book100 photos turned sideways for testing, turn back then Auto | 0/100 | 100/100 |
+| 31 upright controls, Auto without turning | 31/31 | 31/31 |
+
+Seven of the 100 printed spreads used the centred guides. Initial and
+rotation-only records were unchanged on all 179 inputs. The accepted coordinates matched the
+upright detector on independently rotated pixels to within 0.000001 on
+all inputs. Separate checks covered the disabled option, manual drags
+during detection, reversed worker completion and clockwise rotation
+on ten cases each. Several photos show the same notebook. The tests do not establish accuracy on other
+books, live camera performance or physical phone behaviour. On visual
+inspection of 20 rendered pages, two printed spreads still had a guide
+crossing text or graphics. Review and adjust the guide before accepting.
+The underlying binding detector and the camera are unchanged.
+
 ## Book review rotation when no spread is found (2026-12-13)
 
 Book review records the binding in source coordinates. Turning the

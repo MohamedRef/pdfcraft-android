@@ -23,6 +23,10 @@ final class BookReview extends View {
     private final float[] handles = new float[12];
     private float[][] detected;
     private boolean adjusted;
+    // The orientation used for the last explicit Auto request. Turning the view
+    // alone never moves a guide in the source or changes the order of the leaves.
+    private int splitTurns;
+    private volatile int request;
     private int turns, dragging = -1;
     private float previousX, previousY;
     private Magnifier magnifier;
@@ -59,7 +63,11 @@ final class BookReview extends View {
         panel.addView(footer,new LinearLayout.LayoutParams(-1,review.dp(60)));
         review.control(footer,"Left",()->review.rotate(-1));
         review.control(footer,"Right",()->review.rotate(1));
-        review.control(footer,"Reset",review::reset);
+        review.control(footer,"Reset",()->{
+            int selected=BookScanFacts.options(host).getBookTurnAuto()?review.turns:0;
+            if(selected==0 && (review.splitTurns==0 || review.detected!=null)) review.reset();
+            else review.estimate(host,dialog,source,worker,selected);
+        });
         review.control(footer,"Done",()->{
             String recipe=review.recipe();
             dialog.dismiss();
@@ -67,18 +75,28 @@ final class BookReview extends View {
         });
         dialog.setContentView(panel);
         dialog.setOnCancelListener(d->discard.run());
-        dialog.setOnDismissListener(d->preview.recycle());
+        dialog.setOnDismissListener(d->{
+            review.request++;
+            preview.recycle();
+        });
         dialog.show();
+        review.estimate(host,dialog,source,worker,0);
+    }
+
+    private void estimate(Activity host,Dialog dialog,File source,Executor worker,int basis){
+        int ticket=++request;
+        setGuides(null,basis);
         worker.execute(()->{
+            if(ticket!=request)return;
             Bitmap full=null;
             try {
                 full=Images.readPage(source,1200);
+                if(basis!=0)full=Images.orientPage(full,basis);
                 float[][] pair=BookSpread.detect(host,full);
                 if (pair!=null && pair[0]!=null && pair[1]!=null) host.runOnUiThread(()->{
-                    if(dialog.isShowing() && !host.isDestroyed()){
-                        review.detected=pair;
-                        if (!review.adjusted) review.reset();
-                    }
+                    if(!dialog.isShowing() || host.isDestroyed())return;
+                    if(basis==0)detected=pair;
+                    if(request==ticket && !adjusted && dragging<0) setGuides(pair,basis);
                 });
             } catch(IOException | RuntimeException | LinkageError | OutOfMemoryError error) {
                 android.util.Log.w("PdfCraftScan","Could not estimate book boundaries",error);
@@ -92,7 +110,8 @@ final class BookReview extends View {
         LinearLayout button=new LinearLayout(getContext());
         button.setOrientation(LinearLayout.VERTICAL);
         button.setGravity(Gravity.CENTER);
-        button.setContentDescription(label.equals("Done")?getContext().getString(R.string.scan_caption_use_both_pages):ScanCaption.label(getContext(), label));
+        button.setContentDescription(label.equals("Done")?getContext().getString(R.string.scan_caption_use_both_pages):
+                label.equals("Reset")?getContext().getString(R.string.scan_caption_auto):ScanCaption.label(getContext(),label));
         button.setOnClickListener(v -> action.run());
         boolean done=label.equals("Done");
         button.addView(new ToolbarIcon(getContext(),label),new LinearLayout.LayoutParams(dp(done?56:24),dp(done?32:24)));
@@ -154,16 +173,31 @@ final class BookReview extends View {
     }
 
     private void reset(){
+        if(splitTurns!=0)request++;
+        setGuides(detected,0);
+    }
+
+    private void setGuides(float[][] pair,int basis){
         adjusted=false;
+        splitTurns=basis;
         for(int side=0;side<3;side++){
             int i=4*side;
             handles[i]=handles[i+2]=side*.5f;
             handles[i+1]=0; handles[i+3]=1;
         }
-        if(detected!=null){
-            line(0,detected[0],0,6);
-            line(1,detected[0],2,4);
-            line(2,detected[1],2,4);
+        if(pair!=null){
+            line(0,pair[0],0,6);
+            line(1,pair[0],2,4);
+            line(2,pair[1],2,4);
+        }
+        // Undo the thumbnail rotation point by point, retaining display order.
+        // The existing drag, draw and full-resolution paths all use source coordinates.
+        for(int r=0;r<basis;r++) {
+            for(int i=0;i<handles.length;i+=2){
+                float x=handles[i];
+                handles[i]=handles[i+1];
+                handles[i+1]=1f-x;
+            }
         }
         invalidate();
     }
@@ -175,8 +209,10 @@ final class BookReview extends View {
 
     private String recipe(){
         float[] record=new float[]{.5f,.5f,.5f,0,turns,1};
-        if(!adjusted && detected==null)return Images.encode(record);
-        float[] out=java.util.Arrays.copyOf(record,22);
+        if(splitTurns==0 && !adjusted && detected==null)return Images.encode(record);
+        float[] out=java.util.Arrays.copyOf(record,splitTurns==0?22:23);
+        // Preserve the split orientation for fallback even if the view turns again.
+        if(splitTurns!=0)out[22]=splitTurns;
         // The reviewed layout serializes each neighboring pair of separation lines.
         // Both leaves share the reviewed binding even when the automatic estimates differed.
         for(int side=0;side<2;side++){
