@@ -78,12 +78,14 @@ internal data class ScanLab(
     val bookTurnAuto: Boolean = true,
     /** Select the closest matching book handle and allow it to slide along the photo edge. */
     val bookEdgeDrag: Boolean = true,
+    /** When reviewing two pages, prefer a clear binding over a cut through print. */
+    val bookAvoidPrint: Boolean = false,
 ) {
     /** The options as diagnostics fields: short lowercase words, booleans and numbers only. */
     fun diag(): Array<Pair<String, Any?>> = arrayOf(
         "keep" to keep, "remove_fingers" to removeFingers, "book_gutter" to bookGutter,
         "book_ready_net" to bookReadyNet, "book_turn_auto" to bookTurnAuto,
-        "book_edge_drag" to bookEdgeDrag,
+        "book_edge_drag" to bookEdgeDrag, "book_avoid_print" to bookAvoidPrint,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds,
         "edit_from_viewer" to editFromViewer, "sheet_check" to sheetCheck, "second_finder" to secondFinder,
         "fit_still_edges" to fitStillEdges, "fast_still_edges" to fastStillEdges,
@@ -113,7 +115,7 @@ internal data class ScanLab(
     fun encode(): String = listOf(
         "keep" to keep, "fingers" to removeFingers, "gutter" to bookGutter,
         "book_ready_net" to bookReadyNet, "book_turn_auto" to bookTurnAuto,
-        "book_edge_drag" to bookEdgeDrag,
+        "book_edge_drag" to bookEdgeDrag, "book_avoid_print" to bookAvoidPrint,
         "capture_card" to captureCard, "model_camera_bounds" to modelCameraBounds,
         "edit_viewer" to editFromViewer, "sheet_check" to sheetCheck, "second_finder" to secondFinder,
         "fit_still_edges" to fitStillEdges, "fast_still_edges" to fastStillEdges,
@@ -154,6 +156,7 @@ internal data class ScanLab(
                 bookGutter = on("gutter", default.bookGutter),
                 bookTurnAuto = on("book_turn_auto", default.bookTurnAuto),
                 bookEdgeDrag = on("book_edge_drag", default.bookEdgeDrag),
+                bookAvoidPrint = on("book_avoid_print", default.bookAvoidPrint),
                 bookReadyNet = on("book_ready_net", default.bookReadyNet),
                 captureCard = on("capture_card", default.captureCard),
                 modelCameraBounds = on("model_camera_bounds", default.modelCameraBounds),

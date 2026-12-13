@@ -101,10 +101,11 @@ final class CaptureScenes {
 
   static List<Bitmap> bookPages(Context context, Bitmap source, String recipe, BookScanFacts facts) {
     String[] fields = recipe.split(",");
-    boolean automatic = (fields.length == 6 || fields.length == 22 || fields.length == 23) && Float.parseFloat(fields[5]) == 1f;
+    boolean automatic = (fields.length == 6 || (fields.length >= 22 && fields.length <= 24)) && Float.parseFloat(fields[5]) == 1f;
     if (!automatic) return split(source, recipe);
-    int splitTurns = fields.length == 23 ? Math.floorMod(Math.round(Float.parseFloat(fields[22])), 4) : 0;
+    int splitTurns = fields.length >= 23 ? Math.floorMod(Math.round(Float.parseFloat(fields[22])), 4) : 0;
     facts.setSplitTurns(splitTurns);
+    facts.setMovedFromPrint(fields.length == 24 && Float.parseFloat(fields[23]) == 1f);
     List<Bitmap> leaves = new ArrayList<>(2);
     try {
       float[][] quads;
@@ -113,7 +114,9 @@ final class CaptureScenes {
         for (int side = 0; side < 2; side++)
           for (int i = 0; i < 8; i++) quads[side][i] = Float.parseFloat(fields[6+8*side+i]);
       } else {
-        quads = BookSpread.detect(context, source);
+        // No review was accepted. Keep the original automatic crop.
+        BookSpread detected = BookSpread.detect(context, source, false);
+        quads = detected == null ? null : detected.pages;
       }
       if (quads != null) {
         for (float[] leaf : quads) {
@@ -153,6 +156,9 @@ final class CaptureScenes {
       for (int i = 0; i < fallbackLeaves.size(); i++) {
         fallbackLeaves.set(i, Images.orientPage(fallbackLeaves.get(i), turns));
       }
+      // Discard any partial decisions from a failed crop, including its proposed divider.
+      facts.reset();
+      for (int i = 0; i < fallbackLeaves.size(); i++) facts.processed("halves", 0);
       return fallbackLeaves;
     } catch (RuntimeException | OutOfMemoryError failed) {
       for (Bitmap leaf : fallbackLeaves) leaf.recycle();

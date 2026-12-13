@@ -3,5 +3,6 @@
 <resources>
     <string name="scan_lab_book_gutter">وضع الكتاب: القص عند ثنية الكتاب الظاهرة في الصورة</string>
     <string name="scan_lab_book_turn_auto">وضع الكتاب: زر «تلقائي» يحدّد الثنية حسب اتجاه الصورة بعد تدويرها</string>
+    <string name="scan_lab_book_avoid_print">محاولة وضع الفاصل بين صفحتي الكتاب بعيدًا عن النص (تجريبي)</string>
     <string name="scan_lab_book_edge_drag">وضع الكتاب: اسحب أقرب نقطة ضبط على امتداد حافة الصورة</string>
 </resources>

@@ -74,6 +74,7 @@ internal fun ScanLabSettings(vm: AppViewModel) {
 
     SettingsHeader(stringResource(R.string.scan_lab_group_borders))
     Sw(R.string.scan_lab_book_gutter, o.bookGutter) { lab.update(o.copy(bookGutter = it)) }
+    Sw(R.string.scan_lab_book_avoid_print, o.bookAvoidPrint) { lab.update(o.copy(bookAvoidPrint = it)) }
     Sw(R.string.scan_lab_book_turn_auto, o.bookTurnAuto) { lab.update(o.copy(bookTurnAuto = it)) }
     Sw(R.string.scan_lab_book_edge_drag, o.bookEdgeDrag) { lab.update(o.copy(bookEdgeDrag = it)) }
     // book mode: the app's own page-ready networks take the photo (#1113)

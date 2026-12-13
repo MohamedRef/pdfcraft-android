@@ -4,6 +4,9 @@
 //! straightened by its four corners. `split` cuts the photographed outline along that gutter into
 //! a left and a right page. Both are pure: the same input gives the same output.
 
+mod binding;
+pub use binding::review_spread;
+
 use std::ops::Range;
 
 use crate::{Luma, Quad};
@@ -295,6 +298,11 @@ pub struct BookSplit {
 /// `None` when the spread is not two pages (no gutter and not the shape of two pages) or the cut
 /// gives no two convex halves: the photo is then one page.
 pub fn split_photo(pyramid: &crate::Pyramid, quad: &Quad, look_for_gutter: bool) -> Option<BookSplit> {
+    measure(pyramid, quad, look_for_gutter).map(|(found, _)| found)
+}
+
+// The review can inspect the same thumbnail without straightening the book twice.
+fn measure(pyramid: &crate::Pyramid, quad: &Quad, look_for_gutter: bool) -> Option<(BookSplit, Option<Luma>)> {
     let [top, right, bottom, left] = quad.side_lengths();
     let (w, h) = (top.max(bottom), left.max(right));
     if !(w.is_finite() && h.is_finite() && w >= 1.0 && h >= 1.0) {
@@ -302,18 +310,23 @@ pub fn split_photo(pyramid: &crate::Pyramid, quad: &Quad, look_for_gutter: bool)
     }
     let k = f64::from(SPREAD_SIDE) / w.max(h);
     let (out_w, out_h) = ((w * k).round().max(1.0) as u32, (h * k).round().max(1.0) as u32);
-    let gutter = if look_for_gutter {
-        find_gutter(&pyramid.straighten(quad, out_w, out_h)?)?
+    let image = if look_for_gutter { Some(pyramid.straighten(quad, out_w, out_h)?) } else { None };
+    let gutter = if let Some(plane) = &image {
+        find_gutter(plane)?
     } else {
         Gutter { top: 0.5, bottom: 0.5, confidence: 0.0, found: false }
     };
     let spread = split(quad, &gutter)?;
-    Some(BookSplit { gutter, spread, searched: (out_w, out_h) })
+    Some((BookSplit { gutter, spread, searched: (out_w, out_h) }, image))
 }
 
 /// Estimate both reviewed leaves from an upright camera thumbnail. Without a measured outer
 /// edge, a dark binding inside a frame-filling spread is the only evidence for splitting it.
 pub fn detect_spread(photo: &crate::Photo, look_for_gutter: bool) -> Option<BookSplit> {
+    detect(photo, look_for_gutter).map(|(found, _)| found)
+}
+
+fn detect(photo: &crate::Photo, look_for_gutter: bool) -> Option<(BookSplit, Option<Luma>)> {
     let (w, h) = (photo.width, photo.height);
     if !(12..=600).contains(&w) || !(12..=600).contains(&h) || photo.rgb.len() != w as usize * h as usize * 3 {
         return None;
@@ -322,7 +335,7 @@ pub fn detect_spread(photo: &crate::Photo, look_for_gutter: bool) -> Option<Book
     if let Some((quad, _)) = crate::edges::detect(photo) {
         let [top, right, bottom, left] = quad.side_lengths();
         if top.max(bottom) >= left.max(right)
-            && let Some(result) = split_photo(&pyramid, &quad, look_for_gutter)
+            && let Some(result) = measure(&pyramid, &quad, look_for_gutter)
         {
             return Some(result);
         }
@@ -332,5 +345,5 @@ pub fn detect_spread(photo: &crate::Photo, look_for_gutter: bool) -> Option<Book
         return None;
     }
     let full = Quad([[0., 0.], [f64::from(w - 1), 0.], [f64::from(w - 1), f64::from(h - 1)], [0., f64::from(h - 1)]]);
-    split_photo(&pyramid, &full, true).filter(|s| s.gutter.found && s.gutter.confidence >= 0.5)
+    measure(&pyramid, &full, true).filter(|(s, _)| s.gutter.found && s.gutter.confidence >= 0.5)
 }

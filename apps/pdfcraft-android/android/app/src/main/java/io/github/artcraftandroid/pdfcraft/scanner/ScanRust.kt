@@ -382,7 +382,7 @@ internal object ScanRust {
         }
     }
 
-    @JvmStatic fun bookLeaves(image: Bitmap, w: Int, h: Int, gutter: Boolean): Array<FloatArray>? {
+    @JvmStatic fun bookLeaves(image: Bitmap, w: Int, h: Int, gutter: Boolean, avoidPrint: Boolean): BookSpread? {
         val sample = Bitmap.createScaledBitmap(image, w, h, true)
         val rgb = ByteArray(w * h * 3)
         val row = IntArray(w)
@@ -394,8 +394,10 @@ internal object ScanRust {
         } finally {
             if (sample !== image) sample.recycle()
         }
-        val q = io.github.artcraftandroid.pdfcraft.core.scanBookLeavesRgb(rgb, w.toUInt(), h.toUInt(), gutter)
-        return if (q.size == 16) arrayOf(q.subList(0, 8).toFloatArray(), q.subList(8, 16).toFloatArray()) else null
+        val guides = io.github.artcraftandroid.pdfcraft.core.scanBookGuidesRgb(rgb, w.toUInt(), h.toUInt(), gutter, avoidPrint)
+        val q = guides.corners
+        if (q.size != 16) return null
+        return BookSpread(arrayOf(q.subList(0, 8).toFloatArray(), q.subList(8, 16).toFloatArray()), guides.movedFromPrint)
     }
 
     /** Fingers taken out of a cut leaf when Scan testing asks; `geometry` is what straightened it. */

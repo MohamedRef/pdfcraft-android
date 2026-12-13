@@ -1,5 +1,56 @@
 # Scanner: handover
 
+## Keeping the Book divider off printed text (2026-12-13)
+
+In **Scanner testing**, enable **Try to keep the book divider between
+printed pages (experimental)**. The switch defaults to off. In Book
+review, check the line before accepting the pages. You can still drag
+either end. A decorative border, a photograph, a narrow heading or a
+wide gap between columns can mislead the detector.
+
+The extra check uses the existing spread and binding estimate. It looks
+for repeated strokes along the proposed cut and a clearer strip near the
+middle with print on both sides. It rejects a move of 20% or more of
+the rectified width at either end. It keeps all four outer corners and
+requires an existing pair of pages. It only runs for the review guides.
+The camera trigger and the automatic cut without review keep their
+existing logic.
+
+- The setting is `book_avoid_print`. The `book_leaf` diagnostic and
+  kept page file include that setting and `moved_from_print`.
+- Accepting the correction without dragging a handle appends a flag to
+  the 23-field record. Manual edits and unchanged suggestions keep
+  their existing formats. The reader also accepts earlier records.
+- If the reviewed crop fails, the fallback clears any partial decisions.
+  Both page records report `halves` and clear `moved_from_print`.
+
+On the Mac, an earlier experiment made 93 adjustments in 6,131
+inputs. The tighter limit left 77. The wider limit had placed the
+divider close to a heading. These inputs include related frames.
+The counts measure how often a suggestion changed.
+
+On an Android 15 ARM64 emulator, the review controls were tested with
+the option off and on. For 185 manually marked photos, a close match
+required the displayed line to lie within 3% of the photo width at both
+marked endpoints and cover at least 80% of the marked height. A large
+error meant over 10% horizontal error or less than half the height.
+
+| Photos | Count | Close, off | Close, on | Large error, off | Large error, on |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Development | 52 | 29 | 35 | 12 | 7 |
+| Earlier check | 65 | 29 | 34 | 12 | 11 |
+| Additional check | 68 | 35 | 38 | 18 | 17 |
+| All labelled photos | 185 | 93 | 107 | 42 | 35 |
+
+The two settings gave different suggestions on 16 of the marked
+photos. None had a larger endpoint error with the option on. The
+remaining 392 photos had no reference line. The suggestions matched
+with the option off and on for all 392, including the tight heading.
+The last check reused the same photos after tightening the movement
+limit. Several photos can show the same book. These checks cover
+review geometry on this sample. They do not establish general
+accuracy, physical phone speed or live camera performance.
+
 ## Preserving red marks at Book page edges (2026-12-13)
 
 When Book mode removes a finger from a straightened page, a cluster of

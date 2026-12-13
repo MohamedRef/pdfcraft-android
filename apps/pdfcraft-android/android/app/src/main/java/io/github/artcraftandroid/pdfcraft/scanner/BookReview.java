@@ -21,7 +21,8 @@ final class BookReview extends View {
     private final Matrix display = new Matrix(), inverse = new Matrix();
     // Left top/bottom, binding top/bottom, right top/bottom, in working-image coordinates.
     private final float[] handles = new float[12];
-    private float[][] detected;
+    private BookSpread detected;
+    private boolean movedFromPrint;
     private boolean adjusted;
     // The orientation used for the last explicit Auto request. Turning the view
     // alone never moves a guide in the source or changes the order of the leaves.
@@ -94,8 +95,8 @@ final class BookReview extends View {
             try {
                 full=Images.readPage(source,1200);
                 if(basis!=0)full=Images.orientPage(full,basis);
-                float[][] pair=BookSpread.detect(host,full);
-                if (pair!=null && pair[0]!=null && pair[1]!=null) host.runOnUiThread(()->{
+                BookSpread pair=BookSpread.detect(host,full,true);
+                if (pair!=null) host.runOnUiThread(()->{
                     if(!dialog.isShowing() || host.isDestroyed())return;
                     if(basis==0)detected=pair;
                     if(request==ticket && !adjusted && dragging<0) setGuides(pair,basis);
@@ -179,7 +180,9 @@ final class BookReview extends View {
         setGuides(detected,0);
     }
 
-    private void setGuides(float[][] pair,int basis){
+    private void setGuides(BookSpread proposal,int basis){
+        movedFromPrint=proposal!=null && proposal.movedFromPrint;
+        float[][] pair=proposal==null?null:proposal.pages;
         adjusted=false;
         splitTurns=basis;
         for(int side=0;side<3;side++){
@@ -212,9 +215,12 @@ final class BookReview extends View {
     private String recipe(){
         float[] record=new float[]{.5f,.5f,.5f,0,turns,1};
         if(splitTurns==0 && !adjusted && detected==null)return Images.encode(record);
-        float[] out=java.util.Arrays.copyOf(record,splitTurns==0?22:23);
+        // Preserve the old format for manual edits and unchanged suggestions.
+        boolean acceptedCorrection=movedFromPrint && !adjusted;
+        float[] out=java.util.Arrays.copyOf(record,acceptedCorrection?24:splitTurns==0?22:23);
         // Preserve the split orientation for fallback even if the view turns again.
-        if(splitTurns!=0)out[22]=splitTurns;
+        if(out.length>=23)out[22]=splitTurns;
+        if(acceptedCorrection)out[23]=1;
         // The reviewed layout serializes each neighboring pair of separation lines.
         // Both leaves share the reviewed binding even when the automatic estimates differed.
         for(int side=0;side<2;side++){
