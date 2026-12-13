@@ -439,6 +439,24 @@ class DocumentFiles(private val context: Context) {
         } ?: false
     }.getOrDefault(false)
 
+    /**
+     * A file saved through the system Downloads picker can come back under a MediaStore
+     * URI. Only reuse a tab we can still read through its own grant. Keep both descriptors
+     * open while comparing them. Two providers can use the same name, size or row number.
+     * Called on the IO dispatcher.
+     */
+    internal fun downloadTabFor(uri: Uri, tabs: List<String>): Uri? {
+        if (uri.toString() in tabs || existingCopy(uri) != null || isOneVisitCopy(uri)) return null
+        val candidates = resolver.persistedUriPermissions.asSequence()
+            .filter { it.isReadPermission && it.uri.toString() in tabs }
+            .map { it.uri }
+            .filter { isDownloadsDocument(it) && !isOneVisitCopy(it) }
+            .take(9).toList()
+        return matchingDownloadTab(uri, candidates, { resolver.openAssetFileDescriptor(it, "r") }) {
+            it.downloadIdentity()
+        }
+    }
+
     /** Mark [uri]'s working copy as the copy of a file lent for one visit, kept while it is in Recent (#476). */
     fun markOneVisit(uri: Uri) {
         runCatching { File(workDir, sha(uri.toString())).apply { mkdirs() }.let { File(it, ONE_VISIT_MARK).createNewFile() } }
