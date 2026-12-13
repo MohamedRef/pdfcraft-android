@@ -139,6 +139,16 @@ public final class ScanActivity extends Activity {
       finish();
       return;
     }
+    if (getLastNonConfigurationInstance() instanceof PhotoImport pending) {
+      pending.resume(this);
+      return;
+    }
+    // After process death there is no worker to reconnect to. Replaying a
+    // share could duplicate a draft whose transaction already committed.
+    if (b != null && b.getBoolean("photoImport") && doc == 0) {
+      finish();
+      return;
+    }
     draw();
     if (b == null) {
       if (ACTION_CAMERA.equals(action)) launchCamera(0);
@@ -150,7 +160,14 @@ public final class ScanActivity extends Activity {
   }
 
   @Override
+  public Object onRetainNonConfigurationInstance() {
+    if (importing != null) importing.detach(this);
+    return importing;
+  }
+
+  @Override
   protected void onDestroy() {
+    if (importing != null) importing.detach(this);
     super.onDestroy();
     if (editor != null) editor.detach();
     worker.execute(store::close);
@@ -163,6 +180,7 @@ public final class ScanActivity extends Activity {
   protected void onSaveInstanceState(Bundle b) {
     super.onSaveInstanceState(b);
     b.putLong("doc", doc);
+    b.putBoolean("photoImport", importing != null);
     b.putString("pendingPdf",pendingPdf);
     b.putLong("active", active);
     b.putLong("receivingDoc", receivingDoc);
@@ -403,9 +421,10 @@ public final class ScanActivity extends Activity {
     int prior = getRequestedOrientation();
     setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED);
     ProgressDialog progress;
-    if (importing != null) {
+    PhotoImport photos = importing;
+    if (photos != null) {
       progress = null;
-      importing.show();
+      photos.show();
     } else if (capturePreview == null) {
       progress = new ProgressDialog(this);
       progress.setMessage(label);
@@ -438,6 +457,13 @@ public final class ScanActivity extends Activity {
           final Throwable problem = failed;
           handler.post(
               () -> {
+                // A recreated scanner now owns the contact sheet. Route both
+                // success and failure to that screen, even between activities.
+                if (photos != null) {
+                  if (problem != null) photos.complete(target -> target.error(problem));
+                  else done.accept(out);
+                  return;
+                }
                 if (isFinishing() || isDestroyed()) return;
                 if (progress != null) progress.dismiss();
                 importing = null;
@@ -835,24 +861,25 @@ public final class ScanActivity extends Activity {
           }
         },
         ids -> {
+          if (stage != null) {
+            stage.complete(target -> target.openImportedPhotos(ids, scene, stage));
+            return;
+          }
           doc = ids[0];
           boolean modify = capture != null && capture.getBooleanExtra("modifyBatch", false);
           if (modify) {
             List<Store.Page> saved = store.pages(doc);
             active = saved.get(saved.size()-1).id;
-          } else active = (openDocument && !quick) || galleryBatch(capture, ids[2]) ? 0 : ids[1];
+          } else active = openDocument || galleryBatch(capture, ids[2]) ? 0 : ids[1];
           docTab = 0;
           if (active == 0 && galleryBatch(capture, ids[2])) {
             makeAllTiles = true;
             ScanTileFacts.importedToGrid((int) ids[2]);
           }
           boolean cameraSingle = capture != null && capture.getIntExtra(CaptureScenes.EXTRA_MODE, -1) == CaptureScenes.SINGLE;
-          boolean enhance = ScanFlowFacts.enhanceFirst(quick, (int) ids[2], scene.crops.get(0));
-          if (quick) ScanFlowFacts.photoResult((int) ids[2], enhance);
-          nextEditor = cameraSingle || modify || enhance ? EditorSurface.FILTER
-              : openDocument && !quick ? EditorSurface.EDIT : EditorSurface.CROP;
+          nextEditor = cameraSingle || modify ? EditorSurface.FILTER
+              : openDocument ? EditorSurface.EDIT : EditorSurface.CROP;
           openingCapturePreview = capturePreview;
-          if (stage != null && active == 0) openingPhotos = stage.placeholders(scene.files);
           try { draw(); }
           finally {
             openingCapturePreview = null;
@@ -860,6 +887,24 @@ public final class ScanActivity extends Activity {
           }
           if (openDocument && saveGallery) publishScansToGallery(doc, 0);
         });
+  }
+
+  /** New photo imports only. Retakes, camera results and insertions keep their own flow. */
+  private void openImportedPhotos(long[] ids, SceneOutput scene, PhotoImport stage) {
+    doc = ids[0];
+    int count = (int) ids[2];
+    active = galleryBatch(null, count) ? 0 : ids[1];
+    docTab = 0;
+    if (active == 0) {
+      makeAllTiles = true;
+      ScanTileFacts.importedToGrid(count);
+      openingPhotos = stage.placeholders(scene.files);
+    }
+    boolean enhance = ScanFlowFacts.enhanceFirst(true, count, scene.crops.get(0));
+    ScanFlowFacts.photoResult(count, enhance);
+    nextEditor = enhance ? EditorSurface.FILTER : EditorSurface.CROP;
+    try { draw(); }
+    finally { openingPhotos = null; }
   }
 
   /**

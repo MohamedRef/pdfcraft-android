@@ -1,5 +1,42 @@
 # Scanner: handover
 
+## Keep the photo import visible across configuration changes (2026-12-13)
+
+In Scanner testing, leave the option for progress on shared and picked
+photos enabled. Share eight photos and change the Android font size
+while **Finding edges** is visible. Previously the replacement screen
+could stay blank. It now reconnects to the same job, redraws the small
+previews and restores the current progress. Only the attached screen
+receives the outcome. Back can cancel until the save transaction starts.
+
+Android can recreate the main screen while returning from the scanner.
+The main screen saves a digest of the launch it handled, including
+the ordered image URIs from streams and clip data. During restoration
+it skips only a matching request. A different batch with the same
+image type can still launch. A new intent delivered to the running
+activity always starts a fresh request, including the same pictures.
+PDF opens keep their recovery checks. If the process dies during import, the
+worker is lost and the scanner closes the interrupted import. Check
+the draft list before trying again.
+
+This repairs the existing quick photo flow for a fresh share or gallery
+selection. It keeps the existing crop review rules, photo diagnostics
+and saved page format. Camera results and retakes keep their own flow.
+
+On an Android 15 ARM64 emulator, eight numbered pages stayed in order
+after two font size changes during one import. All eight previews from
+a separate import of real photos matched their respective originals
+after one change. Some visible cells were missing from the Android UI
+dump, so verification included both scroll positions and a comparison
+of preview pixels. Cancelling a 16-photo import returned to Home once.
+A fresh single share opened Enhance. Three photos opened the grid.
+
+In another run, Batch Edit advanced from the first to the second page.
+After returning to the grid, Save PDF wrote all eight pages in order.
+The viewer opened the saved file and could open it again after a cold
+start. These checks cover delivery and order. Physical phone behavior,
+camera capture and process death during import remain unverified.
+
 ## Keeping the Book divider off printed text (2026-12-13)
 
 In **Scanner testing**, enable **Try to keep the book divider between

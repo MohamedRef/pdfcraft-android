@@ -15,22 +15,85 @@ import java.util.Map;
 
 /** A read-only contact sheet until all the pages can be saved in a single transaction. */
 final class PhotoImport {
-  private final ScanActivity a;
-  private final GridView grid;
-  private final TextView cancel;
-  private final ScanProgress footer;
+  // The worker can outlive its first activity. Only the main thread touches
+  // the attached views, progress snapshot, previews and pending result.
+  private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+  private ScanActivity a;
+  private GridView grid;
+  private TextView cancel;
+  private ScanProgress footer;
   private Bitmap[] photos;  // Main thread only, including when a PDF expands to several pages.
   private int pageCount;  // Worker after construction, used to budget the preview pixels.
-  private final BaseAdapter previews = new Previews();
-  private boolean cancelled, saving;
+  private BaseAdapter previews;
+  private final int priorOrientation;
+  private int message, index, total;
+  private ScanActivity.Done<ScanActivity> completion;
+  private boolean cancelled;
+  private volatile boolean saving;
 
   PhotoImport(ScanActivity activity, int count) {
-    a = activity;
+    priorOrientation = activity.getRequestedOrientation();
     photos = new Bitmap[count];
     pageCount = count;
+    attach(activity);
+  }
+
+  private void attach(ScanActivity activity) {
+    a = activity;
+    previews = new Previews();
     grid = new GridView(a);
     cancel = a.text(a.getString(R.string.scan_caption_cancel), 15, a.theme.ink, false);
     footer = new ScanProgress(a);
+  }
+
+  void detach(ScanActivity activity) {
+    if (a != activity) return;
+    grid.setAdapter(null);
+    grid = null;
+    cancel = null;
+    footer = null;
+    previews = null;
+    a = null;
+  }
+
+  void resume(ScanActivity activity) {
+    attach(activity);
+    a.busy = true;
+    a.importing = this;
+    if (completion == null) show();
+    else deliver();
+  }
+
+  void complete(ScanActivity.Done<ScanActivity> result) {
+    completion = result;
+    deliver();
+  }
+
+  private void deliver() {
+    if (!current() || completion == null) return;
+    ScanActivity target = a;
+    ScanActivity.Done<ScanActivity> result = completion;
+    completion = null;
+    target.importing = null;
+    target.busy = false;
+    try {
+      result.accept(target);
+    } finally {
+      target.setRequestedOrientation(priorOrientation);
+      detach(target);
+    }
+  }
+
+  private void progress() {
+    if (!current()) return;
+    if (saving) {
+      cancel.setVisibility(View.INVISIBLE);
+      footer.update(a.getString(R.string.scan_photo_saving), 0, 0);
+    } else if (message != 0) {
+      footer.update(a.getString(message, index + 1, total), index, total);
+    } else {
+      footer.update(a.getString(R.string.scan_caption_adding_pages), 0, 0);
+    }
   }
 
   void show() {
@@ -55,14 +118,14 @@ final class PhotoImport {
     grid.setAdapter(previews);
     panel.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
     panel.addView(footer);
-    footer.update(a.getString(R.string.scan_caption_adding_pages), 0, 0);
+    progress();
     a.screen("import_photos", 1, -1);
     a.setContentView(panel);
   }
 
   // Back and the button cancel only before the worker claims the transaction.
   synchronized void cancel() {
-    if (!saving && !cancelled) {
+    if (a != null && !saving && !cancelled) {
       cancelled = true;
       a.finish();
     }
@@ -75,21 +138,20 @@ final class PhotoImport {
   synchronized void saving() throws InterruptedIOException {
     check();
     saving = true;
-    a.handler.post(() -> {
-      if (!current()) return;
-      cancel.setVisibility(View.INVISIBLE);
-      footer.update(a.getString(R.string.scan_photo_saving), 0, 0);
-    });
+    main.post(this::progress);
   }
 
   private boolean current() {
-    return !a.isDestroyed() && !a.isFinishing() && a.importing == this;
+    return a != null && !a.isDestroyed() && !a.isFinishing() && a.importing == this;
   }
 
   void step(int label, int index, int total) throws InterruptedIOException {
     check();
-    a.handler.post(() -> {
-      if (current()) footer.update(a.getString(label, index + 1, total), index, total);
+    main.post(() -> {
+      this.message = label;
+      this.index = index;
+      this.total = total;
+      progress();
     });
   }
 
@@ -98,9 +160,10 @@ final class PhotoImport {
     check();
     if (count == pageCount) return;
     pageCount = count;
-    a.handler.post(() -> {
-      if (!current()) return;
+    main.post(() -> {
+      if (a != null && !current()) return;
       photos = new Bitmap[count];
+      if (a == null) return;
       grid.setNumColumns(count > 1 ? 2 : 1);
       previews.notifyDataSetChanged();
     });
@@ -115,9 +178,10 @@ final class PhotoImport {
         Math.max(1, Math.round(sample.getHeight() * scale)), true);
     // createScaledBitmap may return its input, which the detector is about to recycle.
     Bitmap copy = scaled == sample ? sample.copy(Bitmap.Config.ARGB_8888, false) : scaled;
-    a.handler.post(() -> {
-      if (!current()) return;
+    main.post(() -> {
+      if (a != null && !current()) return;
       photos[index] = copy;
+      if (a == null) return;
       // Scrolling binds from photos[]. Only touch the visible cell that still owns this index.
       View view = grid.getChildAt(index - grid.getFirstVisiblePosition());
       if (view instanceof FrameLayout && Integer.valueOf(index).equals(view.getTag()))

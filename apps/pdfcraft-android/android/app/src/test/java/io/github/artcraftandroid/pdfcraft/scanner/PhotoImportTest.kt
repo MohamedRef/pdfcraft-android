@@ -88,4 +88,74 @@ class PhotoImportTest {
         stage.cancel()
         assertFalse(a.isFinishing)
     }
+
+    @Test
+    fun recreatedScreenGetsTheResultOnceWithoutKeepingTheOldViews() {
+        val first = activity()
+        val stage = PhotoImport(first, 2)
+        first.importing = stage
+        first.busy = true
+        stage.show()
+        val pending = first.onRetainNonConfigurationInstance() as PhotoImport
+        val second = activity()
+        pending.resume(second)
+        val seen = mutableListOf<ScanActivity>()
+        stage.complete { seen.add(it) }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(second), seen)
+        assertFalse(second.busy)
+        assertTrue(second.importing == null)
+        assertTrue(second.onRetainNonConfigurationInstance() == null)
+    }
+
+    @Test
+    fun pageExpansionAndCompletionWhileDetachedAreDeliveredInOrder() {
+        val first = activity()
+        val stage = PhotoImport(first, 1)
+        first.importing = stage
+        first.onRetainNonConfigurationInstance()
+        stage.pages(3)
+        stage.preview(2, Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888))
+        shadowOf(Looper.getMainLooper()).idle()
+        var delivered: ScanActivity? = null
+        stage.complete { delivered = it }
+        assertTrue(delivered == null)
+        val second = activity()
+        stage.resume(second)
+        assertTrue(delivered === second)
+        assertEquals(setOf("third"), stage.placeholders(listOf("one","two","third")).keys)
+        assertFalse(second.busy)
+    }
+
+    @Test
+    fun recreatedScreenCanCancelBeforeSaving() {
+        val first = activity()
+        val stage = PhotoImport(first, 2)
+        first.importing = stage
+        first.onRetainNonConfigurationInstance()
+        val second = activity()
+        stage.resume(second)
+        second.onBackPressed()
+        assertTrue(second.isFinishing)
+        assertFalse(first.isFinishing)
+        assertThrows(InterruptedIOException::class.java) { stage.saving() }
+    }
+
+    @Test
+    fun reattachmentDoesNotReenableCancelDuringCommit() {
+        val first = activity()
+        val stage = PhotoImport(first, 2)
+        first.importing = stage
+        stage.saving()
+        first.onRetainNonConfigurationInstance()
+        val second = activity()
+        stage.resume(second)
+        stage.detach(first)
+        second.onBackPressed()
+        assertFalse(second.isFinishing)
+        var finished = false
+        stage.complete { finished = it === second }
+        assertTrue(finished)
+        assertFalse(second.busy)
+    }
 }
