@@ -278,8 +278,11 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     /** Several PDFs to the share sheet at once. */
     fun shareFiles(rows: List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow>) {
         vm.sharing.handOut {
-            val local = rows.mapNotNull { r -> localFileOf(r)?.let { it to r.name } }
-            if (local.isEmpty()) error(text(R.string.msg_files_unreadable))
+            if (rows.isEmpty()) error(text(R.string.msg_files_unreadable))
+            val local = rows.map { row ->
+                val file = localFileOf(row) ?: error(text(R.string.msg_files_unreadable))
+                file to row.name
+            }
             vm.sharing.sendIntent(withContext(Dispatchers.IO) { vm.files.shareableAll(local) })
         }
     }
