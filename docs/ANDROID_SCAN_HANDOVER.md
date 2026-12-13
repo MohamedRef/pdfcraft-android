@@ -10,9 +10,12 @@ previews and restores the current progress. Only the attached screen
 receives the outcome. Back can cancel until the save transaction starts.
 
 Android can recreate the main screen while returning from the scanner.
-That screen skips the original image share or launcher shortcut on
-restoration. A new intent still starts a new request. PDF opens keep
-their existing recovery checks. If the process dies during import, the
+The main screen saves a digest of the launch it handled, including
+the ordered image URIs from streams and clip data. During restoration
+it skips only a matching request. A different batch with the same
+image type can still launch. A new intent delivered to the running
+activity always starts a fresh request, including the same pictures.
+PDF opens keep their recovery checks. If the process dies during import, the
 worker is lost and the scanner closes the interrupted import. Check
 the draft list before trying again.
 

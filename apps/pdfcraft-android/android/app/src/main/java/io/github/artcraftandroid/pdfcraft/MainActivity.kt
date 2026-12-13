@@ -31,7 +31,9 @@ import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.FilePickKind
 import io.github.artcraftandroid.pdfcraft.ui.PdfcraftTheme
 import io.github.artcraftandroid.pdfcraft.ui.XFDF_MIME
-import io.github.artcraftandroid.pdfcraft.ui.scan.replayingScanLaunch
+import io.github.artcraftandroid.pdfcraft.ui.scan.ScanLaunch
+import io.github.artcraftandroid.pdfcraft.ui.scan.ScanShortcuts
+import io.github.artcraftandroid.pdfcraft.ui.scan.scanLaunch
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.launch
@@ -45,8 +47,10 @@ class MainActivity : ComponentActivity() {
     /** A PDF saved from the scanner returns to the native Scanner tab after the reader is left. */
     private var reopenScannerForUri: Uri? = null
     private var waitingForScanViewerExit = false
+    private var handledScanKey: ByteArray? = null
 
     private companion object {
+        const val STATE_SCAN_LAUNCH = "pdfcraft.scanLaunch"
         const val STATE_REOPEN_SCANNER_URI = "pdfcraft.reopenScannerUri"
         const val STATE_WAITING_FOR_SCAN_VIEWER_EXIT = "pdfcraft.waitingForScanViewerExit"
     }
@@ -121,18 +125,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         reopenScannerForUri = savedInstanceState?.getString(STATE_REOPEN_SCANNER_URI)?.let(Uri::parse)
         waitingForScanViewerExit = savedInstanceState?.getBoolean(STATE_WAITING_FOR_SCAN_VIEWER_EXIT) == true
-        // A process recreated from a saved task still needs its incoming PDF. Avoid reopening
-        // when the retained ViewModel already owns the document or an open request.
-        // The stopped host can also be recreated when the scanner returns.
-        // Its original share or shortcut has already launched the child.
-        val replay = replayingScanLaunch(savedInstanceState != null, intent?.action, intent?.type)
-        if (!replay && shouldRouteInitialPdfIntent(
-                savedInstanceStatePresent = savedInstanceState != null,
-                hasDocument = vm.document != null,
-                opening = vm.opening,
-                awaitingPassword = vm.passwordRequest != null,
-            )
-        ) openFromIntent(intent)
+        openFromIntent(intent, savedInstanceState)
         collectRequests()
         publishShortcuts()
         setContent {
@@ -153,6 +146,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         reopenScannerForUri?.let { outState.putString(STATE_REOPEN_SCANNER_URI, it.toString()) }
         outState.putBoolean(STATE_WAITING_FOR_SCAN_VIEWER_EXIT, waitingForScanViewerExit)
+        handledScanKey?.let { outState.putByteArray(STATE_SCAN_LAUNCH, it) }
         super.onSaveInstanceState(outState)
     }
 
@@ -449,29 +443,17 @@ class MainActivity : ComponentActivity() {
         }.onFailure { Diag.failure(DiagArea.Scan, "shortcuts_publish", it) }
     }
 
-    /**
-     * A launcher shortcut, or pictures shared to the app (#617). True when [intent] was one of
-     * them, so it is not read as a PDF.
-     */
-    private fun startFromIntent(intent: Intent?): Boolean {
-        val action = runCatching { intent?.action }.getOrNull() ?: return false
-        when (action) {
-            io.github.artcraftandroid.pdfcraft.ui.scan.ScanShortcuts.ACTION_NEW_SCAN -> vm.startScan()
-            io.github.artcraftandroid.pdfcraft.ui.scan.ScanShortcuts.ACTION_SCAN_PHOTOS -> vm.startScan(photos = true)
-            io.github.artcraftandroid.pdfcraft.ui.scan.ScanShortcuts.ACTION_OPEN_FILE -> {
+    private fun startScanLaunch(launch: ScanLaunch) {
+        when (launch.action) {
+            ScanShortcuts.ACTION_NEW_SCAN -> vm.startScan()
+            ScanShortcuts.ACTION_SCAN_PHOTOS -> vm.startScan(photos = true)
+            ScanShortcuts.ACTION_OPEN_FILE -> {
                 Diag.event(DiagArea.Home, "shortcut_open_file")
                 launchSafely { pickPdf.launch(arrayOf("application/pdf")) }
             }
-            else -> {
-                val streams = mutableListOf<Uri?>()
-                runCatching { IntentCompat.getParcelableArrayListExtra(intent!!, Intent.EXTRA_STREAM, Uri::class.java) }.getOrNull()?.let(streams::addAll)
-                runCatching { IntentCompat.getParcelableExtra(intent!!, Intent.EXTRA_STREAM, Uri::class.java) }.getOrNull()?.let(streams::add)
-                val clip = runCatching { intent!!.clipData?.let { c -> (0 until minOf(c.itemCount, 200)).map { c.getItemAt(it).uri } } }.getOrNull().orEmpty()
-                val images = io.github.artcraftandroid.pdfcraft.ui.scan.scanSharedImages(action, runCatching { intent!!.type }.getOrNull(), streams, clip) ?: return false
-                if (images.isEmpty()) vm.tell(getString(R.string.scan_shared_none)) else vm.startScanShared(images)
-            }
+            else -> if (launch.images.isEmpty()) vm.tell(getString(R.string.scan_shared_none))
+                else vm.startScanShared(launch.images)
         }
-        return true
     }
 
     /**
@@ -486,8 +468,25 @@ class MainActivity : ComponentActivity() {
     }
 
     /** An external document must not terminate the whole app on a malformed parcelable. */
-    private fun openFromIntent(intent: Intent?) {
-        if (runCatching { startFromIntent(intent) }.getOrDefault(false)) return
+    private fun openFromIntent(intent: Intent?, restored: Bundle? = null) {
+        // A stopped host can be recreated with a different incoming share. Only suppress
+        // the request that already launched its child. onNewIntent never supplies a saved key.
+        handledScanKey = null
+        val launch = runCatching { scanLaunch(intent) }.getOrNull()
+        if (launch != null) {
+            if (launch.repeats(restored?.getByteArray(STATE_SCAN_LAUNCH)) ||
+                runCatching { startScanLaunch(launch) }.isSuccess
+            ) handledScanKey = launch.key
+            return
+        }
+        // A restored PDF still needs its incoming URI unless a retained open owns it.
+        if (!shouldRouteInitialPdfIntent(
+                savedInstanceStatePresent = restored != null,
+                hasDocument = vm.document != null,
+                opening = vm.opening,
+                awaitingPassword = vm.passwordRequest != null,
+            )
+        ) return
         val uri = runCatching { externalPdfUri(intent) }.getOrNull() ?: return
         // shared comments (#158) go into the document open now, not open as one
         if (isCommentsType(runCatching { intent?.type }.getOrNull())) vm.commenting.receiveComments(uri)
