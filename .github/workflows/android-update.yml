@@ -518,7 +518,16 @@ jobs:
           notes_file="$RUNNER_TEMP/pdfcraft-release-notes.md"
           curated_notes="docs/releases/$version.md"
           python3 scripts/verify_android_release_notes.py "$curated_notes" "$build"
-          cp "$curated_notes" "$notes_file"
+          # Downloads table right under the title, like RustDesk's release pages: one row per
+          # processor, each with its APK, checksum and build (scripts/release_downloads.py).
+          python3 scripts/release_downloads.py "$GH_REPO" "$tag" "$version" "$build" "$build32" dist \
+            > "$RUNNER_TEMP/pdfcraft-downloads.md"
+          {
+            head -n 1 "$curated_notes"
+            echo
+            cat "$RUNNER_TEMP/pdfcraft-downloads.md"
+            tail -n +2 "$curated_notes"
+          } > "$notes_file"
           {
             echo
             echo '## Source and verification'
