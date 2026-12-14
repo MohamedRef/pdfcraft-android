@@ -11,6 +11,12 @@ https://github.com/durich/pdfcraft-android/tree/6123b1bd89a0162b25c35bb4bacd2b27
 Copyright (c) 2026 ArtCraft Team and the PdfCraft contributors. Used under LICENSE-MIT.
 Additional translations and updates by the PdfCraft contributors.
 
+craft-pkcs7 (vendor/craft-pkcs7)
+Copyright (c) 2026 ArtCraft Team and the craft-libs contributors.
+https://github.com/storytold/craft-libs/tree/0a6e42b80bfd586aee6ee1144aa98cf1ea37a844/crates/pkcs7
+MIT OR Apache-2.0. Android uses the stable RSA dependency and its PublicKey type name.
+The original license files are included with the source.
+
 Third-party material
 
 This product bundles third-party material under its own licenses, listed below. The per-file

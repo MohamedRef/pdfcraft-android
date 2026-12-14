@@ -618,6 +618,39 @@ fn signs_with_a_digital_id_and_trusts_its_signer() {
     assert_eq!(list["signatures"][0]["modification"], "allowed");
 }
 
+// Exercise an independent RSA signer through the same trust and verification calls as the app.
+#[test]
+fn openssl_rsa_signature_requires_trust_and_intact_page_content() {
+    let session = MobileSession::new();
+    let dir = scratch();
+    let verify = |name: &str, bytes: &[u8]| -> Value {
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        let doc = session.open(path.to_string_lossy().into_owned(), None).unwrap().id;
+        serde_json::from_str(&session.execute("sign_list".into(), json!({ "doc": doc }).to_string()).unwrap()).unwrap()
+    };
+
+    let original = include_bytes!("../../../crates/sign/tests/data/openssl-signed.pdf");
+    let untrusted = verify("untrusted.pdf", original);
+    assert_eq!(untrusted["signatures"][0]["status"], "unknown");
+
+    let cert = dir.join("signer.pem");
+    std::fs::write(&cert, include_bytes!("../../../crates/sign/tests/data/rsa.crt.pem")).unwrap();
+    session.execute("sign_trust".into(), json!({ "paths": [cert] }).to_string()).unwrap();
+    let trusted = verify("trusted.pdf", original);
+    assert_eq!(trusted["signatures"][0]["status"], "valid");
+    assert_eq!(trusted["all_valid"], true);
+
+    // Change one byte inside the signed page stream, keeping the PDF offsets valid.
+    let mut edited = original.to_vec();
+    let label = b"Signed by OpenSSL";
+    let at = edited.windows(label.len()).position(|s| s == label).unwrap();
+    edited[at] = b's';
+    let changed = verify("changed.pdf", &edited);
+    assert_eq!(changed["signatures"][0]["status"], "invalid");
+    assert_eq!(changed["all_valid"], false);
+}
+
 /// A form's scripts run through the calls the app makes: filling a field recalculates a scripted
 /// total and returns its alert, and a button's script (from `form_actions`) runs with `js_run`.
 #[test]
