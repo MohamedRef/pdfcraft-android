@@ -14,6 +14,7 @@ def load(name: str, path: str):
 notes = load("release_notes", "verify_android_release_notes.py")
 paths = load("ci_changed_paths", "ci_changed_paths.py")
 signing = load("apk_signing", "verify_android_apk_certificate.py")
+downloads = load("release_downloads", "release_downloads.py")
 
 
 class ReleaseNotesTests(unittest.TestCase):
@@ -34,6 +35,42 @@ class ReleaseNotesTests(unittest.TestCase):
     def test_generated_pr_changelog_not_inside_curated_summary(self):
         src = pathlib.Path("docs/releases/0.0.14-beta.md").read_text()
         self.assertTrue(notes.validate(src + "\n## Merged pull requests\n- PR #8\n", "0.0.14-beta", "14012"))
+
+
+class DownloadsTableTests(unittest.TestCase):
+    """The Downloads table every release's notes open with, laid out like RustDesk's pages."""
+
+    def test_one_row_per_processor_linking_apk_checksum_and_build(self):
+        text = downloads.downloads("MohamedRef/pdfcraft-android", "v2026.12.15", "2026.12.15",
+                                   "2026120152", "2026120151")
+        base = "https://github.com/MohamedRef/pdfcraft-android/releases/download/v2026.12.15/"
+        self.assertTrue(text.startswith("## Downloads\n"))
+        rows = [line for line in text.splitlines() if line.startswith("| Android")]
+        self.assertEqual(2, len(rows))
+        self.assertIn("ARM64 (arm64-v8a)", rows[0])
+        self.assertIn(f"[pdfcraft-android-2026.12.15.apk]({base}pdfcraft-android-2026.12.15.apk)", rows[0])
+        self.assertIn(f"({base}pdfcraft-android-2026.12.15.apk.sha256)", rows[0])
+        self.assertIn("2026.12.15 (2026120152)", rows[0])
+        self.assertIn("32-bit ARM (armeabi-v7a)", rows[1])
+        self.assertIn(f"({base}pdfcraft-android-2026.12.15-armeabi-v7a.apk)", rows[1])
+        self.assertIn("2026.12.15 (2026120151)", rows[1])
+
+    def test_missing_files_are_named(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as dist:
+            for name in ("pdfcraft-android-1.apk", "pdfcraft-android-1.apk.sha256",
+                         "pdfcraft-android-1-armeabi-v7a.apk"):
+                (pathlib.Path(dist) / name).write_text("x")
+            self.assertEqual(["pdfcraft-android-1-armeabi-v7a.apk.sha256"], downloads.missing(dist, "1"))
+
+    def test_publish_puts_the_table_under_the_title(self):
+        text = (WORKFLOWS / "android-update.yml").read_text()
+        publish = text[text.index("\n  publish-release:"):]
+        self.assertIn('scripts/release_downloads.py "$GH_REPO" "$tag" "$version" "$build" "$build32" dist', publish)
+        self.assertIn('head -n 1 "$curated_notes"', publish)
+        self.assertLess(publish.index("release_downloads.py"), publish.index("## Source and verification"))
+        # The curated notes are validated before the table goes in.
+        self.assertLess(publish.index("verify_android_release_notes.py"), publish.index("release_downloads.py"))
 
 
 class SigningTests(unittest.TestCase):
