@@ -1,23 +1,69 @@
 //! Android adaptation (#1167): what a 3D stream gives a script that sets up the view: its
 //! `/OnInstantiate` JavaScript (ISO 32000-2 §13.6.3, Table 311) and every view of its `/VA`, which
 //! the script can show by index or name (`runtime.setView`).
+//!
+//! A rich media annotation's 3D model (#1179) is set up by the JavaScript files its
+//! `/RichMediaSettings /Activation /Scripts` names (PDF 1.7 extension level 3, Adobe's
+//! supplement, RichMediaActivation: file specifications of the content's assets, run in order
+//! when the content is activated; media9's `3Djscript`), and its views are the content's
+//! `/Views`.
 
 use super::super::lookup::{annots, page_ref};
-use super::{AnnotError, Document, Object, PdfString, View3d, read_view, stream_of};
+use super::{AnnotError, Dict, Document, Object, PdfString, View3d, read_view, richmedia, stream_of};
 
 /// Longest `/OnInstantiate` script read, in bytes; the script runner refuses less than this.
 pub const MAX_3D_SCRIPT_BYTES: usize = 1 << 20;
 
-/// The 3D stream of the 3D annotation at `/Annots` position `index` on 0-based `page`, when it
-/// has one.
-fn stream_dict(doc: &Document, page: usize, index: usize) -> Result<Option<std::sync::Arc<Object>>, AnnotError> {
+/// Where a model's script and views come from.
+enum Source {
+    /// A 3D annotation's 3D stream, when it has one.
+    Stream(Option<std::sync::Arc<Object>>),
+    /// A rich media annotation holding a 3D model.
+    RichMedia(Dict),
+}
+
+/// The annotation at `/Annots` position `index` on 0-based `page`, as a 3D model's source.
+fn source(doc: &Document, page: usize, index: usize) -> Result<Source, AnnotError> {
     let list = annots(doc, page_ref(doc, page)?);
     let entry = list.get(index).ok_or(AnnotError::NoSuchAnnotation { page, index })?;
     let annot = doc.dict(entry).ok_or(AnnotError::NoSuchAnnotation { page, index })?;
+    if richmedia::is_rich_media_3d(doc, &annot) {
+        return Ok(Source::RichMedia(annot));
+    }
     if annot.name(b"Subtype") != Some(b"3D") {
         return Err(AnnotError::Invalid(format!("annotation {} on page {} is not a 3D annotation", index.saturating_add(1), page.saturating_add(1))));
     }
-    Ok(stream_of(doc, &annot).filter(|s| matches!(s.as_ref(), Object::Stream(_))))
+    Ok(Source::Stream(stream_of(doc, &annot).filter(|s| matches!(s.as_ref(), Object::Stream(_)))))
+}
+
+/// A script stream or string as text, `None` when it can't be decoded within `limit` bytes.
+fn script_text(doc: &Document, script: &Object, limit: usize) -> Option<String> {
+    let bytes = match script {
+        Object::Stream(js) => doc.with_direct_parms(js).decoded_within(limit).ok()?,
+        Object::String(js) if js.bytes.len() <= limit => js.bytes.clone(),
+        _ => return None,
+    };
+    Some(PdfString::literal(bytes).to_text())
+}
+
+/// The rich media annotation's activation scripts, in order, joined by line breaks: each a file
+/// specification's embedded file (`/EF /UF`, else `/EF /F`). Files that can't be read are left
+/// out; the whole stays within [`MAX_3D_SCRIPT_BYTES`].
+fn activation_scripts(doc: &Document, annot: &Dict) -> Option<String> {
+    let activation = richmedia::activation(doc, annot)?;
+    let list = doc.resolve(activation.get(b"Scripts")?);
+    let mut out = String::new();
+    for spec in list.as_array()?.iter().filter_map(|s| doc.dict(s)) {
+        let Some(files) = spec.get(b"EF").and_then(|f| doc.dict(f)) else { continue };
+        let Some(file) = files.get(b"UF").or_else(|| files.get(b"F")).map(|f| doc.resolve(f)) else { continue };
+        let left = MAX_3D_SCRIPT_BYTES.saturating_sub(out.len());
+        let Some(text) = script_text(doc, &file, left) else { continue };
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(&text);
+    }
+    Some(out)
 }
 
 /// The `/OnInstantiate` JavaScript of the 3D annotation at `/Annots` position `index` on 0-based
@@ -27,19 +73,15 @@ fn stream_dict(doc: &Document, page: usize, index: usize) -> Result<Option<std::
 /// # Errors
 /// [`AnnotError::NoSuchAnnotation`] or [`AnnotError::Invalid`] when there is no 3D annotation there.
 pub fn model_3d_script(doc: &Document, page: usize, index: usize) -> Result<Option<String>, AnnotError> {
-    let Some(stream) = stream_dict(doc, page, index)? else { return Ok(None) };
-    let Object::Stream(s) = stream.as_ref() else { return Ok(None) };
-    let Some(script) = s.dict.get(b"OnInstantiate").map(|o| doc.resolve(o)) else { return Ok(None) };
-    let bytes = match script.as_ref() {
-        Object::Stream(js) => match doc.with_direct_parms(js).decoded_within(MAX_3D_SCRIPT_BYTES) {
-            Ok(b) => b,
-            Err(_) => return Ok(None),
+    let text = match source(doc, page, index)? {
+        Source::RichMedia(annot) => activation_scripts(doc, &annot),
+        Source::Stream(Some(stream)) => match stream.as_ref() {
+            Object::Stream(s) => s.dict.get(b"OnInstantiate").and_then(|o| script_text(doc, &doc.resolve(o), MAX_3D_SCRIPT_BYTES)),
+            _ => None,
         },
-        Object::String(js) if js.bytes.len() <= MAX_3D_SCRIPT_BYTES => js.bytes.clone(),
-        _ => return Ok(None),
+        Source::Stream(None) => None,
     };
-    let text = PdfString::literal(bytes).to_text();
-    Ok((!text.trim().is_empty()).then_some(text))
+    Ok(text.filter(|t| !t.trim().is_empty()))
 }
 
 /// Every view in the 3D stream's `/VA`, in order, for the 3D annotation at `/Annots` position
@@ -48,9 +90,14 @@ pub fn model_3d_script(doc: &Document, page: usize, index: usize) -> Result<Opti
 /// # Errors
 /// As [`model_3d_script`].
 pub fn model_3d_views(doc: &Document, page: usize, index: usize) -> Result<Vec<Option<View3d>>, AnnotError> {
-    let Some(stream) = stream_dict(doc, page, index)? else { return Ok(Vec::new()) };
-    let Object::Stream(s) = stream.as_ref() else { return Ok(Vec::new()) };
-    let views = s.dict.get(b"VA").map(|v| doc.resolve(v));
+    let views = match source(doc, page, index)? {
+        Source::RichMedia(annot) => return Ok(richmedia::views(doc, &annot).0.iter().map(|v| read_view(doc, v)).collect()),
+        Source::Stream(Some(stream)) => match stream.as_ref() {
+            Object::Stream(s) => s.dict.get(b"VA").map(|v| doc.resolve(v)),
+            _ => None,
+        },
+        Source::Stream(None) => None,
+    };
     Ok(views.as_ref().and_then(|a| a.as_array()).map(|a| a.iter().map(|v| read_view(doc, &doc.resolve(v))).collect()).unwrap_or_default())
 }
 
