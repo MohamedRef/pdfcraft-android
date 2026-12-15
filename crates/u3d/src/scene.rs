@@ -1,10 +1,14 @@
-//! The file's blocks [ECMA-363 9]: header, modifier chains, nodes, shading, shaders, materials and
-//! CLOD meshes, gathered into placed, coloured triangle meshes.
+//! The file's blocks [ECMA-363 9]: header, modifier chains, nodes, shading, shaders, materials,
+//! textures, motions, CLOD meshes, line sets and point sets, gathered into placed, coloured
+//! triangle meshes and wires.
 
 use std::collections::HashMap;
 
 use crate::bits::BitReader;
 use crate::clod::ClodMesh;
+use crate::motion::{self, Motion, Player, Track};
+use crate::sets::{Kind, WireSet};
+use crate::texture::{self, Texture};
 use crate::{MAX_TRIANGLES, U3dError};
 
 const FILE_HEADER: u32 = 0x0044_3355;
@@ -16,11 +20,21 @@ const VIEW_NODE: u32 = 0xFFFF_FF24;
 const CLOD_DECLARATION: u32 = 0xFFFF_FF31;
 const POINT_SET: u32 = 0xFFFF_FF36;
 const LINE_SET: u32 = 0xFFFF_FF37;
+const POINT_SET_CONTINUATION: u32 = 0xFFFF_FF3E;
+const LINE_SET_CONTINUATION: u32 = 0xFFFF_FF3F;
+const ANIMATION_MODIFIER: u32 = 0xFFFF_FF43;
 const CLOD_BASE: u32 = 0xFFFF_FF3B;
 const CLOD_PROGRESSIVE: u32 = 0xFFFF_FF3C;
 const SHADING_MODIFIER: u32 = 0xFFFF_FF45;
 const LIT_TEXTURE_SHADER: u32 = 0xFFFF_FF53;
 const MATERIAL: u32 = 0xFFFF_FF54;
+const TEXTURE_DECLARATION: u32 = 0xFFFF_FF55;
+const MOTION: u32 = 0xFFFF_FF56;
+const TEXTURE_CONTINUATION: u32 = 0xFFFF_FF5C;
+/// Texture modes: coordinates from the mesh (others are generated from the view).
+const TEXTURE_MODE_COORDINATES: u8 = 0;
+/// The most lines and points a file may hold.
+const MAX_WIRE_ELEMENTS: usize = 1 << 24;
 
 const PROFILE_NO_COMPRESSION: u32 = 4;
 const PROFILE_UNITS: u32 = 8;
@@ -37,9 +51,10 @@ pub struct Scene {
     pub meshes: Vec<SceneMesh>,
     /// The file's units scaling factor (metres per unit), when it gives one.
     pub units: Option<f64>,
-    /// Line and point sets, which are not drawn.
-    pub skipped_lines: u32,
-    pub skipped_points: u32,
+    /// One wire per placement of a model node that shows a line or point set.
+    pub wires: Vec<SceneWire>,
+    /// The textures the meshes name, by [`SceneTexture::name`].
+    pub textures: Vec<Texture>,
     /// Meshes that could not be rebuilt, by name, with the reason; the rest are still drawn.
     pub failed: Vec<(String, U3dError)>,
 }
@@ -61,6 +76,73 @@ pub struct SceneMesh {
     pub colour: Option<[u8; 4]>,
     /// Per triangle colours, when they differ.
     pub triangle_colours: Option<Vec<Option<[u8; 4]>>>,
+    /// The picture over the mesh, when its shader names a texture read from its coordinates.
+    pub texture: Option<SceneTexture>,
+    /// Texture coordinates (u, v), `v` up from the picture's bottom as U3D stores them.
+    pub tex_coords: Vec<[f64; 2]>,
+    /// Per triangle, its corners' indices into `tex_coords`; empty without a texture.
+    pub triangle_tex: Vec<[u32; 3]>,
+    /// How the node moves over time, when a key-frame animation plays on it or a parent.
+    pub animation: Option<Animation>,
+}
+
+/// The texture a mesh is drawn with.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SceneTexture {
+    pub name: String,
+    pub repeat_u: bool,
+    pub repeat_v: bool,
+    /// The texture's 4×4 coordinate transform, column-major.
+    pub transform: [f64; 16],
+}
+
+/// A placed line set or point set.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SceneWire {
+    pub node: String,
+    pub resource: String,
+    /// Points, not lines: each entry of `segments` then has the same index twice.
+    pub points: bool,
+    pub positions: Vec<[f64; 3]>,
+    /// Lines (or points) as indices into `positions`.
+    pub segments: Vec<[u32; 2]>,
+    /// Straight RGBA for the whole set, when every segment shares it.
+    pub colour: Option<[u8; 4]>,
+    /// Per segment colours, when they differ.
+    pub segment_colours: Option<Vec<Option<[u8; 4]>>>,
+    pub animation: Option<Animation>,
+}
+
+/// One step from a node's world placement down to the world: a fixed transform or a motion.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Step {
+    Fixed([f64; 16]),
+    Moving(Motion),
+}
+
+/// The transforms that place a moving node, outermost first; the motions' first frames put
+/// it where its positions already are.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Animation {
+    pub steps: Vec<Step>,
+    rest: [f64; 16],
+}
+
+impl Animation {
+    /// Seconds until every motion has played once (loops then repeat).
+    pub fn duration(&self) -> f64 {
+        self.steps.iter().filter_map(|s| if let Step::Moving(m) = s { Some(m.duration()) } else { None }).fold(0.0, f64::max)
+    }
+
+    /// The transform that takes the placed positions to where they are `seconds` into play,
+    /// column-major.
+    pub fn delta_at(&self, seconds: f64) -> [f64; 16] {
+        let world = self.steps.iter().fold(IDENTITY, |m, s| match s {
+            Step::Fixed(f) => mul(&m, f),
+            Step::Moving(motion) => mul(&m, &motion.at(seconds).matrix()),
+        });
+        mul(&world, &inverse(&self.rest))
+    }
 }
 
 /// A column-major 4×4 matrix, as U3D stores transforms.
@@ -79,9 +161,10 @@ struct Model {
     visible: bool,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 struct Shader {
     vertex_colours: bool,
+    texture: Option<SceneTexture>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -102,8 +185,11 @@ struct Reader {
     shading: HashMap<String, Vec<String>>,
     shaders: HashMap<String, (Shader, String)>,
     materials: HashMap<String, Material>,
-    skipped_lines: u32,
-    skipped_points: u32,
+    wires: HashMap<String, Result<WireSet, U3dError>>,
+    textures: HashMap<String, Texture>,
+    motions: HashMap<String, Vec<Track>>,
+    /// Key-frame animations by the node chain they modify.
+    players: HashMap<String, Player>,
 }
 
 /// Reads a U3D file.
@@ -135,6 +221,23 @@ pub(crate) fn local_meshes(data: &[u8]) -> Result<Vec<SceneMesh>, U3dError> {
         }
     }
     Ok(out)
+}
+
+/// Each visible model's line or point set before placement, the motions, and the textures,
+/// for tests.
+#[cfg(test)]
+pub(crate) fn local_parts(data: &[u8]) -> Result<(Vec<SceneWire>, HashMap<String, Vec<Track>>, HashMap<String, Texture>), U3dError> {
+    let mut reader = Reader::default();
+    reader.blocks(data, None, 0)?;
+    let mut wires = Vec::new();
+    for model in reader.models.iter().filter(|m| m.visible) {
+        match reader.wires.get(&model.resource) {
+            Some(Ok(set)) => wires.push(reader.local_wire(model, set)),
+            Some(Err(e)) => return Err(e.clone()),
+            None => {}
+        }
+    }
+    Ok((wires, reader.motions, reader.textures))
 }
 
 /// One block's type and data.
@@ -185,8 +288,43 @@ impl Reader {
                 self.meshes.insert(name, mesh);
             }
             CLOD_BASE | CLOD_PROGRESSIVE => self.continuation(kind, &mut r)?,
-            LINE_SET => self.skipped_lines += 1,
-            POINT_SET => self.skipped_points += 1,
+            LINE_SET | POINT_SET => {
+                let name = r.string()?;
+                r.u32()?; // chain index
+                let set_kind = if kind == LINE_SET { Kind::Lines } else { Kind::Points };
+                self.wires.insert(name, WireSet::declare(set_kind, &mut r));
+            }
+            LINE_SET_CONTINUATION | POINT_SET_CONTINUATION => {
+                let name = r.string()?;
+                r.u32()?; // chain index
+                if let Some(Ok(set)) = self.wires.get_mut(&name)
+                    && let Err(e) = set.continuation(&mut r)
+                {
+                    self.wires.insert(name, Err(e));
+                }
+            }
+            TEXTURE_DECLARATION => {
+                if let Ok(t) = texture::declare(&mut r) {
+                    self.textures.insert(t.name.clone(), t);
+                }
+            }
+            TEXTURE_CONTINUATION => {
+                if let Ok((name, index, data)) = texture::continuation(&mut r, body)
+                    && let Some(image) = self.textures.get_mut(&name).and_then(|t| t.images.get_mut(index as usize))
+                {
+                    image.data = data.to_vec();
+                }
+            }
+            MOTION => {
+                if let Ok((name, tracks)) = motion::read(&mut r) {
+                    self.motions.insert(name, tracks);
+                }
+            }
+            ANIMATION_MODIFIER => {
+                if let (Some(chain), Ok(player)) = (chain, motion::player(&mut r)) {
+                    self.players.insert(chain.to_owned(), player);
+                }
+            }
             SHADING_MODIFIER => self.shading_modifier(&mut r, chain)?,
             LIT_TEXTURE_SHADER => self.shader(&mut r)?,
             MATERIAL => self.material(&mut r)?,
@@ -285,11 +423,40 @@ impl Reader {
         let name = r.string()?;
         let attributes = r.u32()?;
         r.f32()?; // alpha test reference
-        for _ in 0..5 {
-            r.u32()?; // test and blend functions, render passes, texture and alpha channels
+        for _ in 0..3 {
+            r.u32()?; // alpha test function, colour blend function, render passes
         }
+        let layers = r.u32()?;
+        r.u32()?; // alpha texture channels
         let material = r.string()?;
-        self.shaders.insert(name, (Shader { vertex_colours: attributes & 4 != 0 }, material));
+        let mut texture = None;
+        for layer in 0..8 {
+            if layers & (1 << layer) == 0 {
+                continue;
+            }
+            let texture_name = r.string()?;
+            r.f32()?; // intensity
+            r.u8()?; // blend function
+            r.u8()?; // blend source
+            r.f32()?; // blend constant
+            let mode = r.u8()?;
+            let mut transform = [0f64; 16];
+            for v in &mut transform {
+                *v = f64::from(r.f32()?);
+            }
+            for _ in 0..16 {
+                r.f32()?; // wrap transform
+            }
+            let repeat = r.u8()?;
+            if r.overrun() {
+                return Err(U3dError::Truncated);
+            }
+            // The first layer, read from the mesh's own coordinates, is the picture drawn.
+            if layer == 0 && mode == TEXTURE_MODE_COORDINATES {
+                texture = Some(SceneTexture { name: texture_name, repeat_u: repeat & 1 != 0, repeat_v: repeat & 2 != 0, transform });
+            }
+        }
+        self.shaders.insert(name, (Shader { vertex_colours: attributes & 4 != 0, texture }, material));
         Ok(())
     }
 
@@ -307,34 +474,66 @@ impl Reader {
         Ok(())
     }
 
-    /// Every placement of `node` in the world, at most [`MAX_INSTANCES`].
-    fn placements(&self, node: &str, depth: usize) -> Vec<Mat> {
+    /// Every placement of `node` in the world, at most [`MAX_INSTANCES`], each with the steps
+    /// that move it when a key-frame animation plays on the node or a parent.
+    fn placements(&self, node: &str, depth: usize) -> Vec<(Mat, Option<Vec<Step>>)> {
         if depth > MAX_PARENT_DEPTH {
             return Vec::new();
         }
-        let Some(n) = self.nodes.get(node) else { return vec![IDENTITY] };
+        let Some(n) = self.nodes.get(node) else { return vec![(IDENTITY, None)] };
+        let moving = self.motion_of(node);
         let mut out = Vec::new();
         for (parent, local) in &n.parents {
-            if parent.is_empty() || !self.nodes.contains_key(parent) {
-                out.push(*local);
-            } else {
-                for world in self.placements(parent, depth + 1) {
-                    out.push(mul(&world, local));
-                    if out.len() >= MAX_INSTANCES {
-                        return out;
+            let above =
+                if parent.is_empty() || !self.nodes.contains_key(parent) { vec![(IDENTITY, None)] } else { self.placements(parent, depth + 1) };
+            for (world, steps) in above {
+                let steps = match (steps, &moving) {
+                    (None, None) => None,
+                    (steps, moving) => {
+                        let mut steps = steps.unwrap_or_else(|| vec![Step::Fixed(world)]);
+                        steps.push(Step::Fixed(*local));
+                        if let Some(m) = moving {
+                            steps.push(Step::Moving(m.clone()));
+                        }
+                        Some(steps)
                     }
+                };
+                out.push((mul(&world, local), steps));
+                if out.len() >= MAX_INSTANCES {
+                    return out;
                 }
             }
         }
         out
     }
 
+    /// The key frames a single-track animation plays on `node`'s chain.
+    fn motion_of(&self, node: &str) -> Option<Motion> {
+        let player = self.players.get(node).filter(|p| p.single_track && p.playing)?;
+        let (name, looped, scale) = player.motions.first()?;
+        let track = self.motions.get(name)?.first()?;
+        if track.keys.len() < 2 {
+            return None;
+        }
+        let speed = player.time_scale * scale;
+        Some(Motion { keys: track.keys.clone(), looped: *looped, speed: if speed > 0.0 && speed.is_finite() { speed } else { 1.0 } })
+    }
+
+    /// The animation of one placement: the motions set at their first frames give the rest
+    /// placement the positions are drawn at.
+    fn animation(steps: Option<Vec<Step>>) -> Option<Animation> {
+        let steps = steps?;
+        let rest = steps.iter().fold(IDENTITY, |m, s| match s {
+            Step::Fixed(f) => mul(&m, f),
+            Step::Moving(motion) => mul(&m, &motion.at(0.0).matrix()),
+        });
+        Some(Animation { steps, rest })
+    }
+
     /// The colour the shading list `id` of a model draws in, and whether its shader takes
     /// vertex colours.
     fn shading_colour(&self, model: &Model, id: u32) -> (Option<[u8; 4]>, bool) {
-        let list = self.shading.get(&model.name).or_else(|| self.shading.get(&model.resource));
-        let Some(shader_name) = list.and_then(|l| l.get(id as usize)) else { return (None, false) };
-        let Some((shader, material)) = self.shaders.get(shader_name) else { return (None, false) };
+        let Some((shader, material)) = self.shader_of(model, id) else { return (None, false) };
         let colour = self.materials.get(material).map(|m| {
             let lit = if m.diffuse.iter().all(|&c| c <= 0.0) { m.emissive } else { m.diffuse };
             let [r, g, b] = lit.map(channel);
@@ -343,8 +542,84 @@ impl Reader {
         (colour, shader.vertex_colours)
     }
 
+    /// The shader and material name the shading list `id` of a model uses.
+    fn shader_of(&self, model: &Model, id: u32) -> Option<&(Shader, String)> {
+        let list = self.shading.get(&model.name).or_else(|| self.shading.get(&model.resource));
+        self.shaders.get(list?.get(id as usize)?)
+    }
+
+    /// Every visible model's line or point set, placed.
+    fn place_wires(&self, scene: &mut Scene) -> Result<(), U3dError> {
+        let mut elements = 0usize;
+        for model in self.models.iter().filter(|m| m.visible) {
+            let set = match self.wires.get(&model.resource) {
+                Some(Ok(set)) => set,
+                Some(Err(e)) => {
+                    if !scene.failed.iter().any(|(n, _)| *n == model.resource) {
+                        scene.failed.push((model.resource.clone(), e.clone()));
+                    }
+                    continue;
+                }
+                None => continue,
+            };
+            let local = self.local_wire(model, set);
+            if local.segments.is_empty() {
+                continue;
+            }
+            for (world, steps) in self.placements(&model.name, 0) {
+                elements += local.segments.len();
+                if elements > MAX_WIRE_ELEMENTS {
+                    return Err(U3dError::TooLarge);
+                }
+                let animation = Self::animation(steps);
+                let rest = animation.as_ref().map_or(world, |a| a.rest);
+                let point = |p: &[f64; 3]| [0, 1, 2].map(|r| rest[r] * p[0] + rest[4 + r] * p[1] + rest[8 + r] * p[2] + rest[12 + r]);
+                let mut placed = local.clone();
+                placed.positions = local.positions.iter().map(point).collect();
+                placed.animation = animation;
+                scene.wires.push(placed);
+            }
+        }
+        Ok(())
+    }
+
+    /// `set` as `model` draws it, before placement.
+    fn local_wire(&self, model: &Model, set: &WireSet) -> SceneWire {
+        let count = set.positions.len() as u32;
+        let mut out = SceneWire {
+            node: model.name.clone(),
+            resource: model.resource.clone(),
+            points: set.kind == Kind::Points,
+            positions: set.positions.iter().map(|p| p.map(f64::from)).collect(),
+            ..SceneWire::default()
+        };
+        let mut shadings: HashMap<u32, (Option<[u8; 4]>, bool)> = HashMap::new();
+        let mut colours = Vec::new();
+        for e in &set.elements {
+            if e.position.iter().any(|&i| i >= count) {
+                continue;
+            }
+            let (colour, vertex_colours) = *shadings.entry(e.shading).or_insert_with(|| self.shading_colour(model, e.shading));
+            let colour = match e.diffuse {
+                Some([a, b]) if vertex_colours => match (set.diffuse.get(a as usize), set.diffuse.get(b as usize)) {
+                    (Some(a), Some(b)) => Some(average(&[*a, *b])),
+                    _ => colour,
+                },
+                _ => colour,
+            };
+            out.segments.push(e.position);
+            colours.push(colour);
+        }
+        match colours.first() {
+            Some(first) if colours.iter().all(|c| c == first) => out.colour = *first,
+            Some(_) => out.segment_colours = Some(colours),
+            None => {}
+        }
+        out
+    }
+
     fn scene(self) -> Result<Scene, U3dError> {
-        let mut scene = Scene { units: self.units, skipped_lines: self.skipped_lines, skipped_points: self.skipped_points, ..Scene::default() };
+        let mut scene = Scene { units: self.units, ..Scene::default() };
         let mut triangles = 0usize;
         for model in self.models.iter().filter(|m| m.visible) {
             let mesh = match self.meshes.get(&model.resource) {
@@ -361,15 +636,24 @@ impl Reader {
             if local.triangles.is_empty() {
                 continue;
             }
-            for world in self.placements(&model.name, 0) {
+            for (world, steps) in self.placements(&model.name, 0) {
                 triangles += local.triangles.len();
                 if triangles > MAX_TRIANGLES {
                     return Err(U3dError::TooLarge);
                 }
-                scene.meshes.push(place(&local, &world));
+                let animation = Self::animation(steps);
+                let rest = animation.as_ref().map_or(world, |a| a.rest);
+                let mut placed = place(&local, &rest);
+                placed.animation = animation;
+                scene.meshes.push(placed);
             }
         }
-        if scene.meshes.is_empty() {
+        self.place_wires(&mut scene)?;
+        let mut names: Vec<&str> = scene.meshes.iter().filter_map(|m| m.texture.as_ref().map(|t| t.name.as_str())).collect();
+        names.sort_unstable();
+        names.dedup();
+        scene.textures = names.into_iter().filter_map(|n| self.textures.get(n).cloned()).collect();
+        if scene.meshes.is_empty() && scene.wires.is_empty() {
             return Err(scene.failed.into_iter().next().map_or(U3dError::NothingToDraw, |(_, e)| e));
         }
         Ok(scene)
@@ -384,6 +668,11 @@ impl Reader {
         let mut colours = Vec::new();
         let mut shadings: HashMap<u32, (Option<[u8; 4]>, bool)> = HashMap::new();
         let faces = mesh.faces();
+        let tex_count = mesh.tex_coord_count();
+        // A texture is drawn when the first face's shader names one and every face carries
+        // coordinates for it.
+        let texture = faces.first().and_then(|f| self.shader_of(model, f.shading)).and_then(|(s, _)| s.texture.clone());
+        let textured = texture.is_some() && faces.iter().all(|f| f.tex.is_some_and(|t| t.iter().all(|&i| i < tex_count)));
         let with_normals = !nor.is_empty() && faces.iter().all(|f| f.normal.is_some_and(|n| n.iter().all(|&i| i < normals)));
         for f in faces {
             if f.position.iter().any(|&i| i >= positions) {
@@ -391,17 +680,24 @@ impl Reader {
             }
             let (colour, vertex_colours) = *shadings.entry(f.shading).or_insert_with(|| self.shading_colour(model, f.shading));
             let colour = match f.diffuse {
-                Some(c) if vertex_colours && c.iter().all(|&i| i < diffuse) => Some(average(c.map(|i| mesh.diffuse[i as usize]))),
+                Some(c) if vertex_colours && c.iter().all(|&i| i < diffuse) => Some(average(&c.map(|i| mesh.diffuse[i as usize]))),
                 _ => colour,
             };
             out.triangles.push(f.position);
             if with_normals {
                 out.triangle_normals.push(f.normal.unwrap_or_default());
             }
+            if textured {
+                out.triangle_tex.push(f.tex.unwrap_or_default());
+            }
             colours.push(colour);
         }
         if with_normals {
             out.normals = nor;
+        }
+        if textured {
+            out.texture = texture;
+            out.tex_coords = mesh.tex_coords.iter().take(tex_count as usize).map(|t| [f64::from(t[0]), f64::from(t[1])]).collect();
         }
         match colours.first() {
             Some(first) if colours.iter().all(|c| c == first) => out.colour = *first,
@@ -416,9 +712,33 @@ fn channel(v: f32) -> u8 {
     (v.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
-/// The mean of three BGRA colours, as straight RGBA.
-fn average(c: [[f32; 4]; 3]) -> [u8; 4] {
-    [2, 1, 0, 3].map(|k| channel((c[0][k] + c[1][k] + c[2][k]) / 3.0))
+/// The mean of BGRA colours, as straight RGBA.
+fn average(c: &[[f32; 4]]) -> [u8; 4] {
+    let n = c.len().max(1) as f32;
+    [2, 1, 0, 3].map(|k| channel(c.iter().map(|v| v[k]).sum::<f32>() / n))
+}
+
+/// The inverse of an affine column-major matrix (identity when it has none).
+fn inverse(m: &Mat) -> Mat {
+    let col = |c: usize| [m[c * 4], m[c * 4 + 1], m[c * 4 + 2]];
+    let (x, y, z) = (col(0), col(1), col(2));
+    let cof = [cross(y, z), cross(z, x), cross(x, y)];
+    let det = x[0] * cof[0][0] + x[1] * cof[0][1] + x[2] * cof[0][2];
+    if det.abs() < 1e-300 || !det.is_finite() {
+        return IDENTITY;
+    }
+    // Rows of the inverse 3×3 are the cofactors over the determinant.
+    let mut out = IDENTITY;
+    for (r, c) in cof.iter().enumerate() {
+        for k in 0..3 {
+            out[k * 4 + r] = c[k] / det;
+        }
+    }
+    let t = [m[12], m[13], m[14]];
+    for r in 0..3 {
+        out[12 + r] = -(0..3).map(|k| out[k * 4 + r] * t[k]).sum::<f64>();
+    }
+    out
 }
 
 /// `a * b`, both column-major.
@@ -457,6 +777,10 @@ fn place(mesh: &SceneMesh, m: &Mat) -> SceneMesh {
         triangle_normals: mesh.triangle_normals.iter().map(flip).collect(),
         colour: mesh.colour,
         triangle_colours: mesh.triangle_colours.clone(),
+        texture: mesh.texture.clone(),
+        tex_coords: mesh.tex_coords.clone(),
+        triangle_tex: mesh.triangle_tex.iter().map(flip).collect(),
+        animation: None,
     }
 }
 
