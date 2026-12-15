@@ -72,3 +72,18 @@ fn the_parts_a_script_hides_or_fades_are_applied_like_a_views() {
     assert_eq!(on, [true, true, false, true]);
     assert_eq!(alpha, [0.25, 0.25, 1.0, 0.25]);
 }
+
+#[test]
+fn the_scripts_lighting_and_render_mode_are_the_looks_it_opens_and_resets_to() {
+    let script = "scene.lightScheme = scene.LIGHT_MODE_CAD; scene.renderMode = scene.RENDER_MODE_SOLID_WIREFRAME;";
+    let model = open("", &format!("/OnInstantiate {}", hex(script)));
+    let look = model.look(300, 300).unwrap();
+    assert_eq!((look.lighting.as_str(), look.render_mode.as_str()), ("CAD", "SolidWireframe"));
+    model.set_render_mode("Wireframe".into());
+    model.reset_look();
+    assert_eq!(model.look(300, 300).unwrap().render_mode, "SolidWireframe");
+    // names the viewer doesn't know keep the file's look
+    let model = open("", &format!("/OnInstantiate {}", hex("scene.lightScheme = 'bright'; scene.renderMode = 'sketchy';")));
+    let look = model.look(300, 300).unwrap();
+    assert_eq!((look.lighting.as_str(), look.render_mode.as_str()), ("Artwork", "Solid"));
+}

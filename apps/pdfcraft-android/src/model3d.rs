@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use std::collections::HashMap;
 
-use craft_prc::{ModelNode, Placement, PrcFile, Rgba, Tessellation};
+use craft_prc::{Finish, ModelNode, Placement, PrcFile, Rgba, Tessellation};
 use pdfcraft_engine::js::Limits;
 use pdfcraft_engine::model3d::{
     Camera3d, MAX_3D_NODES, Model3dKind, Node3d, NodeChange3d, Scene3dOutcome, Scene3dSetup, View3d, View3dChoice, run_3d_script,
@@ -30,7 +30,7 @@ pub struct Model3dSpot {
     pub index: u32,
     /// Its box in page view points, top-left origin: `x0, y0, x1, y1`.
     pub rect: Vec<f32>,
-    /// `PRC` or `U3D`; only PRC models can be shown for now.
+    /// `PRC` or `U3D`.
     pub format: String,
 }
 
@@ -78,9 +78,8 @@ pub struct Model3dInfo {
     pub script: Option<Model3dScriptInfo>,
 }
 
-/// What a 3D model's `/OnInstantiate` JavaScript set up (#1167). The camera, background and
-/// the parts it shows, hides or fades are applied; the light scheme and render mode are
-/// reported for the viewer to apply as it learns them.
+/// What a 3D model's `/OnInstantiate` JavaScript set up (#1167): the camera, background,
+/// parts, lighting and render mode it chose are applied over the file view's.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Model3dScriptInfo {
     /// Whether the first frame uses the camera the script placed.
@@ -141,6 +140,11 @@ pub struct Model3dView {
     start: Orbit,
     orbit: Mutex<Orbit>,
     info: Model3dInfo,
+    /// The lighting and render mode (#1164), and those the model opened with.
+    look: Mutex<look::Look>,
+    start_look: look::Look,
+    /// Each mesh's material glow, shine and picture (#1164).
+    finishes: finish::Finishes,
     /// Cross sections and measuring (#1165).
     extras: tools::Extras,
 }
@@ -162,17 +166,27 @@ impl Model3dView {
         script: Option<Model3dScript>,
     ) -> Result<Self, MobileError> {
         let format = format_name(model.kind).to_owned();
-        if model.kind == Model3dKind::U3d {
-            return Err(MobileError::Command("This 3D model is in U3D, which can't be shown yet. Only PRC models can.".into()));
-        }
         let model_bytes = model.data.len() as u64;
+        let mut timings = None;
+        let mut extras = tools::Extras::without_units();
         let t = Instant::now();
-        let prc = craft_prc::PrcFile::parse(&model.data).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
-        let read_ms = millis(t);
-        let t = Instant::now();
-        let Assembled { meshes, placement_of, placements, tree } =
-            assemble_parts(&prc).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
-        let assemble_ms = millis(t);
+        let mut finishes = finish::Finishes::none();
+        let Assembled { meshes, placement_of, placements, tree, .. } = if model.kind == Model3dKind::U3d {
+            // A U3D scene is read and placed in one pass (#1166); each placed node is a part.
+            let (_, meshes) = u3d::read(&model.data).map_err(|e| MobileError::Command(format!("The 3D model (U3D) could not be read: {e}")))?;
+            u3d::parts(meshes)
+        } else {
+            let prc = craft_prc::PrcFile::parse(&model.data).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
+            let read_ms = millis(t);
+            let t = Instant::now();
+            let mut assembled = assemble_parts(&prc).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
+            extras = tools::Extras::new(&prc);
+            // PRC materials: glow, shine and pictures per mesh (#1164).
+            finishes = finish::Finishes::new(&prc, std::mem::take(&mut assembled.finishes));
+            timings = Some((read_ms, millis(t)));
+            assembled
+        };
+        let (read_ms, assemble_ms) = timings.unwrap_or((millis(t), 0));
         let bounds = Bounds::of(&meshes).ok_or_else(|| MobileError::Command("The 3D model has nothing to draw.".into()))?;
         let reach = reach(&meshes, &bounds);
         let triangles = meshes.iter().map(|m| m.mesh.triangles.len() as u64).sum();
@@ -213,6 +227,11 @@ impl Model3dView {
                 run_ms: *run_ms,
             }),
         };
+        let mut start_look = look::Look::of_view(view.as_ref());
+        // the lighting and render mode the script chose, over the file view's (#1167)
+        if let Some((out, _, _)) = &scripted {
+            start_look = start_look.scripted(out.light_scheme.as_deref(), out.render_mode.as_deref());
+        }
         let ids = NodeIds::fit(&tree, &view.iter().chain(&views).collect::<Vec<_>>());
         let mut start_parts = Parts::new(&tree);
         if let Some(v) = view.as_ref().filter(|_| file_view) {
@@ -236,7 +255,10 @@ impl Model3dView {
             start,
             orbit: Mutex::new(start),
             info,
-            extras: tools::Extras::new(&prc),
+            look: Mutex::new(start_look.clone()),
+            start_look,
+            finishes,
+            extras,
         })
     }
 
@@ -259,6 +281,13 @@ impl Model3dView {
             .collect()
     }
 
+    /// The indices into `meshes` of the shown parts' meshes (#1164: lines, boxes and materials
+    /// follow the parts list).
+    fn shown(&self) -> Vec<usize> {
+        let (on, _) = self.parts().per_placement(&self.tree, self.placements);
+        self.placement_of.iter().enumerate().filter(|(_, p)| on.get(**p).copied().unwrap_or(true)).map(|(i, _)| i).collect()
+    }
+
     fn camera_of(&self, aspect: f64) -> Result<Camera, MobileError> {
         let aspect = if aspect.is_finite() && aspect > 0.0 { aspect } else { 1.0 };
         self.orbit().camera(&self.bounds, self.reach, aspect).map_err(|e| MobileError::Command(e.to_string()))
@@ -270,7 +299,17 @@ impl Model3dView {
 /// The parts a script showed, hid or faded, as a view's node list, for [`Parts::apply`].
 fn script_parts(nodes: &[NodeChange3d]) -> View3d {
     let nodes = nodes.iter().map(|n| Node3d { name: n.name.clone(), visible: Some(n.visible), opacity: Some(n.opacity) }).collect();
-    View3d { name: None, c2w: [0.0; 12], orbit_distance: None, fov: None, orthographic: false, background: None, nodes }
+    View3d {
+        name: None,
+        c2w: [0.0; 12],
+        orbit_distance: None,
+        fov: None,
+        orthographic: false,
+        background: None,
+        nodes,
+        lighting: None,
+        render_mode: None,
+    }
 }
 
 /// `camera` as the 3D script interface takes it.
@@ -317,6 +356,8 @@ fn scripted_orbit(c: &Camera3d, bounds: &Bounds, reach: f64) -> Option<Orbit> {
         orthographic: c.fov.is_none(),
         background: None,
         nodes: Vec::new(),
+        lighting: None,
+        render_mode: None,
     };
     file_orbit(&view, bounds, reach)
 }
@@ -344,6 +385,8 @@ fn file_orbit(view: &View3d, bounds: &Bounds, reach: f64) -> Option<Orbit> {
 /// attributes placements to parts.
 struct Assembled {
     meshes: Vec<WorldMesh>,
+    /// Each mesh's material glow, shine and picture (#1164).
+    finishes: Vec<Finish>,
     placement_of: Vec<usize>,
     placements: usize,
     tree: Vec<PartNode>,
@@ -400,7 +443,8 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
     if !prc.stores_tree() {
         let meshes = assemble(prc).map_err(|e| e.to_string())?;
         let placement_of: Vec<usize> = (0..meshes.len()).collect();
-        return Ok(Assembled { placements: meshes.len(), meshes, placement_of, tree: Vec::new() });
+        let finishes = vec![Finish::default(); meshes.len()];
+        return Ok(Assembled { placements: meshes.len(), meshes, finishes, placement_of, tree: Vec::new() });
     }
     let (mut triangles, mut vertices) = (0usize, 0usize);
     let mut spend = |m: &craft_prc::TriangleMesh| -> Result<(), String> {
@@ -424,6 +468,7 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
     let (mut triangles, mut vertices) = (0usize, 0usize);
     let mut meshes = Vec::new();
     let mut placement_of = Vec::new();
+    let mut finishes = Vec::new();
     for (i, p) in placements.iter().enumerate() {
         let Some(t) = decoded.get(p.file_structure).and_then(|t| t.get(p.tessellation)) else {
             return Err(format!("tessellation {} of file structure {}, which has none by that index", p.tessellation, p.file_structure));
@@ -437,8 +482,9 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
         let colours = p.triangle_colours(mesh).map(|c| c.into_iter().map(|c| c.map(rgba_bytes)).collect());
         meshes.push(place(mesh, &p.matrix, p.colour.map(rgba_bytes), colours));
         placement_of.push(i);
+        finishes.push(p.finish());
     }
-    Ok(Assembled { meshes, placement_of, placements: placements.len(), tree })
+    Ok(Assembled { meshes, finishes, placement_of, placements: placements.len(), tree })
 }
 
 fn as_mesh(t: &Tessellation) -> Option<&craft_prc::TriangleMesh> {
@@ -846,7 +892,8 @@ impl Model3dView {
                     m
                 })
                 .collect();
-            let image = render(&drawn, &camera, &RenderOptions { width, height, background, ..RenderOptions::default() })
+            let lighting = self.look_state().lighting();
+            let image = render(&drawn, &camera, &RenderOptions { width, height, background, lighting, ..RenderOptions::default() })
                 .map_err(|e| MobileError::Command(e.to_string()))?;
             let mut rgba = image.rgba;
             for px in rgba.chunks_exact_mut(4) {
@@ -926,6 +973,15 @@ impl MobileSession {
     }
 }
 
+#[path = "model3d_look.rs"]
+mod look;
+
+#[path = "model3d_finish.rs"]
+mod finish;
+
+#[path = "model3d_u3d.rs"]
+mod u3d;
+
 #[path = "model3d_tools.rs"]
 mod tools;
 pub use tools::*;
@@ -933,6 +989,10 @@ pub use tools::*;
 #[cfg(test)]
 #[path = "model3d_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "model3d_u3d_tests.rs"]
+mod u3d_tests;
 
 #[cfg(test)]
 #[path = "model3d_script_tests.rs"]

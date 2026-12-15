@@ -8,7 +8,7 @@ const TRIANGLE_PRC_HEX: &str = "505243c91f0000c91f000001000000020000000300000004
 
 /// A one-page PDF (200 × 200 pt) with a square comment first and then a 3D annotation in
 /// `[20 20 180 180]` over a `/Subtype /{subtype}` stream; `view` is the annotation's `/3DV`.
-fn pdf(subtype: &str, view: &str) -> String {
+pub(super) fn pdf(subtype: &str, view: &str) -> String {
     pdf_with(subtype, view, "")
 }
 
@@ -137,7 +137,7 @@ fn a_view_named_from_the_streams_list_is_found() {
 }
 
 #[test]
-fn a_u3d_model_is_refused_with_a_message() {
+fn a_u3d_stream_that_is_not_u3d_is_refused_with_a_message() {
     let s = MobileSession::new();
     let doc = s.open(pdf("U3D", ""), None).unwrap().id;
     assert_eq!(s.models_3d(doc, 0).unwrap()[0].format, "U3D");
@@ -185,6 +185,8 @@ fn view_hiding(names: &[&str]) -> View3d {
         orthographic: false,
         background: None,
         nodes: names.iter().map(|n| pdfcraft_engine::model3d::Node3d { name: (*n).into(), visible: Some(false), opacity: None }).collect(),
+        lighting: None,
+        render_mode: None,
     }
 }
 
