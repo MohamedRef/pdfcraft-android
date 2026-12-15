@@ -132,3 +132,26 @@ fn a_u3d_animation_moves_points_and_meshes() {
     // The still box from box.u3d does not move.
     assert!(!open(BOX_U3D).set_animation_time(1.0));
 }
+
+/// ColorChannels.u3d from the reference sample scenes: a box under one 256 × 256 JPEG.
+const COLOR_CHANNELS: &[u8] = include_bytes!("../../../crates/u3d/tests/fixtures/ColorChannels.u3d");
+
+#[test]
+fn a_u3d_texture_reaches_the_gpu_with_its_triangles() {
+    let view = open(COLOR_CHANNELS);
+    let textures = view.textures().unwrap();
+    assert_eq!(textures.len(), 1);
+    let t = &textures[0];
+    assert_eq!((t.width, t.height), (256, 256));
+    assert_eq!(t.rgba.len(), 256 * 256 * 4);
+    assert_eq!(t.vertex_count as u64, view.info().triangles * 3);
+    // the picture isn't blank: its colours vary
+    let first = &t.rgba[..4];
+    assert!(t.rgba.chunks_exact(4).any(|p| p != first));
+    // every corner's coordinates lie on the picture (the sample doesn't repeat it)
+    let f = |at: usize| f32::from_le_bytes(t.vertices[at..at + 4].try_into().unwrap());
+    for corner in 0..t.vertex_count as usize {
+        let (u, v) = (f(corner * 36 + 28), f(corner * 36 + 32));
+        assert!((-0.01..=1.01).contains(&u) && (-0.01..=1.01).contains(&v), "{u} {v}");
+    }
+}
