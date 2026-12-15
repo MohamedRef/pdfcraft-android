@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 3D viewer tools (#1165): cross sections, measuring, spinning. -->
+<resources>
+    <string name="model3d_tool_section">مقطع</string>
+    <string name="model3d_tool_measure">قياس</string>
+    <string name="model3d_tool_spin">دوران</string>
+    <string name="model3d_section_x">عرضي على X</string>
+    <string name="model3d_section_y">عرضي على Y</string>
+    <string name="model3d_section_z">عرضي على Z</string>
+    <string name="model3d_section_view">مواجه لي</string>
+    <string name="model3d_section_flip">الجهة الأخرى</string>
+    <string name="model3d_section_off">بلا مقطع</string>
+    <string name="model3d_measure_distance">مسافة</string>
+    <string name="model3d_measure_edge">طول حافة</string>
+    <string name="model3d_measure_radius">نصف قطر</string>
+    <string name="model3d_measure_clear">مسح</string>
+    <string name="model3d_measure_first">المس النقطة الأولى</string>
+    <string name="model3d_measure_second">المس النقطة الثانية</string>
+    <string name="model3d_measure_tap_edge">المس بالقرب من حافة</string>
+    <string name="model3d_measure_missed">لا يوجد شيء من النموذج هنا</string>
+    <string name="model3d_measure_no_edge">لم يتم العثور على حافة هنا</string>
+    <string name="model3d_measure_not_round">هذه الحافة ليست دائرية</string>
+</resources>

@@ -77,6 +77,8 @@ pub struct Model3dView {
     start: Orbit,
     orbit: Mutex<Orbit>,
     info: Model3dInfo,
+    /// Cross sections and measuring (#1165).
+    extras: tools::Extras,
 }
 
 /// How far a drag across the whole picture height turns the model.
@@ -112,7 +114,8 @@ impl Model3dView {
             read_ms,
             assemble_ms,
         };
-        Ok(Model3dView { meshes, bounds, reach, start, orbit: Mutex::new(start), info })
+        let extras = tools::Extras::new(&prc);
+        Ok(Model3dView { meshes, bounds, reach, start, orbit: Mutex::new(start), info, extras })
     }
 
     fn orbit(&self) -> std::sync::MutexGuard<'_, Orbit> {
@@ -362,6 +365,10 @@ impl MobileSession {
         })
     }
 }
+
+#[path = "model3d_tools.rs"]
+mod tools;
+pub use tools::*;
 
 #[cfg(test)]
 #[path = "model3d_tests.rs"]

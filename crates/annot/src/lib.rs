@@ -23,6 +23,7 @@ mod draw;
 mod info;
 mod lookup;
 mod model3d;
+mod model3d_sections;
 mod modify;
 mod threed;
 mod types;
@@ -42,6 +43,7 @@ pub use lookup::{
     has_visible_fill_sign, is_fill_sign, isolate_annotation, isolate_annotations, page_refs, page_refs_skimming, picture_rotation, set_annots, signature_image,
 };
 pub use model3d::{Model3d, Model3dKind, Model3dScene, View3d, model_3d, model_3d_annotations, model_3d_scene};
+pub use model3d_sections::{Animation3d, AnimationKind, Section3d, model_3d_animation, model_3d_sections};
 pub(crate) use modify::n;
 // Android adaptation (#521): the whole-stroke eraser.
 pub use modify::{InkStrokeReach, erase_ink_strokes, ink_reach};

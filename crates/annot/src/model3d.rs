@@ -116,7 +116,35 @@ pub fn model_3d_scene(doc: &Document, page: usize, index: usize) -> Result<Model
         [a, b, c, d] => [a.min(*c), b.min(*d), a.max(*c), b.max(*d)],
         _ => [0.0; 4],
     };
-    let stream = stream_of(doc, &annot);
+    let chosen = opening_view(doc, &annot);
+    let view = chosen.and_then(|v| {
+        let d = v.as_dict()?;
+        if d.name(b"MS").is_some_and(|ms| ms != b"M") {
+            return None;
+        }
+        let c2w: [f64; 12] = numbers(d.get(b"C2W")).try_into().ok()?;
+        let projection = d.get(b"P").map(|p| doc.resolve(p));
+        let projection = projection.as_ref().and_then(|p| p.as_dict());
+        let orthographic = projection.is_some_and(|p| p.name(b"Subtype") == Some(b"O"));
+        let fov = projection
+            .filter(|_| !orthographic)
+            .and_then(|p| p.get(b"FOV"))
+            .and_then(|f| doc.resolve(f).as_f64())
+            .filter(|f| f.is_finite() && *f > 0.0 && *f < 180.0);
+        let background =
+            d.get(b"BG").map(|b| doc.resolve(b)).and_then(|b| b.as_dict().map(|b| numbers(b.get(b"C")))).and_then(|c| <[f64; 3]>::try_from(c).ok());
+        let name = d.get(b"XN").map(|x| doc.resolve(x)).and_then(|x| x.as_string().map(PdfString::to_text));
+        let orbit_distance = d.get(b"CO").and_then(|c| doc.resolve(c).as_f64()).filter(|c| c.is_finite() && *c > 0.0);
+        Some(View3d { name, c2w, orbit_distance, fov, orthographic, background })
+    });
+    Ok(Model3dScene { rect, view })
+}
+
+/// The view dictionary a 3D annotation opens on: its `/3DV` (a view, an index or name in the
+/// stream's `/VA`, or `/F`, `/L`, `/D`), else the stream's `/DV`, else the first of `/VA`.
+/// Shared by [`model_3d_scene`] and the cross sections reader (#1165).
+pub(crate) fn opening_view(doc: &Document, annot: &Dict) -> Option<std::sync::Arc<Object>> {
+    let stream = stream_of(doc, annot);
     let stream_dict = stream.as_ref().and_then(|s| match s.as_ref() {
         Object::Stream(s) => Some(s.dict.clone()),
         _ => None,
@@ -148,37 +176,16 @@ pub fn model_3d_scene(doc: &Document, page: usize, index: usize) -> Result<Model
         }
     };
     let default_view = || stream_dict.as_ref().and_then(|d| d.get(b"DV")).and_then(&pick).or_else(|| views.first().cloned());
-    let chosen = match annot.get(b"3DV") {
+    match annot.get(b"3DV") {
         Some(o) if matches!(doc.resolve(o).as_ref(), Object::Name(n) if n.as_slice() == b"D") => default_view(),
         Some(o) => pick(o).or_else(default_view),
         None => default_view(),
-    };
-    let view = chosen.and_then(|v| {
-        let d = v.as_dict()?;
-        if d.name(b"MS").is_some_and(|ms| ms != b"M") {
-            return None;
-        }
-        let c2w: [f64; 12] = numbers(d.get(b"C2W")).try_into().ok()?;
-        let projection = d.get(b"P").map(|p| doc.resolve(p));
-        let projection = projection.as_ref().and_then(|p| p.as_dict());
-        let orthographic = projection.is_some_and(|p| p.name(b"Subtype") == Some(b"O"));
-        let fov = projection
-            .filter(|_| !orthographic)
-            .and_then(|p| p.get(b"FOV"))
-            .and_then(|f| doc.resolve(f).as_f64())
-            .filter(|f| f.is_finite() && *f > 0.0 && *f < 180.0);
-        let background =
-            d.get(b"BG").map(|b| doc.resolve(b)).and_then(|b| b.as_dict().map(|b| numbers(b.get(b"C")))).and_then(|c| <[f64; 3]>::try_from(c).ok());
-        let name = d.get(b"XN").map(|x| doc.resolve(x)).and_then(|x| x.as_string().map(PdfString::to_text));
-        let orbit_distance = d.get(b"CO").and_then(|c| doc.resolve(c).as_f64()).filter(|c| c.is_finite() && *c > 0.0);
-        Some(View3d { name, c2w, orbit_distance, fov, orthographic, background })
-    });
-    Ok(Model3dScene { rect, view })
+    }
 }
 
 /// What an annotation's `/3DD` names: the 3D stream itself, or the `/3D` entry of a 3D reference
 /// dictionary. A reference is followed once; the caller refuses anything that is not a stream.
-fn stream_of(doc: &Document, annot: &Dict) -> Option<std::sync::Arc<Object>> {
+pub(crate) fn stream_of(doc: &Document, annot: &Dict) -> Option<std::sync::Arc<Object>> {
     let obj = doc.resolve(annot.get(b"3DD")?);
     match obj.as_ref() {
         Object::Dict(d) if d.name(b"Type") == Some(b"3DRef") => Some(doc.resolve(d.get(b"3D")?)),
