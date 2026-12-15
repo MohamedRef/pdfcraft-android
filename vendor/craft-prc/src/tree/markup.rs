@@ -1,34 +1,82 @@
-//! What a tree carries beside its geometry, read past and not modelled: markup data (PMI)
-//! and views [WD 7.3.10.4, 7.7], and a scene's lights and clipping planes [WD 7.5.15-7.5.18,
-//! 7.11.13]. The tree section has no length to skip by, so each is read field by field.
+//! What a tree carries beside its geometry: markup data (PMI) [WD 7.3.10.4, 7.7], whose
+//! markups, leaders and annotation entities are kept (Android adaptation, #1177), and views
+//! and a scene's lights and clipping planes [WD 7.5.15-7.5.18, 7.11.13], read past and not
+//! modelled. The tree section has no length to skip by, so each is read field by field.
 
 use super::{
     AMBIENT_LIGHT, ANNOTATION_ITEM, ANNOTATION_REFERENCE, ANNOTATION_SET, DIRECTIONAL_LIGHT, LIGHT_INTENSITY_FROM, MARKUP_LINKED_ITEM, MAX_DEPTH,
     MKP_LEADER, MKP_MARKUP, MKP_VIEW, POINT_LIGHT, SPOT_LIGHT, SURF_PLANE, VIEW_FLAGS_FROM,
 };
+use super::{Graphics, REFERENCE_ON_PRC_BASE};
 use crate::PrcError;
 use crate::entity::{Ctx, malformed};
 
+/// An `MKP_Markup` (502) as far as drawing and listing it (#1177).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(super) struct Mkp {
+    pub(super) uid: u32,
+    pub(super) name: Option<String>,
+    /// Its own graphics hide it.
+    pub(super) hidden: bool,
+    pub(super) graphics: Graphics,
+    /// The markup type and subtype [WD 7.7.4, tables of markup types].
+    pub(super) kind: u32,
+    pub(super) subtype: u32,
+    /// The unique ids of its leaders.
+    pub(super) leaders: Vec<u32>,
+    /// `index_tessellation + 1`; 0 for none.
+    pub(super) tessellation: u32,
+}
+
+/// A part definition's or occurrence's `MarkupData` as far as drawing it (#1177).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(super) struct MarkupData {
+    pub(super) markups: Vec<Mkp>,
+    /// Each leader's unique id and `index_tessellation + 1`.
+    pub(super) leaders: Vec<(u32, u32)>,
+    /// The unique ids the annotation entities name, sets and references walked.
+    pub(super) annotated: Vec<u32>,
+    /// Whether it holds any annotation entity.
+    pub(super) has_annotations: bool,
+}
+
+impl MarkupData {
+    /// The markups a viewer draws. Acrobat draws a part definition's markup only where an
+    /// annotation item names it (Datalogics' `mkpgate` files); an occurrence's is drawn the
+    /// same way, or every one of them when the occurrence holds no annotation entity at all.
+    pub(super) fn drawn(&self, on_part: bool) -> impl Iterator<Item = &Mkp> {
+        let all = !on_part && !self.has_annotations;
+        self.markups.iter().filter(move |m| !m.hidden && m.tessellation != 0 && (all || self.annotated.contains(&m.uid)))
+    }
+
+    /// `index_tessellation + 1` of the leader with unique id `uid`.
+    pub(super) fn leader(&self, uid: u32) -> Option<u32> {
+        self.leaders.iter().find(|l| l.0 == uid).map(|l| l.1).filter(|&t| t != 0)
+    }
+}
+
 impl Ctx<'_, '_> {
     /// `MarkupData` [WD 7.3.10.4]: linked items, leaders, markups, then annotation entities.
-    pub(super) fn markup_data(&mut self) -> Result<(), PrcError> {
+    pub(super) fn markup_data(&mut self) -> Result<MarkupData, PrcError> {
+        let mut data = MarkupData::default();
         let n = self.count(1, "markup linked items")?;
         for _ in 0..n {
             self.markup_linked_item()?;
         }
         let n = self.count(1, "leaders")?;
         for _ in 0..n {
-            self.leader()?;
+            data.leaders.push(self.leader()?);
         }
         let n = self.count(1, "markups")?;
         for _ in 0..n {
-            self.mkp_markup()?;
+            data.markups.push(self.mkp_markup()?);
         }
         let n = self.count(1, "annotation entities")?;
+        data.has_annotations = n > 0;
         for _ in 0..n {
-            self.annotation_entity(0)?;
+            self.annotation_entity(0, &mut data.annotated)?;
         }
-        Ok(())
+        Ok(data)
     }
 
     /// A counted list of `MKP_View`s.
@@ -42,11 +90,24 @@ impl Ctx<'_, '_> {
 
     /// A counted list of `ReferenceOnPRCBase`s.
     fn references(&mut self, what: &'static str) -> Result<(), PrcError> {
+        self.reference_uids(what).map(|_| ())
+    }
+
+    /// A counted list of `ReferenceOnPRCBase`s: the unique id each names.
+    fn reference_uids(&mut self, what: &'static str) -> Result<Vec<u32>, PrcError> {
         let n = self.count(1, what)?;
-        for _ in 0..n {
-            self.reference_on_prc_base()?;
-        }
-        Ok(())
+        (0..n).map(|_| self.reference_uid()).collect()
+    }
+
+    /// A `ReferenceOnPRCBase` (205), type code included: the unique id it names.
+    fn reference_uid(&mut self) -> Result<u32, PrcError> {
+        self.expect_type(REFERENCE_ON_PRC_BASE)?;
+        let uid = match self.reference_on_prc_base_body()? {
+            super::Target::Entity { uid, .. } => uid,
+            super::Target::Topology { .. } => 0,
+        };
+        self.schema.skip_added_fields(REFERENCE_ON_PRC_BASE, &mut self.r)?;
+        Ok(uid)
     }
 
     /// `MISC_MarkupLinkedItem` (204) [WD 7.4.5].
@@ -71,36 +132,41 @@ impl Ctx<'_, '_> {
 
     /// `MKP_Leader` (503) [WD 7.7.5; pdf-issues #698].
     // prc-rs: the leader's field order.
-    fn leader(&mut self) -> Result<(), PrcError> {
+    fn leader(&mut self) -> Result<(u32, u32), PrcError> {
         self.expect_type(MKP_LEADER)?;
         self.base_with_graphics()?;
+        let uid = self.uid;
         for _ in 0..2 {
             if self.r.bit()? {
                 self.reference_on_prc_base()?; // first, second linked item
             }
         }
-        self.r.unsigned_integer()?; // tessellation + 1
+        let tessellation = self.r.unsigned_integer()?;
         self.schema.skip_added_fields(MKP_LEADER, &mut self.r)?;
-        self.user_data()
+        self.user_data()?;
+        Ok((uid, tessellation))
     }
 
     /// `MKP_Markup` (502) [WD 7.7.4].
     // prc-rs: the markup's field order.
-    fn mkp_markup(&mut self) -> Result<(), PrcError> {
+    fn mkp_markup(&mut self) -> Result<Mkp, PrcError> {
         self.expect_type(MKP_MARKUP)?;
-        self.base_with_graphics()?;
-        self.r.unsigned_integer()?; // type
-        self.r.unsigned_integer()?; // subtype
+        let (hidden, graphics) = self.base_with_graphics()?;
+        let (uid, name) = (self.uid, self.name.clone().filter(|n| !n.is_empty()));
+        let kind = self.r.unsigned_integer()?;
+        let subtype = self.r.unsigned_integer()?;
         self.references("markup linked items")?;
-        self.references("markup leaders")?;
-        self.r.unsigned_integer()?; // tessellation + 1
+        let leaders = self.reference_uids("markup leaders")?;
+        let tessellation = self.r.unsigned_integer()?;
         self.schema.skip_added_fields(MKP_MARKUP, &mut self.r)?;
-        self.user_data()
+        self.user_data()?;
+        Ok(Mkp { uid, name, hidden, graphics, kind, subtype, leaders, tessellation })
     }
 
     /// An annotation item (504), set (505) or reference (506) [WD 7.7.6-7.7.8]; sets nest.
     // prc-rs: the annotation entities' field orders.
-    fn annotation_entity(&mut self, depth: usize) -> Result<(), PrcError> {
+    /// The unique ids an item or reference names go onto `named`.
+    fn annotation_entity(&mut self, depth: usize, named: &mut Vec<u32>) -> Result<(), PrcError> {
         if depth > MAX_DEPTH {
             return Err(malformed("annotation sets nest too deep".into()));
         }
@@ -110,14 +176,14 @@ impl Ctx<'_, '_> {
         }
         self.base_with_graphics()?;
         match t {
-            ANNOTATION_ITEM => self.reference_on_prc_base()?,
+            ANNOTATION_ITEM => named.push(self.reference_uid()?),
             ANNOTATION_SET => {
                 let n = self.count(1, "annotation set")?;
                 for _ in 0..n {
-                    self.annotation_entity(depth + 1)?;
+                    self.annotation_entity(depth + 1, named)?;
                 }
             }
-            _ => self.references("annotation reference")?,
+            _ => named.extend(self.reference_uids("annotation reference")?),
         }
         self.schema.skip_added_fields(t, &mut self.r)?;
         self.user_data()

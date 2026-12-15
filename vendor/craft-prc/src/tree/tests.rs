@@ -507,16 +507,18 @@ fn the_globals_schema_is_charged_to_the_walk() {
 #[test]
 fn unreadable_globals_are_an_error_when_a_reference_names_a_coordinate_system() {
     let file = |local| {
+        // #1177: fonts are read now; fill patterns are still refused.
         let mut fonts = W::default();
         fonts.uint(0).uint(303);
         base(&mut fonts, None);
-        fonts.uint(0).double(0.).double(0.).string(None).uint(1);
+        fonts.uint(0).double(0.).double(0.).string(None).uint(0);
+        fonts.uint(0).uint(0).uint(0).uint(0).uint(0).uint(0).uint(1);
         let occs = [Occ { part: 1, refs: vec![ref_entity_at(7, PLAIN, local)], ..Occ::default() }];
         let fs = Fs { globals: fonts, tree: tree(&[plate(S_RED)], &occs), tess: two_face_square() };
         PrcFile::parse(&prc(&[fs], &model(&[(0, 1)]))).unwrap()
     };
     assert_eq!(file(0).placements().map(|p| p.len()), Ok(1));
-    assert!(matches!(file(1).placements(), Err(PrcError::Unsupported("PRC global fonts"))));
+    assert!(matches!(file(1).placements(), Err(PrcError::Unsupported("PRC fill patterns"))));
 }
 
 #[test]
@@ -676,8 +678,11 @@ fn an_items_coordinate_system_applies_after_the_occurrence_location() {
 #[test]
 fn a_colour_index_counts_doubles() {
     // pdf-issues #816: colour i is stored as 3i + 1.
-    let g =
-        |index| Globals { colours: vec![RED, GREEN], styles: vec![Style { is_material: false, index, transparency: None }], ..Globals::default() };
+    let g = |index| Globals {
+        colours: vec![RED, GREEN],
+        styles: vec![Style { is_material: false, index, transparency: None, line_pattern: 0 }],
+        ..Globals::default()
+    };
     let paint = |index| g(index).style_paint(1, StyleAlpha::default()).map(|p| p.rgba);
     assert_eq!(paint(1), Some(RED));
     assert_eq!(paint(4), Some(GREEN));
@@ -690,7 +695,7 @@ fn style_alpha_rules_combine_transparency_with_material_alpha() {
     let g = |alpha, transparency| Globals {
         colours: vec![BLUE],
         materials: vec![Material::Plain { diffuse: 1, emissive: 0, alpha, specular: 0, shininess: 0.0 }],
-        styles: vec![Style { is_material: true, index: 1, transparency }],
+        styles: vec![Style { is_material: true, index: 1, transparency, line_pattern: 0 }],
         ..Globals::default()
     };
     let a = |alpha, t, rule| g(alpha, t).style_paint(1, rule).unwrap().rgba.a;

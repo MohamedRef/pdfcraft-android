@@ -11,7 +11,10 @@
 //! 176, 305), not for the abstract levels (`PRCBase`, `TESS`).
 
 mod compressed;
+mod markup;
 mod triangulate;
+
+pub use markup::{MARKUP_HAS_FRAME, MARKUP_IS_HIDDEN, MARKUP_IS_ON_TOP, MarkupMode, MarkupPrimitive, MarkupShape, MarkupTessellation};
 
 use crate::arrays;
 use crate::bits::{BitReader, Budget};
@@ -72,8 +75,9 @@ pub enum Tessellation {
     Mesh(TriangleMesh),
     /// A `TESS_3D_Wire`: polylines and their colours.
     Wire(WireTessellation),
-    /// A `TESS_Markup` (PMI drawing), read past but not decoded.
-    Markup,
+    /// A `TESS_Markup` (PMI drawing) as stored; [`MarkupTessellation::primitives`] decodes
+    /// it (Android adaptation, #1177).
+    Markup(MarkupTessellation),
     /// A `TESS_3D_Compressed` mesh, read past but not rebuilt: its arrays do not fit the
     /// traversal. One that is rebuilt is a [`Tessellation::Mesh`].
     #[non_exhaustive]
@@ -163,10 +167,7 @@ impl Ctx<'_, '_> {
             out.push(match self.r.unsigned_integer()? {
                 TESS_3D => Tessellation::Mesh(self.tess_3d()?),
                 TESS_3D_WIRE => Tessellation::Wire(self.wire()?),
-                TESS_MARKUP => {
-                    self.markup()?;
-                    Tessellation::Markup
-                }
+                TESS_MARKUP => Tessellation::Markup(self.markup()?),
                 TESS_3D_COMPRESSED => self.tess_3d_compressed()?,
                 t => return Err(malformed(format!("entity type {t} in the tessellation array"))),
             });
@@ -341,17 +342,16 @@ impl Ctx<'_, '_> {
         Ok(WireTessellation { colours: split_like(&wires, flat), polylines: wires })
     }
 
-    /// `TESS_Markup` (176) after its type code [WD 7.8.8], read past.
-    fn markup(&mut self) -> Result<(), PrcError> {
-        self.base_tess_data()?;
-        self.uints("markup codes")?;
+    /// `TESS_Markup` (176) after its type code [WD 7.8.8], kept as stored (#1177).
+    fn markup(&mut self) -> Result<MarkupTessellation, PrcError> {
+        let coordinates = self.base_tess_data()?;
+        let codes = self.uints("markup codes")?;
         let n = self.count(1, "markup strings")?;
-        for _ in 0..n {
-            self.r.string()?;
-        }
-        self.r.string()?;
-        self.r.character()?;
-        self.schema.skip_added_fields(TESS_MARKUP, &mut self.r)
+        let texts = (0..n).map(|_| self.r.string().map(Option::unwrap_or_default)).collect::<Result<_, _>>()?;
+        let label = self.r.string()?.unwrap_or_default();
+        let behaviour = self.r.character()?;
+        self.schema.skip_added_fields(TESS_MARKUP, &mut self.r)?;
+        Ok(MarkupTessellation { coordinates, codes, texts, label, behaviour })
     }
 
     /// `TESS_3D_Compressed` (173) after its type code [WD 7.8.9.7]: rebuilt into a mesh when
