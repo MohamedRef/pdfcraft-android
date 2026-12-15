@@ -5,11 +5,27 @@ use craft_prc::TriangleMesh;
 use pdfcraft_prc_render::WorldMesh;
 use pdfcraft_u3d::{Scene, SceneMesh};
 
-/// The meshes of a U3D file, in world coordinates.
-pub(super) fn read(data: &[u8]) -> Result<(Scene, Vec<WorldMesh>), pdfcraft_u3d::U3dError> {
+use super::{Assembled, PartNode};
+
+/// The meshes of a U3D file, in world coordinates, each with the node it places.
+pub(super) fn read(data: &[u8]) -> Result<(Scene, Vec<(String, WorldMesh)>), pdfcraft_u3d::U3dError> {
     let mut scene = pdfcraft_u3d::read(data)?;
-    let meshes = std::mem::take(&mut scene.meshes).into_iter().map(world_mesh).collect();
+    let meshes = std::mem::take(&mut scene.meshes).into_iter().map(|m| (m.node.clone(), world_mesh(m))).collect();
     Ok((scene, meshes))
+}
+
+/// The parts list of a U3D model: one part per node, holding each placement of it.
+pub(super) fn parts(named: Vec<(String, WorldMesh)>) -> Assembled {
+    let mut tree: Vec<PartNode> = Vec::new();
+    let mut meshes = Vec::with_capacity(named.len());
+    for (i, (node, mesh)) in named.into_iter().enumerate() {
+        match tree.iter_mut().find(|p| p.name.as_deref() == Some(node.as_str())) {
+            Some(part) => part.placements.push(i),
+            None => tree.push(PartNode { name: Some(node), uid: None, parent: None, depth: 0, placements: vec![i] }),
+        }
+        meshes.push(mesh);
+    }
+    Assembled { placement_of: (0..meshes.len()).collect(), placements: meshes.len(), meshes, tree }
 }
 
 fn world_mesh(m: SceneMesh) -> WorldMesh {

@@ -240,6 +240,7 @@ impl<'t> Walk<'t> {
                 tessellation: offset(item.tessellation.saturating_sub(1)),
                 matrix,
                 colour: paint_of(&self.palettes, won).map(|p| p.rgba),
+                names: item.names.clone(),
                 palettes: self.palettes.clone(),
                 chain,
                 item_override: reached.item,
