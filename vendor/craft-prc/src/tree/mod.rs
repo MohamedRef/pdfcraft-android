@@ -129,6 +129,10 @@ pub struct Placement {
     /// panel lists under a part (a building's walls and trees are often sets and items of
     /// one part).
     pub names: Vec<(String, u32)>,
+    /// PdfCraft patch (#1178): a B-rep model's exact body, `(context, body)` as stored [WD
+    /// 7.6.2]. With no tessellation the placement's [`Self::tessellation`] is `usize::MAX`;
+    /// only [`PrcFile::placements_with_exact`] lists such placements.
+    pub exact: Option<(u32, u32)>,
     /// The graphics from the root to this item, outermost first.
     chain: Vec<Graphics>,
     palettes: Palettes,
@@ -197,7 +201,7 @@ struct Item {
     /// `index_local_coordinate_system + 1` of each enclosing set and the item, outermost
     /// first; 0 entries dropped.
     local: Vec<u32>,
-    /// `index_tessellation + 1`; never 0 here.
+    /// `index_tessellation + 1`; 0 only for a B-rep model drawn from its exact geometry.
     tessellation: u32,
     /// The part's graphics, each enclosing set's, then the item's own.
     graphics: Vec<Graphics>,
@@ -297,6 +301,17 @@ impl PrcFile {
         Ok(self.walk(StyleAlpha::default(), EntityOverrides::default())?.1)
     }
 
+    /// PdfCraft patch (#1178): [`Self::placements`] and [`Self::model_tree`] from one walk that
+    /// also lists B-rep models stored without a tessellation (their [`Placement::exact`] names
+    /// the body to cut into triangles, their [`Placement::tessellation`] is `usize::MAX`), so
+    /// the tree's placement ranges index this list.
+    ///
+    /// # Errors
+    /// As [`Self::placements`].
+    pub fn placements_with_exact(&self) -> Result<(Vec<Placement>, Vec<ModelNode>), PrcError> {
+        self.walk_inner(StyleAlpha::default(), EntityOverrides::default(), Budget::FULL, true)
+    }
+
     /// Whether the file stores a tree: its model file holds an entity. ISO 14739-1 requires
     /// one, but a tessellation-only file still draws (unplaced), so its absence reads as an
     /// empty tree, not an error.
@@ -327,6 +342,11 @@ impl PrcFile {
 
     /// [`Self::walk`] with `budget` shared by all its readers.
     pub(crate) fn walk_within(&self, rule: StyleAlpha, scope: EntityOverrides, budget: Budget) -> Result<(Vec<Placement>, Vec<ModelNode>), PrcError> {
+        self.walk_inner(rule, scope, budget, false)
+    }
+
+    /// [`Self::walk_within`]; `exact` also places items drawn only from exact geometry.
+    fn walk_inner(&self, rule: StyleAlpha, scope: EntityOverrides, budget: Budget, exact: bool) -> Result<(Vec<Placement>, Vec<ModelNode>), PrcError> {
         if !self.stores_tree() {
             return Ok((Vec::new(), Vec::new()));
         }
@@ -358,6 +378,7 @@ impl PrcFile {
         let schema = Schema::read(&mut r)?;
         let model = Ctx::new(r, &schema, self.header.authoring_version).model_file()?;
         let mut walk = Walk::new(trees.iter().map(|(id, t, g)| (*id, t, g)).collect(), rule, scope);
+        walk.exact = exact;
         for (id, root) in model.roots {
             let fs = trees.iter().position(|t| t.0 == id).ok_or_else(|| malformed("a root names an unknown file structure".into()))?;
             if let Some(index) = root.checked_sub(1) {

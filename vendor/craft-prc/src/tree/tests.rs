@@ -74,6 +74,13 @@ fn brep_item(w: &mut W, uid: u32, g: (u32, u16), brep: (u32, u32)) {
     w.uint(0).uint(1).bit(true).uint(brep.0).uint(brep.1).bit(false).uint(0);
 }
 
+/// An `RI_BrepModel` with no tessellation, only its exact body `brep` (PdfCraft patch, #1178).
+fn exact_item(w: &mut W, uid: u32, g: (u32, u16), brep: (u32, u32)) {
+    w.uint(232);
+    graphics(w, None, uid, g);
+    w.uint(0).uint(0).bit(true).uint(brep.0).uint(brep.1).bit(false).uint(0);
+}
+
 /// A `PartDefinition` holding the `n` items `items` writes, and no markups or views.
 fn part(name: Option<&str>, g: (u32, u16), n: usize, items: impl FnOnce(&mut W)) -> W {
     let mut none = W::default();
@@ -614,6 +621,23 @@ fn a_topology_reference_colours_its_faces() {
     let occs = [Occ { part: 1, refs: vec![ref_faces((4, 8), &[1], (S_GREEN, SHOW))], ..Occ::default() }];
     let f = single(&[part(None, PLAIN, 1, |w| brep_item(w, 7, (S_RED, SHOW), (4, 9)))], &occs);
     assert_eq!(f.placements().unwrap()[0].triangle_colours(&mesh(&f, 0)), None);
+}
+
+#[test]
+fn a_brep_model_without_tessellation_is_placed_only_on_request() {
+    // PdfCraft patch (#1178).
+    let p = part(None, PLAIN, 2, |w| {
+        exact_item(w, 7, (S_RED, SHOW), (1, 2));
+        brep_item(w, 8, (S_RED, SHOW), (1, 3));
+    });
+    let f = single(&[p], &[Occ { part: 1, ..Occ::default() }]);
+    let plain = f.placements().unwrap();
+    assert_eq!(plain.len(), 1);
+    assert_eq!((plain[0].tessellation, plain[0].exact), (0, Some((1, 3))));
+    let (all, tree) = f.placements_with_exact().unwrap();
+    assert_eq!(all.iter().map(|p| (p.tessellation, p.exact)).collect::<Vec<_>>(), [(usize::MAX, Some((1, 2))), (0, Some((1, 3)))]);
+    assert_eq!(all[0].colour, Some(RED));
+    assert_eq!(tree[0].placements, 0..2);
 }
 
 #[test]

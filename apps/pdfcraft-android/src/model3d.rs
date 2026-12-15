@@ -463,17 +463,28 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
         }
         decoded.push(t);
     }
-    let placements = prc.placements().map_err(|e| e.to_string())?;
-    let tree = part_nodes(&prc.model_tree().map_err(|e| e.to_string())?, &placements);
+    // Parts stored only as exact geometry (B-rep, #1178) are listed too, and cut into
+    // triangles below.
+    let (placements, nodes) = prc.placements_with_exact().map_err(|e| e.to_string())?;
+    let tree = part_nodes(&nodes, &placements);
+    let mut exact = ExactBodies::new(prc);
     let (mut triangles, mut vertices) = (0usize, 0usize);
     let mut meshes = Vec::new();
     let mut placement_of = Vec::new();
     let mut finishes = Vec::new();
     for (i, p) in placements.iter().enumerate() {
-        let Some(t) = decoded.get(p.file_structure).and_then(|t| t.get(p.tessellation)) else {
-            return Err(format!("tessellation {} of file structure {}, which has none by that index", p.tessellation, p.file_structure));
+        let cut;
+        let mesh = if p.tessellation == usize::MAX {
+            let Some(m) = p.exact.and_then(|(c, b)| exact.mesh(p.file_structure, c, b)) else { continue };
+            cut = m;
+            &*cut
+        } else {
+            let Some(t) = decoded.get(p.file_structure).and_then(|t| t.get(p.tessellation)) else {
+                return Err(format!("tessellation {} of file structure {}, which has none by that index", p.tessellation, p.file_structure));
+            };
+            let Some(mesh) = as_mesh(t) else { continue };
+            mesh
         };
-        let Some(mesh) = as_mesh(t) else { continue };
         triangles = triangles.saturating_add(mesh.triangles.len());
         vertices = vertices.saturating_add(mesh.positions.len() + mesh.normals.len() + mesh.uvs.len());
         if triangles > MAX_ASSEMBLED_TRIANGLES || vertices > MAX_ASSEMBLED_VERTICES {
@@ -485,6 +496,34 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
         finishes.push(p.finish());
     }
     Ok(Assembled { meshes, finishes, placement_of, placements: placements.len(), tree })
+}
+
+/// The bodies of exact geometry (#1178) the model's parts name, each file structure's section
+/// read the first time it is needed and each body cut once, within one triangle allowance.
+struct ExactBodies<'a> {
+    prc: &'a PrcFile,
+    sections: HashMap<usize, Option<pdfcraft_prc_brep::ExactGeometry>>,
+    cut: HashMap<(usize, u32, u32), Option<Arc<craft_prc::TriangleMesh>>>,
+    allowance: usize,
+}
+
+impl<'a> ExactBodies<'a> {
+    fn new(prc: &'a PrcFile) -> Self {
+        Self { prc, sections: HashMap::new(), cut: HashMap::new(), allowance: pdfcraft_prc_brep::MAX_BREP_TRIANGLES }
+    }
+
+    /// Body `body` of context `context` of structure `fs`, cut into triangles; `None` when it
+    /// cannot be read or drawn.
+    fn mesh(&mut self, fs: usize, context: u32, body: u32) -> Option<Arc<craft_prc::TriangleMesh>> {
+        if let Some(m) = self.cut.get(&(fs, context, body)) {
+            return m.clone();
+        }
+        let prc = self.prc;
+        let section = self.sections.entry(fs).or_insert_with(|| prc.file_structures.get(fs).and_then(|s| pdfcraft_prc_brep::ExactGeometry::read(s).ok()));
+        let m = section.as_ref().and_then(|g| g.body_mesh(context, body, &mut self.allowance)).filter(|m| !m.mesh.triangles.is_empty()).map(|m| Arc::new(m.mesh));
+        self.cut.insert((fs, context, body), m.clone());
+        m
+    }
 }
 
 fn as_mesh(t: &Tessellation) -> Option<&craft_prc::TriangleMesh> {

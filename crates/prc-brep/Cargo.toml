@@ -1,0 +1,15 @@
+[package]
+name = "pdfcraft-prc-brep"
+description = "Exact (B-rep) geometry of PRC 3D models: reads the topology and surfaces and cuts the faces into triangles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+craft-prc.workspace = true
+spade = { version = "2.15", default-features = false, features = ["std"] }
