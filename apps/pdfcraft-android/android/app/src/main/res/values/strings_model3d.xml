@@ -5,7 +5,7 @@
     <string name="model3d_opening">Opening the 3D model…</string>
     <string name="model3d_hint">Drag to turn · Pinch to zoom · Two fingers to move · Double tap for the first view</string>
     <string name="model3d_failed">The 3D model could not be shown: %1$s</string>
-    <string name="model3d_u3d">This 3D model is in U3D, which PdfCraft can\'t show yet. The page keeps its picture of it.</string>
+    <string name="model3d_u3d">This 3D model is in U3D, which PdfCraft can\'t show yet. The page keeps its image of it.</string>
     <string name="model3d_no_gpu">This device can\'t draw 3D (OpenGL ES 2 is missing).</string>
     <string name="model3d_view_home">First view</string>
     <string name="model3d_view_front">Front</string>
