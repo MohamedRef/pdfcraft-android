@@ -161,6 +161,9 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
                             "right" to R.string.model3d_view_right, "iso" to R.string.model3d_view_iso,
                         )) Pill { TextButton(onClick = { m.showView(name); Model3dCanvasBus.redraw() }) { Text(stringResource(label), color = Color.White) } }
                     }
+                    Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Model3dLookMenus(m, { Pill(it) }) { Model3dCanvasBus.redraw() }
+                    }
                 }
             }
         }
@@ -248,7 +251,7 @@ private fun model3dSurface(context: Context, model: Model3dView, background: Col
         renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
     }
 
-/** Draws [model]'s triangles lit by a light at the eye, as the engine's CPU renderer lights them. */
+/** Draws [model]'s triangles as its look says (#1164): lit as the engine's CPU renderer lights them. */
 private class Model3dRenderer(private val model: Model3dView, private val background: Color) : GLSurfaceView.Renderer {
     private var program = 0
     private var buffer = 0
@@ -259,9 +262,11 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
     private val proj = FloatArray(16)
     private val view = FloatArray(16)
     private val mvp = FloatArray(16)
+    private val painter = Model3dLookPainter(model)
 
     override fun onSurfaceCreated(unused: GL10?, config: EGLConfig?) {
-        program = link(VERTEX, FRAGMENT)
+        program = link(Model3dLookPainter.VERTEX, Model3dLookPainter.FRAGMENT)
+        painter.forget()
         val started = System.nanoTime()
         val mesh = model.mesh()
         val bytes = mesh.vertices
@@ -303,26 +308,7 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
         val dir = floatArrayOf(cam.target[0] - cam.eye[0], cam.target[1] - cam.eye[1], cam.target[2] - cam.eye[2])
         GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uDir"), dir[0], dir[1], dir[2])
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uOrtho"), if (cam.orthoHeight > 0f) 1f else 0f)
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer)
-        val pos = GLES20.glGetAttribLocation(program, "aPos")
-        val nor = GLES20.glGetAttribLocation(program, "aNormal")
-        val col = GLES20.glGetAttribLocation(program, "aColor")
-        GLES20.glEnableVertexAttribArray(pos)
-        GLES20.glEnableVertexAttribArray(nor)
-        GLES20.glEnableVertexAttribArray(col)
-        GLES20.glVertexAttribPointer(pos, 3, GLES20.GL_FLOAT, false, STRIDE, 0)
-        GLES20.glVertexAttribPointer(nor, 3, GLES20.GL_FLOAT, false, STRIDE, 12)
-        GLES20.glVertexAttribPointer(col, 4, GLES20.GL_UNSIGNED_BYTE, true, STRIDE, 24)
-        GLES20.glDepthMask(true)
-        GLES20.glDisable(GLES20.GL_BLEND)
-        if (opaqueCorners > 0) GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, opaqueCorners)
-        if (corners > opaqueCorners) {
-            GLES20.glEnable(GLES20.GL_BLEND)
-            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-            GLES20.glDepthMask(false)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, opaqueCorners, corners - opaqueCorners)
-            GLES20.glDepthMask(true)
-        }
+        painter.draw(program, width, height, buffer, corners, opaqueCorners, background)
     }
 
     private fun link(vs: String, fs: String): Int {
@@ -332,46 +318,5 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
             GLES20.glAttachShader(it, shader(GLES20.GL_FRAGMENT_SHADER, fs))
             GLES20.glLinkProgram(it)
         }
-    }
-
-    companion object {
-        /** Position (3 floats), normal (3 floats), colour (4 bytes): `Model3dMesh`'s layout. */
-        const val STRIDE = 28
-
-        const val VERTEX = """
-            uniform mat4 uMvp;
-            attribute vec3 aPos;
-            attribute vec3 aNormal;
-            attribute vec4 aColor;
-            varying vec3 vPos;
-            varying vec3 vNormal;
-            varying vec4 vColor;
-            void main() {
-                vPos = aPos;
-                vNormal = aNormal;
-                vColor = aColor;
-                gl_Position = uMvp * vec4(aPos, 1.0);
-            }
-        """
-
-        // the engine's headlight: colour times 0.3 + 0.7·|n·v|, v towards the eye
-        const val FRAGMENT = """
-            #ifdef GL_FRAGMENT_PRECISION_HIGH
-            precision highp float;
-            #else
-            precision mediump float;
-            #endif
-            uniform vec3 uEye;
-            uniform vec3 uDir;
-            uniform float uOrtho;
-            varying vec3 vPos;
-            varying vec3 vNormal;
-            varying vec4 vColor;
-            void main() {
-                vec3 toEye = uOrtho > 0.5 ? -uDir : uEye - vPos;
-                float l = 0.3 + 0.7 * min(abs(dot(normalize(vNormal), normalize(toEye))), 1.0);
-                gl_FragColor = vec4(vColor.rgb * l, vColor.a);
-            }
-        """
     }
 }

@@ -77,6 +77,9 @@ pub struct Model3dView {
     start: Orbit,
     orbit: Mutex<Orbit>,
     info: Model3dInfo,
+    /// The lighting and render mode (#1164), and those the model opened with.
+    look: Mutex<look::Look>,
+    start_look: look::Look,
 }
 
 /// How far a drag across the whole picture height turns the model.
@@ -112,7 +115,8 @@ impl Model3dView {
             read_ms,
             assemble_ms,
         };
-        Ok(Model3dView { meshes, bounds, reach, start, orbit: Mutex::new(start), info })
+        let start_look = look::Look::of_view(view.as_ref());
+        Ok(Model3dView { meshes, bounds, reach, start, orbit: Mutex::new(start), info, look: Mutex::new(start_look.clone()), start_look })
     }
 
     fn orbit(&self) -> std::sync::MutexGuard<'_, Orbit> {
@@ -303,7 +307,8 @@ impl Model3dView {
         catch_panic("model_3d_render", || {
             let camera = self.camera_of(f64::from(width.max(1)) / f64::from(height.max(1)))?;
             let background = <[u8; 4]>::try_from(background.as_slice()).unwrap_or([255, 255, 255, 255]);
-            let image = render(&self.meshes, &camera, &RenderOptions { width, height, background, ..RenderOptions::default() })
+            let lighting = self.look_state().lighting();
+            let image = render(&self.meshes, &camera, &RenderOptions { width, height, background, lighting, ..RenderOptions::default() })
                 .map_err(|e| MobileError::Command(e.to_string()))?;
             let mut rgba = image.rgba;
             for px in rgba.chunks_exact_mut(4) {
@@ -362,6 +367,9 @@ impl MobileSession {
         })
     }
 }
+
+#[path = "model3d_look.rs"]
+mod look;
 
 #[cfg(test)]
 #[path = "model3d_tests.rs"]

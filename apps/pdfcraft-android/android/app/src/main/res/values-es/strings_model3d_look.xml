@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 3D models: lighting schemes and render modes (#1164). -->
+<resources>
+    <string name="model3d_light_button">Luz</string>
+    <string name="model3d_mode_button">Estilo</string>
+    <string name="model3d_light_artwork">La del modelo</string>
+    <string name="model3d_light_none">Sin iluminación</string>
+    <string name="model3d_light_white">Blanca</string>
+    <string name="model3d_light_day">Día</string>
+    <string name="model3d_light_night">Noche</string>
+    <string name="model3d_light_hard">Dura</string>
+    <string name="model3d_light_primary">Colores primarios</string>
+    <string name="model3d_light_blue">Azul</string>
+    <string name="model3d_light_red">Roja</string>
+    <string name="model3d_light_cube">Cubo</string>
+    <string name="model3d_light_cad">CAD</string>
+    <string name="model3d_light_headlamp">Faro</string>
+    <string name="model3d_mode_solid">Sólido</string>
+    <string name="model3d_mode_solid_wireframe">Sólido con malla</string>
+    <string name="model3d_mode_transparent">Transparente</string>
+    <string name="model3d_mode_transparent_wireframe">Transparente con malla</string>
+    <string name="model3d_mode_bounding_box">Cajas de las piezas</string>
+    <string name="model3d_mode_transparent_bounding_box">Cajas transparentes</string>
+    <string name="model3d_mode_transparent_bounding_box_outline">Cajas transparentes con aristas</string>
+    <string name="model3d_mode_wireframe">Malla</string>
+    <string name="model3d_mode_shaded_wireframe">Malla sombreada</string>
+    <string name="model3d_mode_hidden_wireframe">Malla sin líneas ocultas</string>
+    <string name="model3d_mode_vertices">Puntos</string>
+    <string name="model3d_mode_shaded_vertices">Puntos sombreados</string>
+    <string name="model3d_mode_illustration">Ilustración</string>
+    <string name="model3d_mode_solid_outline">Sólido con contorno</string>
+    <string name="model3d_mode_shaded_illustration">Ilustración sombreada</string>
+</resources>

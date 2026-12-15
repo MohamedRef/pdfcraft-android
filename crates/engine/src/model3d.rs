@@ -1,6 +1,6 @@
 //! The 3D models on a page (ISO 32000-2 §13.6), read so a renderer can draw them.
 
-pub use pdfcraft_annot::{MAX_MODEL_BYTES, Model3d, Model3dKind, Model3dScene, View3d};
+pub use pdfcraft_annot::{MAX_MODEL_BYTES, Model3d, Model3dKind, Model3dScene, RenderMode3d, View3d};
 
 use crate::Document;
 

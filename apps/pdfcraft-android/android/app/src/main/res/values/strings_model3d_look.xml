@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 3D models: lighting schemes and render modes (#1164). -->
+<resources>
+    <string name="model3d_light_button">Light</string>
+    <string name="model3d_mode_button">Style</string>
+    <string name="model3d_light_artwork">Model\'s own</string>
+    <string name="model3d_light_none">No lighting</string>
+    <string name="model3d_light_white">White</string>
+    <string name="model3d_light_day">Day</string>
+    <string name="model3d_light_night">Night</string>
+    <string name="model3d_light_hard">Hard</string>
+    <string name="model3d_light_primary">Primary colours</string>
+    <string name="model3d_light_blue">Blue</string>
+    <string name="model3d_light_red">Red</string>
+    <string name="model3d_light_cube">Cube</string>
+    <string name="model3d_light_cad">CAD</string>
+    <string name="model3d_light_headlamp">Headlamp</string>
+    <string name="model3d_mode_solid">Solid</string>
+    <string name="model3d_mode_solid_wireframe">Solid with wireframe</string>
+    <string name="model3d_mode_transparent">See-through</string>
+    <string name="model3d_mode_transparent_wireframe">See-through with wireframe</string>
+    <string name="model3d_mode_bounding_box">Part boxes</string>
+    <string name="model3d_mode_transparent_bounding_box">See-through part boxes</string>
+    <string name="model3d_mode_transparent_bounding_box_outline">See-through part boxes with edges</string>
+    <string name="model3d_mode_wireframe">Wireframe</string>
+    <string name="model3d_mode_shaded_wireframe">Shaded wireframe</string>
+    <string name="model3d_mode_hidden_wireframe">Hidden-line wireframe</string>
+    <string name="model3d_mode_vertices">Points</string>
+    <string name="model3d_mode_shaded_vertices">Shaded points</string>
+    <string name="model3d_mode_illustration">Illustration</string>
+    <string name="model3d_mode_solid_outline">Solid with outline</string>
+    <string name="model3d_mode_shaded_illustration">Shaded illustration</string>
+</resources>
