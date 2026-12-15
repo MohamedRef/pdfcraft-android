@@ -164,7 +164,9 @@ impl Ctx<'_, '_> {
         };
         self.schema.skip_added_fields(t, &mut self.r)?;
         self.user_data()?;
-        if drawable && !hidden && tess != 0 {
+        // PdfCraft patch (#1178): a B-rep model with no tessellation is kept, drawn from its
+        // exact geometry by callers that ask for it (`PrcFile::placements_with_exact`).
+        if drawable && !hidden && (tess != 0 || brep.is_some()) {
             out.push(Item { tessellation: tess, brep, ..item });
         }
         Ok(())
