@@ -9,8 +9,14 @@ const TRIANGLE_PRC_HEX: &str = "505243c91f0000c91f000001000000020000000300000004
 /// A one-page PDF (200 × 200 pt) with a square comment first and then a 3D annotation in
 /// `[20 20 180 180]` over a `/Subtype /{subtype}` stream; `view` is the annotation's `/3DV`.
 fn pdf(subtype: &str, view: &str) -> String {
+    pdf_with(subtype, view, "")
+}
+
+/// As [`pdf`], with `stream_extra` added to the 3D stream's dictionary.
+pub(super) fn pdf_with(subtype: &str, view: &str, stream_extra: &str) -> String {
     let hex = TRIANGLE_PRC_HEX;
-    let stream = format!("<< /Type /3D /Subtype /{subtype} /Filter /ASCIIHexDecode /Length {} >>\nstream\n{hex}>\nendstream", hex.len() + 1);
+    let stream =
+        format!("<< /Type /3D /Subtype /{subtype} {stream_extra} /Filter /ASCIIHexDecode /Length {} >>\nstream\n{hex}>\nendstream", hex.len() + 1);
     let objs: Vec<String> = vec![
         "<< /Type /Catalog /Pages 2 0 R >>".into(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>".into(),

@@ -9,7 +9,8 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-use pdfcraft_engine::model3d::{Model3dKind, View3d};
+use pdfcraft_engine::js::Limits;
+use pdfcraft_engine::model3d::{Camera3d, MAX_3D_NODES, Model3dKind, Scene3dOutcome, Scene3dSetup, View3d, View3dChoice, run_3d_script};
 use pdfcraft_prc_render::nav::{NamedView, Orbit, Upright, reach};
 use pdfcraft_prc_render::{Bounds, Camera, Projection, RenderOptions, WorldMesh, assemble, render};
 
@@ -66,6 +67,32 @@ pub struct Model3dInfo {
     pub background: Option<Vec<f32>>,
     pub read_ms: u32,
     pub assemble_ms: u32,
+    /// What the file's `/OnInstantiate` JavaScript set up (#1167), when it has one and it ran.
+    pub script: Option<Model3dScriptInfo>,
+}
+
+/// What a 3D model's `/OnInstantiate` JavaScript set up (#1167). The camera and background are
+/// applied; the light scheme, render mode and node changes are reported for the viewer to apply
+/// as it learns them.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Model3dScriptInfo {
+    /// Whether the first frame uses the camera the script placed.
+    pub camera: bool,
+    /// Whether the background is the script's.
+    pub background: bool,
+    pub light_scheme: Option<String>,
+    pub render_mode: Option<String>,
+    /// Nodes the script hid.
+    pub hidden_nodes: Vec<String>,
+    /// Why the script stopped early, when it did; what it set up before is kept.
+    pub error: Option<String>,
+    pub run_ms: u32,
+}
+
+/// A 3D model's `/OnInstantiate` script and the views of its stream, which the script can show.
+pub(crate) struct Model3dScript {
+    pub(crate) source: String,
+    pub(crate) views: Vec<Option<View3d>>,
 }
 
 /// One opened model: its triangles in world space and the orbit the viewer turns.
@@ -84,6 +111,16 @@ const TURN_PER_HEIGHT: f64 = std::f64::consts::PI;
 
 impl Model3dView {
     fn new(model: pdfcraft_engine::model3d::Model3d, view: Option<View3d>) -> Result<Self, MobileError> {
+        Self::scripted(model, view, None)
+    }
+
+    /// As [`Self::new`], then running the model's `/OnInstantiate` `script` for the view it sets
+    /// up (#1167).
+    pub(crate) fn scripted(
+        model: pdfcraft_engine::model3d::Model3d,
+        view: Option<View3d>,
+        script: Option<Model3dScript>,
+    ) -> Result<Self, MobileError> {
         let format = format_name(model.kind).to_owned();
         if model.kind == Model3dKind::U3d {
             return Err(MobileError::Command("This 3D model is in U3D, which can't be shown yet. Only PRC models can.".into()));
@@ -100,7 +137,28 @@ impl Model3dView {
         let triangles = meshes.iter().map(|m| m.mesh.triangles.len() as u64).sum();
         let from_file = view.as_ref().and_then(|v| file_orbit(v, &bounds, reach));
         let file_view = from_file.is_some();
-        let start = from_file.unwrap_or_else(|| Orbit::named(NamedView::Isometric, true, Upright::default()));
+        let mut start = from_file.unwrap_or_else(|| Orbit::named(NamedView::Isometric, true, Upright::default()));
+        let mut background = view.as_ref().and_then(|v| v.background);
+        let script = script.map(|script| {
+            let t = Instant::now();
+            let out = run_script(&prc, &script, start, background, &bounds, reach);
+            let camera = out.camera.as_ref().and_then(|c| scripted_orbit(c, &bounds, reach));
+            if let Some(orbit) = camera {
+                start = orbit;
+            }
+            if out.background.is_some() {
+                background = out.background;
+            }
+            Model3dScriptInfo {
+                camera: camera.is_some(),
+                background: out.background.is_some(),
+                light_scheme: out.light_scheme,
+                render_mode: out.render_mode,
+                hidden_nodes: out.nodes.into_iter().filter(|n| !n.visible).map(|n| n.name).collect(),
+                error: out.error,
+                run_ms: millis(t),
+            }
+        });
         let info = Model3dInfo {
             format,
             model_bytes,
@@ -108,9 +166,10 @@ impl Model3dView {
             triangles,
             view_name: view.as_ref().and_then(|v| v.name.clone()),
             file_view,
-            background: view.as_ref().and_then(|v| v.background).map(|c| c.map(|x| x.clamp(0.0, 1.0) as f32).to_vec()),
+            background: background.map(|c| c.map(|x| x.clamp(0.0, 1.0) as f32).to_vec()),
             read_ms,
             assemble_ms,
+            script,
         };
         Ok(Model3dView { meshes, bounds, reach, start, orbit: Mutex::new(start), info })
     }
@@ -144,6 +203,54 @@ fn file_orbit(view: &View3d, bounds: &Bounds, reach: f64) -> Option<Orbit> {
     orbit.anchor_at(&camera, target).then_some(orbit)?;
     // a view the orbit can't frame falls back to the fitted one
     orbit.camera(bounds, reach, 1.0).ok().map(|_| orbit)
+}
+
+/// `camera` as the 3D script interface takes it.
+fn script_camera(camera: &Camera) -> Camera3d {
+    let (fov, view_plane_size) = match camera.projection {
+        Projection::Perspective { fov_y } => (Some(fov_y.to_radians()), None),
+        Projection::Orthographic { height } => (None, Some(height)),
+    };
+    Camera3d { position: camera.eye, target: camera.target, up: camera.up, fov, view_plane_size }
+}
+
+/// Run `script` from the view `start` shows (#1167).
+fn run_script(
+    prc: &craft_prc::PrcFile,
+    script: &Model3dScript,
+    start: Orbit,
+    background: Option<[f64; 3]>,
+    bounds: &Bounds,
+    reach: f64,
+) -> Scene3dOutcome {
+    let camera_of = |orbit: Orbit| orbit.camera(bounds, reach, 1.0).ok().map(|c| script_camera(&c));
+    let Some(camera) = camera_of(start) else {
+        return Scene3dOutcome { error: Some("the view the model opens on could not be placed".into()), ..Scene3dOutcome::default() };
+    };
+    let views = script
+        .views
+        .iter()
+        .map(|v| View3dChoice {
+            name: v.as_ref().and_then(|v| v.name.clone()),
+            camera: v.as_ref().and_then(|v| file_orbit(v, bounds, reach)).and_then(camera_of),
+            background: v.as_ref().and_then(|v| v.background),
+        })
+        .collect();
+    let nodes = prc.model_tree().unwrap_or_default().into_iter().filter_map(|n| n.name).take(MAX_3D_NODES).collect();
+    let setup = Scene3dSetup { camera, views, nodes, bounds: [bounds.min, bounds.max].concat().try_into().unwrap_or([0.0; 6]), background };
+    run_3d_script(&script.source, &setup, Limits::default())
+}
+
+/// The orbit that shows the camera a script placed, as a file's view would be shown.
+fn scripted_orbit(c: &Camera3d, bounds: &Bounds, reach: f64) -> Option<Orbit> {
+    let dir = unit(sub(c.target, c.position))?;
+    let up = unit(c.up)?;
+    let right = unit(cross(dir, up))?;
+    let distance = sub(c.target, c.position).iter().map(|x| x * x).sum::<f64>().sqrt();
+    let c2w = [right[0], right[1], right[2], up[0], up[1], up[2], dir[0], dir[1], dir[2], c.position[0], c.position[1], c.position[2]];
+    let view =
+        View3d { name: None, c2w, orbit_distance: Some(distance), fov: c.fov.map(f64::to_degrees), orthographic: c.fov.is_none(), background: None };
+    file_orbit(&view, bounds, reach)
 }
 
 fn format_name(kind: Model3dKind) -> &'static str {
@@ -339,13 +446,20 @@ impl MobileSession {
 
     /// Read and assemble the model of the 3D annotation at `/Annots` position `index` on `page`.
     pub fn open_model_3d(&self, doc: u64, page: u32, index: u32) -> Result<Arc<Model3dView>, MobileError> {
-        let (model, view) = self.with_doc(doc, |d| {
-            let model = d.model_3d(page as usize, index as usize).map_err(MobileError::Command)?;
-            let view = d.model_3d_scene(page as usize, index as usize).ok().and_then(|s| s.view);
-            Ok::<_, MobileError>((model, view))
+        let (model, view, script) = self.with_doc_in(doc, |session, d| {
+            let (page, index) = (page as usize, index as usize);
+            let model = d.model_3d(page, index).map_err(MobileError::Command)?;
+            let view = d.model_3d_scene(page, index).ok().and_then(|s| s.view);
+            // A model's script runs only while JavaScript is on, as form scripts do (#1167).
+            let script = session
+                .javascript()
+                .then(|| d.model_3d_script(page, index).ok().flatten())
+                .flatten()
+                .map(|source| Model3dScript { source, views: d.model_3d_views(page, index).unwrap_or_default() });
+            Ok::<_, MobileError>((model, view, script))
         })??;
         catch_panic("open_model_3d", || {
-            let view = Model3dView::new(model, view)?;
+            let view = Model3dView::scripted(model, view, script)?;
             let i = &view.info;
             log::info!(
                 "model_3d_opened format={} bytes={} meshes={} triangles={} read_ms={} assemble_ms={} file_view={} view={:?}",
@@ -358,6 +472,18 @@ impl MobileSession {
                 i.file_view,
                 i.view_name
             );
+            if let Some(s) = &i.script {
+                log::info!(
+                    "model_3d_script camera={} background={} light={:?} render={:?} hidden_nodes={} run_ms={} error={:?}",
+                    s.camera,
+                    s.background,
+                    s.light_scheme,
+                    s.render_mode,
+                    s.hidden_nodes.len(),
+                    s.run_ms,
+                    s.error
+                );
+            }
             Ok(Arc::new(view))
         })
     }
@@ -366,3 +492,7 @@ impl MobileSession {
 #[cfg(test)]
 #[path = "model3d_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "model3d_script_tests.rs"]
+mod script_tests;

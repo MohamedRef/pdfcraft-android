@@ -153,27 +153,35 @@ pub fn model_3d_scene(doc: &Document, page: usize, index: usize) -> Result<Model
         Some(o) => pick(o).or_else(default_view),
         None => default_view(),
     };
-    let view = chosen.and_then(|v| {
-        let d = v.as_dict()?;
-        if d.name(b"MS").is_some_and(|ms| ms != b"M") {
-            return None;
-        }
-        let c2w: [f64; 12] = numbers(d.get(b"C2W")).try_into().ok()?;
-        let projection = d.get(b"P").map(|p| doc.resolve(p));
-        let projection = projection.as_ref().and_then(|p| p.as_dict());
-        let orthographic = projection.is_some_and(|p| p.name(b"Subtype") == Some(b"O"));
-        let fov = projection
-            .filter(|_| !orthographic)
-            .and_then(|p| p.get(b"FOV"))
-            .and_then(|f| doc.resolve(f).as_f64())
-            .filter(|f| f.is_finite() && *f > 0.0 && *f < 180.0);
-        let background =
-            d.get(b"BG").map(|b| doc.resolve(b)).and_then(|b| b.as_dict().map(|b| numbers(b.get(b"C")))).and_then(|c| <[f64; 3]>::try_from(c).ok());
-        let name = d.get(b"XN").map(|x| doc.resolve(x)).and_then(|x| x.as_string().map(PdfString::to_text));
-        let orbit_distance = d.get(b"CO").and_then(|c| doc.resolve(c).as_f64()).filter(|c| c.is_finite() && *c > 0.0);
-        Some(View3d { name, c2w, orbit_distance, fov, orthographic, background })
-    });
+    let view = chosen.and_then(|v| read_view(doc, &v));
     Ok(Model3dScene { rect, view })
+}
+
+/// A 3D view dictionary read as a [`View3d`], when its camera is given as a matrix.
+fn read_view(doc: &Document, v: &Object) -> Option<View3d> {
+    let numbers = |o: Option<&Object>| -> Vec<f64> {
+        o.map(|o| doc.resolve(o))
+            .and_then(|a| a.as_array().map(|a| a.iter().filter_map(|x| doc.resolve(x).as_f64()).filter(|x| x.is_finite()).collect()))
+            .unwrap_or_default()
+    };
+    let d = v.as_dict()?;
+    if d.name(b"MS").is_some_and(|ms| ms != b"M") {
+        return None;
+    }
+    let c2w: [f64; 12] = numbers(d.get(b"C2W")).try_into().ok()?;
+    let projection = d.get(b"P").map(|p| doc.resolve(p));
+    let projection = projection.as_ref().and_then(|p| p.as_dict());
+    let orthographic = projection.is_some_and(|p| p.name(b"Subtype") == Some(b"O"));
+    let fov = projection
+        .filter(|_| !orthographic)
+        .and_then(|p| p.get(b"FOV"))
+        .and_then(|f| doc.resolve(f).as_f64())
+        .filter(|f| f.is_finite() && *f > 0.0 && *f < 180.0);
+    let background =
+        d.get(b"BG").map(|b| doc.resolve(b)).and_then(|b| b.as_dict().map(|b| numbers(b.get(b"C")))).and_then(|c| <[f64; 3]>::try_from(c).ok());
+    let name = d.get(b"XN").map(|x| doc.resolve(x)).and_then(|x| x.as_string().map(PdfString::to_text));
+    let orbit_distance = d.get(b"CO").and_then(|c| doc.resolve(c).as_f64()).filter(|c| c.is_finite() && *c > 0.0);
+    Some(View3d { name, c2w, orbit_distance, fov, orthographic, background })
 }
 
 /// What an annotation's `/3DD` names: the 3D stream itself, or the `/3D` entry of a 3D reference
@@ -185,6 +193,9 @@ fn stream_of(doc: &Document, annot: &Dict) -> Option<std::sync::Arc<Object>> {
         _ => Some(obj),
     }
 }
+
+mod script;
+pub use script::{MAX_3D_SCRIPT_BYTES, model_3d_script, model_3d_views};
 
 #[cfg(test)]
 mod tests;
