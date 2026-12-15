@@ -158,15 +158,151 @@ fn a_face_stored_twice_is_drawn_once() {
     assert_eq!(m.faces, 1);
 }
 
+impl W {
+    /// `bits` bits of `v`, most significant first.
+    fn n(&mut self, v: u32, bits: u32) -> &mut Self {
+        for i in (0..bits).rev() {
+            self.bit((v >> i) & 1 == 1);
+        }
+        self
+    }
+    /// A compressed point of eight-bit numbers (magnitude in seven), in hundredths.
+    fn point(&mut self, p: [i32; 3]) -> &mut Self {
+        self.n(8, 6);
+        for x in p {
+            self.bit(x < 0).n(x.unsigned_abs(), 7);
+        }
+        self
+    }
+}
+
 #[test]
-fn a_compressed_body_stops_the_reading_and_keeps_what_came_before() {
+fn a_compressed_body_is_read_and_its_plane_face_cut() {
     let mut w = W::default();
     w.uint(306).uint(0).bit(true).uint(1);
     w.uint(141).uint(0).bit(true).char(0).double(0.0).double(0.0).bit(false).bit(false);
-    w.uint(1).uint(156);
+    w.uint(1).uint(156).bit(false).char(0); // BrepDataCompress: no base, no box
+    // Tolerance 1 (points in hundredths), references of 4 bits, no iso vertices or curves.
+    w.double(1.0).n(3, 5).n(4, 3).n(0, 4).n(0, 4);
+    // One shell of one face: an ana plane facing +z, one loop of three lines.
+    w.bit(true).bit(true);
+    w.bit(false).n(8, 4).double(0.0).double(0.0).bit(true);
+    w.bit(true).bit(true).bit(false); // with the shell; trimmed; the loop's orientation
+    let line = |w: &mut W| {
+        w.bit(true).bit(true).n(0, 2);
+    };
+    line(&mut w);
+    w.bit(true).n(0, 6).bit(true).point([100, 0, 0]); // vertices 0 (the origin) and 1
+    line(&mut w);
+    w.bit(false).n(1, 4).bit(true).point([0, 100, 0]); // vertex 1, new vertex 2
+    line(&mut w);
+    w.bit(false).n(2, 4).bit(false).n(0, 4);
+    w.bit(true).bit(false).n(1, 4); // the loop ends, none follows
+    w.bit(false); // the face's place in the shell
+    w.bit(false); // its BaseTopology
     let (contexts, err) = crate::read::read_geometry(&w.bytes(), &empty_schema());
-    assert_eq!(contexts.len(), 1);
-    assert!(matches!(err, Some(craft_prc::PrcError::Unsupported(_))));
+    assert!(err.is_none(), "{err:?}");
+    let g = crate::ExactGeometry { contexts, error: None };
+    assert_eq!(g.solid_bodies(), vec![(1, 1)]);
+    let m = g.body_mesh(1, 1, &mut usize::MAX.clone()).unwrap();
+    assert_eq!((m.faces, m.faces_missing), (1, 0));
+    assert!((area(&m.mesh) - 0.5).abs() < 1e-9, "{}", area(&m.mesh));
+    assert!(m.mesh.normals.iter().all(|n| (n[2] - 1.0).abs() < 1e-9));
+}
+
+// ---- compressed bodies built in their model directly
+
+mod compressed {
+    use std::f64::consts::TAU;
+
+    use super::area;
+    use crate::compressed::{CompressedBody, Curve, CurveKind, FULL, Face, FaceKind, PARTICULAR};
+    use crate::compressed_mesh::body_mesh;
+    use crate::model::{P3, length, sub};
+
+    fn line(start: usize, end: usize) -> Curve {
+        Curve { kind: CurveKind::Line, start: Some(start), end: Some(end), data: Vec::new(), members: Vec::new(), flags: 0 }
+    }
+
+    fn whole_circle(at: usize, centre: P3, normal: P3) -> Curve {
+        let data = [centre, normal].concat();
+        Curve { kind: CurveKind::Circle, start: Some(at), end: Some(at), data, members: Vec::new(), flags: PARTICULAR | FULL }
+    }
+
+    fn implicit(side: usize) -> Curve {
+        Curve { kind: CurveKind::Implicit, start: None, end: None, data: vec![side as f64], members: Vec::new(), flags: 0 }
+    }
+
+    fn face(kind: FaceKind, loops: Vec<Vec<usize>>, data: Vec<f64>) -> Face {
+        Face { kind, with_shell: true, loops, data, vertices: Vec::new(), surface: None }
+    }
+
+    fn body(vertices: Vec<P3>, curves: Vec<Curve>, faces: Vec<Face>) -> CompressedBody {
+        CompressedBody { tolerance: 1e-6, vertices, curves, faces, nurbs: Vec::new(), generic: Vec::new() }
+    }
+
+    fn points(m: &craft_prc::TriangleMesh) -> Vec<P3> {
+        m.triangles.iter().flatten().map(|&k| m.positions[k as usize]).collect()
+    }
+
+    /// The wall of a cylinder of radius 2 from z 0 to 3: an ana cylinder between two whole circles.
+    #[test]
+    fn a_cylinder_wall_between_two_circles_is_drawn_round() {
+        let b = body(
+            vec![[2.0, 0.0, 0.0], [2.0, 0.0, 3.0]],
+            vec![whole_circle(0, [0.0; 3], [0.0, 0.0, 1.0]), whole_circle(1, [0.0, 0.0, 3.0], [0.0, 0.0, 1.0])],
+            vec![face(FaceKind::AnaCylinder, vec![vec![0], vec![1]], vec![0.0, 0.0, 0.0, 0.0, 0.0, 1.0])],
+        );
+        let m = body_mesh(&b, 1.0, &mut usize::MAX.clone());
+        assert_eq!(m.faces_missing, 0);
+        for p in points(&m.mesh) {
+            assert!((p[0].hypot(p[1]) - 2.0).abs() < 1e-9 && (-1e-9..=3.0 + 1e-9).contains(&p[2]), "{p:?}");
+        }
+        assert!((area(&m.mesh) - TAU * 2.0 * 3.0).abs() < 0.05 * TAU * 6.0, "{}", area(&m.mesh));
+    }
+
+    /// A cone from its apex up to a circle of radius 1 at height 1: the apex is a loop of one
+    /// point. Its triangles stay between the two.
+    #[test]
+    fn a_cone_to_its_apex_stays_between_apex_and_circle() {
+        let b = body(
+            vec![[1.0, 0.0, 1.0], [0.0, 0.0, 0.0]],
+            vec![whole_circle(0, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]), line(1, 1)],
+            vec![face(FaceKind::AnaCone, vec![vec![0], vec![1]], vec![0.0, 0.0, 1.0, 0.0, 0.0, 0.0])],
+        );
+        let m = body_mesh(&b, 1.0, &mut usize::MAX.clone());
+        assert_eq!(m.faces_missing, 0);
+        assert!(!m.mesh.triangles.is_empty());
+        for p in points(&m.mesh) {
+            assert!((-1e-9..=1.0 + 1e-9).contains(&p[2]) && (p[0].hypot(p[1]) - p[2]).abs() < 1e-6, "{p:?}");
+        }
+    }
+
+    /// An iso plane stores two sides of its rectangle and the far corner; the other two are
+    /// deduced, and a neighbour that names one of them gets its points.
+    #[test]
+    fn an_iso_plane_deduces_its_third_and_fourth_sides() {
+        let mut f = face(FaceKind::IsoPlane, vec![vec![0, 1, 2, 3]], vec![0.0, 0.0, 1.0]);
+        f.vertices = vec![Some(3)];
+        let b = body(vec![[0.0; 3], [2.0, 0.0, 0.0], [2.0, 1.0, 0.0], [0.0, 1.0, 0.0]], vec![line(0, 1), line(1, 2), implicit(2), implicit(3)], vec![f]);
+        let m = body_mesh(&b, 1.0, &mut usize::MAX.clone());
+        assert_eq!(m.faces_missing, 0);
+        assert!((area(&m.mesh) - 2.0).abs() < 1e-9, "{}", area(&m.mesh));
+    }
+
+    /// A whole circle stored in the file's units (a thousand times out, scale 1000) is taken
+    /// back into the body's: the part stays its size.
+    #[test]
+    fn points_stored_in_the_files_units_are_taken_back() {
+        let mut vertices: Vec<P3> = (0..8).map(|i| [f64::from(i % 2) * 0.01, f64::from(i / 2 % 2) * 0.01, f64::from(i / 4) * 0.01]).collect();
+        vertices.push([2.5, 0.0, 0.0]);
+        let b = body(vertices, vec![whole_circle(8, [0.0; 3], [0.0, 0.0, 1.0])], vec![face(FaceKind::AnaPlane, vec![vec![0]], vec![0.0, 0.0, 1.0])]);
+        let m = body_mesh(&b, 1000.0, &mut usize::MAX.clone());
+        assert_eq!(m.faces_missing, 0);
+        for p in points(&m.mesh) {
+            assert!(length(sub(p, [0.0; 3])) <= 2.5 + 1e-6, "{p:?}");
+        }
+    }
 }
 
 // ---- shapes built in the model directly
