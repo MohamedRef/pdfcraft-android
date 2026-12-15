@@ -154,6 +154,7 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
         t.animation = look.animation
         Diag.event(DiagArea.Model3d, "model_3d_file_look", "sections" to look.sections.size, "animation" to (look.animation?.kind ?: "absent"))
         look.sections.firstOrNull()?.let { fs -> t.model.fitFileSection(fs)?.let { t.setSection(it); Model3dCanvasBus.redraw() } }
+    }
     // the parts list (#1163) and the file's saved views, read once the model is open
     var parts by remember(open) { mutableStateOf<List<Model3dNode>>(emptyList()) }
     var savedViews by remember(open) { mutableStateOf<List<String>>(emptyList()) }
