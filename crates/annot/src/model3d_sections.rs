@@ -96,7 +96,7 @@ pub struct Animation3d {
 /// As [`super::model_3d_scene`] for a missing or non-3D annotation.
 pub fn model_3d_sections(doc: &Document, page: usize, index: usize) -> Result<Vec<Section3d>, AnnotError> {
     let annot = annot_3d(doc, page, index)?;
-    let Some(view) = opening_view(doc, &annot) else { return Ok(Vec::new()) };
+    let Some(view) = opening_view(doc, &annot).0 else { return Ok(Vec::new()) };
     let Some(list) = view.as_dict().and_then(|v| v.get(b"SA")).map(|a| doc.resolve(a)) else { return Ok(Vec::new()) };
     Ok(list.as_array().map(|a| a.iter().filter_map(|s| section(doc, &doc.resolve(s))).collect()).unwrap_or_default())
 }

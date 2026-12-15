@@ -26,7 +26,24 @@ fn view(meshes: Vec<TriangleMesh>, from: NamedView) -> Model3dView {
         read_ms: 0,
         assemble_ms: 0,
     };
-    Model3dView { meshes, bounds, reach, start, orbit: Mutex::new(start), info, extras: Extras::with_units(None) }
+    let tree = Vec::new();
+    let parts = crate::model3d::Parts::new(&tree);
+    Model3dView {
+        placement_of: (0..meshes.len()).collect(),
+        placements: meshes.len(),
+        meshes,
+        ids: crate::model3d::NodeIds::fit(&tree, &[]),
+        parts: Mutex::new(parts.clone()),
+        start_parts: parts,
+        tree,
+        views: Vec::new(),
+        bounds,
+        reach,
+        start,
+        orbit: Mutex::new(start),
+        info,
+        extras: Extras::with_units(None),
+    }
 }
 
 /// A box from `lo` to `hi`, one CAD face per side (two triangles each), corners shared.

@@ -321,6 +321,12 @@ fn circle(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> Option<([f64; 3], f64)> {
 }
 
 impl Model3dView {
+    /// Per mesh, whether its part is shown now (#1163): hidden parts are neither cut nor picked.
+    fn shown_meshes(&self) -> Vec<bool> {
+        let (on, _) = self.parts().per_placement(&self.tree, self.placements);
+        self.placement_of.iter().map(|p| on.get(*p).copied().unwrap_or(true)).collect()
+    }
+
     fn edge_index(&self, m: usize) -> Option<std::sync::Arc<EdgeIndex>> {
         let mesh = &self.meshes.get(m)?.mesh;
         let mut cache = self.extras.edges.lock().unwrap_or_else(PoisonError::into_inner);
@@ -351,7 +357,8 @@ impl Model3dView {
 
     fn pick_with(&self, origin: [f64; 3], dir: [f64; 3], plane: Option<([f64; 3], f64)>) -> Option<(f64, usize, usize, [f64; 3])> {
         let mut best: Option<(f64, usize, usize, [f64; 3])> = None;
-        for (m, wm) in self.meshes.iter().enumerate() {
+        let shown = self.shown_meshes();
+        for (m, wm) in self.meshes.iter().enumerate().filter(|(m, _)| shown.get(*m).copied().unwrap_or(true)) {
             for t in 0..wm.mesh.triangles.len() {
                 if wm.colour_of_alpha(t) == 0 {
                     continue;
@@ -550,7 +557,8 @@ impl Model3dView {
         catch_panic("model_3d_section_cut", || {
             let Some((n, d)) = plane_of(Some(&section)) else { return Err(MobileError::Command("The cut has no plane.".into())) };
             let mut lines = Vec::new();
-            for wm in &self.meshes {
+            let shown = self.shown_meshes();
+            for (_, wm) in self.meshes.iter().enumerate().filter(|(m, _)| shown.get(*m).copied().unwrap_or(true)) {
                 for t in 0..wm.mesh.triangles.len() {
                     if wm.colour_of_alpha(t) == 0 {
                         continue;

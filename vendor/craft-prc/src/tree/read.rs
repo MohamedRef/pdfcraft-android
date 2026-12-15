@@ -143,6 +143,7 @@ impl Ctx<'_, '_> {
         let mut item = at.clone();
         item.uids.push(self.uid);
         item.graphics.push(own);
+        item.names.extend(self.name.clone().filter(|n| !n.is_empty()).map(|n| (n, self.uid)));
         let cs = self.r.unsigned_integer()?;
         let tess = self.r.unsigned_integer()?;
         if cs != 0 {
@@ -343,7 +344,7 @@ impl Ctx<'_, '_> {
         self.vector3()?;
         let n = self.count(1, "representation items")?;
         let mut items = Vec::new();
-        let at = Item { local: Vec::new(), tessellation: 0, graphics: vec![own], uids: Vec::new(), brep: None };
+        let at = Item { local: Vec::new(), tessellation: 0, graphics: vec![own], uids: Vec::new(), brep: None, names: Vec::new() };
         for _ in 0..n {
             self.representation_item(&at, &mut items, 0)?;
         }
