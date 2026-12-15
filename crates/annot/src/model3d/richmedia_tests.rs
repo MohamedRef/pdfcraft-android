@@ -102,7 +102,8 @@ fn the_activation_configuration_is_the_one_shown() {
     // two 3D configurations; the activation names the second
     let annot = "<< /Type /Annot /Subtype /RichMedia /Rect [0 0 1 1] \
                  /RichMediaContent << /Configurations [5 0 R 6 0 R] >> /RichMediaSettings << /Activation << /Configuration 6 0 R >> >> >>";
-    let config = |file: u32| format!("<< /Subtype /3D /Instances [<< /Subtype /3D /Asset << /F (m.prc) /EF << /F {file} 0 R >> >> >>] >>").into_bytes();
+    let config =
+        |file: u32| format!("<< /Subtype /3D /Instances [<< /Subtype /3D /Asset << /F (m.prc) /EF << /F {file} 0 R >> >> >>] >>").into_bytes();
     let d = doc("[4 0 R]", &[annot.as_bytes().to_vec(), config(7), config(8), stream("", b"PRC first"), stream("", b"PRC second")]);
     assert_eq!(model_3d(&d, 0, 0).map(|m| m.data), Ok(b"PRC second".to_vec()));
 }
@@ -152,7 +153,8 @@ fn a_3d_annotation_without_settings_waits_to_be_asked() {
 
 #[test]
 fn a_3d_annotation_reads_3da_3di_and_its_view_box() {
-    let a = model_3d_activation(&three_d("/3DA << /A /PO /D /XD /TB false /NP true /Transparent true >> /3DI false /3DB [-50 -25 50 25]"), 0, 0).unwrap();
+    let a =
+        model_3d_activation(&three_d("/3DA << /A /PO /D /XD /TB false /NP true /Transparent true >> /3DI false /3DB [-50 -25 50 25]"), 0, 0).unwrap();
     assert_eq!((a.activate, a.deactivate), (Activate3d::PageOpen, Deactivate3d::Explicit));
     assert!(!a.interactive && !a.toolbar && a.parts_pane && a.transparent);
     // centred on the middle of /Rect (200, 300)

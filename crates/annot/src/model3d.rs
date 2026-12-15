@@ -149,12 +149,16 @@ pub fn model_3d_scene(doc: &Document, page: usize, index: usize) -> Result<Model
         _ => None,
     });
     let rich = richmedia::is_rich_media_3d(doc, &annot).then(|| richmedia::views(doc, &annot));
-    let views: Vec<std::sync::Arc<Object>> = if let Some((views, _)) = &rich { views.clone() } else { stream_dict
-        .as_ref()
-        .and_then(|d| d.get(b"VA"))
-        .map(|v| doc.resolve(v))
-        .and_then(|a| a.as_array().map(|a| a.iter().map(|x| doc.resolve(x)).collect()))
-        .unwrap_or_default() };
+    let views: Vec<std::sync::Arc<Object>> = if let Some((views, _)) = &rich {
+        views.clone()
+    } else {
+        stream_dict
+            .as_ref()
+            .and_then(|d| d.get(b"VA"))
+            .map(|v| doc.resolve(v))
+            .and_then(|a| a.as_array().map(|a| a.iter().map(|x| doc.resolve(x)).collect()))
+            .unwrap_or_default()
+    };
     let pick = |o: &Object| -> Option<std::sync::Arc<Object>> {
         let o = doc.resolve(o);
         match o.as_ref() {

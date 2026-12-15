@@ -42,7 +42,9 @@ fn configuration(doc: &Document, annot: &Dict) -> Option<Dict> {
         Object::Ref(r) => list.iter().find(|o| o.as_ref() == Some(*r)).and_then(|o| doc.dict(o)),
         other => doc.dict(other),
     });
-    named.filter(|c| three_d_instance(doc, c).is_some()).or_else(|| list.iter().filter_map(|c| doc.dict(c)).find(|c| three_d_instance(doc, c).is_some()))
+    named
+        .filter(|c| three_d_instance(doc, c).is_some())
+        .or_else(|| list.iter().filter_map(|c| doc.dict(c)).find(|c| three_d_instance(doc, c).is_some()))
 }
 
 /// The first 3D instance (`/Subtype /3D`) of a configuration whose own `/Subtype`, when given,

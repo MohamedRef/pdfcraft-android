@@ -128,6 +128,12 @@ class OpenDocument(
     /** The 3D model open in the 3D viewer, if any (#1161). */
     var model3dOpen by mutableStateOf<io.github.artcraftandroid.pdfcraft.ui.viewer.Model3dOpen?>(null)
 
+    /** The 3D model alive in its box on the page, if any (#1180): one at a time. */
+    var model3dLive by mutableStateOf<io.github.artcraftandroid.pdfcraft.ui.viewer.Model3dOpen?>(null)
+
+    /** Models that come alive by themselves but were closed: they stay closed until their page leaves the screen. */
+    val model3dClosed = HashSet<Pair<Int, UInt>>()
+
     /** The comments, refreshed when the document changes (tapping one selects it). */
     var comments by mutableStateOf<List<io.github.artcraftandroid.pdfcraft.core.CommentInfo>>(emptyList())
     var commentsComplete by mutableStateOf(false)
@@ -190,6 +196,7 @@ class OpenDocument(
             editPages.invalidate()
             links = emptyMap()
             models3d = emptyMap()
+            model3dLive = null
             linkPagesLoaded.clear()
             comments = emptyList()
             widgets = emptyList()
