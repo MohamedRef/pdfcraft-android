@@ -4,9 +4,9 @@
     <string name="model3d_tool_section">مقطع</string>
     <string name="model3d_tool_measure">قياس</string>
     <string name="model3d_tool_spin">دوران</string>
-    <string name="model3d_section_x">عرضي على X</string>
-    <string name="model3d_section_y">عرضي على Y</string>
-    <string name="model3d_section_z">عرضي على Z</string>
+    <string name="model3d_section_x">محور X</string>
+    <string name="model3d_section_y">محور Y</string>
+    <string name="model3d_section_z">محور Z</string>
     <string name="model3d_section_view">مواجه لي</string>
     <string name="model3d_section_flip">الجهة الأخرى</string>
     <string name="model3d_section_off">بلا مقطع</string>

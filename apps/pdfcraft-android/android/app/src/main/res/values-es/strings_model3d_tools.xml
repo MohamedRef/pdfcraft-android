@@ -4,9 +4,9 @@
     <string name="model3d_tool_section">Corte</string>
     <string name="model3d_tool_measure">Medir</string>
     <string name="model3d_tool_spin">Girar</string>
-    <string name="model3d_section_x">A lo ancho de X</string>
-    <string name="model3d_section_y">A lo ancho de Y</string>
-    <string name="model3d_section_z">A lo ancho de Z</string>
+    <string name="model3d_section_x">Eje X</string>
+    <string name="model3d_section_y">Eje Y</string>
+    <string name="model3d_section_z">Eje Z</string>
     <string name="model3d_section_view">Hacia mí</string>
     <string name="model3d_section_flip">El otro lado</string>
     <string name="model3d_section_off">Sin corte</string>

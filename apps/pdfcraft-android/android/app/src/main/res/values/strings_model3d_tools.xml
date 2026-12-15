@@ -4,9 +4,9 @@
     <string name="model3d_tool_section">Cut</string>
     <string name="model3d_tool_measure">Measure</string>
     <string name="model3d_tool_spin">Spin</string>
-    <string name="model3d_section_x">Across X</string>
-    <string name="model3d_section_y">Across Y</string>
-    <string name="model3d_section_z">Across Z</string>
+    <string name="model3d_section_x">X axis</string>
+    <string name="model3d_section_y">Y axis</string>
+    <string name="model3d_section_z">Z axis</string>
     <string name="model3d_section_view">Facing me</string>
     <string name="model3d_section_flip">Other side</string>
     <string name="model3d_section_off">No cut</string>
