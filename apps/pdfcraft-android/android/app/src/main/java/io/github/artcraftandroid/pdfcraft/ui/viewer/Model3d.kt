@@ -390,7 +390,7 @@ private fun model3dSurface(context: Context, model: Model3dView, background: Col
     }
 
 /** Draws [model]'s triangles as its look says (#1164): lit as the engine's CPU renderer lights them. */
-internal class Model3dRenderer(private val model: Model3dView, private val background: Color, private val tools: Model3dTools? = null) : GLSurfaceView.Renderer {
+private class Model3dRenderer(private val model: Model3dView, private val background: Color, private val tools: Model3dTools? = null) : GLSurfaceView.Renderer {
     private val toolsGl = Model3dToolsGl()
     /** Set when parts were shown or hidden: the next frame uploads the triangles again. */
     @Volatile var meshChanged = false
