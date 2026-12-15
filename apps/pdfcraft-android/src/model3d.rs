@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use craft_prc::{Finish, ModelNode, Placement, PrcFile, Rgba, Tessellation};
 use pdfcraft_engine::js::Limits;
 use pdfcraft_engine::model3d::{
-    Camera3d, MAX_3D_NODES, Model3dKind, Node3d, NodeChange3d, Scene3dOutcome, Scene3dSetup, View3d, View3dChoice, run_3d_script,
+    Activate3d, Camera3d, Deactivate3d, MAX_3D_NODES, Model3dKind, Node3d, NodeChange3d, Scene3dOutcome, Scene3dSetup, View3d, View3dChoice, run_3d_script,
 };
 use pdfcraft_prc_render::nav::{NamedView, Orbit, Upright, reach};
 use pdfcraft_prc_render::{
@@ -32,6 +32,24 @@ pub struct Model3dSpot {
     pub rect: Vec<f32>,
     /// `PRC` or `U3D`.
     pub format: String,
+    /// The box the live model is drawn in on the page (#1180), page view points like `rect`:
+    /// the annotation's `/3DB` view box, else `rect`.
+    pub view_box: Vec<f32>,
+    /// When the model comes alive on the page: `click` (when tapped), `page_open` or
+    /// `page_visible`.
+    pub activate: String,
+    /// When it goes back to its picture: `click` (when closed), `page_close` or `page_hidden`.
+    pub deactivate: String,
+    /// Whether the reader may turn it (`/3DI`).
+    pub interactive: bool,
+    /// Whether its toolbar shows while it is alive.
+    pub toolbar: bool,
+    /// Whether the parts list shows while it is alive.
+    pub parts_pane: bool,
+    /// Whether the page shows through its background.
+    pub transparent: bool,
+    /// Whether the file asks for it in its own window rather than in the page.
+    pub windowed: bool,
 }
 
 /// The camera a frame is drawn from, in model units.
@@ -1073,7 +1091,21 @@ impl MobileSession {
                     let scene = d.model_3d_scene(page, index).ok()?;
                     let format = d.model_3d(page, index).map(|m| format_name(m.kind).to_owned()).unwrap_or_else(|_| "unknown".into());
                     let r = scene.rect.map(|x| x as f32);
-                    Some(Model3dSpot { index: u32::try_from(index).ok()?, rect: view_rect(p, r), format })
+                    let a = d.model_3d_activation(page, index).ok();
+                    let view_box = a.as_ref().map_or(r, |a| a.view_box.map(|x| x as f32));
+                    Some(Model3dSpot {
+                        index: u32::try_from(index).ok()?,
+                        rect: view_rect(p, r),
+                        format,
+                        view_box: view_rect(p, view_box),
+                        activate: a.as_ref().map_or("click", |a| activate_name(a.activate)).to_owned(),
+                        deactivate: a.as_ref().map_or("page_hidden", |a| deactivate_name(a.deactivate)).to_owned(),
+                        interactive: a.as_ref().is_none_or(|a| a.interactive),
+                        toolbar: a.as_ref().is_none_or(|a| a.toolbar),
+                        parts_pane: a.as_ref().is_some_and(|a| a.parts_pane),
+                        transparent: a.as_ref().is_some_and(|a| a.transparent),
+                        windowed: a.as_ref().is_some_and(|a| a.windowed),
+                    })
                 })
                 .collect()
         })
@@ -1123,6 +1155,24 @@ impl MobileSession {
             }
             Ok(Arc::new(view))
         })
+    }
+}
+
+/// [`Model3dSpot::activate`]'s words.
+fn activate_name(a: Activate3d) -> &'static str {
+    match a {
+        Activate3d::Explicit => "click",
+        Activate3d::PageOpen => "page_open",
+        Activate3d::PageVisible => "page_visible",
+    }
+}
+
+/// [`Model3dSpot::deactivate`]'s words.
+fn deactivate_name(d: Deactivate3d) -> &'static str {
+    match d {
+        Deactivate3d::Explicit => "click",
+        Deactivate3d::PageClose => "page_close",
+        Deactivate3d::PageInvisible => "page_hidden",
     }
 }
 
@@ -1200,6 +1250,11 @@ impl Model3dView {
 #[cfg(test)]
 #[path = "model3d_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "model3d_activation_tests.rs"]
+mod activation_tests;
+
 #[cfg(test)]
 #[path = "model3d_export_tests.rs"]
 mod export_tests;

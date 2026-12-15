@@ -438,6 +438,11 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                 drawLinkFlash(doc)
             },
         )
+        // a 3D model alive in its box on the page, over the page and under the bars (#1180)
+        if (!vm.settings.readingMode) {
+            Model3dActivation(doc)
+            Model3dInPlace(vm, doc)
+        }
 
         // Presenting: taps turn pages and a drag is the laser pointer, over the page alone.
         if (ctl.presenting) {

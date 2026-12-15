@@ -27,7 +27,7 @@ pub struct Model3d {
 /// [`AnnotError::NoPageTree`] or [`AnnotError::NoSuchPage`].
 pub fn model_3d_annotations(doc: &Document, page: usize) -> Result<Vec<usize>, AnnotError> {
     let list = annots(doc, page_ref(doc, page)?);
-    Ok(list.iter().enumerate().filter(|(_, a)| doc.dict(a).is_some_and(|d| d.name(b"Subtype") == Some(b"3D"))).map(|(i, _)| i).collect())
+    Ok(list.iter().enumerate().filter(|(_, a)| doc.dict(a).is_some_and(|d| richmedia::shows_model(doc, &d))).map(|(i, _)| i).collect())
 }
 
 /// The model of the 3D annotation at `/Annots` position `index` on 0-based `page`, decoded.
@@ -41,13 +41,23 @@ pub fn model_3d(doc: &Document, page: usize, index: usize) -> Result<Model3d, An
     let entry = list.get(index).ok_or(AnnotError::NoSuchAnnotation { page, index })?;
     let annot = doc.dict(entry).ok_or(AnnotError::NoSuchAnnotation { page, index })?;
     let at = || format!("annotation {} on page {}", index.saturating_add(1), page.saturating_add(1));
-    if annot.name(b"Subtype") != Some(b"3D") {
+    if !richmedia::shows_model(doc, &annot) {
         return Err(AnnotError::Invalid(format!("{} is not a 3D annotation", at())));
     }
     let stream = stream_of(doc, &annot).ok_or_else(|| AnnotError::Invalid(format!("{} has no 3D stream", at())))?;
     let Object::Stream(s) = stream.as_ref() else {
         return Err(AnnotError::Invalid(format!("{} has no 3D stream", at())));
     };
+    if richmedia::is_rich_media_3d(doc, &annot) {
+        // an embedded file: its `/Subtype` is a media type, so the bytes say what it is
+        let data = doc
+            .with_direct_parms(s)
+            .decoded_within(MAX_MODEL_BYTES)
+            .map_err(|e| AnnotError::Invalid(format!("{}'s 3D file could not be decoded: {e}", at())))?;
+        let kind = richmedia::kind_of(&data, richmedia::asset_name(doc, &annot).as_deref())
+            .ok_or_else(|| AnnotError::Invalid(format!("{}'s 3D file is of an unknown format", at())))?;
+        return Ok(Model3d { kind, data });
+    }
     let kind = match s.dict.name(b"Subtype") {
         Some(b"PRC") => Model3dKind::Prc,
         Some(b"U3D") => Model3dKind::U3d,
@@ -139,7 +149,7 @@ pub fn model_3d_scene(doc: &Document, page: usize, index: usize) -> Result<Model
     let list = annots(doc, page_ref(doc, page)?);
     let entry = list.get(index).ok_or(AnnotError::NoSuchAnnotation { page, index })?;
     let annot = doc.dict(entry).ok_or(AnnotError::NoSuchAnnotation { page, index })?;
-    if annot.name(b"Subtype") != Some(b"3D") {
+    if !richmedia::shows_model(doc, &annot) {
         return Err(AnnotError::Invalid(format!("annotation {} on page {} is not a 3D annotation", index.saturating_add(1), page.saturating_add(1))));
     }
     let numbers = |o: Option<&Object>| -> Vec<f64> {
@@ -225,6 +235,11 @@ fn read_view(doc: &Document, v: &Object) -> Option<View3d> {
 /// stream's `/VA`, or `/F`, `/L`, `/D`; else the stream's `/DV`, else the first of `/VA`), and the
 /// stream's `/VA` list. Shared by [`model_3d_scene`] and the cross sections reader (#1165).
 pub(crate) fn opening_view(doc: &Document, annot: &Dict) -> (Option<std::sync::Arc<Object>>, Vec<std::sync::Arc<Object>>) {
+    // #1179: a rich media model's views are its content's `/Views`, opened on `/Activation /View`
+    if richmedia::is_rich_media_3d(doc, annot) {
+        let (views, chosen) = richmedia::views(doc, annot);
+        return (chosen, views);
+    }
     let stream = stream_of(doc, annot);
     let stream_dict = stream.as_ref().and_then(|s| match s.as_ref() {
         Object::Stream(s) => Some(s.dict.clone()),
@@ -268,6 +283,9 @@ pub(crate) fn opening_view(doc: &Document, annot: &Dict) -> (Option<std::sync::A
 /// What an annotation's `/3DD` names: the 3D stream itself, or the `/3D` entry of a 3D reference
 /// dictionary. A reference is followed once; the caller refuses anything that is not a stream.
 pub(crate) fn stream_of(doc: &Document, annot: &Dict) -> Option<std::sync::Arc<Object>> {
+    if annot.name(b"Subtype") == Some(b"RichMedia") {
+        return richmedia::asset_stream(doc, annot);
+    }
     let obj = doc.resolve(annot.get(b"3DD")?);
     match obj.as_ref() {
         Object::Dict(d) if d.name(b"Type") == Some(b"3DRef") => Some(doc.resolve(d.get(b"3D")?)),
@@ -275,6 +293,10 @@ pub(crate) fn stream_of(doc: &Document, annot: &Dict) -> Option<std::sync::Arc<O
     }
 }
 
+mod activation;
+mod richmedia;
+pub(crate) use richmedia::shows_model;
+pub use activation::{Activate3d, Deactivate3d, Model3dActivation, model_3d_activation};
 mod script;
 pub use script::{MAX_3D_SCRIPT_BYTES, model_3d_script, model_3d_views};
 
