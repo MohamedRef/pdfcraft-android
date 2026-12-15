@@ -442,7 +442,7 @@ fn independent_rebuild_requires_exact_arrays_and_enough_budget() {
 fn independent_faces_group_walk_order_triangles() {
     let encoded = encode([0.0; 3], 0.5, &[triangle_seed(0.0, 0, 1), triangle_seed(5.0, 0, 0)]);
     let rebuilt = rebuild(&encoded.arrays(usize::MAX)).unwrap();
-    let mesh = super::super::by_face(rebuilt, &encoded.face_of, encoded.faces(), &[]);
+    let mesh = super::super::by_face(rebuilt, &encoded.face_of, encoded.faces(), &[], &[]);
 
     assert_eq!(mesh.faces, [0..1, 1..2]);
     assert_eq!(mesh.triangles, [[3, 4, 5], [0, 1, 2]]);

@@ -119,6 +119,10 @@ pub struct TriangleMesh {
     /// as [`Self::triangles`], `None` for a triangle whose face stores no coordinate for the
     /// set. Empty when [`Self::uvs`] is.
     pub triangle_uvs: Vec<Vec<Option<[u32; 3]>>>,
+    /// Android adaptation: per triangle, the RGBA colour its own points give it (the mean of
+    /// its corners'), in the order of [`Self::triangles`]; `None` for a triangle whose points
+    /// carry none. Empty when no triangle has any.
+    pub triangle_colours: Vec<Option<[u8; 4]>>,
 }
 
 /// The graphics a face's `line_attributes` give one triangle [WD 7.8.6].
@@ -253,6 +257,7 @@ impl Ctx<'_, '_> {
         lay_faces_end_to_end(&mut faces, indices.len(), !recalc)?;
         let mut mesh = TriangleMesh { positions: points(&coords)?, normals_recalculated: recalc, ..TriangleMesh::default() };
         let styled = faces.iter().any(|f| !f.styles.is_empty());
+        let coloured = faces.iter().any(|f| !f.colours.is_empty());
         let mut corners = Corners::default();
         // Every triangle carries a corner triple for each texture set any face uses.
         let sets = faces.iter().map(Face::texture_sets).max().unwrap_or(0);
@@ -266,6 +271,11 @@ impl Ctx<'_, '_> {
             mesh.faces.push(start..mesh.triangles.len());
             if styled {
                 f.styles_into(&entities, &mut mesh.triangle_styles);
+            }
+            if coloured {
+                // One colour per triangle, charged before it is made like the triangle itself.
+                self.r.take_elements(mesh.triangles.len() - start)?;
+                f.colours_into(mesh.triangles.len() - start, &mut mesh.triangle_colours)?;
             }
         }
         (mesh.normals, mesh.triangle_normals) = stored_normals(&normal_coords, &corners.normals, mesh.triangles.len());
@@ -282,10 +292,10 @@ impl Ctx<'_, '_> {
         let start = self.r.unsigned_integer()? as usize;
         let data = self.uints("triangulated data")?;
         let textures = self.r.unsigned_integer()? as usize;
-        let mut face = Face { flags, start, data, textures, styles, behaviour: 0 };
+        let mut face = Face { flags, start, data, textures, styles, behaviour: 0, colours: Vec::new() };
         if self.r.bit()? {
             let n = face.point_count()?;
-            self.vertex_colors(n, false, false)?;
+            face.colours = self.vertex_colors(n, false, true)?;
         }
         if !face.styles.is_empty() {
             let bits = self.r.unsigned_integer()?;
@@ -401,7 +411,10 @@ impl Ctx<'_, '_> {
         let kept = m.triangles.len().saturating_mul(triangle_elements(false, 0, styled));
         self.r.take_elements(kept.saturating_add(faces.saturating_mul(RANGE_ELEMENTS)))?;
         let styles = if styled { attributes.styles(&face_of, faces) } else { Vec::new() };
-        Ok(Tessellation::Mesh(by_face(m, &face_of, faces, &styles)))
+        // Point colours are kept only for a walk that kept every triangle in step with them.
+        let colours = if m.triangles.len() == t { corner_colours(&attributes.point_colours, t) } else { Vec::new() };
+        self.r.take_elements(colours.len())?;
+        Ok(Tessellation::Mesh(by_face(m, &face_of, faces, &styles, &colours)))
     }
 
     /// A compressed tessellation's normals, from `must_recalculate_normals` on, read past.
@@ -433,9 +446,10 @@ impl Ctx<'_, '_> {
     fn compressed_attributes(&mut self, faces: usize, has_faces: bool) -> Result<FaceAttributes, PrcError> {
         let per_face = if has_faces { faces } else { 1 };
         let r = &mut self.r;
+        let mut point_colours = Vec::new();
         if r.bit()? {
             arrays::bool_array(r, per_face)?; // is_point_color_on_face
-            arrays::character_array(r, 8, None, false)?; // point_color_array
+            point_colours = arrays::character_array(r, 8, None, false)?;
         }
         // is_multiple_line_attribute_on_face
         let multi = if r.bit()? { arrays::bool_array(r, per_face)? } else { Vec::new() };
@@ -448,7 +462,7 @@ impl Ctx<'_, '_> {
         }
         let behaviours = if self.r.bit()? { arrays::character_array(&mut self.r, 8, None, false)? } else { Vec::new() };
         self.schema.skip_added_fields(TESS_3D_COMPRESSED, &mut self.r)?;
-        Ok(FaceAttributes { multi, line_attributes, behaviours })
+        Ok(FaceAttributes { multi, line_attributes, behaviours, point_colours })
     }
 
     /// `CompressedTextureParameter` [WD 7.8.9.8-7.8.9.9; pdf-issues #729, #749], read past.
@@ -480,6 +494,38 @@ struct FaceAttributes {
     multi: Vec<bool>,
     line_attributes: Vec<i32>,
     behaviours: Vec<i32>,
+    /// `point_color_array` as stored; see [`corner_colours`].
+    point_colours: Vec<i32>,
+}
+
+/// Bytes `point_color_array` holds per triangle corner: a leading 0 then R, G, B and A.
+const POINT_COLOUR_BYTES: usize = 5;
+
+/// Per triangle in walk order, the mean of its three corners' colours in `stored`, a compressed
+/// tessellation's `point_color_array`; empty unless it holds [`POINT_COLOUR_BYTES`] bytes for
+/// every corner of the `triangles`.
+///
+/// The WD leaves the array's layout unstated. nanoPRC's `pcof` cubes (one colour per side,
+/// with `has_faces` set and clear; Acrobat draws all six colours) store five bytes per corner,
+/// in triangle walk order, a 0 then RGBA; that is the layout read here.
+fn corner_colours(stored: &[i32], triangles: usize) -> Vec<Option<[u8; 4]>> {
+    let per_triangle = 3 * POINT_COLOUR_BYTES;
+    if triangles == 0 || stored.len() != triangles.saturating_mul(per_triangle) {
+        return Vec::new();
+    }
+    let byte = |v: i32| u32::try_from(v).unwrap_or(0).min(255);
+    stored
+        .chunks_exact(per_triangle)
+        .map(|t| {
+            let mut sum = [0u32; 4];
+            for corner in t.as_chunks::<POINT_COLOUR_BYTES>().0 {
+                for (s, &v) in sum.iter_mut().zip(&corner[1..]) {
+                    *s += byte(v);
+                }
+            }
+            Some(sum.map(|s| u8::try_from((s + 1) / 3).unwrap_or(u8::MAX)))
+        })
+        .collect()
 }
 
 impl FaceAttributes {
@@ -509,7 +555,7 @@ impl FaceAttributes {
 /// A rebuilt compressed mesh with its triangles grouped by face, in walk order within each,
 /// so face `i` is `triangles[faces[i].clone()]` as for a `TESS_3D`. `faces` is charged to the
 /// element budget by the caller.
-fn by_face(m: compressed::Rebuilt, face_of: &[u32], faces: usize, styles: &[TriangleStyle]) -> TriangleMesh {
+fn by_face(m: compressed::Rebuilt, face_of: &[u32], faces: usize, styles: &[TriangleStyle], colours: &[Option<[u8; 4]>]) -> TriangleMesh {
     let mut order: Vec<usize> = (0..m.triangles.len()).collect();
     order.sort_by_key(|&i| face_of.get(i).copied().unwrap_or(0));
     let mut mesh = TriangleMesh { positions: m.positions, normals_recalculated: true, ..TriangleMesh::default() };
@@ -526,6 +572,9 @@ fn by_face(m: compressed::Rebuilt, face_of: &[u32], faces: usize, styles: &[Tria
         }
         if let Some(&s) = styles.get(i) {
             mesh.triangle_styles.push(s);
+        }
+        if let Some(&c) = colours.get(i) {
+            mesh.triangle_colours.push(c);
         }
     }
     while mesh.faces.len() < faces {

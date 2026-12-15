@@ -22,6 +22,9 @@ pub(super) struct Face {
     pub(super) styles: Vec<u32>,
     /// The behaviour bits read when `styles` is not empty.
     pub(super) behaviour: u16,
+    /// Android adaptation: the face's `VertexColors`, one per point its index slots name
+    /// ([`Self::point_count`]); empty when it stores none.
+    pub(super) colours: Vec<[u8; 4]>,
 }
 
 /// A `used_entities_flag` block's shape [WD 7.8.5.5].
@@ -198,6 +201,41 @@ impl Face {
             }
         }
         Ok(entities)
+    }
+
+    /// Android adaptation: append one colour per triangle of the face, which made `made`
+    /// triangles: the mean of its corners' [`Self::colours`], the corners taken from the
+    /// face's points as [`Self::triangulate`] takes its index slots. A face without colours, or
+    /// with too few for its points, gives its triangles `None`.
+    pub(super) fn colours_into(&self, made: usize, out: &mut Vec<Option<[u8; 4]>>) -> Result<(), PrcError> {
+        let before = out.len();
+        if !self.colours.is_empty() && self.colours.len() >= self.point_count()? {
+            let mut first = 0usize;
+            let mut tris = Vec::new();
+            for (b, sizes) in self.entities()? {
+                for word in sizes {
+                    let count = (word & COUNT_MASK) as usize;
+                    let points = if matches!(b.shape, Shape::Triangles) { count.saturating_mul(3) } else { count };
+                    let at: Vec<u32> = (first..first.saturating_add(points)).filter_map(|i| u32::try_from(i).ok()).collect();
+                    first = first.saturating_add(points);
+                    tris.clear();
+                    assemble(b.shape, &at, &mut tris);
+                    out.extend(tris.iter().map(|t| {
+                        let mut sum = [0u32; 4];
+                        for &i in t {
+                            let c = self.colours.get(i as usize).copied().unwrap_or([0, 0, 0, 255]);
+                            for (s, v) in sum.iter_mut().zip(c) {
+                                *s += u32::from(v);
+                            }
+                        }
+                        Some(sum.map(|s| u8::try_from((s + 1) / 3).unwrap_or(u8::MAX)))
+                    }));
+                }
+            }
+        }
+        // Stay in step with the triangles the face made, whatever the colours gave.
+        out.resize(before.saturating_add(made), None);
+        Ok(())
     }
 
     /// Append one [`TriangleStyle`] per triangle of the face, whose entities emitted

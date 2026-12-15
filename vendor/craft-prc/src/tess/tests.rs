@@ -43,6 +43,8 @@ struct Mesh<'a> {
     uvs: &'a [f64],
     /// The coordinates; [`SQUARE`] when `None`.
     coords: Option<&'a [f64]>,
+    /// Per face, its RGB vertex colours (none stored when empty or missing).
+    colours: &'a [&'a [[u8; 3]]],
 }
 
 /// A TESS_3D over [`SQUARE`] at authoring version `v`.
@@ -70,10 +72,24 @@ fn tess_3d(w: &mut W, v: u32, m: &Mesh<'_>) {
     w.uint(0);
     uints(w, m.indices);
     w.uint(u32::try_from(m.faces.len()).unwrap());
-    for &(flags, start, data) in m.faces {
+    for (k, &(flags, start, data)) in m.faces.iter().enumerate() {
         w.uint(174).uint(0).uint(0).uint(0).uint(flags).uint(start);
         uints(w, data);
-        w.uint(m.textures).bit(false);
+        w.uint(m.textures);
+        let colours = m.colours.get(k).copied().unwrap_or(&[]);
+        w.bit(!colours.is_empty());
+        if !colours.is_empty() {
+            // RGB, not optimised; every colour after the first is a new one.
+            w.bit(false).bit(false);
+            for (i, c) in colours.iter().enumerate() {
+                if i > 0 {
+                    w.bit(false);
+                }
+                for &v in c {
+                    w.put(u64::from(v), 8);
+                }
+            }
+        }
     }
     w.uint(u32::try_from(m.uvs.len()).unwrap());
     for &c in m.uvs {
@@ -900,7 +916,7 @@ fn a_compressed_rebuild_is_bounded_by_the_allowance_left() {
 /// owner's graphics); all zero, the faces give no styles.
 #[test]
 fn a_compressed_face_behaviour_alone_styles_its_triangles() {
-    let attributes = |behaviours: Vec<i32>| FaceAttributes { multi: Vec::new(), line_attributes: vec![0], behaviours };
+    let attributes = |behaviours: Vec<i32>| FaceAttributes { multi: Vec::new(), line_attributes: vec![0], behaviours, point_colours: Vec::new() };
     let a = attributes(vec![0x30]);
     assert!(a.styled(1));
     assert_eq!(a.styles(&[0, 0], 1), [TriangleStyle { style: 0, behaviour: 0x30 }; 2]);
@@ -917,7 +933,7 @@ fn rebuilt(triangles: usize) -> compressed::Rebuilt {
 #[test]
 fn rebuilt_triangles_are_grouped_by_face_with_their_styles() {
     let face_of = [2, 0, 2, 1, 0];
-    let m = by_face(rebuilt(5), &face_of, 5, &[]);
+    let m = by_face(rebuilt(5), &face_of, 5, &[], &[]);
     let apex: Vec<u32> = m.triangles.iter().map(|t| t[2]).collect();
     assert_eq!(apex, [1, 4, 3, 0, 2]);
     assert_eq!(m.faces, [0..2, 2..3, 3..5, 5..5, 5..5]);
@@ -926,7 +942,7 @@ fn rebuilt_triangles_are_grouped_by_face_with_their_styles() {
 
     let style = |style| TriangleStyle { style, behaviour: u16::try_from(style).unwrap() };
     let styles: Vec<TriangleStyle> = face_of.iter().map(|&f| style(f + 1)).collect();
-    let m = by_face(rebuilt(5), &[2, 0, 2, 3, 0], 4, &styles);
+    let m = by_face(rebuilt(5), &[2, 0, 2, 3, 0], 4, &styles, &[]);
     let apex: Vec<u32> = m.triangles.iter().map(|t| t[2]).collect();
     assert_eq!(apex, [1, 4, 0, 2, 3]);
     assert_eq!(m.faces, [0..2, 2..2, 2..4, 4..5]);
@@ -1159,9 +1175,12 @@ fn kept_wire_colours_are_charged_before_they_are_made() {
     assert!(matches!(r, Err(PrcError::TooManyElements { .. })), "{r:?}");
 }
 
+/// Kept face colours (Android adaptation) are charged: one per point, then one per triangle.
 #[test]
-fn face_colours_that_are_read_past_are_not_charged() {
-    assert_eq!(spent(&styled_face_section(&[], 7, 0x30)), spent(&styled_face_section(&[], 0, 0x30)));
+fn kept_face_colours_are_charged() {
+    assert_eq!(spent(&styled_face_section(&[], 7, 0x30)) - spent(&styled_face_section(&[], 0, 0x30)), 7 + 3);
+    let t = styled_face(&[], 7);
+    assert_eq!(mesh(&t[0]).triangle_colours, [Some([0x10, 0x20, 0x30, 255]); 3]);
 }
 
 #[test]
@@ -1197,4 +1216,41 @@ fn faces_whose_starts_fit_keep_them() {
 #[test]
 fn faces_that_neither_fit_nor_fill_the_array_are_still_refused() {
     assert!(recalc_two_faces(&[0, 3, 6, 0, 6, 9, 0], [0, 6]).is_err());
+}
+
+/// A face's vertex colours give each triangle the mean of its corners' (Android adaptation),
+/// in strip order; a face without colours leaves its triangles `None`.
+#[test]
+fn vertex_colours_give_each_triangle_its_corners_mean() {
+    let (red, blue) = ([255, 0, 0], [0, 0, 255]);
+    let faces: &[(u32, u32, &[u32])] = &[(0x8, 0, &[1, 4]), (0x2, 4, &[1])];
+    let mut b = W::default();
+    let colours: &[&[[u8; 3]]] = &[&[red, red, red, blue]];
+    tess_3d(&mut b, 8137, &Mesh { indices: &[0, 3, 6, 9, 0, 3, 6], faces, recalc: true, colours, ..Mesh::default() });
+    let t = decode(&section(1, &b), &Schema::default(), 8137).unwrap();
+    let m = mesh(&t[0]);
+    assert_eq!(m.triangles.len(), 3);
+    assert_eq!(m.triangle_colours, [Some([255, 0, 0, 255]), Some([170, 0, 85, 255]), None]);
+
+    // No face with colours: none kept.
+    let mut b = W::default();
+    tess_3d(&mut b, 8137, &Mesh { indices: &[0, 3, 6], faces: &[(0x2, 0, &[1])], recalc: true, ..Mesh::default() });
+    assert!(mesh(&decode(&section(1, &b), &Schema::default(), 8137).unwrap()[0]).triangle_colours.is_empty());
+}
+
+/// A compressed `point_color_array` of five bytes (0, R, G, B, A) per triangle corner, in walk
+/// order, gives each triangle its corners' mean; any other length gives none.
+#[test]
+fn compressed_point_colours_are_five_bytes_a_corner() {
+    let corner = |c: [i32; 4]| [0, c[0], c[1], c[2], c[3]];
+    let stored: Vec<i32> = [[255, 255, 0, 255]; 3].into_iter().chain([[0, 0, 255, 255], [0, 0, 255, 255], [0, 0, 0, 0]]).flat_map(corner).collect();
+    assert_eq!(corner_colours(&stored, 2), [Some([255, 255, 0, 255]), Some([0, 0, 170, 170])]);
+    assert!(corner_colours(&stored, 3).is_empty());
+    assert!(corner_colours(&stored[..15], 2).is_empty());
+    assert!(corner_colours(&[], 0).is_empty());
+
+    // The colours move with their triangles when they are grouped by face.
+    let colours = [Some([1, 0, 0, 255]), Some([2, 0, 0, 255]), Some([3, 0, 0, 255])];
+    let m = by_face(rebuilt(3), &[1, 0, 1], 2, &[], &colours);
+    assert_eq!(m.triangle_colours, [Some([2, 0, 0, 255]), Some([1, 0, 0, 255]), Some([3, 0, 0, 255])]);
 }
