@@ -114,6 +114,16 @@ private fun LookMenu(
  */
 internal class Model3dLookPainter(private val model: Model3dView) {
     private val extra = HashMap<String, Pair<Int, Int>>()
+    /** The main mesh is packed (#1182): position = origin + q × extent, see `Model3dPackedMesh`. */
+    private var origin = FloatArray(3)
+    private var extent = floatArrayOf(1f, 1f, 1f)
+    private var mainMesh = 0
+
+    /** Where the main mesh's packed positions sit, for the next [draw]. */
+    fun packed(origin: FloatArray, extent: FloatArray) {
+        this.origin = origin
+        this.extent = extent
+    }
 
     /** The buffer and corner count of `lines` kind (`edges`, `outline`, `box`) or `box_faces`. */
     private fun buffer(kind: String): Pair<Int, Int> = extra.getOrPut(kind) {
@@ -250,6 +260,7 @@ internal class Model3dLookPainter(private val model: Model3dView) {
     }
 
     fun draw(program: Int, width: Int, height: Int, mesh: Int, corners: Int, opaqueCorners: Int, background: Color) {
+        mainMesh = mesh
         val look = try { model.look(width.toUInt(), height.toUInt()) } catch (_: Exception) { return }
         fun loc(name: String) = GLES20.glGetUniformLocation(program, name)
         GLES20.glUniform1f(loc("uModel"), when (look.lightModel) { "unlit" -> 1f; "scheme" -> 2f; else -> 0f })
@@ -344,6 +355,17 @@ internal class Model3dLookPainter(private val model: Model3dView) {
         GLES20.glEnableVertexAttribArray(pos)
         GLES20.glEnableVertexAttribArray(nor)
         GLES20.glEnableVertexAttribArray(col)
+        if (buffer == mainMesh && stride == STRIDE) {
+            // the main mesh: 16-byte packed corners (#1182)
+            GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uOrigin"), origin[0], origin[1], origin[2])
+            GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uExtent"), extent[0], extent[1], extent[2])
+            GLES20.glVertexAttribPointer(pos, 3, GLES20.GL_UNSIGNED_SHORT, true, PACKED_STRIDE, 0)
+            GLES20.glVertexAttribPointer(nor, 3, GLES20.GL_BYTE, true, PACKED_STRIDE, 8)
+            GLES20.glVertexAttribPointer(col, 4, GLES20.GL_UNSIGNED_BYTE, true, PACKED_STRIDE, 12)
+            return
+        }
+        GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uOrigin"), 0f, 0f, 0f)
+        GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uExtent"), 1f, 1f, 1f)
         GLES20.glVertexAttribPointer(pos, 3, GLES20.GL_FLOAT, false, stride, 0)
         GLES20.glVertexAttribPointer(nor, 3, GLES20.GL_FLOAT, false, stride, 12)
         GLES20.glVertexAttribPointer(col, 4, GLES20.GL_UNSIGNED_BYTE, true, stride, 24)
@@ -352,6 +374,8 @@ internal class Model3dLookPainter(private val model: Model3dView) {
     companion object {
         /** Position (3 floats), normal (3 floats), colour (4 bytes): `Model3dMesh`'s layout. */
         const val STRIDE = 28
+        /** `Model3dPackedMesh` corners (the main mesh, #1182): 3 × u16 position + pad, 3 × i8 normal + pad, colour. */
+        const val PACKED_STRIDE = 16
         /** `Model3dTexture` corners: [STRIDE]'s layout, then texture coordinates (2 floats). */
         const val TEXTURED_STRIDE = 36
         /** `Model3dFinishMesh` corners: position, normal, specular RGB + shininess, emissive RGBA. */
@@ -364,6 +388,8 @@ internal class Model3dLookPainter(private val model: Model3dView) {
         const val VERTEX = """
             uniform mat4 uMvp;
             uniform float uPointSize;
+            uniform vec3 uOrigin;
+            uniform vec3 uExtent;
             attribute vec3 aPos;
             attribute vec3 aNormal;
             attribute vec4 aColor;
@@ -377,14 +403,15 @@ internal class Model3dLookPainter(private val model: Model3dView) {
             varying vec4 vSpec;
             varying vec4 vGlow;
             void main() {
-                vPos = aPos;
+                vec3 p = uOrigin + aPos * uExtent;
+                vPos = p;
                 vNormal = aNormal;
                 vColor = aColor;
                 vUv = aUv;
                 vSpec = aSpec;
                 vGlow = aGlow;
                 gl_PointSize = uPointSize;
-                gl_Position = uMvp * vec4(aPos, 1.0);
+                gl_Position = uMvp * vec4(p, 1.0);
             }
         """
 

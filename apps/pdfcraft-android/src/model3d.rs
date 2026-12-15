@@ -1027,6 +1027,11 @@ impl MobileSession {
     }
 }
 
+#[path = "model3d_export.rs"]
+mod export;
+#[path = "model3d_packed.rs"]
+mod packed;
+pub use packed::Model3dPackedMesh;
 #[path = "model3d_look.rs"]
 mod look;
 
@@ -1043,6 +1048,9 @@ pub use tools::*;
 #[cfg(test)]
 #[path = "model3d_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "model3d_export_tests.rs"]
+mod export_tests;
 
 #[cfg(test)]
 #[path = "model3d_u3d_tests.rs"]

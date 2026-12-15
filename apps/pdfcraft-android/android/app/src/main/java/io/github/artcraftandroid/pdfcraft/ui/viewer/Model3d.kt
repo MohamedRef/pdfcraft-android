@@ -1,6 +1,8 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
@@ -25,6 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,6 +66,23 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.hypot
 import kotlinx.coroutines.launch
+
+/**
+ * Write the shown parts of [model] as [format] (`glb`, `obj` or `stl`) to [uri] (#1181): the
+ * engine writes a file in the cache, which is then copied where the person chose. Returns the
+ * triangles written.
+ */
+private fun exportModel3d(context: Context, model: Model3dView, format: String, uri: android.net.Uri): Long {
+    val tmp = java.io.File(context.cacheDir, "model3d-export.$format")
+    try {
+        val n = model.exportTo(format, tmp.path).toLong()
+        val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("no output stream")
+        out.use { o -> tmp.inputStream().use { it.copyTo(o) } }
+        return n
+    } finally {
+        tmp.delete()
+    }
+}
 
 /** A 3D model the viewer was asked to open (#1161): which annotation of which page. */
 data class Model3dOpen(val page: Int, val spot: Model3dSpot)
@@ -160,6 +181,33 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
         savedViews = m.savedViews()
         Diag.event(DiagArea.Model3d, "model_3d_parts", "parts" to parts.size, "views" to savedViews.size, "hidden" to parts.count { !it.shown })
     }
+    // export (#1181): the format picked, then the place the person chose
+    var exportMenu by remember(open) { mutableStateOf(false) }
+    var exportNote by remember(open) { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val exportedText = stringResource(R.string.model3d_exported, "%s")
+    val exportFailedText = stringResource(R.string.model3d_export_failed, "%s")
+    val exportTo: (String, android.net.Uri?) -> Unit = { format, uri ->
+        val m = model
+        if (uri != null && m != null) scope.launch {
+            exportNote = null
+            val started = System.nanoTime()
+            try {
+                val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { exportModel3d(context, m, format, uri) }
+                Diag.event(DiagArea.Model3d, "model_3d_exported", "format" to format, "triangles" to n, "ms" to (System.nanoTime() - started) / 1_000_000)
+                exportNote = exportedText.replace("%s", "%,d".format(n))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Diag.event(DiagArea.Model3d, "model_3d_export_failed", "format" to format, "error" to e.javaClass.simpleName.lowercase())
+                exportNote = exportFailedText.replace("%s", e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+    val exportGlb = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("model/gltf-binary")) { exportTo("glb", it) }
+    val exportObj = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("model/obj")) { exportTo("obj", it) }
+    val exportStl = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("model/stl")) { exportTo("stl", it) }
+    val dropped by Model3dCanvasBus.dropped
     val partsChanged: (Model3dView) -> Unit = { m ->
         parts = m.nodes()
         Model3dCanvasBus.reload()
@@ -178,6 +226,17 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
                         Pill { TextButton(onClick = { partsOpen = !partsOpen }) { Text(stringResource(R.string.model3d_parts), color = Color.White) } }
                         Box(Modifier.padding(start = 6.dp))
                     }
+                    if (m != null) {
+                        Box {
+                            Pill { TextButton(onClick = { exportMenu = true }) { Text(stringResource(R.string.model3d_export), color = Color.White) } }
+                            DropdownMenu(expanded = exportMenu, onDismissRequest = { exportMenu = false }) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.model3d_export_glb)) }, onClick = { exportMenu = false; exportGlb.launch("3d-model.glb") })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.model3d_export_obj)) }, onClick = { exportMenu = false; exportObj.launch("3d-model.obj") })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.model3d_export_stl)) }, onClick = { exportMenu = false; exportStl.launch("3d-model.stl") })
+                            }
+                        }
+                        Box(Modifier.padding(start = 6.dp))
+                    }
                     Pill { TextButton(onClick = onClose) { Text(stringResource(R.string.viewer_close), color = Color.White) } }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -192,6 +251,12 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
                         error != null -> Pill { Text(error!!, color = Color.White, modifier = Modifier.padding(12.dp)) }
                         m == null -> Pill { Text(stringResource(R.string.model3d_opening), color = Color.White, modifier = Modifier.padding(12.dp)) }
                     }
+                }
+                if (m != null && dropped > 0) {
+                    Pill { Text(stringResource(R.string.model3d_over_budget, "%,d".format(dropped)), color = Color.White, modifier = Modifier.padding(8.dp)) }
+                }
+                exportNote?.let { note ->
+                    Pill { TextButton(onClick = { exportNote = null }) { Text(note, color = Color.White) } }
                 }
                 if (m != null) {
                     Text(stringResource(R.string.model3d_hint), color = Color(0xFF5F6368), modifier = Modifier.align(Alignment.CenterHorizontally).padding(4.dp))
@@ -241,6 +306,10 @@ private object Model3dCanvasBus {
     var view: GLSurfaceView? = null
     var renderer: Model3dRenderer? = null
     var tools: Model3dTools? = null
+    /** A finger is turning, zooming or moving the model: a slow model draws coarser (#1182). */
+    @Volatile var moving = false
+    /** Triangles left out because the model is over this device's budget (#1182). */
+    val dropped = mutableStateOf(0L)
     fun redraw() {
         tools?.let { it.frame++ }
         view?.requestRender()
@@ -349,7 +418,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGes
                 val d = c.position - c.previousPosition
                 if (prevCount == 1 && (d.x != 0f || d.y != 0f)) {
                     if (hypot(c.position.x - first.position.x, c.position.y - first.position.y) > viewConfiguration.touchSlop) moved = true
-                    if (moved) { model.turn(d.x, d.y, h); redraw() }
+                    if (moved) { Model3dCanvasBus.moving = true; model.turn(d.x, d.y, h); redraw() }
                 }
                 prevCentre = null
             } else {
@@ -360,6 +429,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGes
                 if (pc != null && prevCount == pressed.size) {
                     if (prevSpread > 1f && spread > 1f) model.zoom(spread / prevSpread, centre.x, centre.y, w, h)
                     model.pan(centre.x - pc.x, centre.y - pc.y, w, h)
+                    Model3dCanvasBus.moving = true
                     redraw()
                 }
                 prevCentre = centre
@@ -367,6 +437,11 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGes
             }
             prevCount = pressed.size
             event.changes.forEach { it.consume() }
+        }
+        // the finger is up: draw the whole model again
+        if (Model3dCanvasBus.moving) {
+            Model3dCanvasBus.moving = false
+            redraw()
         }
         if (!moved && onTap(first.position)) {
             lastTapUp = 0L
@@ -380,17 +455,29 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGes
     }
 }
 
+/**
+ * How many triangles this device can hold for a model (#1182): the packed corners (48 bytes a
+ * triangle) pass through the app's Java heap once and then live in GPU memory, so the budget is
+ * a quarter of the heap and a sixteenth of the device's memory, whichever is smaller.
+ */
+fun model3dTriangleBudget(context: Context): ULong {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+    val total = android.app.ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }.totalMem.takeIf { it > 0 } ?: (2L shl 30)
+    val bytes = minOf(Runtime.getRuntime().maxMemory() / 4, total / 16)
+    return (bytes / 48).coerceIn(200_000L, 20_000_000L).toULong()
+}
+
 private fun model3dSurface(context: Context, model: Model3dView, background: Color, tools: Model3dTools? = null): GLSurfaceView =
     GLSurfaceView(context).apply {
         setEGLContextClientVersion(2)
         setEGLConfigChooser(8, 8, 8, 8, 24, 0)
         preserveEGLContextOnPause = true
-        setRenderer(Model3dRenderer(model, background, tools).also { Model3dCanvasBus.renderer = it })
+        setRenderer(Model3dRenderer(model, background, model3dTriangleBudget(context), tools).also { Model3dCanvasBus.renderer = it })
         renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
     }
 
 /** Draws [model]'s triangles as its look says (#1164): lit as the engine's CPU renderer lights them. */
-private class Model3dRenderer(private val model: Model3dView, private val background: Color, private val tools: Model3dTools? = null) : GLSurfaceView.Renderer {
+private class Model3dRenderer(private val model: Model3dView, private val background: Color, private val budget: ULong, private val tools: Model3dTools? = null) : GLSurfaceView.Renderer {
     private val toolsGl = Model3dToolsGl()
     /** Set when parts were shown or hidden: the next frame uploads the triangles again. */
     @Volatile var meshChanged = false
@@ -398,6 +485,12 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
     private var buffer = 0
     private var corners = 0
     private var opaqueCorners = 0
+    /** Where the packed positions sit: position = origin + q × extent (#1182). */
+    private var origin = FloatArray(3)
+    private var extent = floatArrayOf(1f, 1f, 1f)
+    /** While turning, how many of the opaque corners (largest triangles first) a frame draws. */
+    private var coarseCorners = Int.MAX_VALUE
+    private var coarseLogged = false
     private var width = 1
     private var height = 1
     private val proj = FloatArray(16)
@@ -419,8 +512,12 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
     /** The drawn triangles into the GPU buffer, replacing what it held. */
     private fun upload() {
         val started = System.nanoTime()
-        val mesh = try { model.mesh() } catch (_: Exception) { return }
+        val mesh = try { model.packedMesh(budget) } catch (_: Exception) { return }
         val bytes = mesh.vertices
+        origin = mesh.origin.toFloatArray()
+        extent = mesh.size.toFloatArray()
+        Model3dCanvasBus.dropped.value = mesh.droppedTriangles.toLong()
+        coarseCorners = Int.MAX_VALUE
         val direct = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
         direct.put(bytes).position(0)
         if (buffer == 0) {
@@ -432,7 +529,10 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
         GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, bytes.size, direct, GLES20.GL_STATIC_DRAW)
         corners = mesh.vertexCount.toInt()
         opaqueCorners = mesh.opaqueVertexCount.toInt()
-        Diag.event(DiagArea.Model3d, "model_3d_uploaded", "corners" to corners, "bytes" to bytes.size, "ms" to (System.nanoTime() - started) / 1_000_000)
+        Diag.event(
+            DiagArea.Model3d, "model_3d_uploaded", "corners" to corners, "bytes" to bytes.size, "budget" to budget.toLong(),
+            "dropped" to mesh.droppedTriangles.toLong(), "ms" to (System.nanoTime() - started) / 1_000_000,
+        )
     }
 
     override fun onSurfaceChanged(unused: GL10?, w: Int, h: Int) {
@@ -442,6 +542,8 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
     }
 
     override fun onDrawFrame(unused: GL10?) {
+        val frameStarted = System.nanoTime()
+        val moving = Model3dCanvasBus.moving
         if (meshChanged) {
             meshChanged = false
             upload()
@@ -467,11 +569,37 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
         GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uDir"), dir[0], dir[1], dir[2])
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uOrtho"), if (cam.orthoHeight > 0f) 1f else 0f)
         toolsGl.clipUniforms(program, tools)
-        painter.draw(program, width, height, buffer, corners, opaqueCorners, background)
+        // while turning, a slow model draws only its largest triangles (#1182)
+        val coarse = moving && coarseCorners < opaqueCorners
+        painter.packed(origin, extent)
+        if (coarse) painter.draw(program, width, height, buffer, coarseCorners, coarseCorners, background)
+        else painter.draw(program, width, height, buffer, corners, opaqueCorners, background)
         GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glDepthMask(true)
         wires.draw(mvp)
         toolsGl.draw(mvp, tools)
+        if (moving) fitFrameTime(frameStarted)
+    }
+
+    /**
+     * While turning, keep frames near 30 per second: wait for the GPU, then draw fewer of the
+     * largest triangles when the frame was slow, or more again when it was quick.
+     */
+    private fun fitFrameTime(started: Long) {
+        GLES20.glFinish()
+        val ms = (System.nanoTime() - started) / 1_000_000.0
+        val drawn = minOf(coarseCorners, opaqueCorners)
+        val next = when {
+            ms > SLOW_FRAME_MS -> (drawn * (TARGET_FRAME_MS / ms)).toInt()
+            ms < QUICK_FRAME_MS && coarseCorners < opaqueCorners -> (drawn * 1.5).toInt()
+            else -> return
+        }
+        coarseCorners = (next.coerceAtLeast(MIN_COARSE_CORNERS) / 3) * 3
+        if (coarseCorners >= opaqueCorners) coarseCorners = Int.MAX_VALUE
+        if (!coarseLogged && coarseCorners < opaqueCorners) {
+            coarseLogged = true
+            Diag.event(DiagArea.Model3d, "model_3d_coarse", "frame_ms" to ms.toInt(), "corners" to coarseCorners, "of" to opaqueCorners)
+        }
     }
 
     private fun link(vs: String, fs: String): Int {
@@ -481,5 +609,13 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
             GLES20.glAttachShader(it, shader(GLES20.GL_FRAGMENT_SHADER, fs))
             GLES20.glLinkProgram(it)
         }
+    }
+
+    companion object {
+        const val TARGET_FRAME_MS = 30.0
+        const val SLOW_FRAME_MS = 45.0
+        const val QUICK_FRAME_MS = 15.0
+        /** The coarsest a turning model gets: 20,000 triangles. */
+        const val MIN_COARSE_CORNERS = 60_000
     }
 }
