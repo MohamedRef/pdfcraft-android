@@ -56,6 +56,60 @@ pub enum StyleAlpha {
 pub(crate) struct Paint {
     pub(crate) rgba: Rgba,
     pub(crate) alpha_unset: bool,
+    /// Android adaptation (#1164): the material's light, shine and picture.
+    pub(crate) finish: Finish,
+}
+
+/// Android adaptation (#1164): what a style's material adds to its colour [WD 7.5.4-7.5.7].
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
+pub struct Finish {
+    /// The light the surface gives off; `None` when black or not given.
+    pub emissive: Option<Rgba>,
+    /// The colour of its highlights; `None` when black or not given.
+    pub specular: Option<Rgba>,
+    /// How tight the highlights are, as stored (producers write 0-1 or 0-128).
+    pub shininess: f64,
+    /// The picture over its diffuse colour, when the material is textured.
+    pub texture: Option<Texture>,
+}
+
+/// Android adaptation (#1164): a texture's picture [WD 7.5.5, 7.5.7].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Texture {
+    /// `EPRCPictureDataFormat`, 0-based: 0 PNG, 1 JPEG, 2 RGB bytes, 3 RGBA bytes, 4 grey
+    /// bytes, 5 grey and alpha bytes.
+    pub format: u32,
+    /// The file structure whose pictures hold it: [`crate::PrcFile::file_structures`] index.
+    pub file_structure: usize,
+    /// Index into that structure's [`crate::FileStructure::pictures`] of the picture's data.
+    pub file: usize,
+    /// Pixel width, as stored (needed for the raw byte formats).
+    pub width: u32,
+    /// Pixel height, as stored.
+    pub height: u32,
+    /// Wrapping along u, then v, as stored 0-based: 1 repeat, 4 clamp to edge, 5 mirrored
+    /// repeat (others as stored).
+    pub wrap: [i32; 2],
+}
+
+/// Android adaptation (#1164): a `Picture` (703) entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Picture {
+    pub(crate) format: u32,
+    /// `uncompressed_file_index + 1`.
+    pub(crate) file: u32,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+}
+
+/// Android adaptation (#1164): a `TextureDefinition` (712) entry as far as its picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TextureDefinition {
+    /// `picture_index + 1`.
+    pub(crate) picture: u32,
+    pub(crate) wrap: [i32; 2],
 }
 
 /// A `Style` (701) as far as colour: `index` is `colour_or_material + 1`.
@@ -72,11 +126,11 @@ pub(crate) struct Style {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Material {
     /// `Material` (702): `diffuse + 1` and `emissive + 1` (colour indices) and the
-    /// diffuse alpha.
-    Plain { diffuse: u32, emissive: u32, alpha: f64 },
+    /// diffuse alpha; Android adaptation (#1164): `specular + 1` and the shininess too.
+    Plain { diffuse: u32, emissive: u32, alpha: f64, specular: u32, shininess: f64 },
     /// `TextureApplication` (711) [WD 7.5.6]: `material_generic_index + 1`, the material
-    /// under the texture.
-    Textured { base: u32 },
+    /// under the texture; Android adaptation (#1164): `texture_definition_index + 1`.
+    Textured { base: u32, texture: u32 },
 }
 
 /// What `FileStructureGlobals` contributes to placing and colouring.
@@ -90,6 +144,9 @@ pub(crate) struct Globals {
     pub(crate) styles: Vec<Style>,
     /// Each line pattern's lengths (#1177: markup stipples).
     pub(crate) line_patterns: Vec<Vec<f64>>,
+    /// Android adaptation (#1164).
+    pub(crate) pictures: Vec<Picture>,
+    pub(crate) textures: Vec<TextureDefinition>,
 }
 
 /// The entry at biased index `biased` (`index + 1`); `None` for 0 or past the end.
@@ -123,13 +180,21 @@ impl Globals {
     /// The colour of style `biased` (`line_style_index + 1`) under `rule`.
     pub(crate) fn style_paint(&self, biased_style: u32, rule: StyleAlpha) -> Option<Paint> {
         let style = biased(&self.styles, biased_style)?;
+        let mut finish = Finish::default();
         let (rgb, mut alpha) = if style.is_material {
             let mut m = biased(&self.materials, style.index)?;
-            if let Material::Textured { base } = *m {
+            if let Material::Textured { base, texture } = *m {
+                finish.texture = self.texture(texture);
                 m = biased(&self.materials, base)?;
             }
             match *m {
-                Material::Plain { diffuse, alpha, .. } => (self.colour(diffuse)?, alpha),
+                Material::Plain { diffuse, alpha, emissive, specular, shininess } => {
+                    let lit = |c: Option<Rgba>| c.filter(|c| c.r > 0.0 || c.g > 0.0 || c.b > 0.0);
+                    finish.emissive = lit(self.colour(emissive));
+                    finish.specular = lit(self.colour(specular));
+                    finish.shininess = if shininess.is_finite() { shininess } else { 0.0 };
+                    (self.colour(diffuse)?, alpha)
+                }
                 Material::Textured { .. } => return None,
             }
         } else {
@@ -152,7 +217,15 @@ impl Globals {
         }
         // A NaN alpha (a stored double may be one) reads as opaque.
         let a = if alpha.is_nan() { 1.0 } else { alpha.clamp(0.0, 1.0) };
-        Some(Paint { rgba: Rgba { a, ..rgb }, alpha_unset })
+        Some(Paint { rgba: Rgba { a, ..rgb }, alpha_unset, finish })
+    }
+
+    /// Android adaptation (#1164): texture definition `biased` (`index + 1`) and its picture.
+    fn texture(&self, biased_definition: u32) -> Option<Texture> {
+        let d = biased(&self.textures, biased_definition)?;
+        let p = biased(&self.pictures, d.picture)?;
+        let file = offset(p.file.checked_sub(1)?);
+        Some(Texture { format: p.format, file_structure: 0, file, width: p.width, height: p.height, wrap: d.wrap })
     }
 }
 
@@ -198,13 +271,9 @@ impl Ctx<'_, '_> {
         let n = self.count(6, "colours")?;
         g.colours = (0..n).map(|_| self.vector3().map(|Vec3([r, g, b])| Rgba { r, g, b, a: 1.0 })).collect::<Result<_, _>>()?;
         let n = self.count(1, "pictures")?;
-        for _ in 0..n {
-            self.picture()?;
-        }
+        g.pictures = (0..n).map(|_| self.picture()).collect::<Result<_, _>>()?;
         let n = self.count(1, "texture definitions")?;
-        for _ in 0..n {
-            self.texture_definition()?;
-        }
+        g.textures = (0..n).map(|_| self.texture_definition()).collect::<Result<_, _>>()?;
         let n = self.count(1, "materials")?;
         g.materials = (0..n).map(|_| self.material()).collect::<Result<_, _>>()?;
         let n = self.count(1, "line patterns")?;
@@ -264,20 +333,20 @@ impl Ctx<'_, '_> {
                 self.r.unsigned_integer()?; // ambient + 1
                 let diffuse = self.r.unsigned_integer()?;
                 let emissive = self.r.unsigned_integer()?;
-                self.r.unsigned_integer()?; // specular + 1
-                self.r.double()?; // shininess
+                let specular = self.r.unsigned_integer()?;
+                let shininess = self.r.double()?;
                 self.r.double()?; // ambient alpha
                 let alpha = self.r.double()?;
                 self.r.double()?; // emissive alpha
                 self.r.double()?; // specular alpha
-                Material::Plain { diffuse, emissive, alpha }
+                Material::Plain { diffuse, emissive, alpha, specular, shininess }
             }
             TEXTURE_APPLICATION => {
                 let base = self.r.unsigned_integer()?;
-                self.r.unsigned_integer()?; // texture definition + 1
+                let texture = self.r.unsigned_integer()?;
                 self.r.unsigned_integer()?; // next texture + 1
                 self.r.unsigned_integer()?; // UV coordinates set + 1
-                Material::Textured { base }
+                Material::Textured { base, texture }
             }
             t => return Err(malformed(format!("entity type {t} as a material"))),
         };
@@ -305,21 +374,24 @@ impl Ctx<'_, '_> {
         Ok(Style { is_material, index, transparency, line_pattern })
     }
 
-    /// `Picture` (703) [WD 7.5.5]: read past.
-    fn picture(&mut self) -> Result<(), PrcError> {
+    /// `Picture` (703) [WD 7.5.5]; Android adaptation (#1164): kept, not read past.
+    fn picture(&mut self) -> Result<Picture, PrcError> {
         self.expect_type(PICTURE)?;
         self.content_prc_base()?;
-        for _ in 0..4 {
-            self.r.unsigned_integer()?; // format, file + 1, width, height
-        }
-        self.schema.skip_added_fields(PICTURE, &mut self.r)
+        let format = self.r.unsigned_integer()?;
+        let file = self.r.unsigned_integer()?;
+        let width = self.r.unsigned_integer()?;
+        let height = self.r.unsigned_integer()?;
+        self.schema.skip_added_fields(PICTURE, &mut self.r)?;
+        Ok(Picture { format, file, width, height })
     }
 
-    /// `TextureDefinition` (712) [WD 7.5.7; pdf-issues #485]: read past.
-    fn texture_definition(&mut self) -> Result<(), PrcError> {
+    /// `TextureDefinition` (712) [WD 7.5.7; pdf-issues #485]; Android adaptation (#1164): its
+    /// picture and wrapping kept.
+    fn texture_definition(&mut self) -> Result<TextureDefinition, PrcError> {
         self.expect_type(TEXTURE_DEFINITION)?;
         self.content_prc_ref_base()?;
-        self.r.unsigned_integer()?; // picture + 1
+        let picture = self.r.unsigned_integer()?;
         let dimension = self.r.character()?;
         if self.r.integer()? == TEXTURE_MAPPING_OPERATOR {
             self.r.integer()?; // mapping operator
@@ -348,13 +420,21 @@ impl Ctx<'_, '_> {
             self.r.integer()?; // alpha test function
             self.r.double()?; // reference
         }
-        for _ in 0..dimension.clamp(1, 3) {
-            self.r.integer()?; // wrapping mode
+        let mut wrap = [1; 2];
+        for k in 0..usize::from(dimension.clamp(1, 3)) {
+            let mode = self.r.integer()?;
+            if let Some(w) = wrap.get_mut(k) {
+                *w = mode;
+            }
+        }
+        if dimension <= 1 {
+            wrap[1] = wrap[0];
         }
         if self.r.bit()? {
             self.texture_transformation()?;
         }
-        self.schema.skip_added_fields(TEXTURE_DEFINITION, &mut self.r)
+        self.schema.skip_added_fields(TEXTURE_DEFINITION, &mut self.r)?;
+        Ok(TextureDefinition { picture, wrap })
     }
 
     /// `TextureTransformation` (713) [WD 7.5.8, 7.4.11.1; pdf-issues #819]: read past.

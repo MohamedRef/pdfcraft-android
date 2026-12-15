@@ -28,7 +28,7 @@ pub use overrides::EntityOverrides;
 use overrides::{Override, Target};
 pub(crate) use style::Graphics;
 use style::{Globals, Paint, resolve_style};
-pub use style::{Rgba, StyleAlpha};
+pub use style::{Finish, Rgba, StyleAlpha, Texture};
 use walk::{At, Walk};
 
 const BASE_WITH_GRAPHICS: u32 = 2;
@@ -130,6 +130,10 @@ pub struct Placement {
     /// panel lists under a part (a building's walls and trees are often sets and items of
     /// one part).
     pub names: Vec<(String, u32)>,
+    /// PdfCraft patch (#1178): a B-rep model's exact body, `(context, body)` as stored [WD
+    /// 7.6.2]. With no tessellation the placement's [`Self::tessellation`] is `usize::MAX`;
+    /// only [`PrcFile::placements_with_exact`] lists such placements.
+    pub exact: Option<(u32, u32)>,
     /// The graphics from the root to this item, outermost first.
     chain: Vec<Graphics>,
     palettes: Palettes,
@@ -213,6 +217,18 @@ fn paint_of(palettes: &Palettes, won: Graphics) -> Option<Paint> {
 }
 
 impl Placement {
+    /// Android adaptation (#1164): the light, shine and picture of the material the tree
+    /// resolves for this item as a whole (faces with their own style are not looked at).
+    #[must_use]
+    pub fn finish(&self) -> Finish {
+        let won = self.item_override.unwrap_or_else(|| resolve_style(&self.chain));
+        let mut finish = paint_of(&self.palettes, won).map(|p| p.finish).unwrap_or_default();
+        if let Some(t) = &mut finish.texture {
+            t.file_structure = won.fs;
+        }
+        finish
+    }
+
     /// Per triangle of `mesh` (this placement's tessellation), its colour as
     /// [`Self::colour`] describes, with each face's own style taking part in the inheritance
     /// [WD 7.2.4, 7.8.6]; `None` when no face of `mesh` carries a style or an override, so
@@ -254,7 +270,7 @@ struct Item {
     /// `index_local_coordinate_system + 1` of each enclosing set and the item, outermost
     /// first; 0 entries dropped.
     local: Vec<u32>,
-    /// `index_tessellation + 1`; never 0 here.
+    /// `index_tessellation + 1`; 0 only for a B-rep model drawn from its exact geometry.
     tessellation: u32,
     /// The part's graphics, each enclosing set's, then the item's own.
     graphics: Vec<Graphics>,
@@ -367,7 +383,18 @@ impl PrcFile {
     /// # Errors
     /// As [`Self::placements`].
     pub fn markups(&self) -> Result<Vec<MarkupPlacement>, PrcError> {
-        Ok(self.walk_all(StyleAlpha::default(), EntityOverrides::default(), Budget::FULL)?.markups)
+        Ok(self.walk_all(StyleAlpha::default(), EntityOverrides::default(), Budget::FULL, false)?.markups)
+    }
+
+    /// PdfCraft patch (#1178): [`Self::placements`] and [`Self::model_tree`] from one walk that
+    /// also lists B-rep models stored without a tessellation (their [`Placement::exact`] names
+    /// the body to cut into triangles, their [`Placement::tessellation`] is `usize::MAX`), so
+    /// the tree's placement ranges index this list.
+    ///
+    /// # Errors
+    /// As [`Self::placements`].
+    pub fn placements_with_exact(&self) -> Result<(Vec<Placement>, Vec<ModelNode>), PrcError> {
+        self.walk_inner(StyleAlpha::default(), EntityOverrides::default(), Budget::FULL, true)
     }
 
     /// Whether the file stores a tree: its model file holds an entity. ISO 14739-1 requires
@@ -400,12 +427,17 @@ impl PrcFile {
 
     /// [`Self::walk`] with `budget` shared by all its readers.
     pub(crate) fn walk_within(&self, rule: StyleAlpha, scope: EntityOverrides, budget: Budget) -> Result<(Vec<Placement>, Vec<ModelNode>), PrcError> {
-        let w = self.walk_all(rule, scope, budget)?;
+        self.walk_inner(rule, scope, budget, false)
+    }
+
+    /// [`Self::walk_within`]; `exact` also places items drawn only from exact geometry.
+    fn walk_inner(&self, rule: StyleAlpha, scope: EntityOverrides, budget: Budget, exact: bool) -> Result<(Vec<Placement>, Vec<ModelNode>), PrcError> {
+        let w = self.walk_all(rule, scope, budget, exact)?;
         Ok((w.out, w.nodes))
     }
 
     /// The whole walk: placements, the tree and the markups (#1177).
-    fn walk_all(&self, rule: StyleAlpha, scope: EntityOverrides, budget: Budget) -> Result<Walked, PrcError> {
+    fn walk_all(&self, rule: StyleAlpha, scope: EntityOverrides, budget: Budget, exact: bool) -> Result<Walked, PrcError> {
         if !self.stores_tree() {
             return Ok(Walked::default());
         }
@@ -437,6 +469,7 @@ impl PrcFile {
         let schema = Schema::read(&mut r)?;
         let model = Ctx::new(r, &schema, self.header.authoring_version).model_file()?;
         let mut walk = Walk::new(trees.iter().map(|(id, t, g)| (*id, t, g)).collect(), rule, scope);
+        walk.exact = exact;
         for (id, root) in model.roots {
             let fs = trees.iter().position(|t| t.0 == id).ok_or_else(|| malformed("a root names an unknown file structure".into()))?;
             if let Some(index) = root.checked_sub(1) {

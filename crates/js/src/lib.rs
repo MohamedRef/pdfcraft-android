@@ -75,6 +75,9 @@ mod tests;
 mod geometry;
 pub use geometry::{rotate_rect, unrotate_rect};
 
+mod scene3d;
+pub use scene3d::{Camera3d, MAX_3D_NODES, NodeChange3d, Scene3dOutcome, Scene3dSetup, View3dChoice, run_3d_script};
+
 mod icons;
 mod ocg;
 pub use ocg::Layer;

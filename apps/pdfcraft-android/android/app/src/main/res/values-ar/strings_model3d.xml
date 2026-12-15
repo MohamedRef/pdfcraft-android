@@ -5,7 +5,6 @@
     <string name="model3d_opening">جارٍ فتح النموذج ثلاثي الأبعاد…</string>
     <string name="model3d_hint">اسحب للتدوير · قرّب بإصبعين للتكبير · حرّك بإصبعين للتنقل · انقر مرتين للعرض الأول</string>
     <string name="model3d_failed">تعذّر عرض النموذج ثلاثي الأبعاد: %1$s</string>
-    <string name="model3d_u3d">هذا النموذج بصيغة U3D، ولا يستطيع PdfCraft عرضها بعد. تبقى صورته على الصفحة.</string>
     <string name="model3d_no_gpu">هذا الجهاز لا يستطيع رسم الأشكال ثلاثية الأبعاد (لا يدعم OpenGL ES 2).</string>
     <string name="model3d_view_home">العرض الأول</string>
     <string name="model3d_view_front">الأمام</string>
@@ -17,4 +16,6 @@
     <!-- #1177: the model's markup (product and manufacturing information: dimensions, notes, tolerances). -->
     <string name="model3d_pmi">الأبعاد والملاحظات</string>
     <string name="model3d_pmi_hide_all">إخفاء الكل</string>
+    <string name="model3d_play">تشغيل</string>
+    <string name="model3d_pause">إيقاف مؤقت</string>
 </resources>

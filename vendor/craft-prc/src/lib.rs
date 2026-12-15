@@ -41,7 +41,7 @@ pub use tess::{
     MARKUP_HAS_FRAME, MARKUP_IS_HIDDEN, MARKUP_IS_ON_TOP, MarkupMode, MarkupPrimitive, MarkupShape, MarkupTessellation, Tessellation, TriangleMesh,
     TriangleStyle, WireTessellation,
 };
-pub use tree::{EntityOverrides, MAX_PLACEMENTS, MarkupPlacement, ModelNode, ModelUnits, NameSource, Placement, Rgba, StyleAlpha};
+pub use tree::{EntityOverrides, Finish, MAX_PLACEMENTS, MarkupPlacement, ModelNode, ModelUnits, NameSource, Placement, Rgba, StyleAlpha, Texture};
 pub use write::{
     MAX_NODE_DEPTH, MeshScene, PrcWriteError, PrcWriteReport, SceneMaterial, SceneMesh, SceneNode, ScenePrimitive, SceneTexture, TextureWrap,
     write_prc,

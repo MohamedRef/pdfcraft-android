@@ -59,6 +59,8 @@ pub(super) struct Walk<'t> {
     /// The `(file structure, occurrence)` of each occurrence being walked, root first: an
     /// occurrence met again on its own path is a cycle.
     path: Vec<(usize, usize)>,
+    /// PdfCraft patch (#1178): also place items drawn only from exact geometry.
+    pub(super) exact: bool,
 }
 
 impl<'t> Walk<'t> {
@@ -82,6 +84,7 @@ impl<'t> Walk<'t> {
             scope,
             active: Vec::new(),
             path: Vec::new(),
+            exact: false,
         };
         if scope == EntityOverrides::Everywhere {
             let trees = walk.trees.clone();
@@ -245,6 +248,9 @@ impl<'t> Walk<'t> {
         let (_, tree, _) = self.trees.get(fs).copied().ok_or_else(|| malformed("file structure out of range".into()))?;
         let items = tree.parts.get(index).ok_or_else(|| malformed(format!("part definition {index} does not exist")))?;
         for item in items {
+            if item.tessellation == 0 && !self.exact {
+                continue;
+            }
             let reached = Reached::collect(&self.active, fs, item);
             if reached.hidden {
                 continue;
@@ -264,7 +270,8 @@ impl<'t> Walk<'t> {
             let won = reached.item.unwrap_or_else(|| resolve_style(&chain));
             self.out.push(Placement {
                 file_structure: fs,
-                tessellation: offset(item.tessellation.saturating_sub(1)),
+                tessellation: item.tessellation.checked_sub(1).map_or(usize::MAX, offset),
+                exact: item.brep,
                 matrix,
                 colour: paint_of(&self.palettes, won).map(|p| p.rgba),
                 names: item.names.clone(),

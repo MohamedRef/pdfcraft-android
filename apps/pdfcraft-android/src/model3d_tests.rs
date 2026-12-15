@@ -8,9 +8,15 @@ const TRIANGLE_PRC_HEX: &str = "505243c91f0000c91f000001000000020000000300000004
 
 /// A one-page PDF (200 × 200 pt) with a square comment first and then a 3D annotation in
 /// `[20 20 180 180]` over a `/Subtype /{subtype}` stream; `view` is the annotation's `/3DV`.
-fn pdf(subtype: &str, view: &str) -> String {
+pub(super) fn pdf(subtype: &str, view: &str) -> String {
+    pdf_with(subtype, view, "")
+}
+
+/// As [`pdf`], with `stream_extra` added to the 3D stream's dictionary.
+pub(super) fn pdf_with(subtype: &str, view: &str, stream_extra: &str) -> String {
     let hex = TRIANGLE_PRC_HEX;
-    let stream = format!("<< /Type /3D /Subtype /{subtype} /Filter /ASCIIHexDecode /Length {} >>\nstream\n{hex}>\nendstream", hex.len() + 1);
+    let stream =
+        format!("<< /Type /3D /Subtype /{subtype} {stream_extra} /Filter /ASCIIHexDecode /Length {} >>\nstream\n{hex}>\nendstream", hex.len() + 1);
     let objs: Vec<String> = vec![
         "<< /Type /Catalog /Pages 2 0 R >>".into(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>".into(),
@@ -131,7 +137,7 @@ fn a_view_named_from_the_streams_list_is_found() {
 }
 
 #[test]
-fn a_u3d_model_is_refused_with_a_message() {
+fn a_u3d_stream_that_is_not_u3d_is_refused_with_a_message() {
     let s = MobileSession::new();
     let doc = s.open(pdf("U3D", ""), None).unwrap().id;
     assert_eq!(s.models_3d(doc, 0).unwrap()[0].format, "U3D");
@@ -151,7 +157,7 @@ fn an_annotation_that_is_not_3d_is_refused() {
 /// a_real_3d_pdf --nocapture`
 /// The parts list a building gives: one occurrence holding a group per name, each with its
 /// instances (placements 0..4: two oaks, a wall, a third oak).
-fn building() -> Vec<PartNode> {
+pub(super) fn building() -> Vec<PartNode> {
     let node = |name: &str, uid, parent, depth, placements: &[usize]| PartNode {
         name: Some(name.into()),
         uid,
@@ -179,6 +185,8 @@ fn view_hiding(names: &[&str]) -> View3d {
         orthographic: false,
         background: None,
         nodes: names.iter().map(|n| pdfcraft_engine::model3d::Node3d { name: (*n).into(), visible: Some(false), opacity: None }).collect(),
+        lighting: None,
+        render_mode: None,
     }
 }
 
@@ -248,6 +256,28 @@ fn a_model_without_a_tree_has_no_parts_and_still_draws() {
     assert!(!view.show_all_nodes());
     assert!(!view.set_node_shown(0, false));
     assert_eq!(view.mesh().unwrap().vertex_count, 3);
+}
+
+#[test]
+fn wires_become_line_segments_of_the_shown_parts() {
+    let wire = |placement, points: &[[f64; 3]], colours: &[[u8; 4]]| PlacedWire { placement, points: points.to_vec(), colours: colours.to_vec() };
+    let wires = [
+        wire(0, &[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 2.0, 0.0]], &[[255, 0, 0, 255]; 3]),
+        wire(1, &[[5.0, 5.0, 5.0], [6.0, 5.0, 5.0]], &[]),
+    ];
+    let corners = wire_corners(&wires, &[true, true], &[1.0, 0.5]);
+    // two segments of the red line and one of the second, two corners each
+    assert_eq!(corners.len(), 6 * 28);
+    let f = |at: usize| f32::from_le_bytes(corners[at..at + 4].try_into().unwrap());
+    assert_eq!([f(28), f(32), f(36)], [1.0, 0.0, 0.0]);
+    assert_eq!([f(40), f(44), f(48)], [0.0; 3], "lines carry no normal");
+    assert_eq!(&corners[24..28], &[255, 0, 0, 255]);
+    // a wire without colours is near black, faded by its part's opacity
+    assert_eq!(&corners[4 * 28 + 24..4 * 28 + 28], &[32, 33, 36, 128]);
+    // a hidden part's wire is left out
+    assert_eq!(wire_corners(&wires, &[true, false], &[1.0, 1.0]).len(), 4 * 28);
+    let b = with_wires(None, &wires).unwrap();
+    assert_eq!((b.min, b.max), ([0.0, 0.0, 0.0], [6.0, 5.0, 5.0]));
 }
 
 #[test]

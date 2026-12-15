@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 3D models: lighting schemes and render modes (#1164). -->
+<resources>
+    <string name="model3d_light_button">الإضاءة</string>
+    <string name="model3d_mode_button">الشكل</string>
+    <string name="model3d_light_artwork">إضاءة النموذج نفسه</string>
+    <string name="model3d_light_none">بدون إضاءة</string>
+    <string name="model3d_light_white">أبيض</string>
+    <string name="model3d_light_day">نهار</string>
+    <string name="model3d_light_night">ليل</string>
+    <string name="model3d_light_hard">قوية</string>
+    <string name="model3d_light_primary">ألوان أساسية</string>
+    <string name="model3d_light_blue">أزرق</string>
+    <string name="model3d_light_red">أحمر</string>
+    <string name="model3d_light_cube">مكعب</string>
+    <string name="model3d_light_cad">CAD</string>
+    <string name="model3d_light_headlamp">مصباح أمامي</string>
+    <string name="model3d_mode_solid">مُصمت</string>
+    <string name="model3d_mode_solid_wireframe">مُصمت مع الهيكل السلكي</string>
+    <string name="model3d_mode_transparent">شفاف</string>
+    <string name="model3d_mode_transparent_wireframe">شفاف مع الهيكل السلكي</string>
+    <string name="model3d_mode_bounding_box">صناديق الأجزاء</string>
+    <string name="model3d_mode_transparent_bounding_box">صناديق أجزاء شفافة</string>
+    <string name="model3d_mode_transparent_bounding_box_outline">صناديق أجزاء شفافة بحوافها</string>
+    <string name="model3d_mode_wireframe">هيكل سلكي</string>
+    <string name="model3d_mode_shaded_wireframe">هيكل سلكي مظلل</string>
+    <string name="model3d_mode_hidden_wireframe">هيكل سلكي بلا خطوط مخفية</string>
+    <string name="model3d_mode_vertices">نقاط</string>
+    <string name="model3d_mode_shaded_vertices">نقاط مظللة</string>
+    <string name="model3d_mode_illustration">رسم توضيحي</string>
+    <string name="model3d_mode_solid_outline">مُصمت مع حدود</string>
+    <string name="model3d_mode_shaded_illustration">رسم توضيحي مظلل</string>
+</resources>

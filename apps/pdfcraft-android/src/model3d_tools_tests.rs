@@ -25,6 +25,7 @@ fn view(meshes: Vec<TriangleMesh>, from: NamedView) -> Model3dView {
         background: None,
         read_ms: 0,
         assemble_ms: 0,
+        script: None,
     };
     let tree = Vec::new();
     let parts = crate::model3d::Parts::new(&tree);
@@ -36,6 +37,7 @@ fn view(meshes: Vec<TriangleMesh>, from: NamedView) -> Model3dView {
         parts: Mutex::new(parts.clone()),
         start_parts: parts,
         tree,
+        wires: Vec::new(),
         views: Vec::new(),
         bounds,
         reach,
@@ -44,6 +46,10 @@ fn view(meshes: Vec<TriangleMesh>, from: NamedView) -> Model3dView {
         info,
         extras: Extras::with_units(None),
         markup: Default::default(),
+        u3d: None,
+        look: Mutex::new(crate::model3d::look::Look::default()),
+        start_look: crate::model3d::look::Look::default(),
+        finishes: crate::model3d::finish::Finishes::none(),
     }
 }
 

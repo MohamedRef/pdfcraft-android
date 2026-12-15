@@ -118,6 +118,16 @@ impl Extras {
         Extras { units: prc.units().ok().flatten(), edges: Mutex::new(HashMap::new()) }
     }
 
+    /// Millimetres per model unit, when the file gives its unit (exports, #1181).
+    pub(super) fn mm_per_unit(&self) -> Option<f64> {
+        self.units.map(|u| u.mm_per_unit)
+    }
+
+    /// For a model that gives no units (a U3D one).
+    pub(super) fn without_units() -> Self {
+        Extras { units: None, edges: Mutex::new(HashMap::new()) }
+    }
+
     #[cfg(test)]
     fn with_units(units: Option<craft_prc::ModelUnits>) -> Self {
         Extras { units, edges: Mutex::new(HashMap::new()) }
