@@ -133,43 +133,7 @@ pub fn model_3d_scene(doc: &Document, page: usize, index: usize) -> Result<Model
         [a, b, c, d] => [a.min(*c), b.min(*d), a.max(*c), b.max(*d)],
         _ => [0.0; 4],
     };
-    let stream = stream_of(doc, &annot);
-    let stream_dict = stream.as_ref().and_then(|s| match s.as_ref() {
-        Object::Stream(s) => Some(s.dict.clone()),
-        _ => None,
-    });
-    let views: Vec<std::sync::Arc<Object>> = stream_dict
-        .as_ref()
-        .and_then(|d| d.get(b"VA"))
-        .map(|v| doc.resolve(v))
-        .and_then(|a| a.as_array().map(|a| a.iter().map(|x| doc.resolve(x)).collect()))
-        .unwrap_or_default();
-    let pick = |o: &Object| -> Option<std::sync::Arc<Object>> {
-        let o = doc.resolve(o);
-        match o.as_ref() {
-            Object::Dict(_) => Some(o.clone()),
-            Object::Int(i) => usize::try_from(*i).ok().and_then(|i| views.get(i).cloned()),
-            Object::Name(n) => match n.as_slice() {
-                b"F" => views.first().cloned(),
-                b"L" => views.last().cloned(),
-                _ => None,
-            },
-            Object::String(name) => views
-                .iter()
-                .find(|v| {
-                    v.as_dict().and_then(|d| d.get(b"XN")).map(|x| doc.resolve(x)).and_then(|x| x.as_string().map(|s| s.bytes.clone())).as_deref()
-                        == Some(name.bytes.as_slice())
-                })
-                .cloned(),
-            _ => None,
-        }
-    };
-    let default_view = || stream_dict.as_ref().and_then(|d| d.get(b"DV")).and_then(&pick).or_else(|| views.first().cloned());
-    let chosen = match annot.get(b"3DV") {
-        Some(o) if matches!(doc.resolve(o).as_ref(), Object::Name(n) if n.as_slice() == b"D") => default_view(),
-        Some(o) => pick(o).or_else(default_view),
-        None => default_view(),
-    };
+    let (chosen, views) = opening_view(doc, &annot);
     let read = |v: &std::sync::Arc<Object>| -> Option<View3d> {
         let d = v.as_dict()?;
         if d.name(b"MS").is_some_and(|ms| ms != b"M") {
@@ -216,9 +180,53 @@ pub fn model_3d_scene(doc: &Document, page: usize, index: usize) -> Result<Model
     Ok(Model3dScene { rect, view, views })
 }
 
+/// The view dictionary a 3D annotation opens on (its `/3DV`: a view, an index or name in the
+/// stream's `/VA`, or `/F`, `/L`, `/D`; else the stream's `/DV`, else the first of `/VA`), and the
+/// stream's `/VA` list. Shared by [`model_3d_scene`] and the cross sections reader (#1165).
+pub(crate) fn opening_view(doc: &Document, annot: &Dict) -> (Option<std::sync::Arc<Object>>, Vec<std::sync::Arc<Object>>) {
+    let stream = stream_of(doc, annot);
+    let stream_dict = stream.as_ref().and_then(|s| match s.as_ref() {
+        Object::Stream(s) => Some(s.dict.clone()),
+        _ => None,
+    });
+    let views: Vec<std::sync::Arc<Object>> = stream_dict
+        .as_ref()
+        .and_then(|d| d.get(b"VA"))
+        .map(|v| doc.resolve(v))
+        .and_then(|a| a.as_array().map(|a| a.iter().map(|x| doc.resolve(x)).collect()))
+        .unwrap_or_default();
+    let pick = |o: &Object| -> Option<std::sync::Arc<Object>> {
+        let o = doc.resolve(o);
+        match o.as_ref() {
+            Object::Dict(_) => Some(o.clone()),
+            Object::Int(i) => usize::try_from(*i).ok().and_then(|i| views.get(i).cloned()),
+            Object::Name(n) => match n.as_slice() {
+                b"F" => views.first().cloned(),
+                b"L" => views.last().cloned(),
+                _ => None,
+            },
+            Object::String(name) => views
+                .iter()
+                .find(|v| {
+                    v.as_dict().and_then(|d| d.get(b"XN")).map(|x| doc.resolve(x)).and_then(|x| x.as_string().map(|s| s.bytes.clone())).as_deref()
+                        == Some(name.bytes.as_slice())
+                })
+                .cloned(),
+            _ => None,
+        }
+    };
+    let default_view = || stream_dict.as_ref().and_then(|d| d.get(b"DV")).and_then(&pick).or_else(|| views.first().cloned());
+    let chosen = match annot.get(b"3DV") {
+        Some(o) if matches!(doc.resolve(o).as_ref(), Object::Name(n) if n.as_slice() == b"D") => default_view(),
+        Some(o) => pick(o).or_else(default_view),
+        None => default_view(),
+    };
+    (chosen, views)
+}
+
 /// What an annotation's `/3DD` names: the 3D stream itself, or the `/3D` entry of a 3D reference
 /// dictionary. A reference is followed once; the caller refuses anything that is not a stream.
-fn stream_of(doc: &Document, annot: &Dict) -> Option<std::sync::Arc<Object>> {
+pub(crate) fn stream_of(doc: &Document, annot: &Dict) -> Option<std::sync::Arc<Object>> {
     let obj = doc.resolve(annot.get(b"3DD")?);
     match obj.as_ref() {
         Object::Dict(d) if d.name(b"Type") == Some(b"3DRef") => Some(doc.resolve(d.get(b"3D")?)),

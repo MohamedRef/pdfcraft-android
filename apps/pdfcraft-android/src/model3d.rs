@@ -113,6 +113,8 @@ pub struct Model3dView {
     start: Orbit,
     orbit: Mutex<Orbit>,
     info: Model3dInfo,
+    /// Cross sections and measuring (#1165).
+    extras: tools::Extras,
 }
 
 /// How far a drag across the whole picture height turns the model.
@@ -170,6 +172,7 @@ impl Model3dView {
             start,
             orbit: Mutex::new(start),
             info,
+            extras: tools::Extras::new(&prc),
         })
     }
 
@@ -876,6 +879,10 @@ impl MobileSession {
         })
     }
 }
+
+#[path = "model3d_tools.rs"]
+mod tools;
+pub use tools::*;
 
 #[cfg(test)]
 #[path = "model3d_tests.rs"]
