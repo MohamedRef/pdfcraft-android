@@ -42,7 +42,7 @@ fn view(textured: bool) -> Model3dView {
         units_in_mm: 1.0,
     };
     let data = write_prc(&scene).unwrap().prc;
-    Model3dView::new(Model3d { kind: Model3dKind::Prc, data }, None).unwrap()
+    Model3dView::new(Model3d { kind: Model3dKind::Prc, data }, None, Vec::new()).unwrap()
 }
 
 #[test]

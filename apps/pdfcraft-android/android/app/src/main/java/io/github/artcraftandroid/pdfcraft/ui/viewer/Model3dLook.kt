@@ -148,6 +148,15 @@ internal class Model3dLookPainter(private val model: Model3dView) {
         finish = null
     }
 
+    /** Deletes the cached GL objects (on the GL thread, context alive) so they are built again. */
+    fun release() {
+        val buffers = (extra.values.map { it.first } + (pictures ?: emptyList()).map { it.buffer } + listOfNotNull(finish?.first)).filter { it != 0 }
+        if (buffers.isNotEmpty()) GLES20.glDeleteBuffers(buffers.size, buffers.toIntArray(), 0)
+        val textures = (pictures ?: emptyList()).map { it.texture }
+        if (textures.isNotEmpty()) GLES20.glDeleteTextures(textures.size, textures.toIntArray(), 0)
+        forget()
+    }
+
     private fun upload(bytes: ByteArray): Int {
         val direct = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
         direct.put(bytes).position(0)

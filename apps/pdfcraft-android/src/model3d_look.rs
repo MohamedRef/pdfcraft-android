@@ -146,6 +146,10 @@ fn plan(mode: &str, opacity: f32) -> (&'static str, f32, &'static str, bool, &'s
 }
 
 impl Model3dView {
+    fn shown_meshes(&self) -> Vec<&WorldMesh> {
+        self.shown().into_iter().filter_map(|i| self.meshes.get(i)).collect()
+    }
+
     pub(super) fn look_state(&self) -> MutexGuard<'_, Look> {
         self.look.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -235,10 +239,11 @@ impl Model3dView {
     pub fn lines(&self, kind: String) -> Result<Model3dMesh, MobileError> {
         catch_panic("model_3d_lines", || {
             let crease = self.look_state().crease;
+            let shown = self.shown_meshes();
             let bytes = match kind.as_str() {
-                "edges" => edges(&self.meshes, None),
-                "outline" => edges(&self.meshes, Some(crease)),
-                "box" => boxes(&self.meshes, false),
+                "edges" => edges(&shown, None),
+                "outline" => edges(&shown, Some(crease)),
+                "box" => boxes(&shown, false),
                 _ => Vec::new(),
             };
             Ok(gpu_record(bytes))
@@ -247,7 +252,7 @@ impl Model3dView {
 
     /// Each part's box as triangles laid out as [`Model3dMesh`], for the see-through box modes.
     pub fn box_faces(&self) -> Result<Model3dMesh, MobileError> {
-        catch_panic("model_3d_box_faces", || Ok(gpu_record(boxes(&self.meshes, true))))
+        catch_panic("model_3d_box_faces", || Ok(gpu_record(boxes(&self.shown_meshes(), true))))
     }
 }
 
@@ -284,7 +289,7 @@ struct Seen {
 /// more than `crease` degrees, and those with one surface or more than two. Corners at the same
 /// place are one corner, so a mesh split for its normals still shares its edges. Each mesh alone:
 /// parts never share edges.
-fn edges(meshes: &[WorldMesh], crease: Option<f32>) -> Vec<u8> {
+fn edges(meshes: &[&WorldMesh], crease: Option<f32>) -> Vec<u8> {
     let cos_crease = crease.map(|c| f64::from(c).to_radians().cos());
     let mut out = Vec::new();
     for m in meshes {
@@ -351,7 +356,7 @@ fn edges(meshes: &[WorldMesh], crease: Option<f32>) -> Vec<u8> {
 
 /// Each mesh's axis-aligned box: its twelve edges as lines, or (`faces`) its six sides as
 /// triangles, in the mesh's colour.
-fn boxes(meshes: &[WorldMesh], faces: bool) -> Vec<u8> {
+fn boxes(meshes: &[&WorldMesh], faces: bool) -> Vec<u8> {
     let mut out = Vec::new();
     for m in meshes {
         let mut lo = [f64::INFINITY; 3];

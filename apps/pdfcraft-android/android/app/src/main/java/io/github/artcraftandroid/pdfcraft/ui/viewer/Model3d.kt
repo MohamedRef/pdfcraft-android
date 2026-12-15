@@ -8,7 +8,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +49,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.artcraftandroid.pdfcraft.R
+import io.github.artcraftandroid.pdfcraft.core.Model3dNode
 import io.github.artcraftandroid.pdfcraft.core.Model3dSpot
 import io.github.artcraftandroid.pdfcraft.core.Model3dView
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
@@ -136,6 +144,20 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
         }
     }
     DisposableEffect(open) { onDispose { model?.close() } }
+    // the parts list (#1163) and the file's saved views, read once the model is open
+    var parts by remember(open) { mutableStateOf<List<Model3dNode>>(emptyList()) }
+    var savedViews by remember(open) { mutableStateOf<List<String>>(emptyList()) }
+    var partsOpen by remember(open) { mutableStateOf(false) }
+    LaunchedEffect(model) {
+        val m = model ?: return@LaunchedEffect
+        parts = m.nodes()
+        savedViews = m.savedViews()
+        Diag.event(DiagArea.Model3d, "model_3d_parts", "parts" to parts.size, "views" to savedViews.size, "hidden" to parts.count { !it.shown })
+    }
+    val partsChanged: (Model3dView) -> Unit = { m ->
+        parts = m.nodes()
+        Model3dCanvasBus.reload()
+    }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val bg = model?.info()?.background?.takeIf { it.size == 3 }?.let { Color(it[0], it[1], it[2]) } ?: Color.White
         Box(Modifier.fillMaxSize().background(bg)) {
@@ -145,9 +167,20 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Pill { Text(stringResource(R.string.model3d_title), color = Color.White) }
                     Box(Modifier.weight(1f))
+                    if (m != null && parts.isNotEmpty()) {
+                        Pill { TextButton(onClick = { partsOpen = !partsOpen }) { Text(stringResource(R.string.model3d_parts), color = Color.White) } }
+                        Box(Modifier.padding(start = 6.dp))
+                    }
                     Pill { TextButton(onClick = onClose) { Text(stringResource(R.string.viewer_close), color = Color.White) } }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (m != null && partsOpen) {
+                        Model3dParts(
+                            parts, Modifier.align(Alignment.CenterEnd),
+                            onShown = { i, shown -> if (m.setNodeShown(i.toUInt(), shown)) partsChanged(m) },
+                            onShowAll = { if (m.showAllNodes()) partsChanged(m) },
+                        )
+                    }
                     when {
                         error != null -> Pill { Text(error!!, color = Color.White, modifier = Modifier.padding(12.dp)) }
                         m == null -> Pill { Text(stringResource(R.string.model3d_opening), color = Color.White, modifier = Modifier.padding(12.dp)) }
@@ -155,11 +188,23 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
                 }
                 if (m != null) {
                     Text(stringResource(R.string.model3d_hint), color = Color(0xFF5F6368), modifier = Modifier.align(Alignment.CenterHorizontally).padding(4.dp))
+                    if (savedViews.isNotEmpty()) {
+                        Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            savedViews.forEachIndexed { i, name ->
+                                Pill {
+                                    TextButton(onClick = {
+                                        Diag.event(DiagArea.Model3d, "model_3d_saved_view", "index" to i)
+                                        if (m.showSavedView(i.toUInt())) partsChanged(m) else Model3dCanvasBus.redraw()
+                                    }) { Text(name, color = Color.White) }
+                                }
+                            }
+                        }
+                    }
                     Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for ((name, label) in listOf(
                             "home" to R.string.model3d_view_home, "front" to R.string.model3d_view_front, "top" to R.string.model3d_view_top,
                             "right" to R.string.model3d_view_right, "iso" to R.string.model3d_view_iso,
-                        )) Pill { TextButton(onClick = { m.showView(name); Model3dCanvasBus.redraw() }) { Text(stringResource(label), color = Color.White) } }
+                        )) Pill { TextButton(onClick = { if (m.showView(name)) partsChanged(m) else Model3dCanvasBus.redraw() }) { Text(stringResource(label), color = Color.White) } }
                     }
                     Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Model3dLookMenus(m, { Pill(it) }) { Model3dCanvasBus.redraw() }
@@ -178,7 +223,61 @@ private fun Pill(content: @Composable () -> Unit) {
 /** Asks the canvas on screen to draw again after a change from a button. */
 private object Model3dCanvasBus {
     var view: GLSurfaceView? = null
+    var renderer: Model3dRenderer? = null
     fun redraw() { view?.requestRender() }
+    /** The parts shown changed: build the triangles again and draw. */
+    fun reload() { renderer?.meshChanged = true; view?.requestRender() }
+}
+
+/**
+ * The parts list: each name a row with a switch, opened to list its instances when it has more
+ * than one. Hiding a row hides everything under it.
+ */
+@Composable
+private fun Model3dParts(parts: List<Model3dNode>, modifier: Modifier, onShown: (Int, Boolean) -> Unit, onShowAll: () -> Unit) {
+    // the model's only root starts open, so the names under it show
+    var open by remember { mutableStateOf(parts.indices.filter { parts[it].parent == null }.let { if (it.size == 1) it.toSet() else emptySet() }) }
+    val children = remember(parts) {
+        val map = HashMap<Int, MutableList<Int>>()
+        parts.forEachIndexed { i, n -> n.parent?.let { p -> map.getOrPut(p.toInt()) { mutableListOf() }.add(i) } }
+        map
+    }
+    // rows to list: a row is listed when every parent above it is open; an only instance is
+    // its group's own row, so it is not listed again
+    val rows = remember(parts, open) {
+        val out = ArrayList<Int>()
+        fun walk(i: Int) {
+            out.add(i)
+            if (i !in open) return
+            val kids = children[i].orEmpty()
+            if (kids.size == 1 && parts[kids[0]].instance) return
+            kids.forEach { walk(it) }
+        }
+        parts.indices.filter { parts[it].parent == null }.forEach { walk(it) }
+        out
+    }
+    Column(modifier.fillMaxHeight().widthIn(max = 320.dp).background(Color(0xE6202124), RoundedCornerShape(12.dp)).padding(6.dp)) {
+        TextButton(onClick = onShowAll) { Text(stringResource(R.string.model3d_show_all), color = Color.White) }
+        LazyColumn {
+            items(rows, key = { it }) { i ->
+                val n = parts[i]
+                val kids = children[i].orEmpty()
+                val opens = kids.isNotEmpty() && !(kids.size == 1 && parts[kids[0]].instance)
+                val label = if (n.instance) "#" + (children[n.parent!!.toInt()]!!.indexOf(i) + 1) else n.name
+                Row(
+                    Modifier.fillMaxWidth().clickable(enabled = opens) { open = if (i in open) open - i else open + i }.padding(start = (n.depth.toInt() * 12).dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = n.shown, enabled = n.draws, onCheckedChange = { onShown(i, it) },
+                        colors = CheckboxDefaults.colors(uncheckedColor = Color.White, checkmarkColor = Color.Black, checkedColor = Color.White),
+                    )
+                    Text(label, color = if (n.draws) Color.White else Color.Gray, modifier = Modifier.weight(1f), maxLines = 2)
+                    if (opens) Text(if (i in open) "▾" else "▸", color = Color.White, modifier = Modifier.padding(horizontal = 8.dp))
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -188,7 +287,14 @@ private fun Model3dCanvas(model: Model3dView, background: Color) {
         modifier = Modifier.fillMaxSize().pointerInput(model) { orbitGestures(model) { gl.value?.requestRender() } },
         factory = { context -> model3dSurface(context, model, background).also { gl.value = it; Model3dCanvasBus.view = it } },
     )
-    DisposableEffect(model) { onDispose { if (Model3dCanvasBus.view === gl.value) Model3dCanvasBus.view = null } }
+    DisposableEffect(model) {
+        onDispose {
+            if (Model3dCanvasBus.view === gl.value) {
+                Model3dCanvasBus.view = null
+                Model3dCanvasBus.renderer = null
+            }
+        }
+    }
 }
 
 /** One finger turns, two or more pan by their centre and zoom by their spread, a double tap goes home. */
@@ -234,8 +340,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGes
         if (!moved) {
             val now = System.currentTimeMillis()
             if (now - lastTapUp < viewConfiguration.doubleTapTimeoutMillis && downAt > 0) {
-                model.showView("home")
-                redraw()
+                if (model.showView("home")) Model3dCanvasBus.reload() else redraw()
                 lastTapUp = 0L
             } else lastTapUp = now
         }
@@ -247,12 +352,14 @@ private fun model3dSurface(context: Context, model: Model3dView, background: Col
         setEGLContextClientVersion(2)
         setEGLConfigChooser(8, 8, 8, 8, 24, 0)
         preserveEGLContextOnPause = true
-        setRenderer(Model3dRenderer(model, background))
+        setRenderer(Model3dRenderer(model, background).also { Model3dCanvasBus.renderer = it })
         renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
     }
 
 /** Draws [model]'s triangles as its look says (#1164): lit as the engine's CPU renderer lights them. */
 private class Model3dRenderer(private val model: Model3dView, private val background: Color) : GLSurfaceView.Renderer {
+    /** Set when parts were shown or hidden: the next frame uploads the triangles again. */
+    @Volatile var meshChanged = false
     private var program = 0
     private var buffer = 0
     private var corners = 0
@@ -267,21 +374,29 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
     override fun onSurfaceCreated(unused: GL10?, config: EGLConfig?) {
         program = link(Model3dLookPainter.VERTEX, Model3dLookPainter.FRAGMENT)
         painter.forget()
+        buffer = 0
+        upload()
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        GLES20.glClearColor(background.red, background.green, background.blue, 1f)
+    }
+
+    /** The drawn triangles into the GPU buffer, replacing what it held. */
+    private fun upload() {
         val started = System.nanoTime()
-        val mesh = model.mesh()
+        val mesh = try { model.mesh() } catch (_: Exception) { return }
         val bytes = mesh.vertices
         val direct = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
         direct.put(bytes).position(0)
-        val ids = IntArray(1)
-        GLES20.glGenBuffers(1, ids, 0)
-        buffer = ids[0]
+        if (buffer == 0) {
+            val ids = IntArray(1)
+            GLES20.glGenBuffers(1, ids, 0)
+            buffer = ids[0]
+        }
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer)
         GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, bytes.size, direct, GLES20.GL_STATIC_DRAW)
         corners = mesh.vertexCount.toInt()
         opaqueCorners = mesh.opaqueVertexCount.toInt()
         Diag.event(DiagArea.Model3d, "model_3d_uploaded", "corners" to corners, "bytes" to bytes.size, "ms" to (System.nanoTime() - started) / 1_000_000)
-        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-        GLES20.glClearColor(background.red, background.green, background.blue, 1f)
     }
 
     override fun onSurfaceChanged(unused: GL10?, w: Int, h: Int) {
@@ -291,6 +406,12 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
     }
 
     override fun onDrawFrame(unused: GL10?) {
+        if (meshChanged) {
+            meshChanged = false
+            upload()
+            // lines, boxes, pictures and the glow layer follow the shown parts too
+            painter.release()
+        }
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         val cam = try { model.camera(width.toUInt(), height.toUInt()) } catch (_: Exception) { return }
         val aspect = width.toFloat() / height

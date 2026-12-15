@@ -12,4 +12,6 @@
     <string name="model3d_view_top">الأعلى</string>
     <string name="model3d_view_right">اليمين</string>
     <string name="model3d_view_iso">الزاوية</string>
+    <string name="model3d_parts">الأجزاء</string>
+    <string name="model3d_show_all">إظهار الكل</string>
 </resources>

@@ -123,6 +123,12 @@ pub struct Placement {
     /// without a base). Faces with their own style are coloured by
     /// [`Self::triangle_colours`].
     pub colour: Option<Rgba>,
+    /// The names of the representation sets holding this item, then its own, outermost
+    /// first, where they have one, each with its PRC unique identifier (`unique_identifier`
+    /// [WD 7.2.3], which tells apart same-named instances): the finer parts a model-tree
+    /// panel lists under a part (a building's walls and trees are often sets and items of
+    /// one part).
+    pub names: Vec<(String, u32)>,
     /// The graphics from the root to this item, outermost first.
     chain: Vec<Graphics>,
     palettes: Palettes,
@@ -199,6 +205,9 @@ struct Item {
     uids: Vec<u32>,
     /// A B-rep model's stored `(context, body)` ids [WD 7.6.2].
     brep: Option<(u32, u32)>,
+    /// The name and unique identifier of each enclosing set, then the item's, where they have
+    /// a name.
+    names: Vec<(String, u32)>,
 }
 
 /// A `ProductOccurrence` (310) as far as placing and naming.

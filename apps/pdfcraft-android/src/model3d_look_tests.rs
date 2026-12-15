@@ -121,12 +121,12 @@ fn folded() -> Vec<WorldMesh> {
 fn every_edge_is_drawn_once_and_corners_at_one_place_are_one_corner() {
     // 4 flat + 4 fold edges + the shared fold line 1-2 = 9... counted: square 0-1,1-2,2-3,3-0,0-2;
     // fold 1-6,6-7,7-1,7-2 (1-2 shared): 9 edges
-    assert_eq!(edges(&folded(), None).len() / 28, 18);
+    assert_eq!(edges(&folded().iter().collect::<Vec<_>>(), None).len() / 28, 18);
 }
 
 #[test]
 fn the_outline_keeps_open_edges_and_folds_but_not_the_flat_diagonal() {
-    let out = floats(&edges(&folded(), Some(45.0)));
+    let out = floats(&edges(&folded().iter().collect::<Vec<_>>(), Some(45.0)));
     let lines: Vec<_> = out.chunks_exact(12).map(|l| ([l[0], l[1], l[2]], [l[6], l[7], l[8]])).collect();
     let has = |a: [f32; 3], b: [f32; 3]| lines.iter().any(|&(p, q)| (p == a && q == b) || (p == b && q == a));
     assert!(!has([0.0, 0.0, 0.0], [1.0, 1.0, 0.0]), "the flat diagonal is no outline");
@@ -134,14 +134,14 @@ fn the_outline_keeps_open_edges_and_folds_but_not_the_flat_diagonal() {
     assert!(has([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]), "an open edge is");
     assert!(!has([1.0, 0.0, 0.0], [1.0, 1.0, 1.0]), "the fold's own flat diagonal is not");
     // with a crease past the fold's 90°, the fold line goes too
-    let wide = floats(&edges(&folded(), Some(95.0)));
+    let wide = floats(&edges(&folded().iter().collect::<Vec<_>>(), Some(95.0)));
     assert_eq!(wide.len() / 12, lines.len() - 1);
 }
 
 #[test]
 fn a_part_box_has_twelve_edges_and_six_sides() {
-    assert_eq!(boxes(&folded(), false).len() / 28, 24);
-    assert_eq!(boxes(&folded(), true).len() / 28, 36);
+    assert_eq!(boxes(&folded().iter().collect::<Vec<_>>(), false).len() / 28, 24);
+    assert_eq!(boxes(&folded().iter().collect::<Vec<_>>(), true).len() / 28, 36);
     let m = open("");
     assert_eq!(m.lines("box".into()).unwrap().vertex_count, 24);
     assert_eq!(m.lines("nothing".into()).unwrap().vertex_count, 0);

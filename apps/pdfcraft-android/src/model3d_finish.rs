@@ -1,7 +1,7 @@
 //! What a 3D model's PRC materials add to their colours (#1164): the light a surface gives off
 //! (emissive), its highlights (specular, shininess) and the pictures over it (textures).
 //!
-//! `pdfcraft-prc-render` hands each mesh's material as a [`Finish`]; this module keeps the
+//! Each placed mesh's material is its placement's [`Finish`] (craft-prc); this module keeps the
 //! pictures the textured ones need and builds, for the GPU, a glow-and-shine layer and one
 //! textured layer per picture, each drawn over the model's own triangles at the same depth.
 
@@ -139,7 +139,8 @@ impl Model3dView {
     pub fn finish_mesh(&self) -> Result<Model3dFinishMesh, MobileError> {
         catch_panic("model_3d_finish_mesh", || {
             let mut out = Vec::new();
-            for (i, m) in self.meshes.iter().enumerate() {
+            for i in self.shown() {
+                let Some(m) = self.meshes.get(i) else { continue };
                 let f = self.finishes.of(i);
                 if f.emissive.is_none() && f.specular.is_none() {
                     continue;
@@ -166,7 +167,8 @@ impl Model3dView {
     pub fn textures(&self) -> Result<Vec<Model3dTexture>, MobileError> {
         catch_panic("model_3d_textures", || {
             let mut by_picture: Vec<((usize, usize), Texture, Vec<u8>)> = Vec::new();
-            for (i, m) in self.meshes.iter().enumerate() {
+            for i in self.shown() {
+                let Some(m) = self.meshes.get(i) else { continue };
                 let Some(t) = self.finishes.of(i).texture else { continue };
                 let Some(set) = m.mesh.triangle_uvs.first() else { continue };
                 let key = (t.file_structure, t.file);

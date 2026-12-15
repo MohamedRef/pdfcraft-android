@@ -2,7 +2,7 @@
 
 use crate::RenderError;
 use crate::raster::channel;
-use craft_prc::{Finish, Matrix, PrcFile, Rgba, Tessellation, TriangleMesh};
+use craft_prc::{Matrix, PrcFile, Rgba, Tessellation, TriangleMesh};
 
 /// The most triangles [`assemble`] places, over every placement: a tessellation many
 /// occurrences draw is copied once per occurrence.
@@ -52,15 +52,6 @@ pub fn place(mesh: &TriangleMesh, matrix: &Matrix, colour: Option<[u8; 4]>, tria
 /// [`MAX_ASSEMBLED_TRIANGLES`] and [`RenderError::TooManyVertices`] past [`MAX_ASSEMBLED_VERTICES`],
 /// counting both what is decoded and what is placed.
 pub fn assemble(prc: &PrcFile) -> Result<Vec<WorldMesh>, RenderError> {
-    assemble_with_finishes(prc).map(|(meshes, _)| meshes)
-}
-
-/// Android adaptation (#1164): [`assemble`], and per mesh the [`Finish`] (glow, shine, picture)
-/// of the material its placement resolves; the default for a file with no tree.
-///
-/// # Errors
-/// As [`assemble`].
-pub fn assemble_with_finishes(prc: &PrcFile) -> Result<(Vec<WorldMesh>, Vec<Finish>), RenderError> {
     let tessellations = decode(prc.file_structures.iter().map(|fs| fs.tessellations()), Budget::default())?;
     let mut budget = Budget::default();
     let mut out = Vec::new();
@@ -69,17 +60,9 @@ pub fn assemble_with_finishes(prc: &PrcFile) -> Result<(Vec<WorldMesh>, Vec<Fini
             budget.spend(mesh)?;
             out.push(WorldMesh::new(mesh.clone()));
         }
-        let finishes = vec![Finish::default(); out.len()];
-        return Ok((out, finishes));
+        return Ok(out);
     }
-    let placements = prc.placements()?;
-    // place_items draws exactly the placements whose tessellation is a mesh, in order
-    let finishes = placements
-        .iter()
-        .filter(|p| tessellations.get(p.file_structure).and_then(|t| t.get(p.tessellation)).is_some_and(|t| as_mesh(t).is_some()))
-        .map(craft_prc::Placement::finish)
-        .collect();
-    let items = placements.into_iter().map(|p| Item {
+    let items = prc.placements()?.into_iter().map(|p| Item {
         file_structure: p.file_structure,
         tessellation: p.tessellation,
         matrix: p.matrix,
@@ -87,7 +70,7 @@ pub fn assemble_with_finishes(prc: &PrcFile) -> Result<(Vec<WorldMesh>, Vec<Fini
         triangle_colours: Box::new(move |mesh: &TriangleMesh| p.triangle_colours(mesh)),
     });
     place_items(&tessellations, items, &mut budget, &mut out)?;
-    Ok((out, finishes))
+    Ok(out)
 }
 
 /// Each file structure's tessellations, decoded one structure at a time and charged to `budget`
