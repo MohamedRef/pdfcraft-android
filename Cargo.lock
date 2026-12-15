@@ -2420,6 +2420,17 @@ checksum = "e5274423e17b7c9fc20b6e7e208532f9b19825d82dfd615708b70edd83df41f1"
 
 [[package]]
 name = "hashbrown"
+version = "0.16.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
+dependencies = [
+ "allocator-api2",
+ "equivalent",
+ "foldhash",
+]
+
+[[package]]
+name = "hashbrown"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
@@ -3622,9 +3633,11 @@ dependencies = [
  "pdfcraft-cos",
  "pdfcraft-engine",
  "pdfcraft-geom",
+ "pdfcraft-prc-brep",
  "pdfcraft-prc-render",
  "pdfcraft-render",
  "pdfcraft-scan",
+ "pdfcraft-u3d",
  "serde_json",
  "thiserror",
  "uniffi",
@@ -3970,6 +3983,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pdfcraft-prc-brep"
+version = "0.23.0"
+dependencies = [
+ "craft-prc",
+ "spade",
+]
+
+[[package]]
 name = "pdfcraft-prc-render"
 version = "0.23.0"
 dependencies = [
@@ -4113,6 +4134,15 @@ dependencies = [
 [[package]]
 name = "pdfcraft-testkit"
 version = "0.23.0"
+
+[[package]]
+name = "pdfcraft-u3d"
+version = "0.23.0"
+dependencies = [
+ "flate2",
+ "image",
+ "thiserror",
+]
 
 [[package]]
 name = "pdfcraft-xfa"
@@ -4867,6 +4897,12 @@ checksum = "4dd4211456b4172d7e44261920c25acf07367c4f04bb5f5d54fc21b090d9b159"
 dependencies = [
  "digest 0.11.3",
 ]
+
+[[package]]
+name = "robust"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4e27ee8bb91ca0adcf0ecb116293afa12d393f9c2b9b9cd54d33e8078fe19839"
 
 [[package]]
 name = "roxmltree"
@@ -5694,6 +5730,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "spade"
+version = "2.15.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9699399fd9349b00b184f5635b074f9ec93afffef30c853f8c875b32c0f8c7fa"
+dependencies = [
+ "hashbrown 0.16.1",
+ "num-traits",
+ "robust",
+ "smallvec",
+]
+
+[[package]]
 name = "spki"
 version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5896,7 +5944,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",

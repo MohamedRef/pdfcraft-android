@@ -2,7 +2,8 @@
 //! coordinate systems (303) and the model file (301), walked into placed tessellations
 //! [WD 7.3.3-7.3.11, 7.5, 7.6].
 //!
-//! Markups (PMI), views, scene lights and clipping planes are read past and not modelled.
+//! Views, scene lights and clipping planes are read past and not modelled. Markups (PMI) are
+//! placed by [`PrcFile::markups`] (Android adaptation, #1177).
 
 // prc-rs: where the working draft leaves an entity's field order open, the order here is
 // prc-rs's format description's; each such entity's reader carries its own marker.
@@ -27,7 +28,7 @@ pub use overrides::EntityOverrides;
 use overrides::{Override, Target};
 pub(crate) use style::Graphics;
 use style::{Globals, Paint, resolve_style};
-pub use style::{Rgba, StyleAlpha};
+pub use style::{Finish, Rgba, StyleAlpha, Texture};
 use walk::{At, Walk};
 
 const BASE_WITH_GRAPHICS: u32 = 2;
@@ -129,6 +130,10 @@ pub struct Placement {
     /// panel lists under a part (a building's walls and trees are often sets and items of
     /// one part).
     pub names: Vec<(String, u32)>,
+    /// PdfCraft patch (#1178): a B-rep model's exact body, `(context, body)` as stored [WD
+    /// 7.6.2]. With no tessellation the placement's [`Self::tessellation`] is `usize::MAX`;
+    /// only [`PrcFile::placements_with_exact`] lists such placements.
+    pub exact: Option<(u32, u32)>,
     /// The graphics from the root to this item, outermost first.
     chain: Vec<Graphics>,
     palettes: Palettes,
@@ -138,12 +143,92 @@ pub struct Placement {
     face_overrides: Vec<(u32, Graphics)>,
 }
 
+/// A markup (PMI) drawn at a place in the model (Android adaptation, #1177): world =
+/// [`Self::matrix`] × its tessellations' own coordinates. Its tessellations are
+/// [`Tessellation::Markup`](crate::Tessellation::Markup)s of its file structure.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct MarkupPlacement {
+    /// Index into [`PrcFile::file_structures`].
+    pub file_structure: usize,
+    /// The markup's own tessellation, then its leaders', as indices into that structure's
+    /// tessellations (unchecked, as [`Placement::tessellation`]).
+    pub tessellations: Vec<usize>,
+    /// The occurrence path's locations.
+    pub matrix: Matrix,
+    /// The markup's name, when it has one.
+    pub name: Option<String>,
+    /// Its PRC unique identifier.
+    pub uid: u32,
+    /// Its markup type and subtype as stored [WD 7.7.4] (1 text, 2 dimension, 9 GD&T and so on).
+    pub kind: u32,
+    pub subtype: u32,
+    /// The colour its style resolves to, for what its drawing does not colour itself.
+    pub colour: Option<Rgba>,
+    /// Index into [`PrcFile::model_tree`] of the occurrence it is drawn under.
+    pub node: usize,
+    look: Arc<MarkupLook>,
+}
+
+/// What markup drawing takes from a file structure's globals: its colours, and per style the
+/// lengths of its line pattern.
+#[derive(Debug, Clone, PartialEq, Default)]
+struct MarkupLook {
+    colours: Vec<Rgba>,
+    /// Per style, its line pattern's lengths; `None` for a style with none.
+    style_patterns: Vec<Option<Vec<f64>>>,
+    first_pattern: Option<Vec<f64>>,
+}
+
+impl MarkupLook {
+    fn of(g: &Globals) -> Self {
+        let usable = |p: &Vec<f64>| p.len() >= 2 && p.iter().all(|x| x.is_finite() && *x >= 0.0) && p.iter().any(|x| *x > 0.0);
+        let pattern = |biased_index: u32| style::biased(&g.line_patterns, biased_index).filter(|p| usable(p)).cloned();
+        MarkupLook {
+            colours: g.colours.clone(),
+            style_patterns: g.styles.iter().map(|s| pattern(s.line_pattern)).collect(),
+            first_pattern: g.line_patterns.first().filter(|p| usable(p)).cloned(),
+        }
+    }
+}
+
+impl MarkupPlacement {
+    /// Colour `index` of the globals' colours, which a markup's colour entity names.
+    #[must_use]
+    pub fn colour_at(&self, index: u32) -> Option<Rgba> {
+        self.look.colours.get(offset(index)).copied()
+    }
+
+    /// The dash and gap lengths a markup's line stipple asks for, as Adobe Acrobat reads it
+    /// (Datalogics' `mkpstip` files): the code is a line style counted from 1, whose line
+    /// pattern gives the proportions; a style with none takes the file's first pattern; 0 is
+    /// an equal dash and gap. `None` draws solid: a style that does not exist, or no pattern in
+    /// the file.
+    #[must_use]
+    pub fn dashes(&self, stipple: u32) -> Option<Vec<f64>> {
+        let Some(style) = stipple.checked_sub(1) else { return Some(vec![1.0, 1.0]) };
+        self.look.style_patterns.get(offset(style))?.clone().or_else(|| self.look.first_pattern.clone())
+    }
+}
+
 /// The paint of the style `won` names, in its file structure's globals.
 fn paint_of(palettes: &Palettes, won: Graphics) -> Option<Paint> {
     palettes.get(won.fs)?.get(offset(won.style)).copied().flatten()
 }
 
 impl Placement {
+    /// Android adaptation (#1164): the light, shine and picture of the material the tree
+    /// resolves for this item as a whole (faces with their own style are not looked at).
+    #[must_use]
+    pub fn finish(&self) -> Finish {
+        let won = self.item_override.unwrap_or_else(|| resolve_style(&self.chain));
+        let mut finish = paint_of(&self.palettes, won).map(|p| p.finish).unwrap_or_default();
+        if let Some(t) = &mut finish.texture {
+            t.file_structure = won.fs;
+        }
+        finish
+    }
+
     /// Per triangle of `mesh` (this placement's tessellation), its colour as
     /// [`Self::colour`] describes, with each face's own style taking part in the inheritance
     /// [WD 7.2.4, 7.8.6]; `None` when no face of `mesh` carries a style or an override, so
@@ -185,7 +270,7 @@ struct Item {
     /// `index_local_coordinate_system + 1` of each enclosing set and the item, outermost
     /// first; 0 entries dropped.
     local: Vec<u32>,
-    /// `index_tessellation + 1`; never 0 here.
+    /// `index_tessellation + 1`; 0 only for a B-rep model drawn from its exact geometry.
     tessellation: u32,
     /// The part's graphics, each enclosing set's, then the item's own.
     graphics: Vec<Graphics>,
@@ -215,6 +300,8 @@ struct Product {
     name: Option<String>,
     /// Its entity references that name a target.
     overrides: Vec<Override>,
+    /// Its markup data (#1177).
+    markups: markup::MarkupData,
 }
 
 /// One file structure's tree section.
@@ -223,6 +310,8 @@ struct Tree {
     parts: Vec<Vec<Item>>,
     /// Each part definition's name, parallel to `parts`.
     part_names: Vec<Option<String>>,
+    /// Each part definition's markup data, parallel to `parts` (#1177).
+    part_markups: Vec<markup::MarkupData>,
     products: Vec<Product>,
 }
 
@@ -257,7 +346,7 @@ impl PrcFile {
     ///
     /// # Errors
     /// [`PrcError::Unsupported`] when an item or an entity reference names a reference
-    /// coordinate system and the globals carry fonts or fill patterns; [`PrcError::Malformed`] for a tree index naming no entity,
+    /// coordinate system and the globals carry fill patterns; [`PrcError::Malformed`] for a tree index naming no entity,
     /// a cycle of occurrences or prototypes, or a tree past [`MAX_PLACEMENTS`] or the depth
     /// ceiling; read errors as [`crate::FileStructure::tessellations`].
     pub fn placements(&self) -> Result<Vec<Placement>, PrcError> {
@@ -283,6 +372,29 @@ impl PrcFile {
     /// As [`Self::placements`].
     pub fn model_tree(&self) -> Result<Vec<ModelNode>, PrcError> {
         Ok(self.walk(StyleAlpha::default(), EntityOverrides::default())?.1)
+    }
+
+    /// The markups (PMI) a viewer draws, placed as [`Self::placements`] places geometry
+    /// (Android adaptation, #1177): those of each drawn occurrence and of the part definition it
+    /// draws. A part definition's markup is drawn only where one of its annotation entities
+    /// names it, as Adobe Acrobat does; an occurrence's likewise, or all of them when it holds
+    /// no annotation entity. Hidden markups are left out.
+    ///
+    /// # Errors
+    /// As [`Self::placements`].
+    pub fn markups(&self) -> Result<Vec<MarkupPlacement>, PrcError> {
+        Ok(self.walk_all(StyleAlpha::default(), EntityOverrides::default(), Budget::FULL, false)?.markups)
+    }
+
+    /// PdfCraft patch (#1178): [`Self::placements`] and [`Self::model_tree`] from one walk that
+    /// also lists B-rep models stored without a tessellation (their [`Placement::exact`] names
+    /// the body to cut into triangles, their [`Placement::tessellation`] is `usize::MAX`), so
+    /// the tree's placement ranges index this list.
+    ///
+    /// # Errors
+    /// As [`Self::placements`].
+    pub fn placements_with_exact(&self) -> Result<(Vec<Placement>, Vec<ModelNode>), PrcError> {
+        self.walk_inner(StyleAlpha::default(), EntityOverrides::default(), Budget::FULL, true)
     }
 
     /// Whether the file stores a tree: its model file holds an entity. ISO 14739-1 requires
@@ -315,8 +427,19 @@ impl PrcFile {
 
     /// [`Self::walk`] with `budget` shared by all its readers.
     pub(crate) fn walk_within(&self, rule: StyleAlpha, scope: EntityOverrides, budget: Budget) -> Result<(Vec<Placement>, Vec<ModelNode>), PrcError> {
+        self.walk_inner(rule, scope, budget, false)
+    }
+
+    /// [`Self::walk_within`]; `exact` also places items drawn only from exact geometry.
+    fn walk_inner(&self, rule: StyleAlpha, scope: EntityOverrides, budget: Budget, exact: bool) -> Result<(Vec<Placement>, Vec<ModelNode>), PrcError> {
+        let w = self.walk_all(rule, scope, budget, exact)?;
+        Ok((w.out, w.nodes))
+    }
+
+    /// The whole walk: placements, the tree and the markups (#1177).
+    fn walk_all(&self, rule: StyleAlpha, scope: EntityOverrides, budget: Budget, exact: bool) -> Result<Walked, PrcError> {
         if !self.stores_tree() {
-            return Ok((Vec::new(), Vec::new()));
+            return Ok(Walked::default());
         }
         // One allowance for the whole walk, so many sections cannot each spend a full one.
         let mut left = budget;
@@ -346,14 +469,23 @@ impl PrcFile {
         let schema = Schema::read(&mut r)?;
         let model = Ctx::new(r, &schema, self.header.authoring_version).model_file()?;
         let mut walk = Walk::new(trees.iter().map(|(id, t, g)| (*id, t, g)).collect(), rule, scope);
+        walk.exact = exact;
         for (id, root) in model.roots {
             let fs = trees.iter().position(|t| t.0 == id).ok_or_else(|| malformed("a root names an unknown file structure".into()))?;
             if let Some(index) = root.checked_sub(1) {
                 walk.occurrence(fs, offset(index), &Matrix::IDENTITY, &[], At::ROOT)?;
             }
         }
-        Ok((walk.out, walk.nodes))
+        Ok(Walked { out: walk.out, nodes: walk.nodes, markups: walk.markups })
     }
+}
+
+/// What a walk yields.
+#[derive(Debug, Default)]
+struct Walked {
+    out: Vec<Placement>,
+    nodes: Vec<ModelNode>,
+    markups: Vec<MarkupPlacement>,
 }
 
 /// Whether an item of `tree`, or an entity reference one of its occurrences holds, names a

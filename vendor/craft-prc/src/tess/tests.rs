@@ -417,7 +417,7 @@ fn face_line_attributes_style_its_triangles() {
 }
 
 #[test]
-fn markup_is_read_past() {
+fn markup_is_kept_as_stored() {
     let mut b = W::default();
     b.uint(176).bit(false).uint(3);
     for c in [1., 2., 3.] {
@@ -427,7 +427,10 @@ fn markup_is_read_past() {
     b.uint(1).string(Some("R1")).string(Some("label")).put(7, 8);
     wire(&mut b, false);
     let t = decode(&section(2, &b), &Schema::default(), 8137).unwrap();
-    assert_eq!(t[0], Tessellation::Markup);
+    let Tessellation::Markup(m) = &t[0] else { panic!("not a markup: {:?}", t[0]) };
+    assert_eq!((m.coordinates.as_slice(), m.codes.as_slice()), ([1., 2., 3.].as_slice(), [6, 0].as_slice()));
+    assert_eq!((m.texts.as_slice(), m.label.as_str(), m.behaviour), (["R1".to_owned()].as_slice(), "label", 7));
+    assert!(m.primitives().unwrap().is_empty());
     assert!(matches!(t[1], Tessellation::Wire(_)));
 }
 
@@ -556,8 +559,8 @@ fn a_compressed_mesh_is_read_to_its_end() {
             let t = ctx.file_structure_tessellation().unwrap();
             assert_eq!(ctx.r.position(), w.len(), "full={full} v={v}");
             assert!(matches!(t[1], Tessellation::Mesh(_)), "full={full} v={v}: {t:?}");
-            // Stored normals and the one-status-per-triangle form are not rebuilt; the
-            // recalculated 3T seed is.
+            // The one-status-per-triangle form is not rebuilt, nor the `full` arrays (four
+            // slots for a lone seed); the 3T seed is.
             if full || !three_t {
                 assert!(matches!(t[0], Tessellation::Compressed { triangles: 1, .. }), "full={full} v={v}: {t:?}");
             } else {
@@ -587,6 +590,11 @@ struct Packed<'a> {
     is_ref: &'a [bool],
     refs: &'a [u32],
     line_attributes: &'a [u16],
+    /// The normals are stored (as no normal angles) rather than recalculated (#1174).
+    stored_normals: bool,
+    /// `has_faces` clear, with one `is_point_color_on_face` and one
+    /// `is_multiple_line_attribute_on_face` entry, not one per face (#1175).
+    single_face_flags: bool,
 }
 
 /// A `CompressedIndiceArray` [WD 11.9] of `bits`-wide deltas, `implicit` with no compressed
@@ -607,8 +615,20 @@ fn indices(w: &mut W, v: &[u32], implicit: bool, bits: u32) {
     }
 }
 
+/// The point colour and multiple line attribute branches: absent, or one flag each (no colours,
+/// not multiple) when [`Packed::single_face_flags`].
+fn colours_and_multi(w: &mut W, c: &Packed<'_>) {
+    if c.single_face_flags {
+        // is_point_color_on_face [true], an empty point_color_array; is_multiple [false]
+        w.bit(true).bit(true).bit(false).uint(0);
+        w.bit(true).bit(false);
+    } else {
+        w.bit(false).bit(false);
+    }
+}
+
 fn packed(w: &mut W, c: &Packed<'_>) {
-    w.uint(173).bit(false).bit(true).double(c.tolerance);
+    w.uint(173).bit(false).bit(!c.single_face_flags).double(c.tolerance);
     w.put(0, 32).put(0, 32).put(0, 32);
     // point_array: 8-bit sign-magnitude integers.
     w.bit(false).uint(u32::try_from(c.points.len()).unwrap());
@@ -629,13 +649,25 @@ fn packed(w: &mut W, c: &Packed<'_>) {
     }
     assert!(c.refs.len() <= 3, "more than three references are Huffman-coded");
     indices(w, c.refs, true, 8);
-    // must_recalculate_normals, normal_is_reversed, crease angle, flags; no colours, no
-    // multiple line attributes.
-    w.bit(true);
-    for _ in c.face_of {
-        w.bit(false);
+    if c.stored_normals {
+        // must_recalculate_normals clear: 10-bit angles, no binary normals, no angles, each
+        // face planar; no colours, no multiple line attributes.
+        w.bit(false).put(10, 8).uint(0).bit(false).uint(0);
+        let faces = c.face_of.iter().max().map_or(0, |&m| m as usize + 1);
+        for _ in 0..faces {
+            w.bit(true);
+        }
+        colours_and_multi(w, c);
+    } else {
+        // must_recalculate_normals, normal_is_reversed, crease angle, flags; no colours, no
+        // multiple line attributes.
+        w.bit(true);
+        for _ in c.face_of {
+            w.bit(false);
+        }
+        w.double(0.5).put(0, 8);
+        colours_and_multi(w, c);
     }
-    w.double(0.5).put(0, 8).bit(false).bit(false);
     w.bit(false).uint(u32::try_from(c.line_attributes.len()).unwrap());
     for &a in c.line_attributes {
         w.put(u64::from(a & 0xff), 8).put(u64::from(a >> 8), 8);
@@ -660,6 +692,8 @@ fn a_recalculated_compressed_mesh_is_rebuilt_by_face() {
             is_ref: &[false, false, false, false, true, true],
             refs: &[0, 1],
             line_attributes: &[3, 0],
+            stored_normals: false,
+            single_face_flags: false,
         },
     );
     let w = section(1, &b);
@@ -678,6 +712,68 @@ fn a_recalculated_compressed_mesh_is_rebuilt_by_face() {
     assert!(m.normals_recalculated);
 }
 
+/// The highly compressed form most writers use stores its normals (#1174): its triangles
+/// rebuild the same way, and the normals are worked out from them.
+#[test]
+fn a_compressed_mesh_that_stores_its_normals_is_rebuilt_too() {
+    for stored_normals in [false, true] {
+        let mut b = W::default();
+        packed(
+            &mut b,
+            &Packed {
+                tolerance: 0.5,
+                points: &[0, 0, 0, 4, 0, 0, -2, 4, 0, 1, 3, 0],
+                status: &[3, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                face_of: &[1, 0, 1, 0],
+                face_bits: 8,
+                is_ref: &[false, false, false, false, true, true],
+                refs: &[0, 1],
+                line_attributes: &[3, 0],
+                stored_normals,
+                single_face_flags: false,
+            },
+        );
+        let w = section(1, &b);
+        let bytes = w.bytes();
+        let schema = Schema::default();
+        let mut ctx = Ctx::new(BitReader::new(&bytes), &schema, 8137);
+        let t = ctx.file_structure_tessellation().unwrap();
+        assert_eq!(ctx.r.position(), w.len(), "stored_normals={stored_normals}");
+        let m = mesh(&t[0]);
+        assert_eq!(m.triangles, [[2, 1, 3], [0, 3, 1], [0, 1, 2], [2, 3, 0]], "stored_normals={stored_normals}");
+        assert!(m.normals.is_empty() && m.normals_recalculated);
+    }
+}
+
+/// With `has_faces` clear, the per-face flag arrays hold a single entry (#1175): a two-face
+/// mesh reads to its end and rebuilds, where reading one flag per face would run out of step.
+#[test]
+fn a_mesh_without_faces_reads_one_flag_for_all_of_them() {
+    let mut b = W::default();
+    packed(
+        &mut b,
+        &Packed {
+            tolerance: 0.5,
+            points: &[0, 0, 0, 4, 0, 0, -2, 4, 0, 1, 3, 0],
+            status: &[3, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            face_of: &[1, 0, 1, 0],
+            face_bits: 8,
+            is_ref: &[false, false, false, false, true, true],
+            refs: &[0, 1],
+            line_attributes: &[3, 0],
+            stored_normals: true,
+            single_face_flags: true,
+        },
+    );
+    let w = section(1, &b);
+    let bytes = w.bytes();
+    let schema = Schema::default();
+    let mut ctx = Ctx::new(BitReader::new(&bytes), &schema, 8137);
+    let t = ctx.file_structure_tessellation().unwrap();
+    assert_eq!(ctx.r.position(), w.len());
+    assert_eq!(mesh(&t[0]).triangles.len(), 4);
+}
+
 /// Arrays the walk cannot fit stay a [`Tessellation::Compressed`], read to their end.
 #[test]
 fn a_compressed_mesh_that_does_not_fit_is_left_compressed() {
@@ -692,6 +788,8 @@ fn a_compressed_mesh_that_does_not_fit_is_left_compressed() {
         is_ref: &[false; 3],
         refs: &[],
         line_attributes: &[0],
+        stored_normals: false,
+        single_face_flags: false,
     };
     packed(&mut b, &c);
     let w = section(1, &b);
@@ -714,6 +812,8 @@ fn a_huge_face_index_is_charged_not_allocated() {
         is_ref: &[false; 3],
         refs: &[],
         line_attributes: &[],
+        stored_normals: false,
+        single_face_flags: false,
     };
     packed(&mut b, &c);
     let r = decode(&section(1, &b), &Schema::default(), 8137);
@@ -734,6 +834,8 @@ fn arrays_that_do_not_fit_spend_no_triangles_or_faces() {
         is_ref: &[false; 3],
         refs: &[],
         line_attributes: &[],
+        stored_normals: false,
+        single_face_flags: false,
     };
     packed(&mut b, &c);
     let t = decode(&section(1, &b), &Schema::default(), 8137).unwrap();
@@ -755,6 +857,8 @@ fn panel(last_ref: u32) -> W {
             is_ref: &[false, false, false, false, true, true],
             refs: &[0, last_ref],
             line_attributes: &[3, 0],
+            stored_normals: false,
+            single_face_flags: false,
         },
     );
     section(1, &b)

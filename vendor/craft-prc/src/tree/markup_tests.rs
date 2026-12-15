@@ -196,30 +196,30 @@ fn views(vs: &[W]) -> W {
 #[test]
 fn a_markup_linked_item_is_read_past() {
     let w = markup_data(&[linked_item()], &[], &[], &[]);
-    read(&w, |c| c.markup_data()).unwrap();
-    truncations_fail(&w, |c| c.markup_data());
+    read(&w, |c| c.markup_data().map(|_| ())).unwrap();
+    truncations_fail(&w, |c| c.markup_data().map(|_| ()));
 }
 
 #[test]
 fn a_leader_is_read_past() {
     let w = markup_data(&[], &[leader()], &[], &[]);
-    read(&w, |c| c.markup_data()).unwrap();
-    truncations_fail(&w, |c| c.markup_data());
+    read(&w, |c| c.markup_data().map(|_| ())).unwrap();
+    truncations_fail(&w, |c| c.markup_data().map(|_| ()));
 }
 
 #[test]
 fn a_markup_is_read_past() {
     let w = markup_data(&[], &[], &[markup()], &[]);
-    read(&w, |c| c.markup_data()).unwrap();
-    truncations_fail(&w, |c| c.markup_data());
+    read(&w, |c| c.markup_data().map(|_| ())).unwrap();
+    truncations_fail(&w, |c| c.markup_data().map(|_| ()));
 }
 
 #[test]
 fn annotation_items_sets_and_references_are_read_past() {
     let set = annotation_set(&[annotation_item(), annotation_set(&[annotation_reference()])]);
     let w = markup_data(&[], &[], &[], &[annotation_item(), set, annotation_reference()]);
-    read(&w, |c| c.markup_data()).unwrap();
-    truncations_fail(&w, |c| c.markup_data());
+    read(&w, |c| c.markup_data().map(|_| ())).unwrap();
+    truncations_fail(&w, |c| c.markup_data().map(|_| ()));
 }
 
 #[test]
@@ -229,13 +229,13 @@ fn annotation_sets_nested_past_the_ceiling_are_an_error() {
         e = annotation_set(&[e]);
     }
     let w = markup_data(&[], &[], &[], &[e]);
-    assert!(matches!(read(&w, |c| c.markup_data()), Err(PrcError::Malformed(_))));
+    assert!(matches!(read(&w, |c| c.markup_data().map(|_| ())), Err(PrcError::Malformed(_))));
 }
 
 #[test]
 fn an_annotation_of_another_type_is_an_error() {
     let w = markup_data(&[], &[], &[], &[annotation(502, |_| {})]);
-    assert!(matches!(read(&w, |c| c.markup_data()), Err(PrcError::Malformed(_))));
+    assert!(matches!(read(&w, |c| c.markup_data().map(|_| ())), Err(PrcError::Malformed(_))));
 }
 
 #[test]
@@ -277,4 +277,45 @@ fn a_tree_with_markups_and_views_still_places_its_parts() {
     let p = f.placements().unwrap();
     assert_eq!(p.len(), 1);
     assert!(matches!(f.file_structures[0].tessellations().unwrap().first(), Some(Tessellation::Mesh(_))));
+}
+
+/// #1177: the markup data's markups, leaders and annotation entities are kept.
+#[test]
+fn markup_data_keeps_markups_leaders_and_what_annotations_name() {
+    let w = markup_data(&[linked_item()], &[leader()], &[markup()], &[annotation_set(&[annotation_item()]), annotation_reference()]);
+    let bytes = w.bytes();
+    let schema = Schema::default();
+    let d = Ctx::new(BitReader::new(&bytes), &schema, 8137).markup_data().unwrap();
+    assert_eq!(d.leaders, [(2, 4)]);
+    assert_eq!(d.annotated, [3, 3]);
+    assert!(d.has_annotations);
+    let m = &d.markups[0];
+    assert_eq!((m.uid, m.name.as_deref(), m.kind, m.subtype, m.tessellation), (3, Some("Note"), 1, 2, 3));
+    assert_eq!(m.leaders, [2, 2]);
+    assert_eq!(d.drawn(true).count(), 1);
+}
+
+/// #1177: a part definition's markup is placed only where an annotation names it; an
+/// occurrence's also when it holds no annotation entity at all.
+#[test]
+fn markups_are_placed_where_annotations_name_them() {
+    let with = |annotations: &[W]| {
+        let mut tail = markup_data(&[], &[leader()], &[markup()], annotations);
+        tail.append(&views(&[]));
+        tail
+    };
+    let file = |part_ann: &[W], occ_ann: &[W]| {
+        let part = part_with(Some("Plate"), PLAIN, 1, |w| super::tests::poly_item(w, 7, 0, 1, (S_RED, super::SHOW)), &with(part_ann));
+        let occs = [Occ { name: Some("Asm"), sons: vec![1], markups: Some(with(occ_ann)), ..Occ::default() }, Occ { part: 1, ..Occ::default() }];
+        single(&[part, plate(S_RED)], &occs)
+    };
+    let named = [annotation_item()];
+    let m = file(&named, &named).markups().unwrap();
+    assert_eq!(m.iter().map(|m| (m.node, m.uid, m.tessellations.clone())).collect::<Vec<_>>(), [(0, 3, vec![2, 3]), (1, 3, vec![2, 3])]);
+    // a bare part definition draws none; a bare occurrence draws all of its markups
+    let m = file(&[], &[]).markups().unwrap();
+    assert_eq!(m.iter().map(|m| m.node).collect::<Vec<_>>(), [0]);
+    // an annotation naming something else gates the occurrence's too
+    let other = [annotation(504, |w| reference(w, 99))];
+    assert!(file(&other, &other).markups().unwrap().is_empty());
 }

@@ -83,13 +83,8 @@ fun Model3dInPlace(vm: AppViewModel, doc: OpenDocument) {
     val box = live.spot.viewBox.takeIf { it.size == 4 } ?: return
     var model by remember(live) { mutableStateOf<Model3dView?>(null) }
     var error by remember(live) { mutableStateOf<String?>(null) }
-    val u3dText = stringResource(R.string.model3d_u3d)
     val failedText = stringResource(R.string.model3d_failed, "%s")
     LaunchedEffect(live) {
-        if (live.spot.format == "U3D") {
-            error = u3dText
-            return@LaunchedEffect
-        }
         val eng = vm.engine ?: return@LaunchedEffect
         val started = System.nanoTime()
         try {
@@ -161,7 +156,7 @@ private fun LiveCanvas(model: Model3dView, background: Color, transparent: Boole
     AndroidView(
         modifier = Modifier.fillMaxSize().then(gestures),
         factory = { context ->
-            val renderer = Model3dRenderer(model, background, transparent = transparent)
+            val renderer = Model3dRenderer(model, background, model3dTriangleBudget(context), transparent = transparent)
             Model3dTextureView(context, renderer, transparent).also {
                 gl.value = it
                 Model3dLiveBus.view = it

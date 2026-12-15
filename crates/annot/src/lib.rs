@@ -42,7 +42,8 @@ use lookup::{annots, page_ref};
 pub use lookup::{
     has_visible_fill_sign, is_fill_sign, isolate_annotation, isolate_annotations, page_refs, page_refs_skimming, picture_rotation, set_annots, signature_image,
 };
-pub use model3d::{Activate3d, Deactivate3d, Model3d, Model3dActivation, Model3dKind, Model3dScene, Node3d, View3d, model_3d, model_3d_activation, model_3d_annotations, model_3d_scene};
+pub use model3d::{Activate3d, Deactivate3d, Model3d, Model3dActivation, Model3dKind, Model3dScene, Node3d, RenderMode3d, View3d, model_3d, model_3d_activation, model_3d_annotations, model_3d_scene};
+pub use model3d::{MAX_3D_SCRIPT_BYTES, model_3d_script, model_3d_views};
 pub use model3d_sections::{Animation3d, AnimationKind, Section3d, model_3d_animation, model_3d_sections};
 pub(crate) use modify::n;
 // Android adaptation (#521): the whole-stroke eraser.

@@ -118,6 +118,25 @@ pub struct View3d {
     pub background: Option<[f64; 3]>,
     /// `/NA`: how the view shows each part it names.
     pub nodes: Vec<Node3d>,
+    /// `/LS /Subtype`: the lighting scheme's name (ISO 32000-2 Table 320), as written.
+    pub lighting: Option<String>,
+    /// `/RM`: how the model is drawn (ISO 32000-2 §13.6.4.4).
+    pub render_mode: Option<RenderMode3d>,
+}
+
+/// Android adaptation (#1164): a 3D render mode dictionary (ISO 32000-2 Table 318).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RenderMode3d {
+    /// `/Subtype`, as written: `Solid`, `Wireframe`, `Illustration` and the rest of Table 319.
+    pub subtype: String,
+    /// `/AC`: the auxiliary colour (lines, points), DeviceRGB 0..1.
+    pub aux_colour: Option<[f64; 3]>,
+    /// `/FC`: the face colour, DeviceRGB 0..1; `None` also for `/BG` (the background colour).
+    pub face_colour: Option<[f64; 3]>,
+    /// `/O`: the opacity of see-through faces, 0..1.
+    pub opacity: Option<f64>,
+    /// `/CV`: the crease angle in degrees past which an edge is drawn as an outline.
+    pub crease: Option<f64>,
 }
 
 /// Where the 3D annotation at `/Annots` position `index` on 0-based `page` sits, and the view it
@@ -144,50 +163,72 @@ pub fn model_3d_scene(doc: &Document, page: usize, index: usize) -> Result<Model
         _ => [0.0; 4],
     };
     let (chosen, views) = opening_view(doc, &annot);
-    let read = |v: &std::sync::Arc<Object>| -> Option<View3d> {
-        let d = v.as_dict()?;
-        if d.name(b"MS").is_some_and(|ms| ms != b"M") {
-            return None;
-        }
-        let c2w: [f64; 12] = numbers(d.get(b"C2W")).try_into().ok()?;
-        let projection = d.get(b"P").map(|p| doc.resolve(p));
-        let projection = projection.as_ref().and_then(|p| p.as_dict());
-        let orthographic = projection.is_some_and(|p| p.name(b"Subtype") == Some(b"O"));
-        let fov = projection
-            .filter(|_| !orthographic)
-            .and_then(|p| p.get(b"FOV"))
-            .and_then(|f| doc.resolve(f).as_f64())
-            .filter(|f| f.is_finite() && *f > 0.0 && *f < 180.0);
-        let background =
-            d.get(b"BG").map(|b| doc.resolve(b)).and_then(|b| b.as_dict().map(|b| numbers(b.get(b"C")))).and_then(|c| <[f64; 3]>::try_from(c).ok());
-        let name = d.get(b"XN").map(|x| doc.resolve(x)).and_then(|x| x.as_string().map(PdfString::to_text));
-        let orbit_distance = d.get(b"CO").and_then(|c| doc.resolve(c).as_f64()).filter(|c| c.is_finite() && *c > 0.0);
-        let nodes = d
-            .get(b"NA")
-            .map(|a| doc.resolve(a))
-            .and_then(|a| {
-                a.as_array().map(|list| {
-                    list.iter()
-                        .filter_map(|n| {
-                            let n = doc.resolve(n);
-                            let n = n.as_dict()?;
-                            let name = n.get(b"N").map(|x| doc.resolve(x)).and_then(|x| x.as_string().map(PdfString::to_text))?;
-                            let visible = n.get(b"V").and_then(|v| match doc.resolve(v).as_ref() {
-                                Object::Bool(b) => Some(*b),
-                                _ => None,
-                            });
-                            let opacity = n.get(b"O").and_then(|o| doc.resolve(o).as_f64()).filter(|o| o.is_finite()).map(|o| o.clamp(0.0, 1.0));
-                            Some(Node3d { name, visible, opacity })
-                        })
-                        .collect::<Vec<_>>()
-                })
-            })
-            .unwrap_or_default();
-        Some(View3d { name, c2w, orbit_distance, fov, orthographic, background, nodes })
-    };
-    let view = chosen.as_ref().and_then(read);
-    let views = views.iter().filter_map(read).collect();
+    let view = chosen.as_ref().and_then(|v| read_view(doc, v));
+    let views = views.iter().filter_map(|v| read_view(doc, v)).collect();
     Ok(Model3dScene { rect, view, views })
+}
+
+/// A 3D view dictionary read as a [`View3d`], when its camera is given as a matrix.
+fn read_view(doc: &Document, v: &Object) -> Option<View3d> {
+    let numbers = |o: Option<&Object>| -> Vec<f64> {
+        o.map(|o| doc.resolve(o))
+            .and_then(|a| a.as_array().map(|a| a.iter().filter_map(|x| doc.resolve(x).as_f64()).filter(|x| x.is_finite()).collect()))
+            .unwrap_or_default()
+    };
+    let d = v.as_dict()?;
+    if d.name(b"MS").is_some_and(|ms| ms != b"M") {
+        return None;
+    }
+    let c2w: [f64; 12] = numbers(d.get(b"C2W")).try_into().ok()?;
+    let projection = d.get(b"P").map(|p| doc.resolve(p));
+    let projection = projection.as_ref().and_then(|p| p.as_dict());
+    let orthographic = projection.is_some_and(|p| p.name(b"Subtype") == Some(b"O"));
+    let fov = projection
+        .filter(|_| !orthographic)
+        .and_then(|p| p.get(b"FOV"))
+        .and_then(|f| doc.resolve(f).as_f64())
+        .filter(|f| f.is_finite() && *f > 0.0 && *f < 180.0);
+    let background =
+        d.get(b"BG").map(|b| doc.resolve(b)).and_then(|b| b.as_dict().map(|b| numbers(b.get(b"C")))).and_then(|c| <[f64; 3]>::try_from(c).ok());
+    let name = d.get(b"XN").map(|x| doc.resolve(x)).and_then(|x| x.as_string().map(PdfString::to_text));
+    let orbit_distance = d.get(b"CO").and_then(|c| doc.resolve(c).as_f64()).filter(|c| c.is_finite() && *c > 0.0);
+    let sub_dict = |key: &[u8]| d.get(key).map(|o| doc.resolve(o)).filter(|o| o.as_dict().is_some());
+    let lighting = sub_dict(b"LS").and_then(|ls| ls.as_dict().and_then(|ls| ls.name(b"Subtype")).map(|n| String::from_utf8_lossy(n).into_owned()));
+    let render_mode = sub_dict(b"RM").and_then(|rm| {
+        let rm = rm.as_dict()?;
+        let subtype = String::from_utf8_lossy(rm.name(b"Subtype")?).into_owned();
+        let rgb = |key: &[u8]| <[f64; 3]>::try_from(numbers(rm.get(key))).ok().map(|c| c.map(|x| x.clamp(0.0, 1.0)));
+        let number = |key: &[u8]| rm.get(key).and_then(|o| doc.resolve(o).as_f64()).filter(|x| x.is_finite());
+        Some(RenderMode3d {
+            subtype,
+            aux_colour: rgb(b"AC"),
+            face_colour: rgb(b"FC"),
+            opacity: number(b"O").map(|o| o.clamp(0.0, 1.0)),
+            crease: number(b"CV").filter(|c| *c >= 0.0 && *c <= 360.0),
+        })
+    });
+    let nodes = d
+        .get(b"NA")
+        .map(|a| doc.resolve(a))
+        .and_then(|a| {
+            a.as_array().map(|list| {
+                list.iter()
+                    .filter_map(|n| {
+                        let n = doc.resolve(n);
+                        let n = n.as_dict()?;
+                        let name = n.get(b"N").map(|x| doc.resolve(x)).and_then(|x| x.as_string().map(PdfString::to_text))?;
+                        let visible = n.get(b"V").and_then(|v| match doc.resolve(v).as_ref() {
+                            Object::Bool(b) => Some(*b),
+                            _ => None,
+                        });
+                        let opacity = n.get(b"O").and_then(|o| doc.resolve(o).as_f64()).filter(|o| o.is_finite()).map(|o| o.clamp(0.0, 1.0));
+                        Some(Node3d { name, visible, opacity })
+                    })
+                    .collect::<Vec<_>>()
+            })
+        })
+        .unwrap_or_default();
+    Some(View3d { name, c2w, orbit_distance, fov, orthographic, background, nodes, lighting, render_mode })
 }
 
 /// The view dictionary a 3D annotation opens on (its `/3DV`: a view, an index or name in the
@@ -256,6 +297,8 @@ mod activation;
 mod richmedia;
 pub(crate) use richmedia::shows_model;
 pub use activation::{Activate3d, Deactivate3d, Model3dActivation, model_3d_activation};
+mod script;
+pub use script::{MAX_3D_SCRIPT_BYTES, model_3d_script, model_3d_views};
 
 #[cfg(test)]
 mod tests;

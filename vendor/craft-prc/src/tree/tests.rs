@@ -74,6 +74,13 @@ fn brep_item(w: &mut W, uid: u32, g: (u32, u16), brep: (u32, u32)) {
     w.uint(0).uint(1).bit(true).uint(brep.0).uint(brep.1).bit(false).uint(0);
 }
 
+/// An `RI_BrepModel` with no tessellation, only its exact body `brep` (PdfCraft patch, #1178).
+fn exact_item(w: &mut W, uid: u32, g: (u32, u16), brep: (u32, u32)) {
+    w.uint(232);
+    graphics(w, None, uid, g);
+    w.uint(0).uint(0).bit(true).uint(brep.0).uint(brep.1).bit(false).uint(0);
+}
+
 /// A `PartDefinition` holding the `n` items `items` writes, and no markups or views.
 fn part(name: Option<&str>, g: (u32, u16), n: usize, items: impl FnOnce(&mut W)) -> W {
     let mut none = W::default();
@@ -500,16 +507,18 @@ fn the_globals_schema_is_charged_to_the_walk() {
 #[test]
 fn unreadable_globals_are_an_error_when_a_reference_names_a_coordinate_system() {
     let file = |local| {
+        // #1177: fonts are read now; fill patterns are still refused.
         let mut fonts = W::default();
         fonts.uint(0).uint(303);
         base(&mut fonts, None);
-        fonts.uint(0).double(0.).double(0.).string(None).uint(1);
+        fonts.uint(0).double(0.).double(0.).string(None).uint(0);
+        fonts.uint(0).uint(0).uint(0).uint(0).uint(0).uint(0).uint(1);
         let occs = [Occ { part: 1, refs: vec![ref_entity_at(7, PLAIN, local)], ..Occ::default() }];
         let fs = Fs { globals: fonts, tree: tree(&[plate(S_RED)], &occs), tess: two_face_square() };
         PrcFile::parse(&prc(&[fs], &model(&[(0, 1)]))).unwrap()
     };
     assert_eq!(file(0).placements().map(|p| p.len()), Ok(1));
-    assert!(matches!(file(1).placements(), Err(PrcError::Unsupported("PRC global fonts"))));
+    assert!(matches!(file(1).placements(), Err(PrcError::Unsupported("PRC fill patterns"))));
 }
 
 #[test]
@@ -617,6 +626,23 @@ fn a_topology_reference_colours_its_faces() {
 }
 
 #[test]
+fn a_brep_model_without_tessellation_is_placed_only_on_request() {
+    // PdfCraft patch (#1178).
+    let p = part(None, PLAIN, 2, |w| {
+        exact_item(w, 7, (S_RED, SHOW), (1, 2));
+        brep_item(w, 8, (S_RED, SHOW), (1, 3));
+    });
+    let f = single(&[p], &[Occ { part: 1, ..Occ::default() }]);
+    let plain = f.placements().unwrap();
+    assert_eq!(plain.len(), 1);
+    assert_eq!((plain[0].tessellation, plain[0].exact), (0, Some((1, 3))));
+    let (all, tree) = f.placements_with_exact().unwrap();
+    assert_eq!(all.iter().map(|p| (p.tessellation, p.exact)).collect::<Vec<_>>(), [(usize::MAX, Some((1, 2))), (0, Some((1, 3)))]);
+    assert_eq!(all[0].colour, Some(RED));
+    assert_eq!(tree[0].placements, 0..2);
+}
+
+#[test]
 fn an_items_coordinate_system_applies_after_the_occurrence_location() {
     let fs = Fs {
         globals: globals(&[RED], &[], &[], &[translate([0., 0., 7.])]),
@@ -634,8 +660,11 @@ fn an_items_coordinate_system_applies_after_the_occurrence_location() {
 #[test]
 fn a_colour_index_counts_doubles() {
     // pdf-issues #816: colour i is stored as 3i + 1.
-    let g =
-        |index| Globals { colours: vec![RED, GREEN], styles: vec![Style { is_material: false, index, transparency: None }], ..Globals::default() };
+    let g = |index| Globals {
+        colours: vec![RED, GREEN],
+        styles: vec![Style { is_material: false, index, transparency: None, line_pattern: 0 }],
+        ..Globals::default()
+    };
     let paint = |index| g(index).style_paint(1, StyleAlpha::default()).map(|p| p.rgba);
     assert_eq!(paint(1), Some(RED));
     assert_eq!(paint(4), Some(GREEN));
@@ -647,8 +676,8 @@ fn a_colour_index_counts_doubles() {
 fn style_alpha_rules_combine_transparency_with_material_alpha() {
     let g = |alpha, transparency| Globals {
         colours: vec![BLUE],
-        materials: vec![Material::Plain { diffuse: 1, emissive: 0, alpha }],
-        styles: vec![Style { is_material: true, index: 1, transparency }],
+        materials: vec![Material::Plain { diffuse: 1, emissive: 0, alpha, specular: 0, shininess: 0.0 }],
+        styles: vec![Style { is_material: true, index: 1, transparency, line_pattern: 0 }],
         ..Globals::default()
     };
     let a = |alpha, t, rule| g(alpha, t).style_paint(1, rule).unwrap().rgba.a;
@@ -659,7 +688,7 @@ fn style_alpha_rules_combine_transparency_with_material_alpha() {
     assert_eq!(a(f64::NAN, None, StyleAlpha::Multiply), 1.);
     // A textured material takes its base's colour.
     let mut t = g(1., None);
-    t.materials.push(Material::Textured { base: 1 });
+    t.materials.push(Material::Textured { base: 1, texture: 0 });
     t.styles[0].index = 2;
     assert_eq!(t.style_paint(1, StyleAlpha::default()).unwrap().rgba, BLUE);
 }

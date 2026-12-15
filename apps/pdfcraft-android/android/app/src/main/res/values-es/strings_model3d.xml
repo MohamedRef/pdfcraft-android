@@ -5,7 +5,6 @@
     <string name="model3d_opening">Abriendo el modelo 3D…</string>
     <string name="model3d_hint">Arrastra para girar · Pellizca para ampliar · Dos dedos para mover · Toca dos veces para la primera vista</string>
     <string name="model3d_failed">No se pudo mostrar el modelo 3D: %1$s</string>
-    <string name="model3d_u3d">Este modelo 3D está en U3D, que PdfCraft aún no puede mostrar. La página conserva su imagen.</string>
     <string name="model3d_no_gpu">Este dispositivo no puede dibujar en 3D (falta OpenGL ES 2).</string>
     <string name="model3d_view_home">Primera vista</string>
     <string name="model3d_view_front">Frente</string>
@@ -15,4 +14,9 @@
     <string name="model3d_parts">Piezas</string>
     <string name="model3d_show_all">Mostrar todo</string>
     <string name="model3d_full_screen">Pantalla completa</string>
+    <!-- #1177: the model's markup (product and manufacturing information: dimensions, notes, tolerances). -->
+    <string name="model3d_pmi">PMI</string>
+    <string name="model3d_pmi_hide_all">Ocultar todo</string>
+    <string name="model3d_play">Reproducir</string>
+    <string name="model3d_pause">Pausa</string>
 </resources>

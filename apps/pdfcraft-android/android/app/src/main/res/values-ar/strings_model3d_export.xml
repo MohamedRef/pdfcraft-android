@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Exporting 3D models (#1181) and very large models (#1182). -->
+<resources>
+    <string name="model3d_export">تصدير</string>
+    <string name="model3d_export_glb">glTF (.glb)، لبرنامج Blender وتطبيقات الثلاثي الأبعاد</string>
+    <string name="model3d_export_obj">OBJ، بأسماء الأجزاء وألوانها</string>
+    <string name="model3d_export_stl">STL، للطباعة الثلاثية الأبعاد</string>
+    <string name="model3d_exported">تم تصدير %1$s مثلث.</string>
+    <string name="model3d_export_failed">تعذر تصدير النموذج الثلاثي الأبعاد: %1$s</string>
+    <string name="model3d_over_budget">هذا النموذج أكبر من قدرة هذا الجهاز: تُرك %1$s من أصغر مثلثاته.</string>
+</resources>
