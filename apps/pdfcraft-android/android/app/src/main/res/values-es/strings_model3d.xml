@@ -12,4 +12,6 @@
     <string name="model3d_view_top">Arriba</string>
     <string name="model3d_view_right">Derecha</string>
     <string name="model3d_view_iso">Esquina</string>
+    <string name="model3d_parts">Piezas</string>
+    <string name="model3d_show_all">Mostrar todo</string>
 </resources>
