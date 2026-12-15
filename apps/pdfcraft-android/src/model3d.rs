@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use pdfcraft_engine::model3d::{Model3dKind, View3d};
 use pdfcraft_prc_render::nav::{NamedView, Orbit, Upright, reach};
-use pdfcraft_prc_render::{Bounds, Camera, Projection, RenderOptions, WorldMesh, assemble, render};
+use pdfcraft_prc_render::{Bounds, Camera, Projection, RenderOptions, WorldMesh, assemble_with_finishes, render};
 
 use crate::{MobileError, MobileSession, RenderedImage, catch_panic, view_rect};
 
@@ -80,6 +80,8 @@ pub struct Model3dView {
     /// The lighting and render mode (#1164), and those the model opened with.
     look: Mutex<look::Look>,
     start_look: look::Look,
+    /// Each mesh's material glow, shine and picture (#1164).
+    finishes: finish::Finishes,
 }
 
 /// How far a drag across the whole picture height turns the model.
@@ -96,7 +98,7 @@ impl Model3dView {
         let prc = craft_prc::PrcFile::parse(&model.data).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
         let read_ms = millis(t);
         let t = Instant::now();
-        let meshes = assemble(&prc).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
+        let (meshes, finishes) = assemble_with_finishes(&prc).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
         let assemble_ms = millis(t);
         let bounds = Bounds::of(&meshes).ok_or_else(|| MobileError::Command("The 3D model has nothing to draw.".into()))?;
         let reach = reach(&meshes, &bounds);
@@ -116,7 +118,8 @@ impl Model3dView {
             assemble_ms,
         };
         let start_look = look::Look::of_view(view.as_ref());
-        Ok(Model3dView { meshes, bounds, reach, start, orbit: Mutex::new(start), info, look: Mutex::new(start_look.clone()), start_look })
+        let finishes = finish::Finishes::new(&prc, finishes);
+        Ok(Model3dView { meshes, bounds, reach, start, orbit: Mutex::new(start), info, look: Mutex::new(start_look.clone()), start_look, finishes })
     }
 
     fn orbit(&self) -> std::sync::MutexGuard<'_, Orbit> {
@@ -370,6 +373,9 @@ impl MobileSession {
 
 #[path = "model3d_look.rs"]
 mod look;
+
+#[path = "model3d_finish.rs"]
+mod finish;
 
 #[cfg(test)]
 #[path = "model3d_tests.rs"]

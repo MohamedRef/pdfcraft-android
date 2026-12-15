@@ -136,8 +136,109 @@ internal class Model3dLookPainter(private val model: Model3dView) {
         ids[0] to mesh.vertexCount.toInt()
     }
 
+    /** A picture on the GPU and the triangles it covers (`Model3dTexture`). */
+    private class Picture(val texture: Int, val buffer: Int, val corners: Int)
+    private var pictures: List<Picture>? = null
+    private var finish: Pair<Int, Int>? = null
+
     /** The GL objects belong to a lost context once the surface is made again. */
-    fun forget() = extra.clear()
+    fun forget() {
+        extra.clear()
+        pictures = null
+        finish = null
+    }
+
+    private fun upload(bytes: ByteArray): Int {
+        val direct = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
+        direct.put(bytes).position(0)
+        val ids = IntArray(1)
+        GLES20.glGenBuffers(1, ids, 0)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, ids[0])
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, bytes.size, direct, GLES20.GL_STATIC_DRAW)
+        return ids[0]
+    }
+
+    /** The model's pictures, uploaded the first time a frame draws shaded faces. */
+    private fun pictures(): List<Picture> = pictures ?: run {
+        val started = System.nanoTime()
+        val list = try { model.textures() } catch (e: Exception) {
+            Diag.event(DiagArea.Model3d, "model_3d_textures_failed", "error" to e.javaClass.simpleName.lowercase())
+            emptyList()
+        }
+        fun wrap(w: String) = when (w) { "clamp" -> GLES20.GL_CLAMP_TO_EDGE; "mirror" -> GLES20.GL_MIRRORED_REPEAT; else -> GLES20.GL_REPEAT }
+        val out = list.filter { it.vertexCount > 0u }.map { t ->
+            val ids = IntArray(1)
+            GLES20.glGenTextures(1, ids, 0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0])
+            val px = ByteBuffer.allocateDirect(t.rgba.size).order(ByteOrder.nativeOrder())
+            px.put(t.rgba).position(0)
+            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, t.width.toInt(), t.height.toInt(), 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, px)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrap(t.wrapU))
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrap(t.wrapV))
+            Picture(ids[0], upload(t.vertices), t.vertexCount.toInt())
+        }
+        Diag.event(DiagArea.Model3d, "model_3d_textures_uploaded", "count" to out.size, "ms" to (System.nanoTime() - started) / 1_000_000)
+        out.also { pictures = it }
+    }
+
+    /** The glow-and-shine layer (`Model3dFinishMesh`), uploaded the first time it is drawn. */
+    private fun finishLayer(): Pair<Int, Int> = finish ?: run {
+        val mesh = try { model.finishMesh() } catch (_: Exception) { null }
+        val n = mesh?.vertexCount?.toInt() ?: 0
+        val layer = if (n > 0) upload(mesh!!.vertices) to n else 0 to 0
+        if (n > 0) Diag.event(DiagArea.Model3d, "model_3d_finish_uploaded", "corners" to n)
+        layer.also { finish = it }
+    }
+
+    /** The PRC materials over the shaded faces, at the faces' own depth: pictures, then glow and shine. */
+    private fun materials(program: Int, unlit: Boolean) {
+        fun loc(name: String) = GLES20.glGetUniformLocation(program, name)
+        GLES20.glDepthFunc(GLES20.GL_LEQUAL)
+        GLES20.glDepthMask(false)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        val uv = GLES20.glGetAttribLocation(program, "aUv")
+        val pics = pictures()
+        if (pics.isNotEmpty() && uv >= 0) {
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glUniform1i(loc("uTexture"), 0)
+            GLES20.glUniform1f(loc("uTextured"), 1f)
+            for (p in pics) {
+                bind(program, p.buffer, TEXTURED_STRIDE)
+                GLES20.glEnableVertexAttribArray(uv)
+                GLES20.glVertexAttribPointer(uv, 2, GLES20.GL_FLOAT, false, TEXTURED_STRIDE, 28)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, p.texture)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, p.corners)
+            }
+            GLES20.glDisableVertexAttribArray(uv)
+            GLES20.glUniform1f(loc("uTextured"), 0f)
+        }
+        val (layer, n) = if (unlit) 0 to 0 else finishLayer()
+        val spec = GLES20.glGetAttribLocation(program, "aSpec")
+        val glow = GLES20.glGetAttribLocation(program, "aGlow")
+        if (n > 0 && spec >= 0 && glow >= 0) {
+            GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
+            bind(program, layer, FINISH_STRIDE)
+            val col = GLES20.glGetAttribLocation(program, "aColor")
+            GLES20.glDisableVertexAttribArray(col)
+            GLES20.glVertexAttrib4f(col, 1f, 1f, 1f, 1f)
+            GLES20.glEnableVertexAttribArray(spec)
+            GLES20.glEnableVertexAttribArray(glow)
+            GLES20.glVertexAttribPointer(spec, 4, GLES20.GL_UNSIGNED_BYTE, true, FINISH_STRIDE, 24)
+            GLES20.glVertexAttribPointer(glow, 4, GLES20.GL_UNSIGNED_BYTE, true, FINISH_STRIDE, 28)
+            GLES20.glUniform1f(loc("uFinish"), 1f)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, n)
+            GLES20.glUniform1f(loc("uFinish"), 0f)
+            GLES20.glDisableVertexAttribArray(spec)
+            GLES20.glDisableVertexAttribArray(glow)
+        }
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glDepthMask(true)
+        GLES20.glDepthFunc(GLES20.GL_LESS)
+    }
 
     fun draw(program: Int, width: Int, height: Int, mesh: Int, corners: Int, opaqueCorners: Int, background: Color) {
         val look = try { model.look(width.toUInt(), height.toUInt()) } catch (_: Exception) { return }
@@ -166,6 +267,8 @@ internal class Model3dLookPainter(private val model: Model3dView) {
         when (look.faces) {
             "shaded" -> if (look.faceOpacity >= 1f) {
                 solid(opaqueCorners, corners)
+                materials(program, look.lightModel == "unlit")
+                bind(program, mesh)
             } else {
                 GLES20.glUniform1f(opacityAt, look.faceOpacity)
                 seeThrough { GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, corners) }
@@ -222,7 +325,7 @@ internal class Model3dLookPainter(private val model: Model3dView) {
         GLES20.glDisable(GLES20.GL_BLEND)
     }
 
-    private fun bind(program: Int, buffer: Int) {
+    private fun bind(program: Int, buffer: Int, stride: Int = STRIDE) {
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer)
         val pos = GLES20.glGetAttribLocation(program, "aPos")
         val nor = GLES20.glGetAttribLocation(program, "aNormal")
@@ -230,14 +333,18 @@ internal class Model3dLookPainter(private val model: Model3dView) {
         GLES20.glEnableVertexAttribArray(pos)
         GLES20.glEnableVertexAttribArray(nor)
         GLES20.glEnableVertexAttribArray(col)
-        GLES20.glVertexAttribPointer(pos, 3, GLES20.GL_FLOAT, false, STRIDE, 0)
-        GLES20.glVertexAttribPointer(nor, 3, GLES20.GL_FLOAT, false, STRIDE, 12)
-        GLES20.glVertexAttribPointer(col, 4, GLES20.GL_UNSIGNED_BYTE, true, STRIDE, 24)
+        GLES20.glVertexAttribPointer(pos, 3, GLES20.GL_FLOAT, false, stride, 0)
+        GLES20.glVertexAttribPointer(nor, 3, GLES20.GL_FLOAT, false, stride, 12)
+        GLES20.glVertexAttribPointer(col, 4, GLES20.GL_UNSIGNED_BYTE, true, stride, 24)
     }
 
     companion object {
         /** Position (3 floats), normal (3 floats), colour (4 bytes): `Model3dMesh`'s layout. */
         const val STRIDE = 28
+        /** `Model3dTexture` corners: [STRIDE]'s layout, then texture coordinates (2 floats). */
+        const val TEXTURED_STRIDE = 36
+        /** `Model3dFinishMesh` corners: position, normal, specular RGB + shininess, emissive RGBA. */
+        const val FINISH_STRIDE = 32
         /** The most lights a scheme has (Cube: six). */
         const val MAX_LIGHTS = 8
         const val POINT_SIZE = 4f
@@ -249,13 +356,22 @@ internal class Model3dLookPainter(private val model: Model3dView) {
             attribute vec3 aPos;
             attribute vec3 aNormal;
             attribute vec4 aColor;
+            attribute vec2 aUv;
+            attribute vec4 aSpec;
+            attribute vec4 aGlow;
             varying vec3 vPos;
             varying vec3 vNormal;
             varying vec4 vColor;
+            varying vec2 vUv;
+            varying vec4 vSpec;
+            varying vec4 vGlow;
             void main() {
                 vPos = aPos;
                 vNormal = aNormal;
                 vColor = aColor;
+                vUv = aUv;
+                vSpec = aSpec;
+                vGlow = aGlow;
                 gl_PointSize = uPointSize;
                 gl_Position = uMvp * vec4(aPos, 1.0);
             }
@@ -280,9 +396,15 @@ internal class Model3dLookPainter(private val model: Model3dView) {
             uniform vec3 uLightDir[8];
             uniform vec4 uOverride;
             uniform float uOpacity;
+            uniform float uTextured;
+            uniform sampler2D uTexture;
+            uniform float uFinish;
             varying vec3 vPos;
             varying vec3 vNormal;
             varying vec4 vColor;
+            varying vec2 vUv;
+            varying vec4 vSpec;
+            varying vec4 vGlow;
             void main() {
                 if (uOverride.a > 0.5) {
                     gl_FragColor = vec4(uOverride.rgb, uOpacity);
@@ -290,6 +412,26 @@ internal class Model3dLookPainter(private val model: Model3dView) {
                 }
                 vec3 n = normalize(vNormal);
                 vec3 toEye = normalize(uOrtho > 0.5 ? -uDir : uEye - vPos);
+                if (uFinish > 0.5) {
+                    // added over the lit surface: its glow, and Phong highlights of each light
+                    if (dot(n, toEye) < 0.0) n = -n;
+                    float e = max(vSpec.a * 128.0, 1.0);
+                    vec3 shine = vec3(0.0);
+                    if (uModel < 0.5) {
+                        shine = vec3(0.7) * pow(max(dot(n, toEye), 0.0), e);
+                    } else {
+                        for (int i = 0; i < 8; i++) {
+                            if (float(i) >= uLightCount) break;
+                            vec3 d = uLightDir[i];
+                            if (dot(d, d) < 0.25) d = toEye;
+                            if (dot(n, d) < 0.0) d = -d;
+                            shine += uLightColor[i] * pow(max(dot(n, normalize(d + toEye)), 0.0), e);
+                        }
+                    }
+                    gl_FragColor = vec4(vSpec.rgb * shine + vGlow.rgb, 1.0);
+                    return;
+                }
+                vec4 base = uTextured > 0.5 ? vColor * texture2D(uTexture, vUv) : vColor;
                 vec3 shade = vec3(1.0);
                 vec3 ambient = vec3(0.0);
                 if (uModel < 0.5) {
@@ -304,7 +446,7 @@ internal class Model3dLookPainter(private val model: Model3dView) {
                         shade += uLightColor[i] * min(abs(dot(n, d)), 1.0);
                     }
                 }
-                gl_FragColor = vec4(min(vColor.rgb * shade + ambient, vec3(1.0)), vColor.a * uOpacity);
+                gl_FragColor = vec4(min(base.rgb * shade + ambient, vec3(1.0)), base.a * uOpacity);
             }
         """
     }

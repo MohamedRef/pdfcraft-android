@@ -337,3 +337,26 @@ fn unreached_nodes_and_meshes_are_checked() {
     s.nodes.push(node("spare", Some(0), vec![]));
     assert!(write_prc(&s).is_ok());
 }
+
+/// Android adaptation (#1164): a placement's finish carries its material's glow and picture.
+#[test]
+fn a_placement_finish_names_its_glow_and_its_picture() {
+    let mut s = scene();
+    let image = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x01\0\0\0\x02".to_vec();
+    s.textures = vec![SceneTexture { image: image.clone(), wrap: [TextureWrap::Clamp, TextureWrap::MirroredRepeat], alpha: false }];
+    s.materials[1].texture = Some(0);
+    s.materials[1].emissive = [1.0, 0.0, 0.0];
+    s.meshes[1].primitives[0].uvs = vec![[0.5, 0.1], [0.5, 0.1], [0.5, 0.9]];
+    let file = PrcFile::parse(&write_prc(&s).unwrap().prc).unwrap();
+    let finishes: Vec<_> = file.placements().unwrap().iter().map(crate::Placement::finish).collect();
+    let textured: Vec<_> = finishes.iter().filter_map(|f| f.texture).collect();
+    assert_eq!(textured.len(), 2, "the bolt at both placements");
+    let t = textured[0];
+    assert_eq!((t.format, t.width, t.height, t.wrap), (0, 1, 2, [4, 5]));
+    assert_eq!(file.file_structures[t.file_structure].pictures[t.file], image);
+    assert!(finishes.iter().filter(|f| f.texture.is_some()).all(|f| f.emissive.map(|c| (c.r, c.g, c.b)) == Some((1.0, 0.0, 0.0))));
+    assert!(finishes.iter().all(|f| f.specular.is_none()), "the writer writes no specular colour");
+    // Untextured, unlit materials have nothing to add.
+    let plain = PrcFile::parse(&write_prc(&scene()).unwrap().prc).unwrap();
+    assert!(plain.placements().unwrap().iter().all(|p| p.finish() == crate::Finish::default()));
+}
