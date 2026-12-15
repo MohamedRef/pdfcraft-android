@@ -175,11 +175,14 @@ impl Model3dView {
         let mut extras = tools::Extras::without_units();
         let mut u3d_extras = None;
         let t = Instant::now();
-        let mut finishes = finish::Finishes::none();
+        let finishes;
         let Assembled { meshes, placement_of, placements, tree, wires, .. } = if model.kind == Model3dKind::U3d {
             // A U3D scene is read and placed in one pass (#1166); each placed node is a part.
-            let (meshes, more) = u3d::read(&model.data).map_err(|e| MobileError::Command(format!("The 3D model (U3D) could not be read: {e}")))?;
+            let (meshes, pictures, more) =
+                u3d::read(&model.data).map_err(|e| MobileError::Command(format!("The 3D model (U3D) could not be read: {e}")))?;
             u3d_extras = Some(more);
+            // U3D pictures over the meshes (#1183)
+            finishes = pictures;
             u3d::parts(meshes)
         } else {
             let prc = craft_prc::PrcFile::parse(&model.data).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;

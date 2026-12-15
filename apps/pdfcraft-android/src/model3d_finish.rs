@@ -19,8 +19,32 @@ const MAX_TEXTURE_SIDE: u32 = 2048;
 /// Each mesh's finish, and the stored data of every picture they name.
 pub(super) struct Finishes {
     per_mesh: Vec<Finish>,
+    /// Per mesh, the picture over it, when textured.
+    textured: Vec<Option<Picture>>,
     pictures: HashMap<(usize, usize), Vec<u8>>,
 }
+
+/// Where a mesh's picture is kept and how to read it: a PRC [`Texture`]'s fields, or a U3D
+/// texture already decoded to straight RGBA.
+#[derive(Debug, Clone, Copy)]
+struct Picture {
+    /// The key into [`Finishes::pictures`].
+    key: (usize, usize),
+    /// As [`Texture::format`].
+    format: u32,
+    width: u32,
+    height: u32,
+    /// As [`Texture::wrap`].
+    wrap: [i32; 2],
+}
+
+/// U3D pictures are keyed under this "file structure" (PRC ones count from 0).
+const U3D_PICTURES: usize = usize::MAX;
+/// [`Texture::format`] of straight RGBA bytes.
+const RGBA_BYTES: u32 = 3;
+/// [`Texture::wrap`] codes.
+const WRAP_REPEAT: i32 = 1;
+const WRAP_CLAMP: i32 = 4;
 
 impl Finishes {
     pub(super) fn new(prc: &PrcFile, per_mesh: Vec<Finish>) -> Finishes {
@@ -30,17 +54,50 @@ impl Finishes {
                 pictures.entry((t.file_structure, t.file)).or_insert_with(|| data.clone());
             }
         }
-        Finishes { per_mesh, pictures }
+        let textured = per_mesh
+            .iter()
+            .map(|f| {
+                f.texture.map(|t: Texture| Picture {
+                    key: (t.file_structure, t.file),
+                    format: t.format,
+                    width: t.width,
+                    height: t.height,
+                    wrap: t.wrap,
+                })
+            })
+            .collect();
+        Finishes { per_mesh, textured, pictures }
+    }
+
+    /// U3D textures (#1183): per mesh, the index into `images` of its picture and whether it
+    /// repeats along u and v. U3D materials add no glow or shine here.
+    pub(super) fn of_pictures(per_mesh: Vec<Option<(usize, [bool; 2])>>, images: Vec<Option<image::RgbaImage>>) -> Finishes {
+        let sizes: Vec<Option<(u32, u32)>> = images.iter().map(|i| i.as_ref().map(image::RgbaImage::dimensions)).collect();
+        let pictures = images.into_iter().enumerate().filter_map(|(k, i)| Some(((U3D_PICTURES, k), i?.into_raw()))).collect();
+        let textured = per_mesh
+            .into_iter()
+            .map(|t| {
+                let (k, repeat) = t?;
+                let (width, height) = sizes.get(k).copied().flatten()?;
+                let wrap = repeat.map(|r| if r { WRAP_REPEAT } else { WRAP_CLAMP });
+                Some(Picture { key: (U3D_PICTURES, k), format: RGBA_BYTES, width, height, wrap })
+            })
+            .collect();
+        Finishes { per_mesh: Vec::new(), textured, pictures }
     }
 
     /// No material adds anything (models assembled without a tree, tests).
     #[cfg_attr(not(test), expect(dead_code, reason = "test models"))]
     pub(super) fn none() -> Finishes {
-        Finishes { per_mesh: Vec::new(), pictures: HashMap::new() }
+        Finishes { per_mesh: Vec::new(), textured: Vec::new(), pictures: HashMap::new() }
     }
 
     fn of(&self, mesh: usize) -> Finish {
         self.per_mesh.get(mesh).copied().unwrap_or_default()
+    }
+
+    fn picture(&self, mesh: usize) -> Option<Picture> {
+        self.textured.get(mesh).copied().flatten()
     }
 }
 
@@ -172,38 +229,39 @@ impl Model3dView {
     /// their colour.
     pub fn textures(&self) -> Result<Vec<Model3dTexture>, MobileError> {
         catch_panic("model_3d_textures", || {
-            let mut by_picture: Vec<((usize, usize), Texture, Vec<u8>)> = Vec::new();
+            let mut by_picture: Vec<(Picture, Vec<u8>)> = Vec::new();
             for i in self.shown() {
                 let Some(m) = self.meshes.get(i) else { continue };
-                let Some(t) = self.finishes.of(i).texture else { continue };
+                let Some(t) = self.finishes.picture(i) else { continue };
+                // a moving U3D part carries its picture along (#1183)
+                let m = self.u3d.as_ref().map_or(std::borrow::Cow::Borrowed(m), |u| u.mesh_now(i, m));
                 let Some(set) = m.mesh.triangle_uvs.first() else { continue };
-                let key = (t.file_structure, t.file);
-                let at = match by_picture.iter().position(|(k, ..)| *k == key) {
+                let at = match by_picture.iter().position(|(p, _)| p.key == t.key) {
                     Some(at) => at,
                     None => {
-                        by_picture.push((key, t, Vec::new()));
+                        by_picture.push((t, Vec::new()));
                         by_picture.len() - 1
                     }
                 };
-                let Some((_, _, out)) = by_picture.get_mut(at) else { continue };
-                for (tri, colour, p, n) in triangles(m) {
+                let Some((_, out)) = by_picture.get_mut(at) else { continue };
+                for (tri, colour, p, n) in triangles(&m) {
                     let Some(Some(uv)) = set.get(tri) else { continue };
                     let Some(uv) = uv.iter().map(|&k| m.mesh.uvs.get(k as usize).copied()).collect::<Option<Vec<_>>>() else { continue };
                     for k in 0..3 {
                         floats(out, &p[k]);
                         floats(out, &n[k]);
                         out.extend_from_slice(&colour);
-                        // PRC's (0, 0) is the picture's bottom left; rows are uploaded from the top
+                        // PRC's and U3D's (0, 0) is the picture's bottom left; rows are uploaded from the top
                         floats(out, &[uv[k][0], 1.0 - uv[k][1]]);
                     }
                 }
             }
             let mut out = Vec::new();
-            for (key, t, vertices) in by_picture {
+            for (t, vertices) in by_picture {
                 if vertices.is_empty() {
                     continue;
                 }
-                let Some(image) = self.finishes.pictures.get(&key).and_then(|data| decode(t.format, (t.width, t.height), data)) else {
+                let Some(image) = self.finishes.pictures.get(&t.key).and_then(|data| decode(t.format, (t.width, t.height), data)) else {
                     log::warn!("model_3d_texture_unread format={} width={} height={}", t.format, t.width, t.height);
                     continue;
                 };
