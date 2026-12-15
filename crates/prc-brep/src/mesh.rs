@@ -25,7 +25,7 @@ const MAX_STEPS: usize = 256;
 /// The most points one loop segment (a coedge) is followed by.
 const MAX_EDGE_POINTS: usize = 1024;
 /// The chord allowance, as a share of the body's size, when the context's tolerance is finer.
-const CHORD_SHARE: f64 = 0.0015;
+pub(crate) const CHORD_SHARE: f64 = 0.0015;
 
 /// What cutting a body gave.
 #[derive(Debug, Clone, Default)]
@@ -63,9 +63,15 @@ fn faces_of(ctx: &Context, body: &Body) -> Vec<(TopoId, bool)> {
 /// in it). Coordinates are the file's: the context's scale applied.
 pub(crate) fn body_mesh(ctx: &Context, body: &Body, allowance: &mut usize) -> BodyMesh {
     let faces = faces_of(ctx, body);
-    let mut out = BodyMesh { faces: faces.len(), ..BodyMesh::default() };
     let size = body_size(ctx, &faces);
     let chord = (size * CHORD_SHARE).max(ctx.tolerance.abs() * 10.0).max(f64::MIN_POSITIVE);
+    body_mesh_with_chord(ctx, body, chord, allowance)
+}
+
+/// As [`body_mesh`], with the chord allowance given.
+pub(crate) fn body_mesh_with_chord(ctx: &Context, body: &Body, chord: f64, allowance: &mut usize) -> BodyMesh {
+    let faces = faces_of(ctx, body);
+    let mut out = BodyMesh { faces: faces.len(), ..BodyMesh::default() };
     for (f, with) in faces {
         let start = out.mesh.triangles.len();
         let ok = face_mesh(ctx, f, chord, (*allowance).min(MAX_FACE_TRIANGLES)).is_some_and(|(s, points, uvs, tris)| {

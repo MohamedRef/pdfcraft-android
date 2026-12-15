@@ -263,6 +263,8 @@ pub(crate) enum Topo {
 pub(crate) enum Body {
     /// A solid or sheet body: its connex entities.
     Brep { connex: Vec<TopoId> },
+    /// A compressed solid or sheet body [WD 7.9.20].
+    Compressed(Box<crate::compressed::CompressedBody>),
     /// A wire body, or a kind of body this reader does not draw.
     Other(u32),
 }
