@@ -131,7 +131,7 @@ fn a_view_named_from_the_streams_list_is_found() {
 }
 
 #[test]
-fn a_u3d_model_is_refused_with_a_message() {
+fn a_u3d_stream_that_is_not_u3d_is_refused_with_a_message() {
     let s = MobileSession::new();
     let doc = s.open(pdf("U3D", ""), None).unwrap().id;
     assert_eq!(s.models_3d(doc, 0).unwrap()[0].format, "U3D");

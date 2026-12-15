@@ -118,6 +118,11 @@ impl Extras {
         Extras { units: prc.units().ok().flatten(), edges: Mutex::new(HashMap::new()) }
     }
 
+    /// For a model that gives no units (a U3D one).
+    pub(super) fn without_units() -> Self {
+        Extras { units: None, edges: Mutex::new(HashMap::new()) }
+    }
+
     #[cfg(test)]
     fn with_units(units: Option<craft_prc::ModelUnits>) -> Self {
         Extras { units, edges: Mutex::new(HashMap::new()) }

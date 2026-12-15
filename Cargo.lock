@@ -3625,6 +3625,7 @@ dependencies = [
  "pdfcraft-prc-render",
  "pdfcraft-render",
  "pdfcraft-scan",
+ "pdfcraft-u3d",
  "serde_json",
  "thiserror",
  "uniffi",
@@ -4113,6 +4114,14 @@ dependencies = [
 [[package]]
 name = "pdfcraft-testkit"
 version = "0.23.0"
+
+[[package]]
+name = "pdfcraft-u3d"
+version = "0.23.0"
+dependencies = [
+ "flate2",
+ "thiserror",
+]
 
 [[package]]
 name = "pdfcraft-xfa"

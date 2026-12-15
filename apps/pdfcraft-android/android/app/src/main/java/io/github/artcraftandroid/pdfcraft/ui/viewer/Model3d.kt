@@ -113,14 +113,9 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
     var model by remember(open) { mutableStateOf<Model3dView?>(null) }
     var error by remember(open) { mutableStateOf<String?>(null) }
     val failedText = stringResource(R.string.model3d_failed, "%s")
-    val u3dText = stringResource(R.string.model3d_u3d)
     val noGpuText = stringResource(R.string.model3d_no_gpu)
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(open) {
-        if (open.spot.format == "U3D") {
-            error = u3dText
-            return@LaunchedEffect
-        }
         val glEs = (context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
         if (glEs < 0x20000) {
             error = noGpuText

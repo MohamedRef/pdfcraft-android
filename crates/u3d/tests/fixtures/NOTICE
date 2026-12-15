@@ -1,0 +1,9 @@
+The .u3d files here and the .idtf scenes they were written from (gzip-compressed, otherwise
+unchanged) are sample scenes from the Universal 3D Sample Software:
+
+    Copyright (c) 1999 - 2006 Intel Corporation
+    Licensed under the Apache License, Version 2.0 (LICENSE-APACHE-2.0.txt in this folder).
+
+Taken from Samples/TestScenes of https://github.com/ningfei/u3d at commit
+5c141d9f0d366357e2b7cf93af2eade284a334be, a maintained copy of
+https://sourceforge.net/projects/u3d/. They are test data only and are not built into anything.

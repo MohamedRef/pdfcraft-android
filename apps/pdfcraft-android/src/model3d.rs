@@ -27,7 +27,7 @@ pub struct Model3dSpot {
     pub index: u32,
     /// Its box in page view points, top-left origin: `x0, y0, x1, y1`.
     pub rect: Vec<f32>,
-    /// `PRC` or `U3D`; only PRC models can be shown for now.
+    /// `PRC` or `U3D`.
     pub format: String,
 }
 
@@ -126,17 +126,27 @@ const TURN_PER_HEIGHT: f64 = std::f64::consts::PI;
 impl Model3dView {
     fn new(model: pdfcraft_engine::model3d::Model3d, view: Option<View3d>, views: Vec<View3d>) -> Result<Self, MobileError> {
         let format = format_name(model.kind).to_owned();
-        if model.kind == Model3dKind::U3d {
-            return Err(MobileError::Command("This 3D model is in U3D, which can't be shown yet. Only PRC models can.".into()));
-        }
         let model_bytes = model.data.len() as u64;
+        let mut timings = None;
+        let mut extras = tools::Extras::without_units();
         let t = Instant::now();
-        let prc = craft_prc::PrcFile::parse(&model.data).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
-        let read_ms = millis(t);
-        let t = Instant::now();
-        let Assembled { meshes, finishes, placement_of, placements, tree } =
-            assemble_parts(&prc).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
-        let assemble_ms = millis(t);
+        let mut finishes = finish::Finishes::none();
+        let Assembled { meshes, placement_of, placements, tree, .. } = if model.kind == Model3dKind::U3d {
+            // A U3D scene is read and placed in one pass (#1166); each placed node is a part.
+            let (_, meshes) = u3d::read(&model.data).map_err(|e| MobileError::Command(format!("The 3D model (U3D) could not be read: {e}")))?;
+            u3d::parts(meshes)
+        } else {
+            let prc = craft_prc::PrcFile::parse(&model.data).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
+            let read_ms = millis(t);
+            let t = Instant::now();
+            let mut assembled = assemble_parts(&prc).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
+            extras = tools::Extras::new(&prc);
+            // PRC materials: glow, shine and pictures per mesh (#1164).
+            finishes = finish::Finishes::new(&prc, std::mem::take(&mut assembled.finishes));
+            timings = Some((read_ms, millis(t)));
+            assembled
+        };
+        let (read_ms, assemble_ms) = timings.unwrap_or((millis(t), 0));
         let bounds = Bounds::of(&meshes).ok_or_else(|| MobileError::Command("The 3D model has nothing to draw.".into()))?;
         let reach = reach(&meshes, &bounds);
         let triangles = meshes.iter().map(|m| m.mesh.triangles.len() as u64).sum();
@@ -155,7 +165,6 @@ impl Model3dView {
             assemble_ms,
         };
         let start_look = look::Look::of_view(view.as_ref());
-        let finishes = finish::Finishes::new(&prc, finishes);
         let ids = NodeIds::fit(&tree, &view.iter().chain(&views).collect::<Vec<_>>());
         let mut start_parts = Parts::new(&tree);
         if let Some(v) = view.as_ref().filter(|_| file_view) {
@@ -178,7 +187,7 @@ impl Model3dView {
             look: Mutex::new(start_look.clone()),
             start_look,
             finishes,
-            extras: tools::Extras::new(&prc),
+            extras,
         })
     }
 
@@ -435,7 +444,8 @@ struct NodeIds {
 impl NodeIds {
     fn fit(tree: &[PartNode], views: &[&View3d]) -> Self {
         let names: Vec<&str> = views.iter().flat_map(|v| v.nodes.iter().map(|n| n.name.as_str())).collect();
-        let hexes: Vec<&str> = names.iter().filter_map(|n| n.rsplit_once('.').map(|(_, h)| h)).filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit())).collect();
+        let hexes: Vec<&str> =
+            names.iter().filter_map(|n| n.rsplit_once('.').map(|(_, h)| h)).filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit())).collect();
         if hexes.len() < 2 {
             return NodeIds::default();
         }
@@ -703,7 +713,11 @@ impl Model3dView {
 
     /// The names of the file's saved views (`/VA`), in its order; an unnamed one is `View N`.
     pub fn saved_views(&self) -> Vec<String> {
-        self.views.iter().enumerate().map(|(i, v)| v.name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| format!("View {}", i + 1))).collect()
+        self.views
+            .iter()
+            .enumerate()
+            .map(|(i, v)| v.name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| format!("View {}", i + 1)))
+            .collect()
     }
 
     /// Go to saved view `index` of [`Self::saved_views`]: its camera and the parts it shows.
@@ -809,6 +823,9 @@ mod look;
 #[path = "model3d_finish.rs"]
 mod finish;
 
+#[path = "model3d_u3d.rs"]
+mod u3d;
+
 #[path = "model3d_tools.rs"]
 mod tools;
 pub use tools::*;
@@ -816,3 +833,7 @@ pub use tools::*;
 #[cfg(test)]
 #[path = "model3d_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "model3d_u3d_tests.rs"]
+mod u3d_tests;
