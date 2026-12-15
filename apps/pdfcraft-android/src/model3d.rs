@@ -111,6 +111,8 @@ pub struct Model3dView {
     start: Orbit,
     orbit: Mutex<Orbit>,
     info: Model3dInfo,
+    /// Cross sections and measuring (#1165).
+    extras: tools::Extras,
 }
 
 /// How far a drag across the whole picture height turns the model.
@@ -121,6 +123,7 @@ impl Model3dView {
         let format = format_name(model.kind).to_owned();
         let model_bytes = model.data.len() as u64;
         let mut timings = None;
+        let mut extras = tools::Extras::without_units();
         let t = Instant::now();
         let Assembled { meshes, placement_of, placements, tree } = if model.kind == Model3dKind::U3d {
             // A U3D scene is read and placed in one pass (#1166); each placed node is a part.
@@ -131,6 +134,7 @@ impl Model3dView {
             let read_ms = millis(t);
             let t = Instant::now();
             let assembled = assemble_parts(&prc).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
+            extras = tools::Extras::new(&prc);
             timings = Some((read_ms, millis(t)));
             assembled
         };
@@ -171,6 +175,7 @@ impl Model3dView {
             start,
             orbit: Mutex::new(start),
             info,
+            extras,
         })
     }
 
@@ -789,6 +794,10 @@ impl MobileSession {
 
 #[path = "model3d_u3d.rs"]
 mod u3d;
+
+#[path = "model3d_tools.rs"]
+mod tools;
+pub use tools::*;
 
 #[cfg(test)]
 #[path = "model3d_tests.rs"]
