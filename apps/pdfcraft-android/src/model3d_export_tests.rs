@@ -50,7 +50,10 @@ fn glb_holds_a_node_per_part_and_a_material_per_colour() {
     let half_blue = [0, 0, 255, 128];
     let a = square(Some(red), None);
     let b = square(Some(red), Some(vec![None, Some(half_blue), None]));
-    let shown = [Shown { mesh: &a, alpha: 1.0, name: "Wall".into() }, Shown { mesh: &b, alpha: 1.0, name: "Glass \"pane\"".into() }];
+    let shown = [
+        Shown { mesh: std::borrow::Cow::Borrowed(&a), alpha: 1.0, name: "Wall".into() },
+        Shown { mesh: std::borrow::Cow::Borrowed(&b), alpha: 1.0, name: "Glass \"pane\"".into() },
+    ];
     let (bytes, n) = export(Format::Glb, &shown, Some(25.4));
     assert_eq!(n, 6);
     let (json, bin) = glb_parts(&bytes);
@@ -92,7 +95,10 @@ fn an_empty_model_is_still_a_valid_glb() {
 #[test]
 fn obj_names_each_part_and_colours_its_vertices() {
     let a = square(Some([255, 0, 0, 255]), None);
-    let shown = [Shown { mesh: &a, alpha: 1.0, name: "Front wall".into() }, Shown { mesh: &a, alpha: 1.0, name: "Back".into() }];
+    let shown = [
+        Shown { mesh: std::borrow::Cow::Borrowed(&a), alpha: 1.0, name: "Front wall".into() },
+        Shown { mesh: std::borrow::Cow::Borrowed(&a), alpha: 1.0, name: "Back".into() },
+    ];
     let (bytes, n) = export(Format::Obj, &shown, None);
     assert_eq!(n, 6);
     let text = String::from_utf8(bytes).unwrap();
@@ -107,7 +113,7 @@ fn obj_names_each_part_and_colours_its_vertices() {
 #[test]
 fn stl_writes_every_triangle_in_millimetres() {
     let a = square(None, None);
-    let shown = [Shown { mesh: &a, alpha: 1.0, name: "x".into() }];
+    let shown = [Shown { mesh: std::borrow::Cow::Borrowed(&a), alpha: 1.0, name: "x".into() }];
     let (bytes, n) = export(Format::Stl, &shown, Some(10.0));
     assert_eq!(n, 3);
     assert_eq!(bytes.len(), 84 + 3 * 50);
@@ -121,9 +127,9 @@ fn stl_writes_every_triangle_in_millimetres() {
 #[test]
 fn a_hidden_or_clear_triangle_is_not_exported() {
     let a = square(Some([10, 20, 30, 255]), Some(vec![Some([0, 0, 0, 0]), None, None]));
-    let shown = [Shown { mesh: &a, alpha: 1.0, name: "x".into() }];
+    let shown = [Shown { mesh: std::borrow::Cow::Borrowed(&a), alpha: 1.0, name: "x".into() }];
     assert_eq!(export(Format::Stl, &shown, None).1, 2);
-    let gone = [Shown { mesh: &a, alpha: 0.0, name: "x".into() }];
+    let gone = [Shown { mesh: std::borrow::Cow::Borrowed(&a), alpha: 0.0, name: "x".into() }];
     assert_eq!(export(Format::Stl, &gone, None).1, 0);
     assert!(Format::parse("GLB").is_some() && Format::parse("ply").is_none());
 }

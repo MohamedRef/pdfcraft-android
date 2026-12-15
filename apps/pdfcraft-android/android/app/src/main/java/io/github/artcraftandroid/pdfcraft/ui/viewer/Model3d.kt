@@ -134,14 +134,9 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
     var model by remember(open) { mutableStateOf<Model3dView?>(null) }
     var error by remember(open) { mutableStateOf<String?>(null) }
     val failedText = stringResource(R.string.model3d_failed, "%s")
-    val u3dText = stringResource(R.string.model3d_u3d)
     val noGpuText = stringResource(R.string.model3d_no_gpu)
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(open) {
-        if (open.spot.format == "U3D") {
-            error = u3dText
-            return@LaunchedEffect
-        }
         val glEs = (context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
         if (glEs < 0x20000) {
             error = noGpuText
@@ -166,6 +161,16 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
         }
     }
     DisposableEffect(open) { onDispose { model?.close() } }
+    // cross sections, measuring and spinning (#1165)
+    val tools = remember(model) { model?.let { Model3dTools(it) } }
+    LaunchedEffect(tools) {
+        val t = tools ?: return@LaunchedEffect
+        val eng = vm.engine ?: return@LaunchedEffect
+        val look = try { eng.command { model3dFileLook(doc.id, open.page.toUInt(), open.spot.index) } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } ?: return@LaunchedEffect
+        t.animation = look.animation
+        Diag.event(DiagArea.Model3d, "model_3d_file_look", "sections" to look.sections.size, "animation" to (look.animation?.kind ?: "absent"))
+        look.sections.firstOrNull()?.let { fs -> t.model.fitFileSection(fs)?.let { t.setSection(it); Model3dCanvasBus.redraw() } }
+    }
     // the parts list (#1163) and the file's saved views, read once the model is open
     var parts by remember(open) { mutableStateOf<List<Model3dNode>>(emptyList()) }
     var savedViews by remember(open) { mutableStateOf<List<String>>(emptyList()) }
@@ -211,7 +216,8 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
         val bg = model?.info()?.background?.takeIf { it.size == 3 }?.let { Color(it[0], it[1], it[2]) } ?: Color.White
         Box(Modifier.fillMaxSize().background(bg)) {
             val m = model
-            if (m != null) Model3dCanvas(m, bg)
+            if (m != null) Model3dCanvas(m, bg, tools)
+            if (tools != null) Model3dMeasureLabels(tools) { Model3dCanvasBus.size() }
             Column(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Pill { Text(stringResource(R.string.model3d_title), color = Color.White) }
@@ -267,10 +273,18 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
                         }
                     }
                     Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // a U3D model whose parts move gets a play button (#1183)
+                        if (m.animationSeconds() > 0.0) Model3dPlayButton(m) { Model3dCanvasBus.reload() }
                         for ((name, label) in listOf(
                             "home" to R.string.model3d_view_home, "front" to R.string.model3d_view_front, "top" to R.string.model3d_view_top,
                             "right" to R.string.model3d_view_right, "iso" to R.string.model3d_view_iso,
                         )) Pill { TextButton(onClick = { if (m.showView(name)) partsChanged(m) else Model3dCanvasBus.redraw() }) { Text(stringResource(label), color = Color.White) } }
+                    }
+                    Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Model3dLookMenus(m, { Pill(it) }) { Model3dCanvasBus.redraw() }
+                    }
+                    if (tools != null) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) {
+                        Model3dToolBar(tools, { Model3dCanvasBus.size() }) { Model3dCanvasBus.redraw() }
                     }
                 }
             }
@@ -283,15 +297,24 @@ private fun Pill(content: @Composable () -> Unit) {
     Box(Modifier.background(Color(0xCC202124), RoundedCornerShape(50)).padding(horizontal = 6.dp)) { content() }
 }
 
+/** [Pill], for the viewer's other files. */
+@Composable
+internal fun Model3dPill(content: @Composable () -> Unit) = Pill(content)
+
 /** Asks the canvas on screen to draw again after a change from a button. */
 private object Model3dCanvasBus {
     var view: GLSurfaceView? = null
     var renderer: Model3dRenderer? = null
+    var tools: Model3dTools? = null
     /** A finger is turning, zooming or moving the model: a slow model draws coarser (#1182). */
     @Volatile var moving = false
     /** Triangles left out because the model is over this device's budget (#1182). */
     val dropped = mutableStateOf(0L)
-    fun redraw() { view?.requestRender() }
+    fun redraw() {
+        tools?.let { it.frame++ }
+        view?.requestRender()
+    }
+    fun size(): Pair<Int, Int> = Pair(view?.width?.coerceAtLeast(1) ?: 1, view?.height?.coerceAtLeast(1) ?: 1)
     /** The parts shown changed: build the triangles again and draw. */
     fun reload() { renderer?.meshChanged = true; view?.requestRender() }
 }
@@ -348,24 +371,34 @@ private fun Model3dParts(parts: List<Model3dNode>, modifier: Modifier, onShown: 
 }
 
 @Composable
-private fun Model3dCanvas(model: Model3dView, background: Color) {
+private fun Model3dCanvas(model: Model3dView, background: Color, tools: Model3dTools?) {
     val gl = remember(model) { mutableStateOf<GLSurfaceView?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     AndroidView(
-        modifier = Modifier.fillMaxSize().pointerInput(model) { orbitGestures(model) { gl.value?.requestRender() } },
-        factory = { context -> model3dSurface(context, model, background).also { gl.value = it; Model3dCanvasBus.view = it } },
+        modifier = Modifier.fillMaxSize().pointerInput(model, tools) {
+            orbitGestures(model, onTap = { at ->
+                // a tap measures while the Measure tool is on (#1165)
+                if (tools?.tool == Model3dTool.Measure) {
+                    scope.launch { tools.measureTap(at.x, at.y, size.width, size.height); Model3dCanvasBus.redraw() }
+                    true
+                } else false
+            }) { Model3dCanvasBus.redraw() }
+        },
+        factory = { context -> model3dSurface(context, model, background, tools).also { gl.value = it; Model3dCanvasBus.view = it; Model3dCanvasBus.tools = tools } },
     )
     DisposableEffect(model) {
         onDispose {
             if (Model3dCanvasBus.view === gl.value) {
                 Model3dCanvasBus.view = null
                 Model3dCanvasBus.renderer = null
+                Model3dCanvasBus.tools = null
             }
         }
     }
 }
 
 /** One finger turns, two or more pan by their centre and zoom by their spread, a double tap goes home. */
-private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGestures(model: Model3dView, redraw: () -> Unit) {
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGestures(model: Model3dView, onTap: (Offset) -> Boolean = { false }, redraw: () -> Unit) {
     var lastTapUp = 0L
     awaitEachGesture {
         val first = awaitFirstDown(requireUnconsumed = false)
@@ -410,7 +443,9 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGes
             Model3dCanvasBus.moving = false
             redraw()
         }
-        if (!moved) {
+        if (!moved && onTap(first.position)) {
+            lastTapUp = 0L
+        } else if (!moved) {
             val now = System.currentTimeMillis()
             if (now - lastTapUp < viewConfiguration.doubleTapTimeoutMillis && downAt > 0) {
                 if (model.showView("home")) Model3dCanvasBus.reload() else redraw()
@@ -432,17 +467,18 @@ fun model3dTriangleBudget(context: Context): ULong {
     return (bytes / 48).coerceIn(200_000L, 20_000_000L).toULong()
 }
 
-private fun model3dSurface(context: Context, model: Model3dView, background: Color): GLSurfaceView =
+private fun model3dSurface(context: Context, model: Model3dView, background: Color, tools: Model3dTools? = null): GLSurfaceView =
     GLSurfaceView(context).apply {
         setEGLContextClientVersion(2)
         setEGLConfigChooser(8, 8, 8, 8, 24, 0)
         preserveEGLContextOnPause = true
-        setRenderer(Model3dRenderer(model, background, model3dTriangleBudget(context)).also { Model3dCanvasBus.renderer = it })
+        setRenderer(Model3dRenderer(model, background, model3dTriangleBudget(context), tools).also { Model3dCanvasBus.renderer = it })
         renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
     }
 
-/** Draws [model]'s triangles lit by a light at the eye, as the engine's CPU renderer lights them. */
-private class Model3dRenderer(private val model: Model3dView, private val background: Color, private val budget: ULong) : GLSurfaceView.Renderer {
+/** Draws [model]'s triangles as its look says (#1164): lit as the engine's CPU renderer lights them. */
+private class Model3dRenderer(private val model: Model3dView, private val background: Color, private val budget: ULong, private val tools: Model3dTools? = null) : GLSurfaceView.Renderer {
+    private val toolsGl = Model3dToolsGl()
     /** Set when parts were shown or hidden: the next frame uploads the triangles again. */
     @Volatile var meshChanged = false
     private var program = 0
@@ -460,11 +496,15 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
     private val proj = FloatArray(16)
     private val view = FloatArray(16)
     private val mvp = FloatArray(16)
+    private val wires = Model3dWirePainter(model)
+    private val painter = Model3dLookPainter(model)
 
     override fun onSurfaceCreated(unused: GL10?, config: EGLConfig?) {
-        program = link(VERTEX, FRAGMENT)
+        program = link(Model3dLookPainter.VERTEX, Model3dLookPainter.FRAGMENT)
+        painter.forget()
         buffer = 0
         upload()
+        wires.create()
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glClearColor(background.red, background.green, background.blue, 1f)
     }
@@ -507,6 +547,9 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
         if (meshChanged) {
             meshChanged = false
             upload()
+            wires.upload()
+            // lines, boxes, pictures and the glow layer follow the shown parts too
+            painter.release()
         }
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         val cam = try { model.camera(width.toUInt(), height.toUInt()) } catch (_: Exception) { return }
@@ -525,31 +568,16 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
         val dir = floatArrayOf(cam.target[0] - cam.eye[0], cam.target[1] - cam.eye[1], cam.target[2] - cam.eye[2])
         GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uDir"), dir[0], dir[1], dir[2])
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uOrtho"), if (cam.orthoHeight > 0f) 1f else 0f)
-        GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uOrigin"), origin[0], origin[1], origin[2])
-        GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uExtent"), extent[0], extent[1], extent[2])
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer)
-        val pos = GLES20.glGetAttribLocation(program, "aPos")
-        val nor = GLES20.glGetAttribLocation(program, "aNormal")
-        val col = GLES20.glGetAttribLocation(program, "aColor")
-        GLES20.glEnableVertexAttribArray(pos)
-        GLES20.glEnableVertexAttribArray(nor)
-        GLES20.glEnableVertexAttribArray(col)
-        GLES20.glVertexAttribPointer(pos, 3, GLES20.GL_UNSIGNED_SHORT, true, STRIDE, 0)
-        GLES20.glVertexAttribPointer(nor, 3, GLES20.GL_BYTE, true, STRIDE, 8)
-        GLES20.glVertexAttribPointer(col, 4, GLES20.GL_UNSIGNED_BYTE, true, STRIDE, 12)
-        GLES20.glDepthMask(true)
-        GLES20.glDisable(GLES20.GL_BLEND)
+        toolsGl.clipUniforms(program, tools)
         // while turning, a slow model draws only its largest triangles (#1182)
         val coarse = moving && coarseCorners < opaqueCorners
-        val opaqueDrawn = if (coarse) coarseCorners else opaqueCorners
-        if (opaqueDrawn > 0) GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, opaqueDrawn)
-        if (!coarse && corners > opaqueCorners) {
-            GLES20.glEnable(GLES20.GL_BLEND)
-            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-            GLES20.glDepthMask(false)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, opaqueCorners, corners - opaqueCorners)
-            GLES20.glDepthMask(true)
-        }
+        painter.packed(origin, extent)
+        if (coarse) painter.draw(program, width, height, buffer, coarseCorners, coarseCorners, background)
+        else painter.draw(program, width, height, buffer, corners, opaqueCorners, background)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glDepthMask(true)
+        wires.draw(mvp)
+        toolsGl.draw(mvp, tools)
         if (moving) fitFrameTime(frameStarted)
     }
 
@@ -584,51 +612,10 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
     }
 
     companion object {
-        /** Position (3 × u16 + pad), normal (3 × i8 + pad), colour (4 bytes): `Model3dPackedMesh`'s layout. */
-        const val STRIDE = 16
         const val TARGET_FRAME_MS = 30.0
         const val SLOW_FRAME_MS = 45.0
         const val QUICK_FRAME_MS = 15.0
         /** The coarsest a turning model gets: 20,000 triangles. */
         const val MIN_COARSE_CORNERS = 60_000
-
-        const val VERTEX = """
-            uniform mat4 uMvp;
-            uniform vec3 uOrigin;
-            uniform vec3 uExtent;
-            attribute vec3 aPos;
-            attribute vec3 aNormal;
-            attribute vec4 aColor;
-            varying vec3 vPos;
-            varying vec3 vNormal;
-            varying vec4 vColor;
-            void main() {
-                vec3 p = uOrigin + aPos * uExtent;
-                vPos = p;
-                vNormal = aNormal;
-                vColor = aColor;
-                gl_Position = uMvp * vec4(p, 1.0);
-            }
-        """
-
-        // the engine's headlight: colour times 0.3 + 0.7·|n·v|, v towards the eye
-        const val FRAGMENT = """
-            #ifdef GL_FRAGMENT_PRECISION_HIGH
-            precision highp float;
-            #else
-            precision mediump float;
-            #endif
-            uniform vec3 uEye;
-            uniform vec3 uDir;
-            uniform float uOrtho;
-            varying vec3 vPos;
-            varying vec3 vNormal;
-            varying vec4 vColor;
-            void main() {
-                vec3 toEye = uOrtho > 0.5 ? -uDir : uEye - vPos;
-                float l = 0.3 + 0.7 * min(abs(dot(normalize(vNormal), normalize(toEye))), 1.0);
-                gl_FragColor = vec4(vColor.rgb * l, vColor.a);
-            }
-        """
     }
 }

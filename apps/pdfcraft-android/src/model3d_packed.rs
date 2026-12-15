@@ -123,7 +123,19 @@ impl Model3dView {
     /// `max_triangles` of them (0: all); the app gives a budget from the device's memory.
     pub fn packed_mesh(&self, max_triangles: u64) -> Result<Model3dPackedMesh, MobileError> {
         catch_panic("model_3d_packed_mesh", || {
-            let mesh = pack(&self.drawn(), max_triangles, self.bounds.min, self.bounds.max);
+            let drawn = self.drawn();
+            let refs: Vec<(&WorldMesh, f64)> = drawn.iter().map(|(m, a)| (&**m, *a)).collect();
+            // the box of what is drawn now: a U3D motion can move parts past the opening box
+            let (mut min, mut max) = (self.bounds.min, self.bounds.max);
+            if self.u3d.is_some() {
+                for p in refs.iter().flat_map(|(m, _)| &m.mesh.positions).filter(|p| p.iter().all(|c| c.is_finite())) {
+                    for k in 0..3 {
+                        min[k] = min[k].min(p[k]);
+                        max[k] = max[k].max(p[k]);
+                    }
+                }
+            }
+            let mesh = pack(&refs, max_triangles, min, max);
             if mesh.dropped_triangles > 0 {
                 log::info!("model_3d_over_budget budget={max_triangles} dropped={}", mesh.dropped_triangles);
             }

@@ -40,7 +40,7 @@ impl Format {
 
 /// One drawn mesh with what an export needs: its part name and its opacity.
 pub(super) struct Shown<'a> {
-    pub mesh: &'a WorldMesh,
+    pub mesh: std::borrow::Cow<'a, WorldMesh>,
     pub alpha: f64,
     pub name: String,
 }
@@ -57,7 +57,7 @@ struct Tri {
 
 /// The triangles of `shown` that draw: finite corners, a real face, a colour not fully clear.
 fn triangles(shown: &Shown<'_>) -> Vec<Tri> {
-    let m = shown.mesh;
+    let m: &WorldMesh = &shown.mesh;
     let mesh = &m.mesh;
     let mut out = Vec::with_capacity(mesh.triangles.len());
     for (t, tri) in mesh.triangles.iter().enumerate() {
@@ -389,12 +389,14 @@ impl Model3dView {
             }
         }
         let (on, alpha) = self.parts().per_placement(&self.tree, self.placements);
+        // as `drawn`: the shown parts, moved where a U3D animation has them now
         self.meshes
             .iter()
+            .enumerate()
             .zip(&self.placement_of)
             .filter(|(_, p)| on.get(**p).copied().unwrap_or(true))
-            .map(|(m, &p)| Shown {
-                mesh: m,
+            .map(|((i, m), &p)| Shown {
+                mesh: self.u3d.as_ref().map_or(std::borrow::Cow::Borrowed(m), |u| u.mesh_now(i, m)),
                 alpha: alpha.get(p).copied().unwrap_or(1.0),
                 name: name_of.get(p).copied().flatten().map_or_else(|| format!("part {}", p + 1), str::to_owned),
             })
@@ -412,7 +414,7 @@ impl Model3dView {
             let shown = self.shown_for_export();
             let file = std::fs::File::create(&path).map_err(|e| MobileError::Command(format!("The 3D model could not be written: {e}")))?;
             let mut out = std::io::BufWriter::new(file);
-            let n = write(f, &shown, self.mm_per_unit, &mut out)
+            let n = write(f, &shown, self.extras.mm_per_unit(), &mut out)
                 .and_then(|n| out.flush().map(|()| n))
                 .map_err(|e| MobileError::Command(format!("The 3D model could not be written: {e}")))?;
             log::info!("model_3d_exported format={format} triangles={n}");
