@@ -22,7 +22,7 @@ pub struct Model3dSpot {
     pub index: u32,
     /// Its box in page view points, top-left origin: `x0, y0, x1, y1`.
     pub rect: Vec<f32>,
-    /// `PRC` or `U3D`; only PRC models can be shown for now.
+    /// `PRC` or `U3D`.
     pub format: String,
 }
 
@@ -85,16 +85,20 @@ const TURN_PER_HEIGHT: f64 = std::f64::consts::PI;
 impl Model3dView {
     fn new(model: pdfcraft_engine::model3d::Model3d, view: Option<View3d>) -> Result<Self, MobileError> {
         let format = format_name(model.kind).to_owned();
-        if model.kind == Model3dKind::U3d {
-            return Err(MobileError::Command("This 3D model is in U3D, which can't be shown yet. Only PRC models can.".into()));
-        }
         let model_bytes = model.data.len() as u64;
-        let t = Instant::now();
-        let prc = craft_prc::PrcFile::parse(&model.data).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
-        let read_ms = millis(t);
-        let t = Instant::now();
-        let meshes = assemble(&prc).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
-        let assemble_ms = millis(t);
+        let (meshes, read_ms, assemble_ms) = if model.kind == Model3dKind::U3d {
+            // A U3D scene is read and placed in one pass (#1166).
+            let t = Instant::now();
+            let (_, meshes) = u3d::read(&model.data).map_err(|e| MobileError::Command(format!("The 3D model (U3D) could not be read: {e}")))?;
+            (meshes, millis(t), 0)
+        } else {
+            let t = Instant::now();
+            let prc = craft_prc::PrcFile::parse(&model.data).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
+            let read_ms = millis(t);
+            let t = Instant::now();
+            let meshes = assemble(&prc).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
+            (meshes, read_ms, millis(t))
+        };
         let bounds = Bounds::of(&meshes).ok_or_else(|| MobileError::Command("The 3D model has nothing to draw.".into()))?;
         let reach = reach(&meshes, &bounds);
         let triangles = meshes.iter().map(|m| m.mesh.triangles.len() as u64).sum();
@@ -363,6 +367,13 @@ impl MobileSession {
     }
 }
 
+#[path = "model3d_u3d.rs"]
+mod u3d;
+
 #[cfg(test)]
 #[path = "model3d_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "model3d_u3d_tests.rs"]
+mod u3d_tests;
