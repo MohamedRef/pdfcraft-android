@@ -113,6 +113,8 @@ pub struct Model3dView {
     info: Model3dInfo,
     /// Cross sections and measuring (#1165).
     extras: tools::Extras,
+    /// What a U3D scene adds: lines, points and motions (#1183).
+    u3d: Option<u3d::U3dExtras>,
 }
 
 /// How far a drag across the whole picture height turns the model.
@@ -124,10 +126,12 @@ impl Model3dView {
         let model_bytes = model.data.len() as u64;
         let mut timings = None;
         let mut extras = tools::Extras::without_units();
+        let mut u3d_extras = None;
         let t = Instant::now();
         let Assembled { meshes, placement_of, placements, tree } = if model.kind == Model3dKind::U3d {
             // A U3D scene is read and placed in one pass (#1166); each placed node is a part.
-            let (_, meshes) = u3d::read(&model.data).map_err(|e| MobileError::Command(format!("The 3D model (U3D) could not be read: {e}")))?;
+            let (meshes, more) = u3d::read(&model.data).map_err(|e| MobileError::Command(format!("The 3D model (U3D) could not be read: {e}")))?;
+            u3d_extras = Some(more);
             u3d::parts(meshes)
         } else {
             let prc = craft_prc::PrcFile::parse(&model.data).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
@@ -139,8 +143,11 @@ impl Model3dView {
             assembled
         };
         let (read_ms, assemble_ms) = timings.unwrap_or((millis(t), 0));
-        let bounds = Bounds::of(&meshes).ok_or_else(|| MobileError::Command("The 3D model has nothing to draw.".into()))?;
-        let reach = reach(&meshes, &bounds);
+        // U3D lines and points count towards the model's size too.
+        let frame = u3d_extras.as_ref().map(u3d::U3dExtras::frame).unwrap_or_default();
+        let bounds =
+            u3d::union(Bounds::of(&meshes), Bounds::of(&frame)).ok_or_else(|| MobileError::Command("The 3D model has nothing to draw.".into()))?;
+        let reach = reach(&meshes, &bounds).max(reach(&frame, &bounds));
         let triangles = meshes.iter().map(|m| m.mesh.triangles.len() as u64).sum();
         let from_file = view.as_ref().and_then(|v| file_orbit(v, &bounds, reach));
         let file_view = from_file.is_some();
@@ -176,6 +183,7 @@ impl Model3dView {
             orbit: Mutex::new(start),
             info,
             extras,
+            u3d: u3d_extras,
         })
     }
 
@@ -187,14 +195,19 @@ impl Model3dView {
         self.parts.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The meshes drawn now, each with the opacity its part is shown at.
-    fn drawn(&self) -> Vec<(&WorldMesh, f64)> {
+    /// The meshes drawn now, each with the opacity its part is shown at (moved where a U3D
+    /// animation has them now).
+    fn drawn(&self) -> Vec<(std::borrow::Cow<'_, WorldMesh>, f64)> {
         let (on, alpha) = self.parts().per_placement(&self.tree, self.placements);
         self.meshes
             .iter()
+            .enumerate()
             .zip(&self.placement_of)
             .filter(|(_, p)| on.get(**p).copied().unwrap_or(true))
-            .map(|(m, p)| (m, alpha.get(*p).copied().unwrap_or(1.0)))
+            .map(|((i, m), p)| {
+                let m = self.u3d.as_ref().map_or(std::borrow::Cow::Borrowed(m), |u| u.mesh_now(i, m));
+                (m, alpha.get(*p).copied().unwrap_or(1.0))
+            })
             .collect()
     }
 
@@ -572,7 +585,9 @@ impl Model3dView {
     /// The triangles for the GPU, built on each call (the app asks once per opened model).
     pub fn mesh(&self) -> Result<Model3dMesh, MobileError> {
         catch_panic("model_3d_mesh", || {
-            let (bytes, vertex_count, opaque_vertex_count) = gpu_mesh(&self.drawn());
+            let drawn = self.drawn();
+            let refs: Vec<(&WorldMesh, f64)> = drawn.iter().map(|(m, a)| (&**m, *a)).collect();
+            let (bytes, vertex_count, opaque_vertex_count) = gpu_mesh(&refs);
             Ok(Model3dMesh { vertices: bytes.into(), vertex_count, opaque_vertex_count })
         })
     }
@@ -720,7 +735,7 @@ impl Model3dView {
                 .drawn()
                 .into_iter()
                 .map(|(m, alpha)| {
-                    let mut m = m.clone();
+                    let mut m = m.into_owned();
                     if alpha < 1.0 {
                         let fade = |c: [u8; 4]| [c[0], c[1], c[2], faded(c[3], alpha)];
                         m.colour = Some(fade(m.colour.unwrap_or_else(default_colour)));

@@ -79,3 +79,56 @@ fn a_damaged_u3d_model_is_refused_with_a_message() {
     let Err(MobileError::Command(message)) = s.open_model_3d(doc, 0, 0) else { panic!("a cut U3D model opened") };
     assert!(message.contains("U3D"), "{message}");
 }
+
+fn open(data: &[u8]) -> Arc<Model3dView> {
+    let s = MobileSession::new();
+    let doc = s.open(pdf(data), None).unwrap().id;
+    s.open_model_3d(doc, 0, 0).unwrap()
+}
+
+fn corners(bytes: &[u8]) -> Vec<[f32; 3]> {
+    bytes.chunks_exact(28).map(|c| [0, 4, 8].map(|k| f32::from_le_bytes(c[k..k + 4].try_into().unwrap()))).collect()
+}
+
+/// lineset.u3d, pointset_anim.u3d and box_ga.u3d from the same reference samples (#1183).
+const LINESET_U3D: &[u8] = include_bytes!("../../../crates/u3d/tests/fixtures/lineset.u3d");
+const POINTSET_ANIM_U3D: &[u8] = include_bytes!("../../../crates/u3d/tests/fixtures/pointset_anim.u3d");
+const BOX_GA_U3D: &[u8] = include_bytes!("../../../crates/u3d/tests/fixtures/box_ga.u3d");
+
+#[test]
+fn a_u3d_line_set_opens_and_hands_its_lines_to_the_gpu() {
+    // A model of lines only still opens: the lines size the view.
+    let view = open(LINESET_U3D);
+    assert_eq!(view.mesh().unwrap().vertex_count, 0);
+    let wires = view.wires().unwrap();
+    assert_eq!((wires.line_vertex_count, wires.point_vertex_count), (66, 0));
+    assert_eq!(wires.vertices.len(), 66 * 28);
+    assert!(corners(&wires.vertices).iter().all(|p| p.iter().all(|c| c.is_finite())));
+    assert!(view.camera(100, 100).is_ok());
+    assert_eq!(view.animation_seconds(), 0.0);
+    assert!(!view.set_animation_time(1.0));
+}
+
+#[test]
+fn a_u3d_animation_moves_points_and_meshes() {
+    let view = open(POINTSET_ANIM_U3D);
+    let wires = view.wires().unwrap();
+    assert_eq!((wires.line_vertex_count, wires.point_vertex_count), (0, 18));
+    assert!((view.animation_seconds() - 3.6).abs() < 0.01, "{}", view.animation_seconds());
+    let start = corners(&wires.vertices);
+    assert!(view.set_animation_time(0.9));
+    let moved = corners(&view.wires().unwrap().vertices);
+    assert!(start.iter().zip(&moved).any(|(a, b)| (a[0] - b[0]).abs() > 1.0), "the points did not move");
+
+    // box_ga moves the group above its box: the box's triangles go with it, and back.
+    let view = open(BOX_GA_U3D);
+    let rest = corners(&view.mesh().unwrap().vertices);
+    assert!(view.set_animation_time(0.9));
+    let at = corners(&view.mesh().unwrap().vertices);
+    let shift = at.iter().zip(&rest).map(|(a, b)| a[0] - b[0]).sum::<f32>() / rest.len() as f32;
+    assert!(shift > 10.0, "mean x shift {shift}");
+    assert!(view.set_animation_time(0.0));
+    assert_eq!(corners(&view.mesh().unwrap().vertices), rest);
+    // The still box from box.u3d does not move.
+    assert!(!open(BOX_U3D).set_animation_time(1.0));
+}

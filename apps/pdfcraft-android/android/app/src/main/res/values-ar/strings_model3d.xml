@@ -13,4 +13,6 @@
     <string name="model3d_view_iso">الزاوية</string>
     <string name="model3d_parts">الأجزاء</string>
     <string name="model3d_show_all">إظهار الكل</string>
+    <string name="model3d_play">تشغيل</string>
+    <string name="model3d_pause">إيقاف مؤقت</string>
 </resources>

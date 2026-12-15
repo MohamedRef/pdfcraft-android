@@ -1,6 +1,6 @@
 [package]
 name = "pdfcraft-u3d"
-description = "Reader for U3D (ECMA-363) 3D models: scene blocks, materials and CLOD meshes as triangles"
+description = "Reader for U3D (ECMA-363) 3D models: scene blocks, materials, textures, motions, CLOD meshes, line and point sets"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,3 +15,4 @@ thiserror.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

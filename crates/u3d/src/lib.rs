@@ -14,11 +14,18 @@
 
 mod bits;
 mod clod;
+mod motion;
 mod scene;
+mod sets;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_parts;
+mod texture;
 
-pub use scene::{Scene, SceneMesh, read};
+pub use motion::{KeyFrame, Motion};
+pub use scene::{Animation, Scene, SceneMesh, SceneTexture, SceneWire, Step, read};
+pub use texture::{ImageFormat, Texture, TextureImage, channels};
 
 /// The most triangles [`read`] places over every model node.
 pub const MAX_TRIANGLES: usize = 1 << 24;

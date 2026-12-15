@@ -13,4 +13,6 @@
     <string name="model3d_view_iso">Corner</string>
     <string name="model3d_parts">Parts</string>
     <string name="model3d_show_all">Show all</string>
+    <string name="model3d_play">Play</string>
+    <string name="model3d_pause">Pause</string>
 </resources>

@@ -4120,6 +4120,7 @@ name = "pdfcraft-u3d"
 version = "0.23.0"
 dependencies = [
  "flate2",
+ "image",
  "thiserror",
 ]
 

@@ -208,6 +208,8 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
                         }
                     }
                     Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // a U3D model whose parts move gets a play button (#1183)
+                        if (m.animationSeconds() > 0.0) Model3dPlayButton(m) { Model3dCanvasBus.reload() }
                         for ((name, label) in listOf(
                             "home" to R.string.model3d_view_home, "front" to R.string.model3d_view_front, "top" to R.string.model3d_view_top,
                             "right" to R.string.model3d_view_right, "iso" to R.string.model3d_view_iso,
@@ -226,6 +228,10 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
 private fun Pill(content: @Composable () -> Unit) {
     Box(Modifier.background(Color(0xCC202124), RoundedCornerShape(50)).padding(horizontal = 6.dp)) { content() }
 }
+
+/** [Pill], for the viewer's other files. */
+@Composable
+internal fun Model3dPill(content: @Composable () -> Unit) = Pill(content)
 
 /** Asks the canvas on screen to draw again after a change from a button. */
 private object Model3dCanvasBus {
@@ -381,7 +387,7 @@ private fun model3dSurface(context: Context, model: Model3dView, background: Col
     }
 
 /** Draws [model]'s triangles lit by a light at the eye, as the engine's CPU renderer lights them. */
-private class Model3dRenderer(private val model: Model3dView, private val background: Color, private val tools: Model3dTools? = null) : GLSurfaceView.Renderer {
+internal class Model3dRenderer(private val model: Model3dView, private val background: Color, private val tools: Model3dTools? = null) : GLSurfaceView.Renderer {
     private val toolsGl = Model3dToolsGl()
     /** Set when parts were shown or hidden: the next frame uploads the triangles again. */
     @Volatile var meshChanged = false
@@ -394,11 +400,13 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
     private val proj = FloatArray(16)
     private val view = FloatArray(16)
     private val mvp = FloatArray(16)
+    private val wires = Model3dWirePainter(model)
 
     override fun onSurfaceCreated(unused: GL10?, config: EGLConfig?) {
         program = link(VERTEX, FRAGMENT)
         buffer = 0
         upload()
+        wires.create()
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glClearColor(background.red, background.green, background.blue, 1f)
     }
@@ -432,6 +440,7 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
         if (meshChanged) {
             meshChanged = false
             upload()
+            wires.upload()
         }
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         val cam = try { model.camera(width.toUInt(), height.toUInt()) } catch (_: Exception) { return }
@@ -474,6 +483,8 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
         GLES20.glDisableVertexAttribArray(pos)
         GLES20.glDisableVertexAttribArray(nor)
         GLES20.glDisableVertexAttribArray(col)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        wires.draw(mvp)
         toolsGl.draw(mvp, tools)
     }
 
