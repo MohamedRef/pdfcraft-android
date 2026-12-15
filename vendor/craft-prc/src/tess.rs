@@ -2,9 +2,10 @@
 //! (172) with its `TESS_Face`s (174), `TESS_3D_Wire` (175), `TESS_Markup` (176) and
 //! `TESS_3D_Compressed` (173) [WD 7.3.7, 7.8].
 //!
-//! `TESS_3D_Compressed` is read field by field to its end [WD 7.8.9.7]. One whose normals are
-//! recalculated is rebuilt into triangles ([`compressed`]); one that stores its normals, or
-//! whose arrays do not fit the traversal, is not.
+//! `TESS_3D_Compressed` is read field by field to its end [WD 7.8.9.7] and rebuilt into
+//! triangles ([`compressed`]), whether its normals are recalculated or stored (stored normals
+//! are read past and worked out again from the triangles; #1174). One whose arrays do not fit
+//! the traversal is not rebuilt.
 //!
 //! The schema runs after the fields of each concrete type read here (201, 172, 173, 174, 175,
 //! 176, 305), not for the abstract levels (`PRCBase`, `TESS`).
@@ -73,8 +74,8 @@ pub enum Tessellation {
     Wire(WireTessellation),
     /// A `TESS_Markup` (PMI drawing), read past but not decoded.
     Markup,
-    /// A `TESS_3D_Compressed` mesh, read past but not rebuilt: it stores its normals, or its
-    /// arrays do not fit the traversal. One that is rebuilt is a [`Tessellation::Mesh`].
+    /// A `TESS_3D_Compressed` mesh, read past but not rebuilt: its arrays do not fit the
+    /// traversal. One that is rebuilt is a [`Tessellation::Mesh`].
     #[non_exhaustive]
     Compressed {
         /// The entity's triangle count.
@@ -344,7 +345,8 @@ impl Ctx<'_, '_> {
     }
 
     /// `TESS_3D_Compressed` (173) after its type code [WD 7.8.9.7]: rebuilt into a mesh when
-    /// its normals are recalculated and its arrays fit, else read past to its end. prc-rs: the
+    /// its arrays fit, else read past to its end. Stored normals are read past (#1174): the
+    /// mesh says its normals are recalculated, and the renderer works them out. prc-rs: the
     /// field order and version gates follow its schema.
     ///
     /// Sizes the WD leaves unstated: the face count is the largest face index + 1,
@@ -353,7 +355,7 @@ impl Ctx<'_, '_> {
     fn tess_3d_compressed(&mut self) -> Result<Tessellation, PrcError> {
         let r = &mut self.r;
         r.bit()?; // is_calculated
-        r.bit()?; // has_faces
+        let has_faces = r.bit()?;
         let tolerance = r.double()?;
         let mut origin = [0.0f64; 3];
         if self.version >= ORIGIN_FROM {
@@ -376,11 +378,8 @@ impl Ctx<'_, '_> {
         if references.len() != flagged {
             return Err(malformed(format!("{} point references for {flagged} flagged points", references.len())));
         }
-        let recalc = self.compressed_normals(t, faces)?;
-        let attributes = self.compressed_attributes(faces)?;
-        if !recalc {
-            return Ok(Tessellation::Compressed { triangles: t });
-        }
+        self.compressed_normals(t, faces)?;
+        let attributes = self.compressed_attributes(faces, has_faces)?;
         let arrays = compressed::Arrays {
             tolerance,
             origin,
@@ -405,15 +404,14 @@ impl Ctx<'_, '_> {
         Ok(Tessellation::Mesh(by_face(m, &face_of, faces, &styles)))
     }
 
-    /// A compressed tessellation's normals, from `must_recalculate_normals` on, read past;
-    /// returns whether they are recalculated.
-    fn compressed_normals(&mut self, triangles: usize, faces: usize) -> Result<bool, PrcError> {
+    /// A compressed tessellation's normals, from `must_recalculate_normals` on, read past.
+    fn compressed_normals(&mut self, triangles: usize, faces: usize) -> Result<(), PrcError> {
         let r = &mut self.r;
         if r.bit()? {
             arrays::bool_array(r, triangles)?; // normal_is_reversed
             r.double()?; // crease_angle
             r.character()?; // normal_recalculation_flags
-            return Ok(true);
+            return Ok(());
         }
         let angle_bits = u32::from(r.character()?);
         if angle_bits > MAX_ANGLE_BITS {
@@ -423,19 +421,24 @@ impl Ctx<'_, '_> {
         arrays::bool_array(r, n)?; // is_binary_normal
         arrays::short_array(r, angle_bits)?; // normal angles
         arrays::bool_array(r, faces)?; // is_face_planar
-        Ok(false)
+        Ok(())
     }
 
     /// A compressed tessellation's colours, line attributes, texture and behaviours, through
     /// its added schema fields; returns what its faces' styles are made from.
-    fn compressed_attributes(&mut self, faces: usize) -> Result<FaceAttributes, PrcError> {
+    ///
+    /// `is_point_color_on_face` and `is_multiple_line_attribute_on_face` hold one entry per
+    /// face when `has_faces` is set and a single entry when it is clear (#1175; pdf-issues
+    /// #833: Acrobat reads such files, among them prc-db's Castle of Bouvignes).
+    fn compressed_attributes(&mut self, faces: usize, has_faces: bool) -> Result<FaceAttributes, PrcError> {
+        let per_face = if has_faces { faces } else { 1 };
         let r = &mut self.r;
         if r.bit()? {
-            arrays::bool_array(r, faces)?; // is_point_color_on_face
+            arrays::bool_array(r, per_face)?; // is_point_color_on_face
             arrays::character_array(r, 8, None, false)?; // point_color_array
         }
         // is_multiple_line_attribute_on_face
-        let multi = if r.bit()? { arrays::bool_array(r, faces)? } else { Vec::new() };
+        let multi = if r.bit()? { arrays::bool_array(r, per_face)? } else { Vec::new() };
         let line_attributes = arrays::short_array(r, 16)?;
         if !r.bit()? {
             self.compressed_texture_parameter()?;

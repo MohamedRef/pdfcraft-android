@@ -359,6 +359,10 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
     @Volatile var meshChanged = false
     private var program = 0
     private var buffer = 0
+    /** The model's wires (#1176): their own unlit program and buffer, drawn as `GL_LINES`. */
+    private var lineProgram = 0
+    private var lineBuffer = 0
+    private var lineCorners = 0
     private var corners = 0
     private var opaqueCorners = 0
     private var width = 1
@@ -369,7 +373,9 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
 
     override fun onSurfaceCreated(unused: GL10?, config: EGLConfig?) {
         program = link(VERTEX, FRAGMENT)
+        lineProgram = link(LINE_VERTEX, LINE_FRAGMENT)
         buffer = 0
+        lineBuffer = 0
         upload()
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glClearColor(background.red, background.green, background.blue, 1f)
@@ -391,7 +397,46 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
         GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, bytes.size, direct, GLES20.GL_STATIC_DRAW)
         corners = mesh.vertexCount.toInt()
         opaqueCorners = mesh.opaqueVertexCount.toInt()
-        Diag.event(DiagArea.Model3d, "model_3d_uploaded", "corners" to corners, "bytes" to bytes.size, "ms" to (System.nanoTime() - started) / 1_000_000)
+        val lines = try { model.wireLines() } catch (_: Exception) { null }
+        lineCorners = 0
+        if (lines != null && lines.vertexCount > 0u) {
+            val lb = lines.vertices
+            val ld = ByteBuffer.allocateDirect(lb.size).order(ByteOrder.nativeOrder())
+            ld.put(lb).position(0)
+            if (lineBuffer == 0) {
+                val ids = IntArray(1)
+                GLES20.glGenBuffers(1, ids, 0)
+                lineBuffer = ids[0]
+            }
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, lineBuffer)
+            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, lb.size, ld, GLES20.GL_STATIC_DRAW)
+            lineCorners = lines.vertexCount.toInt()
+        }
+        Diag.event(
+            DiagArea.Model3d, "model_3d_uploaded",
+            "corners" to corners, "line_corners" to lineCorners, "bytes" to bytes.size, "ms" to (System.nanoTime() - started) / 1_000_000,
+        )
+    }
+
+    /** The wires over the surfaces, in their own colours, unlit. */
+    private fun drawLines() {
+        if (lineCorners <= 0 || lineBuffer == 0) return
+        GLES20.glUseProgram(lineProgram)
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(lineProgram, "uMvp"), 1, false, mvp, 0)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, lineBuffer)
+        val pos = GLES20.glGetAttribLocation(lineProgram, "aPos")
+        val col = GLES20.glGetAttribLocation(lineProgram, "aColor")
+        GLES20.glEnableVertexAttribArray(pos)
+        GLES20.glEnableVertexAttribArray(col)
+        GLES20.glVertexAttribPointer(pos, 3, GLES20.GL_FLOAT, false, STRIDE, 0)
+        GLES20.glVertexAttribPointer(col, 4, GLES20.GL_UNSIGNED_BYTE, true, STRIDE, 24)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glLineWidth(2f)
+        GLES20.glDrawArrays(GLES20.GL_LINES, 0, lineCorners)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glUseProgram(program)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer)
     }
 
     override fun onSurfaceChanged(unused: GL10?, w: Int, h: Int) {
@@ -435,6 +480,12 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
         GLES20.glDepthMask(true)
         GLES20.glDisable(GLES20.GL_BLEND)
         if (opaqueCorners > 0) GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, opaqueCorners)
+        if (lineCorners > 0) {
+            drawLines()
+            GLES20.glVertexAttribPointer(pos, 3, GLES20.GL_FLOAT, false, STRIDE, 0)
+            GLES20.glVertexAttribPointer(nor, 3, GLES20.GL_FLOAT, false, STRIDE, 12)
+            GLES20.glVertexAttribPointer(col, 4, GLES20.GL_UNSIGNED_BYTE, true, STRIDE, 24)
+        }
         if (corners > opaqueCorners) {
             GLES20.glEnable(GLES20.GL_BLEND)
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
@@ -470,6 +521,25 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
                 vNormal = aNormal;
                 vColor = aColor;
                 gl_Position = uMvp * vec4(aPos, 1.0);
+            }
+        """
+
+        const val LINE_VERTEX = """
+            uniform mat4 uMvp;
+            attribute vec3 aPos;
+            attribute vec4 aColor;
+            varying vec4 vColor;
+            void main() {
+                vColor = aColor;
+                gl_Position = uMvp * vec4(aPos, 1.0);
+            }
+        """
+
+        const val LINE_FRAGMENT = """
+            precision mediump float;
+            varying vec4 vColor;
+            void main() {
+                gl_FragColor = vColor;
             }
         """
 

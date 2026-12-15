@@ -1,5 +1,6 @@
-//! Triangle reconstruction for a `TESS_3D_Compressed` (173) whose normals are recalculated
-//! [WD 7.8.9, 7.8.9.2, 7.8.9.7].
+//! Triangle reconstruction for a `TESS_3D_Compressed` (173) [WD 7.8.9, 7.8.9.2, 7.8.9.7],
+//! whether its normals are recalculated or stored (#1174: stored normals are not used to orient
+//! the walk; the fold rule and the component retry below find the same triangles).
 //!
 //! The WD names the arrays but not the traversal that wrote them; the rules below are the ones
 //! the arrays fit when every slot, reference and point is consumed exactly. They are inferred
