@@ -3,7 +3,7 @@
 
 use super::lookup::{annots, page_ref};
 use super::threed::MAX_MODEL_BYTES;
-use super::{AnnotError, Dict, Document, Object};
+use super::{AnnotError, Dict, Document, Object, PdfString};
 
 /// The format of a 3D stream, from its `/Subtype`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +61,119 @@ pub fn model_3d(doc: &Document, page: usize, index: usize) -> Result<Model3d, An
         .decoded_within(MAX_MODEL_BYTES)
         .map_err(|e| AnnotError::Invalid(format!("{}'s 3D stream could not be decoded: {e}", at())))?;
     Ok(Model3d { kind, data })
+}
+
+/// Android adaptation (#1161): where a 3D annotation sits and the view it opens on, so a viewer
+/// can draw the model over its box from the angle the file's author chose.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Model3dScene {
+    /// The annotation's `/Rect`, in the page's user space, normalised (`x0 < x1`, `y0 < y1`).
+    pub rect: [f64; 4],
+    /// The view it opens on, when the file names one this reader understands.
+    pub view: Option<View3d>,
+}
+
+/// A 3D view dictionary (ISO 32000-2 §13.6.4, Table 315) whose camera is given as a matrix
+/// (`/MS /M`). Views positioned by a U3D path (`/MS /U3D`) are not read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct View3d {
+    /// `/XN`, the view's name, when it has one.
+    pub name: Option<String>,
+    /// `/C2W`: the camera's axes x, y, z and position in world space, twelve numbers, column by
+    /// column. The camera looks along its z axis.
+    pub c2w: [f64; 12],
+    /// `/CO`: how far along its z axis the camera's centre of orbit lies.
+    pub orbit_distance: Option<f64>,
+    /// The projection (`/P`): `Some(fov)` in degrees for perspective, `None` for orthographic or
+    /// when the view gives none.
+    pub fov: Option<f64>,
+    /// `/P /O`: an orthographic projection.
+    pub orthographic: bool,
+    /// `/BG /C`: the background colour, RGB 0..1.
+    pub background: Option<[f64; 3]>,
+}
+
+/// Where the 3D annotation at `/Annots` position `index` on 0-based `page` sits, and the view it
+/// opens on: the annotation's `/3DV` (a view, an index or name in the stream's `/VA`, or `/F`,
+/// `/L`, `/D`), else the stream's `/DV`, else the first of `/VA`.
+///
+/// # Errors
+/// As [`model_3d`] for a missing or non-3D annotation.
+pub fn model_3d_scene(doc: &Document, page: usize, index: usize) -> Result<Model3dScene, AnnotError> {
+    let list = annots(doc, page_ref(doc, page)?);
+    let entry = list.get(index).ok_or(AnnotError::NoSuchAnnotation { page, index })?;
+    let annot = doc.dict(entry).ok_or(AnnotError::NoSuchAnnotation { page, index })?;
+    if annot.name(b"Subtype") != Some(b"3D") {
+        return Err(AnnotError::Invalid(format!("annotation {} on page {} is not a 3D annotation", index.saturating_add(1), page.saturating_add(1))));
+    }
+    let numbers = |o: Option<&Object>| -> Vec<f64> {
+        o.map(|o| doc.resolve(o))
+            .and_then(|a| a.as_array().map(|a| a.iter().filter_map(|x| doc.resolve(x).as_f64()).filter(|x| x.is_finite()).collect()))
+            .unwrap_or_default()
+    };
+    let r = numbers(annot.get(b"Rect"));
+    let rect = match r.as_slice() {
+        [a, b, c, d] => [a.min(*c), b.min(*d), a.max(*c), b.max(*d)],
+        _ => [0.0; 4],
+    };
+    let stream = stream_of(doc, &annot);
+    let stream_dict = stream.as_ref().and_then(|s| match s.as_ref() {
+        Object::Stream(s) => Some(s.dict.clone()),
+        _ => None,
+    });
+    let views: Vec<std::sync::Arc<Object>> = stream_dict
+        .as_ref()
+        .and_then(|d| d.get(b"VA"))
+        .map(|v| doc.resolve(v))
+        .and_then(|a| a.as_array().map(|a| a.iter().map(|x| doc.resolve(x)).collect()))
+        .unwrap_or_default();
+    let pick = |o: &Object| -> Option<std::sync::Arc<Object>> {
+        let o = doc.resolve(o);
+        match o.as_ref() {
+            Object::Dict(_) => Some(o.clone()),
+            Object::Int(i) => usize::try_from(*i).ok().and_then(|i| views.get(i).cloned()),
+            Object::Name(n) => match n.as_slice() {
+                b"F" => views.first().cloned(),
+                b"L" => views.last().cloned(),
+                _ => None,
+            },
+            Object::String(name) => views
+                .iter()
+                .find(|v| {
+                    v.as_dict().and_then(|d| d.get(b"XN")).map(|x| doc.resolve(x)).and_then(|x| x.as_string().map(|s| s.bytes.clone())).as_deref()
+                        == Some(name.bytes.as_slice())
+                })
+                .cloned(),
+            _ => None,
+        }
+    };
+    let default_view = || stream_dict.as_ref().and_then(|d| d.get(b"DV")).and_then(&pick).or_else(|| views.first().cloned());
+    let chosen = match annot.get(b"3DV") {
+        Some(o) if matches!(doc.resolve(o).as_ref(), Object::Name(n) if n.as_slice() == b"D") => default_view(),
+        Some(o) => pick(o).or_else(default_view),
+        None => default_view(),
+    };
+    let view = chosen.and_then(|v| {
+        let d = v.as_dict()?;
+        if d.name(b"MS").is_some_and(|ms| ms != b"M") {
+            return None;
+        }
+        let c2w: [f64; 12] = numbers(d.get(b"C2W")).try_into().ok()?;
+        let projection = d.get(b"P").map(|p| doc.resolve(p));
+        let projection = projection.as_ref().and_then(|p| p.as_dict());
+        let orthographic = projection.is_some_and(|p| p.name(b"Subtype") == Some(b"O"));
+        let fov = projection
+            .filter(|_| !orthographic)
+            .and_then(|p| p.get(b"FOV"))
+            .and_then(|f| doc.resolve(f).as_f64())
+            .filter(|f| f.is_finite() && *f > 0.0 && *f < 180.0);
+        let background =
+            d.get(b"BG").map(|b| doc.resolve(b)).and_then(|b| b.as_dict().map(|b| numbers(b.get(b"C")))).and_then(|c| <[f64; 3]>::try_from(c).ok());
+        let name = d.get(b"XN").map(|x| doc.resolve(x)).and_then(|x| x.as_string().map(PdfString::to_text));
+        let orbit_distance = d.get(b"CO").and_then(|c| doc.resolve(c).as_f64()).filter(|c| c.is_finite() && *c > 0.0);
+        Some(View3d { name, c2w, orbit_distance, fov, orthographic, background })
+    });
+    Ok(Model3dScene { rect, view })
 }
 
 /// What an annotation's `/3DD` names: the 3D stream itself, or the `/3D` entry of a 3D reference

@@ -1,0 +1,17 @@
+[package]
+name = "craft-prc"
+description = "PRC 3D model reader and triangle-mesh writer (ISO 14739-1)"
+# PdfCraft patch: use local workspace fields, and read faces end to end when their declared
+# starts run past the index array but the faces fill it exactly (src/tess.rs, #1161).
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+repository = "https://github.com/storytold/craft-libs"
+
+[dependencies]
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+thiserror = "2"
+
+[dev-dependencies]
+proptest = "1"

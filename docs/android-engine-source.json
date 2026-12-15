@@ -35,11 +35,13 @@
     "testkit",
     "xfa",
     "xfdf",
-    "pdf-bytes"
+    "pdf-bytes",
+    "prc-render"
   ],
   "vendors": [
     "craft-pdf",
     "craft-pkcs7",
+    "craft-prc",
     "hayro",
     "hayro-cmap",
     "hayro-interpret",
@@ -53,7 +55,6 @@
   "excluded": [
     "crates/ui-egui",
     "crates/prc",
-    "crates/prc-render",
     "apps/pdfcraft",
     "apps/pdfcraft-cli",
     "xtask"
@@ -63,7 +64,7 @@
     "The shared craft-pdf reader keeps mapped PDF input, watched writes, page-tree skimming and Android repair optimizations.",
     "Retain Android render cancellation, sticky-note palette and decoded-image cache.",
     "Keep the Android camera, bounded XMP metadata, save trace, job cancellation and native tool contracts.",
-    "Keep 3D model creation and rendering out of the Android workspace.",
+    "Show PRC 3D models (#1161): upstream pdfcraft-prc-render as released, and the craft-prc reader vendored with one reading fix; the model_add and model_render tools stay out.",
     "Use Android bundled RTEN OCR assets and preserve local regression coverage.",
     "Use the pinned craft-pkcs7 sources with stable RustCrypto RSA for Android signature verification (#1028)."
   ],
@@ -92,6 +93,13 @@
       "commit": "0a6e42b80bfd586aee6ee1144aa98cf1ea37a844",
       "paths": [
         "vendor/craft-pkcs7"
+      ]
+    },
+    "craft_prc": {
+      "repository": "https://github.com/storytold/craft-libs",
+      "commit": "0a6e42b80bfd586aee6ee1144aa98cf1ea37a844",
+      "paths": [
+        "vendor/craft-prc"
       ]
     }
   }

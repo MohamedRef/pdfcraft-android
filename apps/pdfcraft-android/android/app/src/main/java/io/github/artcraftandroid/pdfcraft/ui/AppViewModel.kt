@@ -1393,7 +1393,14 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) { return }
+            // the page's 3D models come with its links: both are tap targets (#1161)
+            val models = try {
+                eng.command { missing.associateWith { p -> runCatching { models3d(doc.id, p.toUInt()) }.getOrDefault(emptyList()) } }.filterValues { it.isNotEmpty() }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) { emptyMap() }
             if (document !== doc || doc.info.generation != generation) return
+            if (models.isNotEmpty()) doc.models3d = doc.models3d + models
             doc.links = doc.links + result
             doc.linkPagesLoaded.addAll(result.keys)
             kotlinx.coroutines.yield()

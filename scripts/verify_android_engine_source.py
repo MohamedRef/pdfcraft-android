@@ -68,8 +68,8 @@ def main() -> int:
     for crate in crates:
         if f"crates/{crate}" not in members:
             errors.append(f"missing Rust workspace member: {crate}")
-    if members & {"crates/ui-egui", "crates/prc", "crates/prc-render", "apps/pdfcraft"}:
-        errors.append("desktop/PRC-only packages were added to the mobile workspace")
+    if members & {"crates/ui-egui", "crates/prc", "apps/pdfcraft"}:
+        errors.append("desktop-only packages were added to the mobile workspace")
 
     def selected(name: str) -> bool:
         bits = name.split("/")
