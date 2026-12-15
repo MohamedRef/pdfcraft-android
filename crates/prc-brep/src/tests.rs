@@ -5,7 +5,7 @@ use std::f64::consts::{PI, TAU};
 use craft_prc::{BitReader, Schema, TriangleMesh};
 
 use crate::mesh::body_mesh;
-use crate::model::{Body, Context, Curve, Frame, NurbsCurve, Param, Surface, SurfaceKind, Topo, UvParam, cross, length, sub};
+use crate::model::{Body, Context, Curve, Frame, NurbsCurve, P3, Param, Surface, SurfaceKind, Topo, UvParam, cross, length, sub};
 
 // ---- a bit writer for the few values the tests store
 
@@ -505,4 +505,79 @@ fn a_nurbs_curve_evaluates_on_its_points() {
         let p = quarter.point(f64::from(i) / 10.0).unwrap();
         assert!(near(length(p), 1.0, 1e-12), "a rational quarter circle stays on the circle: {p:?}");
     }
+}
+
+
+// ---- faces whose surface is not evaluated, cut from their edges
+
+/// A degree-1 NURBS through `points`.
+fn poly(points: &[P3]) -> Curve {
+    let n = points.len();
+    let mut knots = vec![0.0];
+    knots.extend((0..n).map(|k| k as f64));
+    knots.push((n - 1) as f64);
+    Curve::Nurbs(NurbsCurve { degree: 1, knots, points: points.to_vec(), weights: None })
+}
+
+/// A quarter of the unit circle about z at height `z`, from +x to +y (or back).
+fn quarter(z: f64, back: bool) -> Curve {
+    let mut p: Vec<P3> = (0..=64).map(|k| {
+        let a = PI / 2.0 * f64::from(k) / 64.0;
+        [a.cos(), a.sin(), z]
+    }).collect();
+    if back {
+        p.reverse();
+    }
+    poly(&p)
+}
+
+fn unevaluated() -> Surface {
+    Surface { kind: SurfaceKind::Unsupported(78), frame: Frame::IDENTITY, uv: uv([0.0, 0.0, 1.0, 1.0]) }
+}
+
+/// A fillet strip on a blend surface (not evaluated here) is rebuilt from its four sides: a
+/// quarter cylinder of radius 1, 4 long, its round section kept.
+#[test]
+fn a_blend_fillet_is_rebuilt_from_its_four_sides() {
+    let sides = vec![poly(&[[1.0, 0.0, 0.0], [1.0, 0.0, 4.0]]), quarter(4.0, false), poly(&[[0.0, 1.0, 4.0], [0.0, 1.0, 0.0]]), quarter(0.0, true)];
+    let (ctx, b) = body(vec![unevaluated()], vec![(0, None, vec![sides])]);
+    let m = body_mesh(&ctx, &b, &mut usize::MAX.clone());
+    assert_eq!(m.faces_missing, 0);
+    for &p in &m.mesh.positions {
+        assert!((p[0].hypot(p[1]) - 1.0).abs() < 1e-3, "{p:?}");
+    }
+    assert!((area(&m.mesh) - PI / 2.0 * 4.0).abs() < 0.01 * 2.0 * PI, "{}", area(&m.mesh));
+    // The loop runs counter-clockwise seen from the axis, so the triangles face it.
+    for t in &m.mesh.triangles {
+        let p = t.map(|k| m.mesh.positions[k as usize]);
+        let n = cross(sub(p[1], p[0]), sub(p[2], p[0]));
+        let c = [(p[0][0] + p[1][0] + p[2][0]) / 3.0, (p[0][1] + p[1][1] + p[2][1]) / 3.0];
+        assert!(n[0] * c[0] + n[1] * c[1] < 0.0 || length(n) < 1e-12, "{p:?}");
+    }
+}
+
+/// Any other loop is cut flat across, inside by the even-odd rule: an L of area 3.
+#[test]
+fn an_unevaluated_face_of_other_loops_is_cut_flat() {
+    let l = [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 1.0, 0.0], [1.0, 1.0, 0.0], [1.0, 2.0, 0.0], [0.0, 2.0, 0.0]];
+    let sides = (0..l.len()).map(|k| poly(&[l[k], l[(k + 1) % l.len()]])).collect();
+    let (ctx, b) = body(vec![unevaluated()], vec![(0, None, vec![sides])]);
+    let m = body_mesh(&ctx, &b, &mut usize::MAX.clone());
+    assert_eq!(m.faces_missing, 0);
+    assert!((area(&m.mesh) - 3.0).abs() < 1e-9, "{}", area(&m.mesh));
+    // Counter-clockwise about +z, as the loop runs.
+    for t in &m.mesh.triangles {
+        let p = t.map(|k| m.mesh.positions[k as usize]);
+        assert!(cross(sub(p[1], p[0]), sub(p[2], p[0]))[2] > 0.0);
+    }
+}
+
+/// Sides that do not meet are left out rather than drawn as spikes.
+#[test]
+fn an_unevaluated_face_whose_sides_do_not_meet_stays_missing() {
+    let sides = vec![poly(&[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]), poly(&[[5.0, 5.0, 0.0], [6.0, 5.0, 0.0]]), poly(&[[1.0, 1.0, 0.0], [0.0, 1.0, 0.0]])];
+    let (ctx, b) = body(vec![unevaluated()], vec![(0, None, vec![sides])]);
+    let m = body_mesh(&ctx, &b, &mut usize::MAX.clone());
+    assert_eq!(m.faces_missing, 1);
+    assert!(m.mesh.triangles.is_empty());
 }
