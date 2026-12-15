@@ -164,21 +164,46 @@ impl Placement {
     /// [`Self::colour`] describes, with each face's own style taking part in the inheritance
     /// [WD 7.2.4, 7.8.6]; `None` when no face of `mesh` carries a style or an override, so
     /// every triangle is [`Self::colour`].
+    ///
+    /// Android adaptation: a triangle with its own point colours
+    /// ([`crate::TriangleMesh::triangle_colours`]) is drawn in them unless an override (of its
+    /// face or of the whole item) names its graphics.
     #[must_use]
     pub fn triangle_colours(&self, mesh: &crate::TriangleMesh) -> Option<Vec<Option<Rgba>>> {
-        if mesh.triangle_styles.is_empty() && self.face_overrides.is_empty() {
+        let pointed = mesh.triangle_colours.len() == mesh.triangles.len() && mesh.triangle_colours.iter().any(Option::is_some);
+        if mesh.triangle_styles.is_empty() && self.face_overrides.is_empty() && !pointed {
             return None;
         }
+        let mut looks = self.styled_colours(mesh);
+        if pointed {
+            let faces = overrides::triangle_faces(mesh);
+            for (k, (look, own)) in looks.iter_mut().zip(&mesh.triangle_colours).enumerate() {
+                let Some(c) = own else { continue };
+                if self.face_override(&faces, k).or(self.item_override).is_none() {
+                    let [r, g, b, a] = c.map(|v| f64::from(v) / 255.0);
+                    *look = Some(Rgba { r, g, b, a });
+                }
+            }
+        }
+        Some(looks)
+    }
+
+    /// The graphics override of the face triangle `k` lies in (`faces` from
+    /// `overrides::triangle_faces`), if any.
+    fn face_override(&self, faces: &[u32], k: usize) -> Option<Graphics> {
+        let f = faces.get(k)?;
+        let i = self.face_overrides.binary_search_by_key(f, |(i, _)| *i).ok()?;
+        self.face_overrides.get(i).map(|(_, g)| *g)
+    }
+
+    /// [`Self::triangle_colours`] from styles and overrides alone, one entry per triangle.
+    fn styled_colours(&self, mesh: &crate::TriangleMesh) -> Vec<Option<Rgba>> {
         let faces = overrides::triangle_faces(mesh);
-        let by_face = |k: usize| {
-            let f = faces.get(k)?;
-            let i = self.face_overrides.binary_search_by_key(f, |(i, _)| *i).ok()?;
-            self.face_overrides.get(i).map(|(_, g)| *g)
-        };
+        let by_face = |k: usize| self.face_override(&faces, k);
         let colour = |won| paint_of(&self.palettes, won).map(|p| p.rgba);
         if mesh.triangle_styles.is_empty() {
             let whole = self.item_override.unwrap_or_else(|| resolve_style(&self.chain));
-            return Some((0..mesh.triangles.len()).map(|k| colour(by_face(k).unwrap_or(whole))).collect());
+            return (0..mesh.triangles.len()).map(|k| colour(by_face(k).unwrap_or(whole))).collect();
         }
         let mut chain = self.chain.clone();
         chain.push(Graphics::default());
@@ -191,7 +216,7 @@ impl Placement {
             }
             colour(resolve_style(&chain))
         });
-        Some(looks.collect())
+        looks.collect()
     }
 }
 

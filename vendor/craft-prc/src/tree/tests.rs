@@ -623,6 +623,24 @@ fn a_topology_reference_colours_its_faces() {
     assert_eq!(f.placements().unwrap()[0].triangle_colours(&mesh(&f, 0)), None);
 }
 
+/// A mesh's own point colours (Android adaptation) colour its triangles where no override
+/// names their graphics: a face override still wins.
+#[test]
+fn point_colours_yield_to_a_face_override() {
+    let blue = Rgba { r: 0., g: 0., b: 1., a: 1. };
+    let occs = [Occ { part: 1, refs: vec![ref_faces((4, 9), &[1], (S_GREEN, SHOW))], ..Occ::default() }];
+    let f = single(&[part(None, PLAIN, 1, |w| brep_item(w, 7, (S_RED, SHOW), (4, 9)))], &occs);
+    let mut m = mesh(&f, 0);
+    m.triangle_colours = vec![Some([0, 0, 255, 255]); m.triangles.len()];
+    assert_eq!(f.placements().unwrap()[0].triangle_colours(&m), Some(vec![Some(blue), Some(GREEN)]));
+
+    // No override: every triangle with colours keeps its own, the rest the item's.
+    let f = single(&[part(None, PLAIN, 1, |w| brep_item(w, 7, (S_RED, SHOW), (4, 9)))], &[Occ { part: 1, ..Occ::default() }]);
+    let mut m = mesh(&f, 0);
+    m.triangle_colours = vec![Some([0, 0, 255, 255]), None];
+    assert_eq!(f.placements().unwrap()[0].triangle_colours(&m), Some(vec![Some(blue), Some(RED)]));
+}
+
 #[test]
 fn a_brep_model_without_tessellation_is_placed_only_on_request() {
     // PdfCraft patch (#1178).
