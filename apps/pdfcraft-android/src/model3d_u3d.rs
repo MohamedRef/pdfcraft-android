@@ -10,8 +10,9 @@ use std::sync::{Mutex, PoisonError};
 
 use craft_prc::TriangleMesh;
 use pdfcraft_prc_render::{Bounds, WorldMesh};
-use pdfcraft_u3d::{Animation, Scene, SceneMesh, SceneWire};
+use pdfcraft_u3d::{Animation, ImageFormat, Scene, SceneMesh, SceneWire, Texture, channels};
 
+use super::finish::Finishes;
 use super::{Assembled, Model3dView, PartNode, default_colour};
 use crate::{MobileError, catch_panic};
 
@@ -26,16 +27,24 @@ pub(super) struct U3dExtras {
     duration: f64,
 }
 
-/// The meshes of a U3D file in world coordinates, each with the node it places, and what the
-/// scene adds to them.
-pub(super) fn read(data: &[u8]) -> Result<(Vec<(String, WorldMesh)>, U3dExtras), pdfcraft_u3d::U3dError> {
+/// The meshes of a U3D file in world coordinates, each with the node it places, the pictures
+/// over them, and what the scene adds to them.
+pub(super) fn read(data: &[u8]) -> Result<(Vec<(String, WorldMesh)>, Finishes, U3dExtras), pdfcraft_u3d::U3dError> {
     let mut scene: Scene = pdfcraft_u3d::read(data)?;
     let meshes = std::mem::take(&mut scene.meshes);
+    let textured = meshes
+        .iter()
+        .map(|m| {
+            let t = m.texture.as_ref().filter(|_| !m.triangle_tex.is_empty())?;
+            Some((scene.textures.iter().position(|x| x.name == t.name)?, [t.repeat_u, t.repeat_v]))
+        })
+        .collect();
+    let finishes = Finishes::of_pictures(textured, scene.textures.iter().map(picture).collect());
     let animations: Vec<Option<Animation>> = meshes.iter().map(|m| m.animation.clone()).collect();
     let named = meshes.into_iter().map(|m| (m.node.clone(), world_mesh(m))).collect();
     let duration =
         animations.iter().flatten().chain(scene.wires.iter().filter_map(|w| w.animation.as_ref())).map(Animation::duration).fold(0.0, f64::max);
-    Ok((named, U3dExtras { animations, wires: scene.wires, seconds: Mutex::new(0.0), duration }))
+    Ok((named, finishes, U3dExtras { animations, wires: scene.wires, seconds: Mutex::new(0.0), duration }))
 }
 
 /// The parts list of a U3D model: one part per node, holding each placement of it.
@@ -59,7 +68,58 @@ fn world_mesh(m: SceneMesh) -> WorldMesh {
     mesh.triangles = m.triangles;
     mesh.normals = m.normals;
     mesh.triangle_normals = m.triangle_normals;
+    if let Some(t) = m.texture.as_ref().filter(|_| m.triangle_tex.len() == mesh.triangles.len()) {
+        // the shader's coordinate transform applies to (u, v, 0, 1)
+        let a = &t.transform;
+        mesh.uvs = m.tex_coords.iter().map(|&[u, v]| [a[0] * u + a[4] * v + a[12], a[1] * u + a[5] * v + a[13]]).collect();
+        mesh.triangle_uvs = vec![m.triangle_tex.into_iter().map(Some).collect()];
+    }
     WorldMesh { mesh, colour: m.colour, triangle_colours: m.triangle_colours }
+}
+
+/// A texture as one straight RGBA picture, its images' channels laid together; `None` when
+/// none of its images can be read (external files, TIFF).
+fn picture(t: &Texture) -> Option<image::RgbaImage> {
+    let mut out: Option<image::RgbaImage> = None;
+    for i in &t.images {
+        if i.data.is_empty() || !matches!(i.format, ImageFormat::Jpeg24 | ImageFormat::Png | ImageFormat::Jpeg8) {
+            continue;
+        }
+        let Ok(decoded) = image::load_from_memory(&i.data) else {
+            log::warn!("model_3d_u3d_texture_unread name={} bytes={}", t.name, i.data.len());
+            continue;
+        };
+        let has_alpha = decoded.color().has_alpha();
+        let mut img = decoded.to_rgba8();
+        let base = out.get_or_insert_with(|| image::RgbaImage::from_pixel(img.width(), img.height(), image::Rgba([255; 4])));
+        if img.dimensions() != base.dimensions() {
+            img = image::imageops::resize(&img, base.width(), base.height(), image::imageops::FilterType::Triangle);
+        }
+        // no channel flags: the image is the whole picture
+        let flags = if i.channels == 0 { channels::RED | channels::GREEN | channels::BLUE | channels::ALPHA } else { i.channels };
+        for (to, from) in base.pixels_mut().zip(img.pixels()) {
+            let [r, _, _, a] = from.0;
+            if flags & channels::LUMINANCE != 0 {
+                to.0[..3].copy_from_slice(&[r; 3]);
+            }
+            for (k, flag) in [channels::RED, channels::GREEN, channels::BLUE].into_iter().enumerate() {
+                if flags & flag != 0 {
+                    to.0[k] = from.0[k];
+                }
+            }
+            if flags & channels::ALPHA != 0 {
+                // a separate alpha image is usually grey
+                to.0[3] = if has_alpha {
+                    a
+                } else if flags == channels::ALPHA {
+                    r
+                } else {
+                    255
+                };
+            }
+        }
+    }
+    out
 }
 
 /// `p` moved by the column-major `m`.
