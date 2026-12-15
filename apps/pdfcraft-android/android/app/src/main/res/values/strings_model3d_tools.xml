@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 3D viewer tools (#1165): cross sections, measuring, spinning. -->
+<resources>
+    <string name="model3d_tool_section">Cut</string>
+    <string name="model3d_tool_measure">Measure</string>
+    <string name="model3d_tool_spin">Spin</string>
+    <string name="model3d_section_x">X axis</string>
+    <string name="model3d_section_y">Y axis</string>
+    <string name="model3d_section_z">Z axis</string>
+    <string name="model3d_section_view">Facing me</string>
+    <string name="model3d_section_flip">Other side</string>
+    <string name="model3d_section_off">No cut</string>
+    <string name="model3d_measure_distance">Distance</string>
+    <string name="model3d_measure_edge">Edge length</string>
+    <string name="model3d_measure_radius">Radius</string>
+    <string name="model3d_measure_clear">Clear</string>
+    <string name="model3d_measure_first">Tap the first point</string>
+    <string name="model3d_measure_second">Tap the second point</string>
+    <string name="model3d_measure_tap_edge">Tap near an edge</string>
+    <string name="model3d_measure_missed">Nothing of the model there</string>
+    <string name="model3d_measure_no_edge">No edge found there</string>
+    <string name="model3d_measure_not_round">That edge isn\'t round</string>
+</resources>

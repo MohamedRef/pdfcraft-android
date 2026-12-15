@@ -61,6 +61,7 @@ import java.nio.ByteOrder
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.hypot
+import kotlinx.coroutines.launch
 
 /** A 3D model the viewer was asked to open (#1161): which annotation of which page. */
 data class Model3dOpen(val page: Int, val spot: Model3dSpot)
@@ -144,6 +145,16 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
         }
     }
     DisposableEffect(open) { onDispose { model?.close() } }
+    // cross sections, measuring and spinning (#1165)
+    val tools = remember(model) { model?.let { Model3dTools(it) } }
+    LaunchedEffect(tools) {
+        val t = tools ?: return@LaunchedEffect
+        val eng = vm.engine ?: return@LaunchedEffect
+        val look = try { eng.command { model3dFileLook(doc.id, open.page.toUInt(), open.spot.index) } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } ?: return@LaunchedEffect
+        t.animation = look.animation
+        Diag.event(DiagArea.Model3d, "model_3d_file_look", "sections" to look.sections.size, "animation" to (look.animation?.kind ?: "absent"))
+        look.sections.firstOrNull()?.let { fs -> t.model.fitFileSection(fs)?.let { t.setSection(it); Model3dCanvasBus.redraw() } }
+    }
     // the parts list (#1163) and the file's saved views, read once the model is open
     var parts by remember(open) { mutableStateOf<List<Model3dNode>>(emptyList()) }
     var savedViews by remember(open) { mutableStateOf<List<String>>(emptyList()) }
@@ -162,7 +173,8 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
         val bg = model?.info()?.background?.takeIf { it.size == 3 }?.let { Color(it[0], it[1], it[2]) } ?: Color.White
         Box(Modifier.fillMaxSize().background(bg)) {
             val m = model
-            if (m != null) Model3dCanvas(m, bg)
+            if (m != null) Model3dCanvas(m, bg, tools)
+            if (tools != null) Model3dMeasureLabels(tools) { Model3dCanvasBus.size() }
             Column(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Pill { Text(stringResource(R.string.model3d_title), color = Color.White) }
@@ -206,6 +218,9 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
                             "right" to R.string.model3d_view_right, "iso" to R.string.model3d_view_iso,
                         )) Pill { TextButton(onClick = { if (m.showView(name)) partsChanged(m) else Model3dCanvasBus.redraw() }) { Text(stringResource(label), color = Color.White) } }
                     }
+                    if (tools != null) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) {
+                        Model3dToolBar(tools, { Model3dCanvasBus.size() }) { Model3dCanvasBus.redraw() }
+                    }
                 }
             }
         }
@@ -221,7 +236,12 @@ private fun Pill(content: @Composable () -> Unit) {
 private object Model3dCanvasBus {
     var view: GLSurfaceView? = null
     var renderer: Model3dRenderer? = null
-    fun redraw() { view?.requestRender() }
+    var tools: Model3dTools? = null
+    fun redraw() {
+        tools?.let { it.frame++ }
+        view?.requestRender()
+    }
+    fun size(): Pair<Int, Int> = Pair(view?.width?.coerceAtLeast(1) ?: 1, view?.height?.coerceAtLeast(1) ?: 1)
     /** The parts shown changed: build the triangles again and draw. */
     fun reload() { renderer?.meshChanged = true; view?.requestRender() }
 }
@@ -278,24 +298,34 @@ private fun Model3dParts(parts: List<Model3dNode>, modifier: Modifier, onShown: 
 }
 
 @Composable
-private fun Model3dCanvas(model: Model3dView, background: Color) {
+private fun Model3dCanvas(model: Model3dView, background: Color, tools: Model3dTools?) {
     val gl = remember(model) { mutableStateOf<GLSurfaceView?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     AndroidView(
-        modifier = Modifier.fillMaxSize().pointerInput(model) { orbitGestures(model) { gl.value?.requestRender() } },
-        factory = { context -> model3dSurface(context, model, background).also { gl.value = it; Model3dCanvasBus.view = it } },
+        modifier = Modifier.fillMaxSize().pointerInput(model, tools) {
+            orbitGestures(model, onTap = { at ->
+                // a tap measures while the Measure tool is on (#1165)
+                if (tools?.tool == Model3dTool.Measure) {
+                    scope.launch { tools.measureTap(at.x, at.y, size.width, size.height); Model3dCanvasBus.redraw() }
+                    true
+                } else false
+            }) { Model3dCanvasBus.redraw() }
+        },
+        factory = { context -> model3dSurface(context, model, background, tools).also { gl.value = it; Model3dCanvasBus.view = it; Model3dCanvasBus.tools = tools } },
     )
     DisposableEffect(model) {
         onDispose {
             if (Model3dCanvasBus.view === gl.value) {
                 Model3dCanvasBus.view = null
                 Model3dCanvasBus.renderer = null
+                Model3dCanvasBus.tools = null
             }
         }
     }
 }
 
 /** One finger turns, two or more pan by their centre and zoom by their spread, a double tap goes home. */
-private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGestures(model: Model3dView, redraw: () -> Unit) {
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGestures(model: Model3dView, onTap: (Offset) -> Boolean = { false }, redraw: () -> Unit) {
     var lastTapUp = 0L
     awaitEachGesture {
         val first = awaitFirstDown(requireUnconsumed = false)
@@ -334,7 +364,9 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGes
             prevCount = pressed.size
             event.changes.forEach { it.consume() }
         }
-        if (!moved) {
+        if (!moved && onTap(first.position)) {
+            lastTapUp = 0L
+        } else if (!moved) {
             val now = System.currentTimeMillis()
             if (now - lastTapUp < viewConfiguration.doubleTapTimeoutMillis && downAt > 0) {
                 if (model.showView("home")) Model3dCanvasBus.reload() else redraw()
@@ -344,17 +376,18 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGes
     }
 }
 
-private fun model3dSurface(context: Context, model: Model3dView, background: Color): GLSurfaceView =
+private fun model3dSurface(context: Context, model: Model3dView, background: Color, tools: Model3dTools? = null): GLSurfaceView =
     GLSurfaceView(context).apply {
         setEGLContextClientVersion(2)
         setEGLConfigChooser(8, 8, 8, 8, 24, 0)
         preserveEGLContextOnPause = true
-        setRenderer(Model3dRenderer(model, background).also { Model3dCanvasBus.renderer = it })
+        setRenderer(Model3dRenderer(model, background, tools).also { Model3dCanvasBus.renderer = it })
         renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
     }
 
 /** Draws [model]'s triangles lit by a light at the eye, as the engine's CPU renderer lights them. */
-private class Model3dRenderer(private val model: Model3dView, private val background: Color) : GLSurfaceView.Renderer {
+private class Model3dRenderer(private val model: Model3dView, private val background: Color, private val tools: Model3dTools? = null) : GLSurfaceView.Renderer {
+    private val toolsGl = Model3dToolsGl()
     /** Set when parts were shown or hidden: the next frame uploads the triangles again. */
     @Volatile var meshChanged = false
     private var program = 0
@@ -422,6 +455,7 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
         val dir = floatArrayOf(cam.target[0] - cam.eye[0], cam.target[1] - cam.eye[1], cam.target[2] - cam.eye[2])
         GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uDir"), dir[0], dir[1], dir[2])
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uOrtho"), if (cam.orthoHeight > 0f) 1f else 0f)
+        toolsGl.clipUniforms(program, tools)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer)
         val pos = GLES20.glGetAttribLocation(program, "aPos")
         val nor = GLES20.glGetAttribLocation(program, "aNormal")
@@ -442,6 +476,10 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
             GLES20.glDrawArrays(GLES20.GL_TRIANGLES, opaqueCorners, corners - opaqueCorners)
             GLES20.glDepthMask(true)
         }
+        GLES20.glDisableVertexAttribArray(pos)
+        GLES20.glDisableVertexAttribArray(nor)
+        GLES20.glDisableVertexAttribArray(col)
+        toolsGl.draw(mvp, tools)
     }
 
     private fun link(vs: String, fs: String): Int {
@@ -483,10 +521,14 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
             uniform vec3 uEye;
             uniform vec3 uDir;
             uniform float uOrtho;
+            uniform vec4 uClip;
+            uniform float uClipOn;
             varying vec3 vPos;
             varying vec3 vNormal;
             varying vec4 vColor;
             void main() {
+                // a cross section (#1165) drops what lies past its plane
+                if (uClipOn > 0.5 && dot(uClip.xyz, vPos) > uClip.w) discard;
                 vec3 toEye = uOrtho > 0.5 ? -uDir : uEye - vPos;
                 float l = 0.3 + 0.7 * min(abs(dot(normalize(vNormal), normalize(toEye))), 1.0);
                 gl_FragColor = vec4(vColor.rgb * l, vColor.a);
