@@ -71,6 +71,21 @@ pub struct Model3dScene {
     pub rect: [f64; 4],
     /// The view it opens on, when the file names one this reader understands.
     pub view: Option<View3d>,
+    /// The views the 3D stream lists (`/VA`) that this reader understands, in order: a viewer's
+    /// list of saved views.
+    pub views: Vec<View3d>,
+}
+
+/// One entry of a view's node list (`/NA`, ISO 32000-2 Table 320): how that view shows the
+/// model part named `/N`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Node3d {
+    /// `/N`, the part's name as the 3D data names it.
+    pub name: String,
+    /// `/V`: whether it is shown; `None` when the view doesn't say.
+    pub visible: Option<bool>,
+    /// `/O`: its opacity, 0..1; `None` when the view doesn't say.
+    pub opacity: Option<f64>,
 }
 
 /// A 3D view dictionary (ISO 32000-2 §13.6.4, Table 315) whose camera is given as a matrix
@@ -91,6 +106,8 @@ pub struct View3d {
     pub orthographic: bool,
     /// `/BG /C`: the background colour, RGB 0..1.
     pub background: Option<[f64; 3]>,
+    /// `/NA`: how the view shows each part it names.
+    pub nodes: Vec<Node3d>,
 }
 
 /// Where the 3D annotation at `/Annots` position `index` on 0-based `page` sits, and the view it
@@ -153,8 +170,9 @@ pub fn model_3d_scene(doc: &Document, page: usize, index: usize) -> Result<Model
         Some(o) => pick(o).or_else(default_view),
         None => default_view(),
     };
-    let view = chosen.and_then(|v| read_view(doc, &v));
-    Ok(Model3dScene { rect, view })
+    let view = chosen.as_ref().and_then(|v| read_view(doc, v));
+    let views = views.iter().filter_map(|v| read_view(doc, v)).collect();
+    Ok(Model3dScene { rect, view, views })
 }
 
 /// A 3D view dictionary read as a [`View3d`], when its camera is given as a matrix.
@@ -181,7 +199,28 @@ fn read_view(doc: &Document, v: &Object) -> Option<View3d> {
         d.get(b"BG").map(|b| doc.resolve(b)).and_then(|b| b.as_dict().map(|b| numbers(b.get(b"C")))).and_then(|c| <[f64; 3]>::try_from(c).ok());
     let name = d.get(b"XN").map(|x| doc.resolve(x)).and_then(|x| x.as_string().map(PdfString::to_text));
     let orbit_distance = d.get(b"CO").and_then(|c| doc.resolve(c).as_f64()).filter(|c| c.is_finite() && *c > 0.0);
-    Some(View3d { name, c2w, orbit_distance, fov, orthographic, background })
+    let nodes = d
+        .get(b"NA")
+        .map(|a| doc.resolve(a))
+        .and_then(|a| {
+            a.as_array().map(|list| {
+                list.iter()
+                    .filter_map(|n| {
+                        let n = doc.resolve(n);
+                        let n = n.as_dict()?;
+                        let name = n.get(b"N").map(|x| doc.resolve(x)).and_then(|x| x.as_string().map(PdfString::to_text))?;
+                        let visible = n.get(b"V").and_then(|v| match doc.resolve(v).as_ref() {
+                            Object::Bool(b) => Some(*b),
+                            _ => None,
+                        });
+                        let opacity = n.get(b"O").and_then(|o| doc.resolve(o).as_f64()).filter(|o| o.is_finite()).map(|o| o.clamp(0.0, 1.0));
+                        Some(Node3d { name, visible, opacity })
+                    })
+                    .collect::<Vec<_>>()
+            })
+        })
+        .unwrap_or_default();
+    Some(View3d { name, c2w, orbit_distance, fov, orthographic, background, nodes })
 }
 
 /// What an annotation's `/3DD` names: the 3D stream itself, or the `/3D` entry of a 3D reference

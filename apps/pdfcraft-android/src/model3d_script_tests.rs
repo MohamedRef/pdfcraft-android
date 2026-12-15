@@ -61,3 +61,14 @@ fn a_broken_script_keeps_the_file_view_and_says_why() {
     assert!(!s.camera && s.error.is_some(), "{s:?}");
     assert!(close(&model.camera(300, 300).unwrap().eye, &[0.0, 0.0, 5.0]));
 }
+
+#[test]
+fn the_parts_a_script_hides_or_fades_are_applied_like_a_views() {
+    let tree = super::tests::building();
+    let change = |name: &str, visible, opacity| NodeChange3d { name: name.into(), visible, opacity, render_mode: "default".into() };
+    let mut parts = Parts::new(&tree);
+    parts.apply(&tree, &NodeIds::default(), &script_parts(&[change("Wall", false, 1.0), change("Oak", true, 0.25)]));
+    let (on, alpha) = parts.per_placement(&tree, 4);
+    assert_eq!(on, [true, true, false, true]);
+    assert_eq!(alpha, [0.25, 0.25, 1.0, 0.25]);
+}

@@ -155,6 +155,107 @@ fn an_annotation_that_is_not_3d_is_refused() {
 /// A real 3D PDF named by `PDFCRAFT_3D_SAMPLE` (not in the repository): it opens on its file view,
 /// draws, and the timings are printed. `cargo test -p pdfcraft-android --release --lib -- --ignored
 /// a_real_3d_pdf --nocapture`
+/// The parts list a building gives: one occurrence holding a group per name, each with its
+/// instances (placements 0..4: two oaks, a wall, a third oak).
+pub(super) fn building() -> Vec<PartNode> {
+    let node = |name: &str, uid, parent, depth, placements: &[usize]| PartNode {
+        name: Some(name.into()),
+        uid,
+        parent,
+        depth,
+        placements: placements.to_vec(),
+    };
+    vec![
+        node("Site", None, None, 0, &[0, 1, 2, 3]),
+        node("Oak", None, Some(0), 1, &[0, 1, 3]),
+        node("Oak", Some(0x89), Some(1), 2, &[0]),
+        node("Oak", Some(0x8a), Some(1), 2, &[1]),
+        node("Wall", None, Some(0), 1, &[2]),
+        node("Wall", Some(0x90), Some(4), 2, &[2]),
+        node("Oak", Some(0x94), Some(1), 2, &[3]),
+    ]
+}
+
+fn view_hiding(names: &[&str]) -> View3d {
+    View3d {
+        name: None,
+        c2w: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 10.0],
+        orbit_distance: None,
+        fov: None,
+        orthographic: false,
+        background: None,
+        nodes: names.iter().map(|n| pdfcraft_engine::model3d::Node3d { name: (*n).into(), visible: Some(false), opacity: None }).collect(),
+    }
+}
+
+#[test]
+fn hiding_a_group_hides_its_instances_and_nothing_else() {
+    let tree = building();
+    let mut parts = Parts::new(&tree);
+    parts.shown[1] = false;
+    let (on, alpha) = parts.per_placement(&tree, 4);
+    assert_eq!(on, [false, false, true, false]);
+    assert_eq!(alpha, [1.0; 4]);
+    parts.shown[1] = true;
+    parts.shown[3] = false;
+    assert_eq!(parts.per_placement(&tree, 4).0, [true, false, true, true]);
+}
+
+#[test]
+fn a_views_names_find_the_one_instance_they_name() {
+    // Tetra4D's form: id × 16 + c, then the file's id, which every name shares
+    let tree = building();
+    let file = "f9fef4b355decfa7ba202d1de3bb4e4da02fec74";
+    let view = view_hiding(&[&format!("Oak.e3bb4e7b5890{file}"), &format!("Oak.e3bb4e7b5940{file}"), &format!("Default.e3bb4e7d602ff474{file}")]);
+    let ids = NodeIds::fit(&tree, &[&view]);
+    assert_eq!(ids.uid_of(&format!("Oak.e3bb4e7b58a0{file}")), Some(0x8a));
+    let mut parts = Parts::new(&tree);
+    parts.apply(&tree, &ids, &view);
+    assert_eq!(parts.per_placement(&tree, 4).0, [false, true, true, false], "the oaks named, not the one between");
+}
+
+#[test]
+fn names_that_fit_no_ids_hide_the_whole_group() {
+    let tree = building();
+    let view = view_hiding(&["Oak.1234", "Oak.ffff"]);
+    let ids = NodeIds::fit(&tree, &[&view]);
+    assert_eq!(ids.uid_of("Oak.1234"), None);
+    let mut parts = Parts::new(&tree);
+    parts.apply(&tree, &ids, &view);
+    assert_eq!(parts.per_placement(&tree, 4).0, [false, false, true, false]);
+}
+
+#[test]
+fn a_views_opacity_fades_its_parts() {
+    let tree = building();
+    let mut view = view_hiding(&["Wall"]);
+    view.nodes[0].visible = None;
+    view.nodes[0].opacity = Some(0.5);
+    let mut parts = Parts::new(&tree);
+    parts.apply(&tree, &NodeIds::default(), &view);
+    assert_eq!(parts.per_placement(&tree, 4).1, [1.0, 1.0, 0.5, 1.0]);
+    assert_eq!(faded(200, 0.5), 100);
+}
+
+#[test]
+fn an_id_after_the_name_is_not_part_of_it() {
+    assert!(same_part("Walls / Generic - 200mm", "Walls / Generic - 200mm.f9fef4b355de"));
+    assert!(same_part("Door.v2", "Door.v2"));
+    assert!(!same_part("Door", "Door.v2"));
+}
+
+#[test]
+fn a_model_without_a_tree_has_no_parts_and_still_draws() {
+    let s = MobileSession::new();
+    let doc = s.open(pdf("PRC", ""), None).unwrap().id;
+    let view = s.open_model_3d(doc, 0, 1).unwrap();
+    assert!(view.nodes().is_empty());
+    assert!(view.saved_views().is_empty());
+    assert!(!view.show_all_nodes());
+    assert!(!view.set_node_shown(0, false));
+    assert_eq!(view.mesh().unwrap().vertex_count, 3);
+}
+
 #[test]
 #[ignore = "needs PDFCRAFT_3D_SAMPLE"]
 fn a_real_3d_pdf_opens_and_draws() {
@@ -177,6 +278,16 @@ fn a_real_3d_pdf_opens_and_draws() {
         mesh.vertices.len() >> 20,
         t.elapsed()
     );
+    let nodes = view.nodes();
+    let hidden = nodes.iter().filter(|n| !n.shown).count();
+    println!("{} parts ({hidden} hidden by the file view), saved views {:?}", nodes.len(), view.saved_views());
+    println!("{} groups", nodes.iter().filter(|n| !n.instance).count());
+    for n in nodes.iter().filter(|n| !n.shown) {
+        println!("  hidden: {}", n.name);
+    }
+    println!("left view changes parts: {}", view.show_saved_view(2));
+    println!("hidden in Left: {}", view.nodes().iter().filter(|n| !n.shown).count());
+    view.show_view("home".into());
     if let Ok(out) = std::env::var("PDFCRAFT_3D_OUT") {
         let mut ppm = format!("P6 {} {} 255\n", image.width, image.height).into_bytes();
         for p in image.rgba.chunks(4) {

@@ -9,10 +9,17 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
+use std::collections::HashMap;
+
+use craft_prc::{ModelNode, Placement, PrcFile, Rgba, Tessellation};
 use pdfcraft_engine::js::Limits;
-use pdfcraft_engine::model3d::{Camera3d, MAX_3D_NODES, Model3dKind, Scene3dOutcome, Scene3dSetup, View3d, View3dChoice, run_3d_script};
+use pdfcraft_engine::model3d::{
+    Camera3d, MAX_3D_NODES, Model3dKind, Node3d, NodeChange3d, Scene3dOutcome, Scene3dSetup, View3d, View3dChoice, run_3d_script,
+};
 use pdfcraft_prc_render::nav::{NamedView, Orbit, Upright, reach};
-use pdfcraft_prc_render::{Bounds, Camera, Projection, RenderOptions, WorldMesh, assemble, render};
+use pdfcraft_prc_render::{
+    Bounds, Camera, MAX_ASSEMBLED_TRIANGLES, MAX_ASSEMBLED_VERTICES, Projection, RenderOptions, WorldMesh, assemble, place, render,
+};
 
 use crate::{MobileError, MobileSession, RenderedImage, catch_panic, view_rect};
 
@@ -71,9 +78,9 @@ pub struct Model3dInfo {
     pub script: Option<Model3dScriptInfo>,
 }
 
-/// What a 3D model's `/OnInstantiate` JavaScript set up (#1167). The camera and background are
-/// applied; the light scheme, render mode and node changes are reported for the viewer to apply
-/// as it learns them.
+/// What a 3D model's `/OnInstantiate` JavaScript set up (#1167). The camera, background and
+/// the parts it shows, hides or fades are applied; the light scheme and render mode are
+/// reported for the viewer to apply as it learns them.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Model3dScriptInfo {
     /// Whether the first frame uses the camera the script placed.
@@ -82,23 +89,53 @@ pub struct Model3dScriptInfo {
     pub background: bool,
     pub light_scheme: Option<String>,
     pub render_mode: Option<String>,
-    /// Nodes the script hid.
+    /// Parts the script hid.
     pub hidden_nodes: Vec<String>,
     /// Why the script stopped early, when it did; what it set up before is kept.
     pub error: Option<String>,
     pub run_ms: u32,
 }
 
-/// A 3D model's `/OnInstantiate` script and the views of its stream, which the script can show.
+/// A 3D model's `/OnInstantiate` script and every view of its stream (`/VA`, in place, `None`
+/// for one this reader can't place), which the script can show by index or name.
 pub(crate) struct Model3dScript {
     pub(crate) source: String,
     pub(crate) views: Vec<Option<View3d>>,
+}
+
+/// One part of the model tree (#1163), as the parts list shows it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Model3dNode {
+    /// The name to show: the part's name, or `part N` when it has none.
+    pub name: String,
+    /// Index of the parent in [`Model3dView::nodes`]; `None` for a root.
+    pub parent: Option<u32>,
+    pub depth: u32,
+    /// Whether it (or something under it) has triangles to draw, so a switch does something.
+    pub draws: bool,
+    /// Whether it is shown now. A shown part whose parent is hidden is still not drawn.
+    pub shown: bool,
+    /// One instance under a group of same-named parts (the list numbers them).
+    pub instance: bool,
 }
 
 /// One opened model: its triangles in world space and the orbit the viewer turns.
 #[derive(uniffi::Object)]
 pub struct Model3dView {
     meshes: Vec<WorldMesh>,
+    /// Per mesh, the placement it draws (index into `PrcFile::placements`), so the tree's
+    /// placement ranges find a part's meshes.
+    placement_of: Vec<usize>,
+    placements: usize,
+    tree: Vec<PartNode>,
+    /// The parts' state: shown or hidden, and opacity, per tree node.
+    parts: Mutex<Parts>,
+    /// The file's saved views (`/VA`).
+    views: Vec<View3d>,
+    /// How view node names name single parts.
+    ids: NodeIds,
+    /// The parts state the model opened with (the file view's `/NA`), for `home`.
+    start_parts: Parts,
     bounds: Bounds,
     reach: f64,
     start: Orbit,
@@ -110,8 +147,8 @@ pub struct Model3dView {
 const TURN_PER_HEIGHT: f64 = std::f64::consts::PI;
 
 impl Model3dView {
-    fn new(model: pdfcraft_engine::model3d::Model3d, view: Option<View3d>) -> Result<Self, MobileError> {
-        Self::scripted(model, view, None)
+    fn new(model: pdfcraft_engine::model3d::Model3d, view: Option<View3d>, views: Vec<View3d>) -> Result<Self, MobileError> {
+        Self::scripted(model, view, views, None)
     }
 
     /// As [`Self::new`], then running the model's `/OnInstantiate` `script` for the view it sets
@@ -119,6 +156,7 @@ impl Model3dView {
     pub(crate) fn scripted(
         model: pdfcraft_engine::model3d::Model3d,
         view: Option<View3d>,
+        views: Vec<View3d>,
         script: Option<Model3dScript>,
     ) -> Result<Self, MobileError> {
         let format = format_name(model.kind).to_owned();
@@ -130,7 +168,8 @@ impl Model3dView {
         let prc = craft_prc::PrcFile::parse(&model.data).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
         let read_ms = millis(t);
         let t = Instant::now();
-        let meshes = assemble(&prc).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
+        let Assembled { meshes, placement_of, placements, tree } =
+            assemble_parts(&prc).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
         let assemble_ms = millis(t);
         let bounds = Bounds::of(&meshes).ok_or_else(|| MobileError::Command("The 3D model has nothing to draw.".into()))?;
         let reach = reach(&meshes, &bounds);
@@ -139,9 +178,10 @@ impl Model3dView {
         let file_view = from_file.is_some();
         let mut start = from_file.unwrap_or_else(|| Orbit::named(NamedView::Isometric, true, Upright::default()));
         let mut background = view.as_ref().and_then(|v| v.background);
-        let script = script.map(|script| {
+        let scripted = script.map(|script| {
             let t = Instant::now();
-            let out = run_script(&prc, &script, start, background, &bounds, reach);
+            let names = tree.iter().filter_map(|n| n.name.clone()).collect::<std::collections::BTreeSet<_>>();
+            let out = run_script(&script, names.into_iter().collect(), start, background, &bounds, reach);
             let camera = out.camera.as_ref().and_then(|c| scripted_orbit(c, &bounds, reach));
             if let Some(orbit) = camera {
                 start = orbit;
@@ -149,15 +189,7 @@ impl Model3dView {
             if out.background.is_some() {
                 background = out.background;
             }
-            Model3dScriptInfo {
-                camera: camera.is_some(),
-                background: out.background.is_some(),
-                light_scheme: out.light_scheme,
-                render_mode: out.render_mode,
-                hidden_nodes: out.nodes.into_iter().filter(|n| !n.visible).map(|n| n.name).collect(),
-                error: out.error,
-                run_ms: millis(t),
-            }
+            (out, camera.is_some(), millis(t))
         });
         let info = Model3dInfo {
             format,
@@ -169,13 +201,59 @@ impl Model3dView {
             background: background.map(|c| c.map(|x| x.clamp(0.0, 1.0) as f32).to_vec()),
             read_ms,
             assemble_ms,
-            script,
+            script: scripted.as_ref().map(|(out, camera, run_ms)| Model3dScriptInfo {
+                camera: *camera,
+                background: out.background.is_some(),
+                light_scheme: out.light_scheme.clone(),
+                render_mode: out.render_mode.clone(),
+                hidden_nodes: out.nodes.iter().filter(|n| !n.visible).map(|n| n.name.clone()).collect(),
+                error: out.error.clone(),
+                run_ms: *run_ms,
+            }),
         };
-        Ok(Model3dView { meshes, bounds, reach, start, orbit: Mutex::new(start), info })
+        let ids = NodeIds::fit(&tree, &view.iter().chain(&views).collect::<Vec<_>>());
+        let mut start_parts = Parts::new(&tree);
+        if let Some(v) = view.as_ref().filter(|_| file_view) {
+            start_parts.apply(&tree, &ids, v);
+        }
+        // the parts the script showed, hid or faded, over the file view's (#1167)
+        if let Some((out, _, _)) = scripted.as_ref().filter(|(out, _, _)| !out.nodes.is_empty()) {
+            start_parts.apply(&tree, &ids, &script_parts(&out.nodes));
+        }
+        Ok(Model3dView {
+            meshes,
+            placement_of,
+            placements,
+            parts: Mutex::new(start_parts.clone()),
+            start_parts,
+            ids,
+            tree,
+            views,
+            bounds,
+            reach,
+            start,
+            orbit: Mutex::new(start),
+            info,
+        })
     }
 
     fn orbit(&self) -> std::sync::MutexGuard<'_, Orbit> {
         self.orbit.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn parts(&self) -> std::sync::MutexGuard<'_, Parts> {
+        self.parts.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The meshes drawn now, each with the opacity its part is shown at.
+    fn drawn(&self) -> Vec<(&WorldMesh, f64)> {
+        let (on, alpha) = self.parts().per_placement(&self.tree, self.placements);
+        self.meshes
+            .iter()
+            .zip(&self.placement_of)
+            .filter(|(_, p)| on.get(**p).copied().unwrap_or(true))
+            .map(|(m, p)| (m, alpha.get(*p).copied().unwrap_or(1.0)))
+            .collect()
     }
 
     fn camera_of(&self, aspect: f64) -> Result<Camera, MobileError> {
@@ -186,6 +264,60 @@ impl Model3dView {
 
 /// The orbit that shows `view`'s camera exactly: looking along the camera's z axis, its y axis
 /// up, anchored at its centre of orbit (or the model's centre when the view gives none).
+/// The parts a script showed, hid or faded, as a view's node list, for [`Parts::apply`].
+fn script_parts(nodes: &[NodeChange3d]) -> View3d {
+    let nodes = nodes.iter().map(|n| Node3d { name: n.name.clone(), visible: Some(n.visible), opacity: Some(n.opacity) }).collect();
+    View3d { name: None, c2w: [0.0; 12], orbit_distance: None, fov: None, orthographic: false, background: None, nodes }
+}
+
+/// `camera` as the 3D script interface takes it.
+fn script_camera(camera: &Camera) -> Camera3d {
+    let (fov, view_plane_size) = match camera.projection {
+        Projection::Perspective { fov_y } => (Some(fov_y.to_radians()), None),
+        Projection::Orthographic { height } => (None, Some(height)),
+    };
+    Camera3d { position: camera.eye, target: camera.target, up: camera.up, fov, view_plane_size }
+}
+
+/// Run `script` from the view `start` shows, with the model's part names `nodes` (#1167).
+fn run_script(script: &Model3dScript, nodes: Vec<String>, start: Orbit, background: Option<[f64; 3]>, bounds: &Bounds, reach: f64) -> Scene3dOutcome {
+    let camera_of = |orbit: Orbit| orbit.camera(bounds, reach, 1.0).ok().map(|c| script_camera(&c));
+    let Some(camera) = camera_of(start) else {
+        return Scene3dOutcome { error: Some("the view the model opens on could not be placed".into()), ..Scene3dOutcome::default() };
+    };
+    let views = script
+        .views
+        .iter()
+        .map(|v| View3dChoice {
+            name: v.as_ref().and_then(|v| v.name.clone()),
+            camera: v.as_ref().and_then(|v| file_orbit(v, bounds, reach)).and_then(camera_of),
+            background: v.as_ref().and_then(|v| v.background),
+        })
+        .collect();
+    let nodes = nodes.into_iter().take(MAX_3D_NODES).collect();
+    let setup = Scene3dSetup { camera, views, nodes, bounds: [bounds.min, bounds.max].concat().try_into().unwrap_or([0.0; 6]), background };
+    run_3d_script(&script.source, &setup, Limits::default())
+}
+
+/// The orbit that shows the camera a script placed, as a file's view would be shown.
+fn scripted_orbit(c: &Camera3d, bounds: &Bounds, reach: f64) -> Option<Orbit> {
+    let dir = unit(sub(c.target, c.position))?;
+    let up = unit(c.up)?;
+    let right = unit(cross(dir, up))?;
+    let distance = sub(c.target, c.position).iter().map(|x| x * x).sum::<f64>().sqrt();
+    let c2w = [right[0], right[1], right[2], up[0], up[1], up[2], dir[0], dir[1], dir[2], c.position[0], c.position[1], c.position[2]];
+    let view = View3d {
+        name: None,
+        c2w,
+        orbit_distance: Some(distance),
+        fov: c.fov.map(f64::to_degrees),
+        orthographic: c.fov.is_none(),
+        background: None,
+        nodes: Vec::new(),
+    };
+    file_orbit(&view, bounds, reach)
+}
+
 fn file_orbit(view: &View3d, bounds: &Bounds, reach: f64) -> Option<Orbit> {
     let c = view.c2w;
     let (up, dir, eye) = ([c[3], c[4], c[5]], [c[6], c[7], c[8]], [c[9], c[10], c[11]]);
@@ -205,52 +337,266 @@ fn file_orbit(view: &View3d, bounds: &Bounds, reach: f64) -> Option<Orbit> {
     orbit.camera(bounds, reach, 1.0).ok().map(|_| orbit)
 }
 
-/// `camera` as the 3D script interface takes it.
-fn script_camera(camera: &Camera) -> Camera3d {
-    let (fov, view_plane_size) = match camera.projection {
-        Projection::Perspective { fov_y } => (Some(fov_y.to_radians()), None),
-        Projection::Orthographic { height } => (None, Some(height)),
-    };
-    Camera3d { position: camera.eye, target: camera.target, up: camera.up, fov, view_plane_size }
+/// What [`assemble_parts`] gives: the meshes, each one's placement, and the tree that
+/// attributes placements to parts.
+struct Assembled {
+    meshes: Vec<WorldMesh>,
+    placement_of: Vec<usize>,
+    placements: usize,
+    tree: Vec<PartNode>,
 }
 
-/// Run `script` from the view `start` shows (#1167).
-fn run_script(
-    prc: &craft_prc::PrcFile,
-    script: &Model3dScript,
-    start: Orbit,
-    background: Option<[f64; 3]>,
-    bounds: &Bounds,
-    reach: f64,
-) -> Scene3dOutcome {
-    let camera_of = |orbit: Orbit| orbit.camera(bounds, reach, 1.0).ok().map(|c| script_camera(&c));
-    let Some(camera) = camera_of(start) else {
-        return Scene3dOutcome { error: Some("the view the model opens on could not be placed".into()), ..Scene3dOutcome::default() };
-    };
-    let views = script
-        .views
+/// One entry of the parts list: a product occurrence of the PRC tree, or a named
+/// representation set or item under one, with the placements it draws.
+#[derive(Debug, Clone, PartialEq)]
+struct PartNode {
+    name: Option<String>,
+    /// A representation set's or item's PRC unique identifier; `None` for an occurrence.
+    uid: Option<u32>,
+    parent: Option<usize>,
+    depth: usize,
+    /// Indices into the placements, ascending.
+    placements: Vec<usize>,
+}
+
+/// The parts list: the occurrence tree, then under each occurrence the named sets and items
+/// its placements come from, each name a group holding its instances; parents always before
+/// their children.
+fn part_nodes(tree: &[ModelNode], placements: &[Placement]) -> Vec<PartNode> {
+    let mut out: Vec<PartNode> = tree
         .iter()
-        .map(|v| View3dChoice {
-            name: v.as_ref().and_then(|v| v.name.clone()),
-            camera: v.as_ref().and_then(|v| file_orbit(v, bounds, reach)).and_then(camera_of),
-            background: v.as_ref().and_then(|v| v.background),
-        })
+        .map(|n| PartNode { name: n.name.clone(), uid: None, parent: n.parent, depth: n.depth, placements: n.placements.clone().collect() })
         .collect();
-    let nodes = prc.model_tree().unwrap_or_default().into_iter().filter_map(|n| n.name).take(MAX_3D_NODES).collect();
-    let setup = Scene3dSetup { camera, views, nodes, bounds: [bounds.min, bounds.max].concat().try_into().unwrap_or([0.0; 6]), background };
-    run_3d_script(&script.source, &setup, Limits::default())
+    let mut children: HashMap<(Option<usize>, String, Option<u32>), usize> = HashMap::new();
+    for (p, placement) in placements.iter().enumerate() {
+        if placement.names.is_empty() {
+            continue;
+        }
+        // the deepest occurrence drawing it: the tree is depth first, so the last one listed
+        let mut parent = tree.iter().rposition(|n| n.placements.contains(&p));
+        for (name, uid) in &placement.names {
+            // a group per name (a building has hundreds of same-named walls), then the instance
+            for key in [None, Some(*uid)] {
+                let depth = parent.map_or(0, |i| out[i].depth + 1);
+                let next = out.len();
+                let i = *children.entry((parent, name.clone(), key)).or_insert(next);
+                if i == next {
+                    out.push(PartNode { name: Some(name.clone()), uid: key, parent, depth, placements: Vec::new() });
+                }
+                out[i].placements.push(p);
+                parent = Some(i);
+            }
+        }
+    }
+    out
 }
 
-/// The orbit that shows the camera a script placed, as a file's view would be shown.
-fn scripted_orbit(c: &Camera3d, bounds: &Bounds, reach: f64) -> Option<Orbit> {
-    let dir = unit(sub(c.target, c.position))?;
-    let up = unit(c.up)?;
-    let right = unit(cross(dir, up))?;
-    let distance = sub(c.target, c.position).iter().map(|x| x * x).sum::<f64>().sqrt();
-    let c2w = [right[0], right[1], right[2], up[0], up[1], up[2], dir[0], dir[1], dir[2], c.position[0], c.position[1], c.position[2]];
-    let view =
-        View3d { name: None, c2w, orbit_distance: Some(distance), fov: c.fov.map(f64::to_degrees), orthographic: c.fov.is_none(), background: None };
-    file_orbit(&view, bounds, reach)
+/// [`assemble`], keeping which placement each mesh came from so the model tree can show and
+/// hide parts. A file with no tree is assembled as before, each mesh its own placement.
+fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
+    if !prc.stores_tree() {
+        let meshes = assemble(prc).map_err(|e| e.to_string())?;
+        let placement_of: Vec<usize> = (0..meshes.len()).collect();
+        return Ok(Assembled { placements: meshes.len(), meshes, placement_of, tree: Vec::new() });
+    }
+    let (mut triangles, mut vertices) = (0usize, 0usize);
+    let mut spend = |m: &craft_prc::TriangleMesh| -> Result<(), String> {
+        triangles = triangles.saturating_add(m.triangles.len());
+        vertices = vertices.saturating_add(m.positions.len() + m.normals.len() + m.uvs.len());
+        if triangles > MAX_ASSEMBLED_TRIANGLES || vertices > MAX_ASSEMBLED_VERTICES {
+            return Err("the model has too many triangles".into());
+        }
+        Ok(())
+    };
+    let mut decoded = Vec::with_capacity(prc.file_structures.len());
+    for fs in &prc.file_structures {
+        let t = fs.tessellations().map_err(|e| e.to_string())?;
+        for m in t.iter().filter_map(as_mesh) {
+            spend(m)?;
+        }
+        decoded.push(t);
+    }
+    let placements = prc.placements().map_err(|e| e.to_string())?;
+    let tree = part_nodes(&prc.model_tree().map_err(|e| e.to_string())?, &placements);
+    let (mut triangles, mut vertices) = (0usize, 0usize);
+    let mut meshes = Vec::new();
+    let mut placement_of = Vec::new();
+    for (i, p) in placements.iter().enumerate() {
+        let Some(t) = decoded.get(p.file_structure).and_then(|t| t.get(p.tessellation)) else {
+            return Err(format!("tessellation {} of file structure {}, which has none by that index", p.tessellation, p.file_structure));
+        };
+        let Some(mesh) = as_mesh(t) else { continue };
+        triangles = triangles.saturating_add(mesh.triangles.len());
+        vertices = vertices.saturating_add(mesh.positions.len() + mesh.normals.len() + mesh.uvs.len());
+        if triangles > MAX_ASSEMBLED_TRIANGLES || vertices > MAX_ASSEMBLED_VERTICES {
+            return Err("the model has too many triangles".into());
+        }
+        let colours = p.triangle_colours(mesh).map(|c| c.into_iter().map(|c| c.map(rgba_bytes)).collect());
+        meshes.push(place(mesh, &p.matrix, p.colour.map(rgba_bytes), colours));
+        placement_of.push(i);
+    }
+    Ok(Assembled { meshes, placement_of, placements: placements.len(), tree })
+}
+
+fn as_mesh(t: &Tessellation) -> Option<&craft_prc::TriangleMesh> {
+    match t {
+        Tessellation::Mesh(m) => Some(m),
+        _ => None,
+    }
+}
+
+/// A 0..1 colour as straight-RGBA bytes, as `pdfcraft-prc-render` turns them.
+fn rgba_bytes(c: Rgba) -> [u8; 4] {
+    [c.r, c.g, c.b, c.a].map(|v| (f64::from(v).clamp(0.0, 1.0) * 255.0).round().clamp(0.0, 255.0) as u8)
+}
+
+/// `alpha` faded by a part's opacity.
+fn faded(alpha: u8, opacity: f64) -> u8 {
+    if opacity >= 1.0 {
+        return alpha;
+    }
+    (f64::from(alpha) * opacity.clamp(0.0, 1.0)).round().clamp(0.0, 255.0) as u8
+}
+
+/// The parts' switches: per tree node, shown or hidden and the opacity a view sets.
+#[derive(Debug, Clone, PartialEq)]
+struct Parts {
+    shown: Vec<bool>,
+    opacity: Vec<Option<f64>>,
+}
+
+impl Parts {
+    /// Every part shown, at its own opacity.
+    fn new(tree: &[PartNode]) -> Self {
+        Parts { shown: vec![true; tree.len()], opacity: vec![None; tree.len()] }
+    }
+
+    /// Apply `view`'s node list (`/NA`): each entry sets the part it names, or the group of
+    /// every part of that name when `ids` can't tell which one.
+    fn apply(&mut self, tree: &[PartNode], ids: &NodeIds, view: &View3d) {
+        for entry in &view.nodes {
+            let one = ids.uid_of(&entry.name);
+            for (i, node) in tree.iter().enumerate() {
+                if !node.name.as_deref().is_some_and(|n| same_part(n, &entry.name)) {
+                    continue;
+                }
+                // one instance when the id says which, else the name's group (or occurrence)
+                if node.uid != one {
+                    continue;
+                }
+                if let Some(v) = entry.visible {
+                    self.shown[i] = v;
+                }
+                if let Some(o) = entry.opacity {
+                    self.opacity[i] = Some(o);
+                }
+            }
+        }
+    }
+
+    /// Per placement: drawn or not (every part holding it is shown), and its opacity (the
+    /// innermost part that sets one).
+    fn per_placement(&self, tree: &[PartNode], placements: usize) -> (Vec<bool>, Vec<f64>) {
+        let mut on = vec![true; placements];
+        let mut alpha = vec![1.0; placements];
+        // the list holds parents before children, so a child's opacity overrides its parent's
+        for (i, node) in tree.iter().enumerate() {
+            let hidden = !self.shown.get(i).copied().unwrap_or(true);
+            let opacity = self.opacity.get(i).copied().flatten();
+            for &p in &node.placements {
+                if hidden && let Some(x) = on.get_mut(p) {
+                    *x = false;
+                }
+                if let (Some(o), Some(x)) = (opacity, alpha.get_mut(p)) {
+                    *x = o;
+                }
+            }
+        }
+        (on, alpha)
+    }
+}
+
+/// How the file's view node names (`/NA /N`) name single parts. Writers name a part
+/// `Name.<hex>`, the hex an id built from the part's PRC unique identifier and the file's ids
+/// (Tetra4D: `id × 16 + c`, then the file's id). The form isn't specified, so it is fitted: the
+/// tail every name shares is dropped, the rest read as a number, and a step of 1 or 16 with an
+/// offset found under which every name lands on a part of that name. When no fit holds, names
+/// set every part of their name.
+#[derive(Debug, Clone, Default)]
+struct NodeIds {
+    tail: usize,
+    step: i128,
+    offset: i128,
+}
+
+impl NodeIds {
+    fn fit(tree: &[PartNode], views: &[&View3d]) -> Self {
+        let names: Vec<&str> = views.iter().flat_map(|v| v.nodes.iter().map(|n| n.name.as_str())).collect();
+        let hexes: Vec<&str> =
+            names.iter().filter_map(|n| n.rsplit_once('.').map(|(_, h)| h)).filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit())).collect();
+        if hexes.len() < 2 {
+            return NodeIds::default();
+        }
+        let tail = hexes.iter().skip(1).fold(hexes[0].len(), |n, h| {
+            let common = hexes[0].bytes().rev().zip(h.bytes().rev()).take_while(|(a, b)| a == b).count();
+            n.min(common)
+        });
+        let probe = NodeIds { tail, step: 1, offset: 0 };
+        // (name, number) of every view name whose base names parts that carry ids
+        let entries: Vec<(&str, i128)> = names
+            .iter()
+            .filter_map(|n| {
+                let (base, _) = n.rsplit_once('.')?;
+                tree.iter().any(|t| t.uid.is_some() && t.name.as_deref() == Some(base)).then_some((base, probe.number(n)?))
+            })
+            .collect();
+        let Some(&(first, value)) = entries.first() else { return NodeIds::default() };
+        for step in [16, 1] {
+            for t in tree.iter().filter(|t| t.name.as_deref() == Some(first)) {
+                let Some(uid) = t.uid else { continue };
+                let offset = value - step * i128::from(uid);
+                let fit = NodeIds { tail, step, offset };
+                let lands = entries.iter().all(|&(base, v)| {
+                    let u = (v - offset) / step;
+                    (v - offset) % step == 0 && tree.iter().any(|t| t.name.as_deref() == Some(base) && t.uid.map(i128::from) == Some(u))
+                });
+                if lands {
+                    return fit;
+                }
+            }
+        }
+        NodeIds::default()
+    }
+
+    /// The hex after the last dot, less the shared tail, as a number (its last 30 digits).
+    fn number(&self, name: &str) -> Option<i128> {
+        let (_, hex) = name.rsplit_once('.')?;
+        let own = hex.get(..hex.len().checked_sub(self.tail)?)?;
+        let own = &own[own.len().saturating_sub(30)..];
+        i128::from_str_radix(own, 16).ok()
+    }
+
+    /// The PRC unique identifier of the one part `name` names, when the fit says.
+    fn uid_of(&self, name: &str) -> Option<u32> {
+        if self.step == 0 {
+            return None;
+        }
+        let v = self.number(name)? - self.offset;
+        (v % self.step == 0).then(|| u32::try_from(v / self.step).ok()).flatten()
+    }
+}
+
+/// Whether a part named `tree_name` in the PRC data is the one a view's `/NA` entry names.
+/// Writers add the part's unique id after a dot (`Wall.1a2b3c`) on one side or the other.
+fn same_part(tree_name: &str, view_name: &str) -> bool {
+    tree_name == view_name || without_id(tree_name) == without_id(view_name)
+}
+
+fn without_id(name: &str) -> &str {
+    match name.rsplit_once('.') {
+        Some((base, id)) if !base.is_empty() && id.len() >= 4 && id.bytes().all(|b| b.is_ascii_hexdigit()) => base,
+        _ => name,
+    }
 }
 
 fn format_name(kind: Model3dKind) -> &'static str {
@@ -275,16 +621,17 @@ fn default_colour() -> [u8; 4] {
 }
 
 /// Interleaved GPU corners of every drawn triangle, opaque ones first (see [`Model3dMesh`]).
-fn gpu_mesh(meshes: &[WorldMesh]) -> (Vec<u8>, u32, u32) {
+fn gpu_mesh(meshes: &[(&WorldMesh, f64)]) -> (Vec<u8>, u32, u32) {
     const STRIDE: usize = 28;
-    let total: usize = meshes.iter().map(|m| m.mesh.triangles.len()).sum();
+    let total: usize = meshes.iter().map(|(m, _)| m.mesh.triangles.len()).sum();
     let mut out = Vec::with_capacity(total.saturating_mul(3 * STRIDE));
     let mut opaque_corners = 0u32;
     for opaque in [true, false] {
-        for m in meshes {
+        for &(m, alpha) in meshes {
             let mesh = &m.mesh;
             for (t, tri) in mesh.triangles.iter().enumerate() {
-                let colour = m.triangle_colours.as_ref().and_then(|c| c.get(t).copied().flatten()).or(m.colour).unwrap_or_else(default_colour);
+                let mut colour = m.triangle_colours.as_ref().and_then(|c| c.get(t).copied().flatten()).or(m.colour).unwrap_or_else(default_colour);
+                colour[3] = faded(colour[3], alpha);
                 if colour[3] == 0 || (colour[3] == 255) != opaque {
                     continue;
                 }
@@ -337,7 +684,7 @@ impl Model3dView {
     /// The triangles for the GPU, built on each call (the app asks once per opened model).
     pub fn mesh(&self) -> Result<Model3dMesh, MobileError> {
         catch_panic("model_3d_mesh", || {
-            let (bytes, vertex_count, opaque_vertex_count) = gpu_mesh(&self.meshes);
+            let (bytes, vertex_count, opaque_vertex_count) = gpu_mesh(&self.drawn());
             Ok(Model3dMesh { vertices: bytes.into(), vertex_count, opaque_vertex_count })
         })
     }
@@ -395,14 +742,85 @@ impl Model3dView {
     }
 
     /// Show the model from a named side: `iso`, `front`, `right`, `top`, `back`, or `home` for
-    /// the view it opened on.
-    pub fn show_view(&self, name: String) {
+    /// the view it opened on, which also brings back the parts as it opened. True when the parts
+    /// shown changed, so the app asks for [`Self::mesh`] again.
+    pub fn show_view(&self, name: String) -> bool {
         let mut orbit = self.orbit();
         if name == "home" {
             *orbit = self.start;
-        } else if let Some(view) = NamedView::from_token(&name) {
+            let mut parts = self.parts();
+            let changed = *parts != self.start_parts;
+            *parts = self.start_parts.clone();
+            return changed;
+        }
+        if let Some(view) = NamedView::from_token(&name) {
             *orbit = Orbit::named(view, orbit.perspective(), Upright::default());
         }
+        false
+    }
+
+    /// The model tree (#1163): every part, parents before their children. Empty when the model
+    /// stores no tree.
+    pub fn nodes(&self) -> Vec<Model3dNode> {
+        let parts = self.parts();
+        self.tree
+            .iter()
+            .enumerate()
+            .map(|(i, n)| Model3dNode {
+                name: n.name.clone().unwrap_or_else(|| format!("part {}", i + 1)),
+                parent: n.parent.and_then(|p| u32::try_from(p).ok()),
+                depth: u32::try_from(n.depth).unwrap_or(u32::MAX),
+                draws: !n.placements.is_empty(),
+                shown: parts.shown.get(i).copied().unwrap_or(true),
+                instance: n.uid.is_some(),
+            })
+            .collect()
+    }
+
+    /// Show or hide part `index` of [`Self::nodes`]. True when that changed what is drawn's
+    /// switches, so the app asks for [`Self::mesh`] again.
+    pub fn set_node_shown(&self, index: u32, shown: bool) -> bool {
+        let mut parts = self.parts();
+        match parts.shown.get_mut(index as usize) {
+            Some(s) if *s != shown => {
+                *s = shown;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Show every part at full opacity. True when anything changed.
+    pub fn show_all_nodes(&self) -> bool {
+        let mut parts = self.parts();
+        let all = Parts::new(&self.tree);
+        let changed = *parts != all;
+        *parts = all;
+        changed
+    }
+
+    /// The names of the file's saved views (`/VA`), in its order; an unnamed one is `View N`.
+    pub fn saved_views(&self) -> Vec<String> {
+        self.views
+            .iter()
+            .enumerate()
+            .map(|(i, v)| v.name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| format!("View {}", i + 1)))
+            .collect()
+    }
+
+    /// Go to saved view `index` of [`Self::saved_views`]: its camera and the parts it shows.
+    /// True when the parts shown changed, so the app asks for [`Self::mesh`] again.
+    pub fn show_saved_view(&self, index: u32) -> bool {
+        let Some(view) = self.views.get(index as usize) else { return false };
+        if let Some(orbit) = file_orbit(view, &self.bounds, self.reach) {
+            *self.orbit() = orbit;
+        }
+        let mut parts = self.parts();
+        let mut next = Parts::new(&self.tree);
+        next.apply(&self.tree, &self.ids, view);
+        let changed = *parts != next;
+        *parts = next;
+        changed
     }
 
     /// A frame drawn on the CPU, premultiplied RGBA over `background` (straight RGBA).
@@ -410,7 +828,22 @@ impl Model3dView {
         catch_panic("model_3d_render", || {
             let camera = self.camera_of(f64::from(width.max(1)) / f64::from(height.max(1)))?;
             let background = <[u8; 4]>::try_from(background.as_slice()).unwrap_or([255, 255, 255, 255]);
-            let image = render(&self.meshes, &camera, &RenderOptions { width, height, background, ..RenderOptions::default() })
+            let drawn: Vec<WorldMesh> = self
+                .drawn()
+                .into_iter()
+                .map(|(m, alpha)| {
+                    let mut m = m.clone();
+                    if alpha < 1.0 {
+                        let fade = |c: [u8; 4]| [c[0], c[1], c[2], faded(c[3], alpha)];
+                        m.colour = Some(fade(m.colour.unwrap_or_else(default_colour)));
+                        if let Some(tc) = &mut m.triangle_colours {
+                            tc.iter_mut().flatten().for_each(|c| *c = fade(*c));
+                        }
+                    }
+                    m
+                })
+                .collect();
+            let image = render(&drawn, &camera, &RenderOptions { width, height, background, ..RenderOptions::default() })
                 .map_err(|e| MobileError::Command(e.to_string()))?;
             let mut rgba = image.rgba;
             for px in rgba.chunks_exact_mut(4) {
@@ -446,20 +879,21 @@ impl MobileSession {
 
     /// Read and assemble the model of the 3D annotation at `/Annots` position `index` on `page`.
     pub fn open_model_3d(&self, doc: u64, page: u32, index: u32) -> Result<Arc<Model3dView>, MobileError> {
-        let (model, view, script) = self.with_doc_in(doc, |session, d| {
+        let (model, view, views, script) = self.with_doc_in(doc, |session, d| {
             let (page, index) = (page as usize, index as usize);
             let model = d.model_3d(page, index).map_err(MobileError::Command)?;
-            let view = d.model_3d_scene(page, index).ok().and_then(|s| s.view);
+            let scene = d.model_3d_scene(page, index).ok();
+            let (view, views) = scene.map(|s| (s.view, s.views)).unwrap_or_default();
             // A model's script runs only while JavaScript is on, as form scripts do (#1167).
             let script = session
                 .javascript()
                 .then(|| d.model_3d_script(page, index).ok().flatten())
                 .flatten()
                 .map(|source| Model3dScript { source, views: d.model_3d_views(page, index).unwrap_or_default() });
-            Ok::<_, MobileError>((model, view, script))
+            Ok::<_, MobileError>((model, view, views, script))
         })??;
         catch_panic("open_model_3d", || {
-            let view = Model3dView::scripted(model, view, script)?;
+            let view = Model3dView::scripted(model, view, views, script)?;
             let i = &view.info;
             log::info!(
                 "model_3d_opened format={} bytes={} meshes={} triangles={} read_ms={} assemble_ms={} file_view={} view={:?}",
