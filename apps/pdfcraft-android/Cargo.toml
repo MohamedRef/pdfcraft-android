@@ -26,6 +26,7 @@ pdfcraft-automation = { workspace = true }
 craft-prc = { workspace = true }
 pdfcraft-prc-render = { workspace = true }
 pdfcraft-u3d = { workspace = true }
+pdfcraft-prc-brep = { workspace = true }
 # Scan (#287): photo → straightened, cleaned page in one pass, owned by the Android app
 pdfcraft-scan = { path = "scan" }
 serde_json = { workspace = true }
