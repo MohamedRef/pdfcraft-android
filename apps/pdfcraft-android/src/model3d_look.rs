@@ -81,10 +81,37 @@ impl Look {
         look
     }
 
+    /// This look with the lighting scheme and render mode a 3D script set (#1167), in the
+    /// script interface's names (`"cad"`, `"solid wireframe"`); names this viewer does not know
+    /// leave it as it is.
+    pub(super) fn scripted(mut self, lighting: Option<&str>, mode: Option<&str>) -> Look {
+        let scheme = lighting.and_then(|l| match l {
+            "file" => Some("Artwork"),
+            "none" => Some("None"),
+            "rgb" => Some("Primary"),
+            "cad" => Some("CAD"),
+            _ => None,
+        });
+        let titled = lighting.map(title);
+        if let Some(name) = scheme.map(str::to_owned).or(titled).filter(|n| LightingScheme::lighting_for(n).is_some()) {
+            self.lighting = name;
+        }
+        if let Some(mode) = mode.map(|m| m.split(' ').map(title).collect::<String>()).and_then(|m| RENDER_MODES.iter().find(|r| **r == m)) {
+            (*mode).clone_into(&mut self.mode);
+        }
+        self
+    }
+
     /// The renderer's lighting for the CPU frame.
     pub(super) fn lighting(&self) -> Lighting {
         LightingScheme::lighting_for(&self.lighting).unwrap_or_default()
     }
+}
+
+/// `word` with its first letter capitalised.
+fn title(word: &str) -> String {
+    let mut c = word.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
 /// What a frame draws, for the GPU: the lights placed for its camera, then the render mode's parts.

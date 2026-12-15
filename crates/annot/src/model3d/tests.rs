@@ -3,7 +3,7 @@ use std::sync::Arc;
 use super::*;
 
 /// A one-page document whose page has `annots` as its `/Annots`, plus `extra` objects from 4 on.
-fn doc(annots: &str, extra: &[Vec<u8>]) -> Document {
+pub(super) fn doc(annots: &str, extra: &[Vec<u8>]) -> Document {
     let mut objs: Vec<Vec<u8>> = vec![
         b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>".to_vec(),
@@ -27,14 +27,14 @@ fn doc(annots: &str, extra: &[Vec<u8>]) -> Document {
     Document::open(Arc::new(out)).expect("opens")
 }
 
-fn stream(dict: &str, body: &[u8]) -> Vec<u8> {
+pub(super) fn stream(dict: &str, body: &[u8]) -> Vec<u8> {
     let mut s = format!("<< {dict} /Length {} >>\nstream\n", body.len()).into_bytes();
     s.extend_from_slice(body);
     s.extend_from_slice(b"\nendstream");
     s
 }
 
-fn annot(dd: &str) -> Vec<u8> {
+pub(super) fn annot(dd: &str) -> Vec<u8> {
     format!("<< /Type /Annot /Subtype /3D /Rect [0 0 100 100] /3DD {dd} >>").into_bytes()
 }
 

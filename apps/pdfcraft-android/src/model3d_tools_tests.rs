@@ -25,6 +25,7 @@ fn view(meshes: Vec<TriangleMesh>, from: NamedView) -> Model3dView {
         background: None,
         read_ms: 0,
         assemble_ms: 0,
+        script: None,
     };
     let tree = Vec::new();
     let parts = crate::model3d::Parts::new(&tree);
