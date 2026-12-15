@@ -5,7 +5,16 @@ fn main() {
         match pdfcraft_u3d::read(&data) {
             Ok(s) => {
                 let tris: usize = s.meshes.iter().map(|m| m.triangles.len()).sum();
-                println!("{path}: {} meshes, {tris} triangles, failed {:?}", s.meshes.len(), s.failed);
+                let segments: usize = s.wires.iter().map(|w| w.segments.len()).sum();
+                let moving = s.meshes.iter().filter(|m| m.animation.is_some()).count() + s.wires.iter().filter(|w| w.animation.is_some()).count();
+                let textured = s.meshes.iter().filter(|m| m.texture.is_some()).count();
+                println!(
+                    "{path}: {} meshes, {tris} triangles, {} wires ({segments} lines/points), {textured} textured, {} textures, {moving} moving, failed {:?}",
+                    s.meshes.len(),
+                    s.wires.len(),
+                    s.textures.len(),
+                    s.failed
+                );
                 for m in &s.meshes {
                     println!(
                         "  {} / {}: {} pos, {} tri, {} normals, colour {:?}, per-tri {}",

@@ -44,6 +44,7 @@ fn view(meshes: Vec<TriangleMesh>, from: NamedView) -> Model3dView {
         orbit: Mutex::new(start),
         info,
         extras: Extras::with_units(None),
+        u3d: None,
         look: Mutex::new(crate::model3d::look::Look::default()),
         start_look: crate::model3d::look::Look::default(),
         finishes: crate::model3d::finish::Finishes::none(),

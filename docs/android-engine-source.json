@@ -67,7 +67,7 @@
     "Retain Android render cancellation, sticky-note palette and decoded-image cache.",
     "Keep the Android camera, bounded XMP metadata, save trace, job cancellation and native tool contracts.",
     "Show PRC 3D models (#1161): upstream pdfcraft-prc-render as released, and the craft-prc reader vendored with one reading fix; the model_add and model_render tools stay out.",
-    "Show U3D 3D models (#1166): pdfcraft-u3d, an Android-only reader for ECMA-363 written against the Apache-2.0 Intel U3D reference, feeding the same meshes as PRC.",
+    "Show U3D 3D models (#1166): pdfcraft-u3d, an Android-only reader for ECMA-363 written against the Apache-2.0 Intel U3D reference, feeding the same meshes as PRC; line sets, point sets, textures and key-frame motions too (#1183).",
     "Draw PRC parts stored only as exact B-rep geometry (#1178): pdfcraft-prc-brep, an Android-only reader and tessellator, feeding the same meshes as tessellated parts; compressed bodies (BrepDataCompress) read and rebuilt as Caly.Rendering.Scene3D (MIT) does.",
     "Use Android bundled RTEN OCR assets and preserve local regression coverage.",
     "Use the pinned craft-pkcs7 sources with stable RustCrypto RSA for Android signature verification (#1028)."

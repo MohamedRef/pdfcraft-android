@@ -202,7 +202,7 @@ pub(crate) struct ClodMesh {
     /// Diffuse vertex colours, blue first (BGRA).
     pub(crate) diffuse: Vec<[f32; 4]>,
     specular: Vec<[f32; 4]>,
-    tex_coords: Vec<[f32; 4]>,
+    pub(crate) tex_coords: Vec<[f32; 4]>,
     pos_faces: Corners,
     normal_faces: Corners,
     diffuse_faces: Corners,
@@ -241,6 +241,8 @@ pub(crate) struct Face {
     pub position: [u32; 3],
     pub normal: Option<[u32; 3]>,
     pub diffuse: Option<[u32; 3]>,
+    /// Texture coordinates of the first layer.
+    pub tex: Option<[u32; 3]>,
     pub shading: u32,
 }
 
@@ -933,6 +935,7 @@ impl ClodMesh {
                     position: self.pos_faces.get(f),
                     normal: (!self.exclude_normals && self.cur.normals > 0).then(|| self.normal_faces.get(f)),
                     diffuse: s.diffuse.then(|| self.diffuse_faces.get(f)),
+                    tex: (s.layers > 0 && self.cur.tex_coords > 0).then(|| self.tex_faces.first().map(|c| c.get(f)).unwrap_or_default()),
                     shading,
                 }
             })
@@ -943,10 +946,15 @@ impl ClodMesh {
     pub(crate) fn counts(&self) -> (u32, u32, u32) {
         (self.cur.positions, self.cur.normals, self.cur.diffuse)
     }
+
+    /// Texture coordinates in use.
+    pub(crate) fn tex_coord_count(&self) -> u32 {
+        self.cur.tex_coords
+    }
 }
 
 /// The skeleton a mesh declaration may carry [9.6.1.1.6], skipped.
-fn skip_skeleton(r: &mut BitReader) -> Result<(), U3dError> {
+pub(crate) fn skip_skeleton(r: &mut BitReader) -> Result<(), U3dError> {
     let bones = r.u32()?;
     if bones > 0xFFFF {
         return Err(U3dError::Malformed("bone count"));
@@ -992,7 +1000,7 @@ fn normalize(v: [f32; 3]) -> [f32; 3] {
 }
 
 /// Quaternion product `a * b`, `[w, x, y, z]`.
-fn quat_mul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+pub(crate) fn quat_mul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
     [
         a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
         a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
@@ -1002,7 +1010,7 @@ fn quat_mul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
 }
 
 /// Spherical interpolation from `from` to `to` by `t`, as the reference's `IFXQuaternion`.
-fn slerp(t: f32, from: [f32; 4], to: [f32; 4]) -> [f32; 4] {
+pub(crate) fn slerp(t: f32, from: [f32; 4], to: [f32; 4]) -> [f32; 4] {
     let mut cos = from.iter().zip(&to).map(|(a, b)| a * b).sum::<f32>();
     let mut to = to;
     if cos < 0.0 {

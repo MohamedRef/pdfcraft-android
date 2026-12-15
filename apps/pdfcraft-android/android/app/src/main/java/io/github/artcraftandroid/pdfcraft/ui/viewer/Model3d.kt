@@ -208,6 +208,8 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
                         }
                     }
                     Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // a U3D model whose parts move gets a play button (#1183)
+                        if (m.animationSeconds() > 0.0) Model3dPlayButton(m) { Model3dCanvasBus.reload() }
                         for ((name, label) in listOf(
                             "home" to R.string.model3d_view_home, "front" to R.string.model3d_view_front, "top" to R.string.model3d_view_top,
                             "right" to R.string.model3d_view_right, "iso" to R.string.model3d_view_iso,
@@ -229,6 +231,10 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
 private fun Pill(content: @Composable () -> Unit) {
     Box(Modifier.background(Color(0xCC202124), RoundedCornerShape(50)).padding(horizontal = 6.dp)) { content() }
 }
+
+/** [Pill], for the viewer's other files. */
+@Composable
+internal fun Model3dPill(content: @Composable () -> Unit) = Pill(content)
 
 /** Asks the canvas on screen to draw again after a change from a button. */
 private object Model3dCanvasBus {
@@ -397,6 +403,7 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
     private val proj = FloatArray(16)
     private val view = FloatArray(16)
     private val mvp = FloatArray(16)
+    private val wires = Model3dWirePainter(model)
     private val painter = Model3dLookPainter(model)
 
     override fun onSurfaceCreated(unused: GL10?, config: EGLConfig?) {
@@ -404,6 +411,7 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
         painter.forget()
         buffer = 0
         upload()
+        wires.create()
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glClearColor(background.red, background.green, background.blue, 1f)
     }
@@ -437,6 +445,7 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
         if (meshChanged) {
             meshChanged = false
             upload()
+            wires.upload()
             // lines, boxes, pictures and the glow layer follow the shown parts too
             painter.release()
         }
@@ -459,6 +468,9 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uOrtho"), if (cam.orthoHeight > 0f) 1f else 0f)
         toolsGl.clipUniforms(program, tools)
         painter.draw(program, width, height, buffer, corners, opaqueCorners, background)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glDepthMask(true)
+        wires.draw(mvp)
         toolsGl.draw(mvp, tools)
     }
 
