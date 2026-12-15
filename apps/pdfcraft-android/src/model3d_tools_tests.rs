@@ -43,6 +43,7 @@ fn view(meshes: Vec<TriangleMesh>, from: NamedView) -> Model3dView {
         orbit: Mutex::new(start),
         info,
         extras: Extras::with_units(None),
+        markup: Default::default(),
     }
 }
 

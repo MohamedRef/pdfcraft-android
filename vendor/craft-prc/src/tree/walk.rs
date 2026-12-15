@@ -5,6 +5,10 @@ use super::{
     EntityOverrides, Globals, Graphics, MAX_DEPTH, MAX_PLACEMENTS, MAX_VISITS, Matrix, ModelNode, NameSource, Override, Palettes, Placement, Product,
     StyleAlpha, Target, Tree, UniqueId, paint_of, resolve_style, style,
 };
+use std::sync::Arc;
+
+use super::markup::MarkupData;
+use super::{MarkupLook, MarkupPlacement};
 use crate::PrcError;
 use crate::container::offset;
 use crate::entity::malformed;
@@ -41,6 +45,10 @@ pub(super) struct Walk<'t> {
     trees: Vec<(UniqueId, &'t Tree, &'t Globals)>,
     pub(super) out: Vec<Placement>,
     pub(super) nodes: Vec<ModelNode>,
+    /// The markups placed (#1177).
+    pub(super) markups: Vec<MarkupPlacement>,
+    /// Per file structure, what its markups take from its globals.
+    looks: Vec<Arc<MarkupLook>>,
     visits: usize,
     face_overrides: usize,
     palettes: Palettes,
@@ -61,8 +69,20 @@ impl<'t> Walk<'t> {
             .iter()
             .map(|(_, _, g)| (0..=g.styles.len()).map(|b| u32::try_from(b).ok().and_then(|b| g.style_paint(b, rule))).collect())
             .collect();
-        let mut walk =
-            Walk { trees, out: Vec::new(), nodes: Vec::new(), visits: 0, face_overrides: 0, palettes, scope, active: Vec::new(), path: Vec::new() };
+        let looks = trees.iter().map(|(_, _, g)| Arc::new(MarkupLook::of(g))).collect();
+        let mut walk = Walk {
+            trees,
+            out: Vec::new(),
+            nodes: Vec::new(),
+            markups: Vec::new(),
+            looks,
+            visits: 0,
+            face_overrides: 0,
+            palettes,
+            scope,
+            active: Vec::new(),
+            path: Vec::new(),
+        };
         if scope == EntityOverrides::Everywhere {
             let trees = walk.trees.clone();
             for (fs, t) in trees.iter().enumerate() {
@@ -142,6 +162,13 @@ impl<'t> Walk<'t> {
         });
         if let (true, Some(part)) = (drawn, r.part.1.checked_sub(1)) {
             self.part(r.part.0, offset(part), &m, &chain)?;
+            let tree = self.trees.get(r.part.0).map(|t| t.1);
+            if let Some(data) = tree.and_then(|t| t.part_markups.get(offset(part))) {
+                self.place_markups(r.part.0, data, true, &m, &chain, node)?;
+            }
+        }
+        if drawn {
+            self.place_markups(fs, &p.markups, false, &m, &chain, node)?;
         }
         // Son indices are 0-based; the external one is biased.
         let external = match p.external.checked_sub(1) {
@@ -245,6 +272,38 @@ impl<'t> Walk<'t> {
                 chain,
                 item_override: reached.item,
                 face_overrides: reached.faces,
+            });
+        }
+        Ok(())
+    }
+
+    /// Places the markups of `data` (held by structure `fs`, a part definition's when
+    /// `on_part`) at `m` under `graphics`, listed under tree node `node` (#1177).
+    fn place_markups(&mut self, fs: usize, data: &MarkupData, on_part: bool, m: &Matrix, graphics: &[Graphics], node: usize) -> Result<(), PrcError> {
+        let look = self.looks.get(fs).cloned().ok_or_else(|| malformed("file structure out of range".into()))?;
+        for mk in data.drawn(on_part) {
+            if self.markups.len() >= MAX_PLACEMENTS {
+                return Err(malformed(format!("more than {MAX_PLACEMENTS} markups")));
+            }
+            let mut chain = graphics.to_vec();
+            chain.push(Graphics { fs, ..mk.graphics });
+            let mut tessellations: Vec<usize> = vec![offset(mk.tessellation - 1)];
+            for t in mk.leaders.iter().filter_map(|&l| data.leader(l)).map(|t| offset(t - 1)) {
+                if !tessellations.contains(&t) {
+                    tessellations.push(t);
+                }
+            }
+            self.markups.push(MarkupPlacement {
+                file_structure: fs,
+                tessellations,
+                matrix: *m,
+                name: mk.name.clone(),
+                uid: mk.uid,
+                kind: mk.kind,
+                subtype: mk.subtype,
+                colour: paint_of(&self.palettes, resolve_style(&chain)).map(|p| p.rgba),
+                node,
+                look: look.clone(),
             });
         }
         Ok(())

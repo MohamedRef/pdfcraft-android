@@ -64,6 +64,8 @@ pub(crate) struct Style {
     pub(crate) is_material: bool,
     pub(crate) index: u32,
     pub(crate) transparency: Option<u8>,
+    /// `line_pattern + 1` (#1177: markup stipples).
+    pub(crate) line_pattern: u32,
 }
 
 /// A `materials` entry as far as colour.
@@ -86,6 +88,8 @@ pub(crate) struct Globals {
     pub(crate) colours: Vec<Rgba>,
     pub(crate) materials: Vec<Material>,
     pub(crate) styles: Vec<Style>,
+    /// Each line pattern's lengths (#1177: markup stipples).
+    pub(crate) line_patterns: Vec<Vec<f64>>,
 }
 
 /// The entry at biased index `biased` (`index + 1`); `None` for 0 or past the end.
@@ -172,8 +176,8 @@ pub(crate) fn resolve_style(chain: &[Graphics]) -> Graphics {
 
 impl Ctx<'_, '_> {
     /// `FileStructureGlobals` (303) [WD 7.3.5]: colours, materials, styles and the reference
-    /// coordinate systems. Pictures, textures and line patterns are read past; fonts and fill
-    /// patterns are [`PrcError::Unsupported`].
+    /// coordinate systems, and the line patterns' lengths (#1177). Fonts, pictures and
+    /// textures are read past; fill patterns are [`PrcError::Unsupported`].
     // prc-rs: the globals' field order.
     pub(crate) fn globals(&mut self) -> Result<Globals, PrcError> {
         let mut g = Globals::default();
@@ -186,8 +190,10 @@ impl Ctx<'_, '_> {
         self.r.double()?; // tessellation chord-height ratio
         self.r.double()?; // tessellation angle
         self.r.string()?; // default font family
-        if self.r.unsigned_integer()? != 0 {
-            return Err(PrcError::Unsupported("PRC global fonts"));
+        // #1177: fonts are read past (markup text is drawn at the size it stores).
+        let n = self.count(1, "fonts")?;
+        for _ in 0..n {
+            self.font_keys_same_font()?;
         }
         let n = self.count(6, "colours")?;
         g.colours = (0..n).map(|_| self.vector3().map(|Vec3([r, g, b])| Rgba { r, g, b, a: 1.0 })).collect::<Result<_, _>>()?;
@@ -202,9 +208,7 @@ impl Ctx<'_, '_> {
         let n = self.count(1, "materials")?;
         g.materials = (0..n).map(|_| self.material()).collect::<Result<_, _>>()?;
         let n = self.count(1, "line patterns")?;
-        for _ in 0..n {
-            self.line_pattern()?;
-        }
+        g.line_patterns = (0..n).map(|_| self.line_pattern()).collect::<Result<_, _>>()?;
         let n = self.count(1, "styles")?;
         g.styles = (0..n).map(|_| self.style()).collect::<Result<_, _>>()?;
         if self.r.unsigned_integer()? != 0 {
@@ -225,14 +229,28 @@ impl Ctx<'_, '_> {
         Ok(g)
     }
 
-    /// `LinePattern` (721) [WD 7.5.2]: read past.
-    fn line_pattern(&mut self) -> Result<(), PrcError> {
+    /// `LinePattern` (721) [WD 7.5.2]: its lengths (#1177).
+    fn line_pattern(&mut self) -> Result<Vec<f64>, PrcError> {
         self.expect_type(LINE_PATTERN)?;
         self.content_prc_ref_base()?;
-        self.doubles("line pattern lengths")?;
+        let lengths = self.doubles("line pattern lengths")?;
         self.r.double()?; // phase
         self.r.bit()?; // is_real_length
-        self.schema.skip_added_fields(LINE_PATTERN, &mut self.r)
+        self.schema.skip_added_fields(LINE_PATTERN, &mut self.r)?;
+        Ok(lengths)
+    }
+
+    /// `FontKeysSameFont` [WD 7.5.13]: the font's name, character set and keys (a size and
+    /// attribute bits each), read past (#1177).
+    fn font_keys_same_font(&mut self) -> Result<(), PrcError> {
+        self.r.string()?; // font name
+        self.r.unsigned_integer()?; // character set
+        let n = self.count(9, "font keys")?;
+        for _ in 0..n {
+            self.r.unsigned_integer()?; // font size
+            self.r.character()?; // attributes
+        }
+        Ok(())
     }
 
     /// One `materials` entry, type-tagged: `Material` (702) or `TextureApplication` (711)
@@ -274,7 +292,7 @@ impl Ctx<'_, '_> {
         self.content_prc_ref_base()?;
         self.r.double()?; // line width
         self.r.bit()?; // is_vpicture
-        self.r.unsigned_integer()?; // line pattern + 1
+        let line_pattern = self.r.unsigned_integer()?;
         let is_material = self.r.bit()?;
         let index = self.r.unsigned_integer()?;
         let transparency = if self.r.bit()? { Some(self.r.character()?) } else { None };
@@ -284,7 +302,7 @@ impl Ctx<'_, '_> {
             }
         }
         self.schema.skip_added_fields(STYLE, &mut self.r)?;
-        Ok(Style { is_material, index, transparency })
+        Ok(Style { is_material, index, transparency, line_pattern })
     }
 
     /// `Picture` (703) [WD 7.5.5]: read past.

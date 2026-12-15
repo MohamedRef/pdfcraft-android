@@ -113,6 +113,8 @@ pub struct Model3dView {
     info: Model3dInfo,
     /// Cross sections and measuring (#1165).
     extras: tools::Extras,
+    /// The model's markups (PMI, #1177) and which are shown.
+    markup: crate::model3d_markup::Markups,
 }
 
 /// How far a drag across the whole picture height turns the model.
@@ -132,6 +134,7 @@ impl Model3dView {
         let Assembled { meshes, placement_of, placements, tree } =
             assemble_parts(&prc).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
         let assemble_ms = millis(t);
+        let markup = crate::model3d_markup::Markups::of(&prc);
         let bounds = Bounds::of(&meshes).ok_or_else(|| MobileError::Command("The 3D model has nothing to draw.".into()))?;
         let reach = reach(&meshes, &bounds);
         let triangles = meshes.iter().map(|m| m.mesh.triangles.len() as u64).sum();
@@ -169,6 +172,7 @@ impl Model3dView {
             orbit: Mutex::new(start),
             info,
             extras: tools::Extras::new(&prc),
+            markup,
         })
     }
 
@@ -775,6 +779,7 @@ impl MobileSession {
                 i.file_view,
                 i.view_name
             );
+            log::info!("model_3d_markups markups={} skipped={}", view.markup.items.len(), view.markup.skipped);
             Ok(Arc::new(view))
         })
     }
@@ -783,6 +788,59 @@ impl MobileSession {
 #[path = "model3d_tools.rs"]
 mod tools;
 pub use tools::*;
+
+/// Markup (PMI, #1177): the dimensions and notes a CAD export stores, drawn over the model.
+#[uniffi::export]
+impl Model3dView {
+    /// The model's markups, in file order, with whether each is shown. Empty when it has none.
+    pub fn markups(&self) -> Vec<crate::model3d_markup::Model3dMarkup> {
+        let shown = self.markup.shown.lock().unwrap_or_else(PoisonError::into_inner);
+        self.markup.items
+            .iter()
+            .zip(shown.iter())
+            .map(|(m, s)| crate::model3d_markup::Model3dMarkup { name: m.name.clone(), shown: *s })
+            .collect()
+    }
+
+    /// Show or hide markup `index`, or every markup when `index` is `None`. True when that
+    /// changed anything.
+    pub fn set_markup_shown(&self, index: Option<u32>, shown: bool) -> bool {
+        let mut on = self.markup.shown.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut changed = false;
+        for (i, s) in on.iter_mut().enumerate() {
+            if index.is_none_or(|k| k as usize == i) && *s != shown {
+                *s = shown;
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// The shown markups projected for a `width` by `height` picture from the current camera,
+    /// in pixels; `density` is the screen's pixels per dp, for sizes the file gives in pixels.
+    /// A markup under a hidden part is left out.
+    pub fn markup_frame(&self, width: u32, height: u32, density: f32) -> crate::model3d_markup::Model3dMarkupFrame {
+        if self.markup.items.is_empty() {
+            return crate::model3d_markup::Model3dMarkupFrame::default();
+        }
+        let Ok(camera) = self.camera_of(f64::from(width.max(1)) / f64::from(height.max(1))) else { return Default::default() };
+        let Some(screen) = crate::model3d_markup::Screen::new(&camera, width, height) else { return Default::default() };
+        let on = self.markup.shown.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let parts = self.parts().shown.clone();
+        // a part is drawn when it and every part above it is shown
+        let part_drawn = |mut i: usize| loop {
+            if !parts.get(i).copied().unwrap_or(true) {
+                return false;
+            }
+            match self.tree.get(i).and_then(|n| n.parent) {
+                Some(p) => i = p,
+                None => return true,
+            }
+        };
+        let shown = |i: usize| on.get(i).copied().unwrap_or(true) && self.markup.items.get(i).is_some_and(|m| part_drawn(m.node));
+        crate::model3d_markup::frame(&self.markup.items, &shown, &screen, density)
+    }
+}
 
 #[cfg(test)]
 #[path = "model3d_tests.rs"]

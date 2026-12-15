@@ -14,4 +14,7 @@
     <string name="model3d_view_iso">Corner</string>
     <string name="model3d_parts">Parts</string>
     <string name="model3d_show_all">Show all</string>
+    <!-- #1177: the model's markup (product and manufacturing information: dimensions, notes, tolerances). -->
+    <string name="model3d_pmi">PMI</string>
+    <string name="model3d_pmi_hide_all">Hide all</string>
 </resources>

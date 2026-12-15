@@ -290,3 +290,23 @@ fn a_real_3d_pdf_opens_and_draws() {
         std::fs::write(out, ppm).unwrap();
     }
 }
+
+/// #1177: a model with no markup lists none and gives an empty frame; the markup projection
+/// puts a point where `project` (#1165) does, so markup sits on the model.
+#[test]
+fn markup_frames_follow_the_viewer_camera() {
+    let s = MobileSession::new();
+    let doc = s.open(pdf("PRC", ""), None).unwrap().id;
+    let view = s.open_model_3d(doc, 0, 1).unwrap();
+    assert!(view.markups().is_empty());
+    assert_eq!(view.markup_frame(300, 200, 2.0), crate::model3d_markup::Model3dMarkupFrame::default());
+    assert!(!view.set_markup_shown(None, false));
+    view.turn(40.0, 25.0, 200);
+    let camera = view.camera_of(1.5).unwrap();
+    let screen = crate::model3d_markup::Screen::new(&camera, 300, 200).unwrap();
+    for p in [[0.0, 0.0, 0.0], [1.0, -1.0, 0.0], [0.0, 1.0, 0.0]] {
+        let ours = screen.project(p).unwrap();
+        let theirs = view.project(p.iter().map(|x| *x as f32).collect(), 300, 200).unwrap();
+        assert!(close(&[ours[0] as f32, ours[1] as f32], &theirs), "{ours:?} {theirs:?}");
+    }
+}
