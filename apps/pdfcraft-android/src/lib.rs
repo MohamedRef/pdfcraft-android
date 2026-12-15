@@ -31,6 +31,7 @@ use serde_json::{Value, json};
 
 uniffi::setup_scaffolding!();
 
+pub mod model3d;
 pub mod scan;
 pub mod scan_book;
 pub mod scan_editor;

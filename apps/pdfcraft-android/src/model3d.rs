@@ -1,0 +1,782 @@
+//! 3D models inside PDFs (#1161): the PRC models of a page's 3D annotations, read by the
+//! engine, assembled by `pdfcraft-prc-render` and handed to the app to draw and turn.
+//!
+//! The app draws the triangles with OpenGL ES; the orbit (turn, zoom about a point, pan, named
+//! views) is `pdfcraft-prc-render`'s, so the app only turns finger moves into its calls and asks
+//! for the camera. [`Model3dView::render`] draws a frame on the CPU with the same renderer, for
+//! tests and for a phone without OpenGL ES 3.
+
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
+
+use std::collections::HashMap;
+
+use craft_prc::{ModelNode, Placement, PrcFile, Rgba, Tessellation};
+use pdfcraft_engine::model3d::{Model3dKind, View3d};
+use pdfcraft_prc_render::nav::{NamedView, Orbit, Upright, reach};
+use pdfcraft_prc_render::{
+    Bounds, Camera, MAX_ASSEMBLED_TRIANGLES, MAX_ASSEMBLED_VERTICES, Projection, RenderOptions, WorldMesh, assemble, place, render,
+};
+
+use crate::{MobileError, MobileSession, RenderedImage, catch_panic, view_rect};
+
+/// A 3D model on a page, where the viewer offers to open it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Model3dSpot {
+    /// The annotation's position in the page's `/Annots`, for [`MobileSession::open_model_3d`].
+    pub index: u32,
+    /// Its box in page view points, top-left origin: `x0, y0, x1, y1`.
+    pub rect: Vec<f32>,
+    /// `PRC` or `U3D`; only PRC models can be shown for now.
+    pub format: String,
+}
+
+/// The camera a frame is drawn from, in model units.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Model3dCamera {
+    pub eye: Vec<f32>,
+    pub target: Vec<f32>,
+    pub up: Vec<f32>,
+    /// Vertical field of view in degrees; 0 for an orthographic camera.
+    pub fov_y: f32,
+    /// The height an orthographic camera shows, model units; 0 for perspective.
+    pub ortho_height: f32,
+    /// Near and far clipping distances that hold the whole model.
+    pub near: f32,
+    pub far: f32,
+}
+
+/// The model's triangles for the GPU: per corner, little-endian `f32` position (3) and normal
+/// (3), then the colour as four bytes (straight RGBA): 28 bytes. Opaque triangles come first.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Model3dMesh {
+    pub vertices: pdfcraft_android_ffi_bytes::Bytes,
+    pub vertex_count: u32,
+    /// The first `opaque_vertex_count` corners are opaque triangles; the rest are see-through.
+    pub opaque_vertex_count: u32,
+}
+
+/// What the viewer and the diagnostics log say about an opened model.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Model3dInfo {
+    pub format: String,
+    pub model_bytes: u64,
+    pub meshes: u32,
+    pub triangles: u64,
+    /// The view the file opens on, when it names one (`/XN`).
+    pub view_name: Option<String>,
+    /// Whether that view was used for the first frame.
+    pub file_view: bool,
+    /// Background colour the file asks for, RGB 0..1, when it does.
+    pub background: Option<Vec<f32>>,
+    pub read_ms: u32,
+    pub assemble_ms: u32,
+}
+
+/// One part of the model tree (#1163), as the parts list shows it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Model3dNode {
+    /// The name to show: the part's name, or `part N` when it has none.
+    pub name: String,
+    /// Index of the parent in [`Model3dView::nodes`]; `None` for a root.
+    pub parent: Option<u32>,
+    pub depth: u32,
+    /// Whether it (or something under it) has triangles to draw, so a switch does something.
+    pub draws: bool,
+    /// Whether it is shown now. A shown part whose parent is hidden is still not drawn.
+    pub shown: bool,
+    /// One instance under a group of same-named parts (the list numbers them).
+    pub instance: bool,
+}
+
+/// One opened model: its triangles in world space and the orbit the viewer turns.
+#[derive(uniffi::Object)]
+pub struct Model3dView {
+    meshes: Vec<WorldMesh>,
+    /// Per mesh, the placement it draws (index into `PrcFile::placements`), so the tree's
+    /// placement ranges find a part's meshes.
+    placement_of: Vec<usize>,
+    placements: usize,
+    tree: Vec<PartNode>,
+    /// The parts' state: shown or hidden, and opacity, per tree node.
+    parts: Mutex<Parts>,
+    /// The file's saved views (`/VA`).
+    views: Vec<View3d>,
+    /// How view node names name single parts.
+    ids: NodeIds,
+    /// The parts state the model opened with (the file view's `/NA`), for `home`.
+    start_parts: Parts,
+    bounds: Bounds,
+    reach: f64,
+    start: Orbit,
+    orbit: Mutex<Orbit>,
+    info: Model3dInfo,
+}
+
+/// How far a drag across the whole picture height turns the model.
+const TURN_PER_HEIGHT: f64 = std::f64::consts::PI;
+
+impl Model3dView {
+    fn new(model: pdfcraft_engine::model3d::Model3d, view: Option<View3d>, views: Vec<View3d>) -> Result<Self, MobileError> {
+        let format = format_name(model.kind).to_owned();
+        if model.kind == Model3dKind::U3d {
+            return Err(MobileError::Command("This 3D model is in U3D, which can't be shown yet. Only PRC models can.".into()));
+        }
+        let model_bytes = model.data.len() as u64;
+        let t = Instant::now();
+        let prc = craft_prc::PrcFile::parse(&model.data).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
+        let read_ms = millis(t);
+        let t = Instant::now();
+        let Assembled { meshes, placement_of, placements, tree } =
+            assemble_parts(&prc).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
+        let assemble_ms = millis(t);
+        let bounds = Bounds::of(&meshes).ok_or_else(|| MobileError::Command("The 3D model has nothing to draw.".into()))?;
+        let reach = reach(&meshes, &bounds);
+        let triangles = meshes.iter().map(|m| m.mesh.triangles.len() as u64).sum();
+        let from_file = view.as_ref().and_then(|v| file_orbit(v, &bounds, reach));
+        let file_view = from_file.is_some();
+        let start = from_file.unwrap_or_else(|| Orbit::named(NamedView::Isometric, true, Upright::default()));
+        let info = Model3dInfo {
+            format,
+            model_bytes,
+            meshes: u32::try_from(meshes.len()).unwrap_or(u32::MAX),
+            triangles,
+            view_name: view.as_ref().and_then(|v| v.name.clone()),
+            file_view,
+            background: view.as_ref().and_then(|v| v.background).map(|c| c.map(|x| x.clamp(0.0, 1.0) as f32).to_vec()),
+            read_ms,
+            assemble_ms,
+        };
+        let ids = NodeIds::fit(&tree, &view.iter().chain(&views).collect::<Vec<_>>());
+        let mut start_parts = Parts::new(&tree);
+        if let Some(v) = view.as_ref().filter(|_| file_view) {
+            start_parts.apply(&tree, &ids, v);
+        }
+        Ok(Model3dView {
+            meshes,
+            placement_of,
+            placements,
+            parts: Mutex::new(start_parts.clone()),
+            start_parts,
+            ids,
+            tree,
+            views,
+            bounds,
+            reach,
+            start,
+            orbit: Mutex::new(start),
+            info,
+        })
+    }
+
+    fn orbit(&self) -> std::sync::MutexGuard<'_, Orbit> {
+        self.orbit.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn parts(&self) -> std::sync::MutexGuard<'_, Parts> {
+        self.parts.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The meshes drawn now, each with the opacity its part is shown at.
+    fn drawn(&self) -> Vec<(&WorldMesh, f64)> {
+        let (on, alpha) = self.parts().per_placement(&self.tree, self.placements);
+        self.meshes
+            .iter()
+            .zip(&self.placement_of)
+            .filter(|(_, p)| on.get(**p).copied().unwrap_or(true))
+            .map(|(m, p)| (m, alpha.get(*p).copied().unwrap_or(1.0)))
+            .collect()
+    }
+
+    fn camera_of(&self, aspect: f64) -> Result<Camera, MobileError> {
+        let aspect = if aspect.is_finite() && aspect > 0.0 { aspect } else { 1.0 };
+        self.orbit().camera(&self.bounds, self.reach, aspect).map_err(|e| MobileError::Command(e.to_string()))
+    }
+}
+
+/// The orbit that shows `view`'s camera exactly: looking along the camera's z axis, its y axis
+/// up, anchored at its centre of orbit (or the model's centre when the view gives none).
+fn file_orbit(view: &View3d, bounds: &Bounds, reach: f64) -> Option<Orbit> {
+    let c = view.c2w;
+    let (up, dir, eye) = ([c[3], c[4], c[5]], [c[6], c[7], c[8]], [c[9], c[10], c[11]]);
+    let mut orbit = Orbit::looking(dir, up, !view.orthographic)?;
+    let distance = view.orbit_distance.unwrap_or_else(|| {
+        let centre = bounds.centre();
+        (0..3).map(|i| (centre[i] - eye[i]) * dir[i]).sum::<f64>().abs().max(bounds.radius())
+    });
+    let len = dir.iter().map(|x| x * x).sum::<f64>().sqrt();
+    if !(len.is_finite() && len > 0.0 && distance.is_finite() && distance > 0.0) {
+        return None;
+    }
+    let target = [0, 1, 2].map(|i| eye[i] + dir[i] / len * distance);
+    let camera = Camera { eye, target, up, projection: Projection::Perspective { fov_y: view.fov.unwrap_or(30.0) } };
+    orbit.anchor_at(&camera, target).then_some(orbit)?;
+    // a view the orbit can't frame falls back to the fitted one
+    orbit.camera(bounds, reach, 1.0).ok().map(|_| orbit)
+}
+
+/// What [`assemble_parts`] gives: the meshes, each one's placement, and the tree that
+/// attributes placements to parts.
+struct Assembled {
+    meshes: Vec<WorldMesh>,
+    placement_of: Vec<usize>,
+    placements: usize,
+    tree: Vec<PartNode>,
+}
+
+/// One entry of the parts list: a product occurrence of the PRC tree, or a named
+/// representation set or item under one, with the placements it draws.
+#[derive(Debug, Clone, PartialEq)]
+struct PartNode {
+    name: Option<String>,
+    /// A representation set's or item's PRC unique identifier; `None` for an occurrence.
+    uid: Option<u32>,
+    parent: Option<usize>,
+    depth: usize,
+    /// Indices into the placements, ascending.
+    placements: Vec<usize>,
+}
+
+/// The parts list: the occurrence tree, then under each occurrence the named sets and items
+/// its placements come from, each name a group holding its instances; parents always before
+/// their children.
+fn part_nodes(tree: &[ModelNode], placements: &[Placement]) -> Vec<PartNode> {
+    let mut out: Vec<PartNode> = tree
+        .iter()
+        .map(|n| PartNode { name: n.name.clone(), uid: None, parent: n.parent, depth: n.depth, placements: n.placements.clone().collect() })
+        .collect();
+    let mut children: HashMap<(Option<usize>, String, Option<u32>), usize> = HashMap::new();
+    for (p, placement) in placements.iter().enumerate() {
+        if placement.names.is_empty() {
+            continue;
+        }
+        // the deepest occurrence drawing it: the tree is depth first, so the last one listed
+        let mut parent = tree.iter().rposition(|n| n.placements.contains(&p));
+        for (name, uid) in &placement.names {
+            // a group per name (a building has hundreds of same-named walls), then the instance
+            for key in [None, Some(*uid)] {
+                let depth = parent.map_or(0, |i| out[i].depth + 1);
+                let next = out.len();
+                let i = *children.entry((parent, name.clone(), key)).or_insert(next);
+                if i == next {
+                    out.push(PartNode { name: Some(name.clone()), uid: key, parent, depth, placements: Vec::new() });
+                }
+                out[i].placements.push(p);
+                parent = Some(i);
+            }
+        }
+    }
+    out
+}
+
+/// [`assemble`], keeping which placement each mesh came from so the model tree can show and
+/// hide parts. A file with no tree is assembled as before, each mesh its own placement.
+fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
+    if !prc.stores_tree() {
+        let meshes = assemble(prc).map_err(|e| e.to_string())?;
+        let placement_of: Vec<usize> = (0..meshes.len()).collect();
+        return Ok(Assembled { placements: meshes.len(), meshes, placement_of, tree: Vec::new() });
+    }
+    let (mut triangles, mut vertices) = (0usize, 0usize);
+    let mut spend = |m: &craft_prc::TriangleMesh| -> Result<(), String> {
+        triangles = triangles.saturating_add(m.triangles.len());
+        vertices = vertices.saturating_add(m.positions.len() + m.normals.len() + m.uvs.len());
+        if triangles > MAX_ASSEMBLED_TRIANGLES || vertices > MAX_ASSEMBLED_VERTICES {
+            return Err("the model has too many triangles".into());
+        }
+        Ok(())
+    };
+    let mut decoded = Vec::with_capacity(prc.file_structures.len());
+    for fs in &prc.file_structures {
+        let t = fs.tessellations().map_err(|e| e.to_string())?;
+        for m in t.iter().filter_map(as_mesh) {
+            spend(m)?;
+        }
+        decoded.push(t);
+    }
+    let placements = prc.placements().map_err(|e| e.to_string())?;
+    let tree = part_nodes(&prc.model_tree().map_err(|e| e.to_string())?, &placements);
+    let (mut triangles, mut vertices) = (0usize, 0usize);
+    let mut meshes = Vec::new();
+    let mut placement_of = Vec::new();
+    for (i, p) in placements.iter().enumerate() {
+        let Some(t) = decoded.get(p.file_structure).and_then(|t| t.get(p.tessellation)) else {
+            return Err(format!("tessellation {} of file structure {}, which has none by that index", p.tessellation, p.file_structure));
+        };
+        let Some(mesh) = as_mesh(t) else { continue };
+        triangles = triangles.saturating_add(mesh.triangles.len());
+        vertices = vertices.saturating_add(mesh.positions.len() + mesh.normals.len() + mesh.uvs.len());
+        if triangles > MAX_ASSEMBLED_TRIANGLES || vertices > MAX_ASSEMBLED_VERTICES {
+            return Err("the model has too many triangles".into());
+        }
+        let colours = p.triangle_colours(mesh).map(|c| c.into_iter().map(|c| c.map(rgba_bytes)).collect());
+        meshes.push(place(mesh, &p.matrix, p.colour.map(rgba_bytes), colours));
+        placement_of.push(i);
+    }
+    Ok(Assembled { meshes, placement_of, placements: placements.len(), tree })
+}
+
+fn as_mesh(t: &Tessellation) -> Option<&craft_prc::TriangleMesh> {
+    match t {
+        Tessellation::Mesh(m) => Some(m),
+        _ => None,
+    }
+}
+
+/// A 0..1 colour as straight-RGBA bytes, as `pdfcraft-prc-render` turns them.
+fn rgba_bytes(c: Rgba) -> [u8; 4] {
+    [c.r, c.g, c.b, c.a].map(|v| (f64::from(v).clamp(0.0, 1.0) * 255.0).round().clamp(0.0, 255.0) as u8)
+}
+
+/// `alpha` faded by a part's opacity.
+fn faded(alpha: u8, opacity: f64) -> u8 {
+    if opacity >= 1.0 {
+        return alpha;
+    }
+    (f64::from(alpha) * opacity.clamp(0.0, 1.0)).round().clamp(0.0, 255.0) as u8
+}
+
+/// The parts' switches: per tree node, shown or hidden and the opacity a view sets.
+#[derive(Debug, Clone, PartialEq)]
+struct Parts {
+    shown: Vec<bool>,
+    opacity: Vec<Option<f64>>,
+}
+
+impl Parts {
+    /// Every part shown, at its own opacity.
+    fn new(tree: &[PartNode]) -> Self {
+        Parts { shown: vec![true; tree.len()], opacity: vec![None; tree.len()] }
+    }
+
+    /// Apply `view`'s node list (`/NA`): each entry sets the part it names, or the group of
+    /// every part of that name when `ids` can't tell which one.
+    fn apply(&mut self, tree: &[PartNode], ids: &NodeIds, view: &View3d) {
+        for entry in &view.nodes {
+            let one = ids.uid_of(&entry.name);
+            for (i, node) in tree.iter().enumerate() {
+                if !node.name.as_deref().is_some_and(|n| same_part(n, &entry.name)) {
+                    continue;
+                }
+                // one instance when the id says which, else the name's group (or occurrence)
+                if node.uid != one {
+                    continue;
+                }
+                if let Some(v) = entry.visible {
+                    self.shown[i] = v;
+                }
+                if let Some(o) = entry.opacity {
+                    self.opacity[i] = Some(o);
+                }
+            }
+        }
+    }
+
+    /// Per placement: drawn or not (every part holding it is shown), and its opacity (the
+    /// innermost part that sets one).
+    fn per_placement(&self, tree: &[PartNode], placements: usize) -> (Vec<bool>, Vec<f64>) {
+        let mut on = vec![true; placements];
+        let mut alpha = vec![1.0; placements];
+        // the list holds parents before children, so a child's opacity overrides its parent's
+        for (i, node) in tree.iter().enumerate() {
+            let hidden = !self.shown.get(i).copied().unwrap_or(true);
+            let opacity = self.opacity.get(i).copied().flatten();
+            for &p in &node.placements {
+                if hidden && let Some(x) = on.get_mut(p) {
+                    *x = false;
+                }
+                if let (Some(o), Some(x)) = (opacity, alpha.get_mut(p)) {
+                    *x = o;
+                }
+            }
+        }
+        (on, alpha)
+    }
+}
+
+/// How the file's view node names (`/NA /N`) name single parts. Writers name a part
+/// `Name.<hex>`, the hex an id built from the part's PRC unique identifier and the file's ids
+/// (Tetra4D: `id × 16 + c`, then the file's id). The form isn't specified, so it is fitted: the
+/// tail every name shares is dropped, the rest read as a number, and a step of 1 or 16 with an
+/// offset found under which every name lands on a part of that name. When no fit holds, names
+/// set every part of their name.
+#[derive(Debug, Clone, Default)]
+struct NodeIds {
+    tail: usize,
+    step: i128,
+    offset: i128,
+}
+
+impl NodeIds {
+    fn fit(tree: &[PartNode], views: &[&View3d]) -> Self {
+        let names: Vec<&str> = views.iter().flat_map(|v| v.nodes.iter().map(|n| n.name.as_str())).collect();
+        let hexes: Vec<&str> = names.iter().filter_map(|n| n.rsplit_once('.').map(|(_, h)| h)).filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit())).collect();
+        if hexes.len() < 2 {
+            return NodeIds::default();
+        }
+        let tail = hexes.iter().skip(1).fold(hexes[0].len(), |n, h| {
+            let common = hexes[0].bytes().rev().zip(h.bytes().rev()).take_while(|(a, b)| a == b).count();
+            n.min(common)
+        });
+        let probe = NodeIds { tail, step: 1, offset: 0 };
+        // (name, number) of every view name whose base names parts that carry ids
+        let entries: Vec<(&str, i128)> = names
+            .iter()
+            .filter_map(|n| {
+                let (base, _) = n.rsplit_once('.')?;
+                tree.iter().any(|t| t.uid.is_some() && t.name.as_deref() == Some(base)).then_some((base, probe.number(n)?))
+            })
+            .collect();
+        let Some(&(first, value)) = entries.first() else { return NodeIds::default() };
+        for step in [16, 1] {
+            for t in tree.iter().filter(|t| t.name.as_deref() == Some(first)) {
+                let Some(uid) = t.uid else { continue };
+                let offset = value - step * i128::from(uid);
+                let fit = NodeIds { tail, step, offset };
+                let lands = entries.iter().all(|&(base, v)| {
+                    let u = (v - offset) / step;
+                    (v - offset) % step == 0 && tree.iter().any(|t| t.name.as_deref() == Some(base) && t.uid.map(i128::from) == Some(u))
+                });
+                if lands {
+                    return fit;
+                }
+            }
+        }
+        NodeIds::default()
+    }
+
+    /// The hex after the last dot, less the shared tail, as a number (its last 30 digits).
+    fn number(&self, name: &str) -> Option<i128> {
+        let (_, hex) = name.rsplit_once('.')?;
+        let own = hex.get(..hex.len().checked_sub(self.tail)?)?;
+        let own = &own[own.len().saturating_sub(30)..];
+        i128::from_str_radix(own, 16).ok()
+    }
+
+    /// The PRC unique identifier of the one part `name` names, when the fit says.
+    fn uid_of(&self, name: &str) -> Option<u32> {
+        if self.step == 0 {
+            return None;
+        }
+        let v = self.number(name)? - self.offset;
+        (v % self.step == 0).then(|| u32::try_from(v / self.step).ok()).flatten()
+    }
+}
+
+/// Whether a part named `tree_name` in the PRC data is the one a view's `/NA` entry names.
+/// Writers add the part's unique id after a dot (`Wall.1a2b3c`) on one side or the other.
+fn same_part(tree_name: &str, view_name: &str) -> bool {
+    tree_name == view_name || without_id(tree_name) == without_id(view_name)
+}
+
+fn without_id(name: &str) -> &str {
+    match name.rsplit_once('.') {
+        Some((base, id)) if !base.is_empty() && id.len() >= 4 && id.bytes().all(|b| b.is_ascii_hexdigit()) => base,
+        _ => name,
+    }
+}
+
+fn format_name(kind: Model3dKind) -> &'static str {
+    match kind {
+        Model3dKind::Prc => "PRC",
+        Model3dKind::U3d => "U3D",
+    }
+}
+
+fn millis(t: Instant) -> u32 {
+    u32::try_from(t.elapsed().as_millis()).unwrap_or(u32::MAX)
+}
+
+fn v32(v: [f64; 3]) -> Vec<f32> {
+    v.iter().map(|x| *x as f32).collect()
+}
+
+/// The default surface colour, as the CPU renderer draws uncoloured meshes.
+fn default_colour() -> [u8; 4] {
+    let [r, g, b] = RenderOptions::default().colour;
+    [r, g, b, 255]
+}
+
+/// Interleaved GPU corners of every drawn triangle, opaque ones first (see [`Model3dMesh`]).
+fn gpu_mesh(meshes: &[(&WorldMesh, f64)]) -> (Vec<u8>, u32, u32) {
+    const STRIDE: usize = 28;
+    let total: usize = meshes.iter().map(|(m, _)| m.mesh.triangles.len()).sum();
+    let mut out = Vec::with_capacity(total.saturating_mul(3 * STRIDE));
+    let mut opaque_corners = 0u32;
+    for opaque in [true, false] {
+        for &(m, alpha) in meshes {
+            let mesh = &m.mesh;
+            for (t, tri) in mesh.triangles.iter().enumerate() {
+                let mut colour = m.triangle_colours.as_ref().and_then(|c| c.get(t).copied().flatten()).or(m.colour).unwrap_or_else(default_colour);
+                colour[3] = faded(colour[3], alpha);
+                if colour[3] == 0 || (colour[3] == 255) != opaque {
+                    continue;
+                }
+                let Some(corners) = tri
+                    .iter()
+                    .map(|&i| mesh.positions.get(i as usize).copied().filter(|p| p.iter().all(|c| c.is_finite())))
+                    .collect::<Option<Vec<_>>>()
+                else {
+                    continue;
+                };
+                let face = unit(cross(sub(corners[1], corners[0]), sub(corners[2], corners[0])));
+                let Some(face) = face else { continue };
+                let stored = mesh.triangle_normals.get(t);
+                for (k, p) in corners.iter().enumerate() {
+                    let n = stored.and_then(|s| mesh.normals.get(s[k] as usize).copied()).and_then(unit).unwrap_or(face);
+                    for c in p.iter().chain(n.iter()) {
+                        out.extend_from_slice(&(*c as f32).to_le_bytes());
+                    }
+                    out.extend_from_slice(&colour);
+                }
+                if opaque {
+                    opaque_corners = opaque_corners.saturating_add(3);
+                }
+            }
+        }
+    }
+    let count = u32::try_from(out.len() / STRIDE).unwrap_or(u32::MAX);
+    (out, count, opaque_corners)
+}
+
+fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+fn unit(v: [f64; 3]) -> Option<[f64; 3]> {
+    let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    (l.is_finite() && l > 0.0).then(|| [v[0] / l, v[1] / l, v[2] / l])
+}
+
+#[uniffi::export]
+impl Model3dView {
+    pub fn info(&self) -> Model3dInfo {
+        self.info.clone()
+    }
+
+    /// The triangles for the GPU, built on each call (the app asks once per opened model).
+    pub fn mesh(&self) -> Result<Model3dMesh, MobileError> {
+        catch_panic("model_3d_mesh", || {
+            let (bytes, vertex_count, opaque_vertex_count) = gpu_mesh(&self.drawn());
+            Ok(Model3dMesh { vertices: bytes.into(), vertex_count, opaque_vertex_count })
+        })
+    }
+
+    /// The camera for a picture `width` by `height`.
+    pub fn camera(&self, width: u32, height: u32) -> Result<Model3dCamera, MobileError> {
+        let camera = self.camera_of(f64::from(width.max(1)) / f64::from(height.max(1)))?;
+        let distance = sub(camera.target, camera.eye).iter().map(|x| x * x).sum::<f64>().sqrt();
+        let centre = self.bounds.centre();
+        let to_centre = sub(centre, camera.eye).iter().map(|x| x * x).sum::<f64>().sqrt();
+        let r = self.bounds.radius().max(1e-9);
+        let far = (to_centre + r) * 1.01;
+        let near = (to_centre - r).max(far / 10_000.0).max(distance / 10_000.0);
+        let (fov_y, ortho_height) = match camera.projection {
+            Projection::Perspective { fov_y } => (fov_y as f32, 0.0),
+            Projection::Orthographic { height } => (0.0, height as f32),
+        };
+        Ok(Model3dCamera {
+            eye: v32(camera.eye),
+            target: v32(camera.target),
+            up: v32(camera.up),
+            fov_y,
+            ortho_height,
+            near: near as f32,
+            far: far as f32,
+        })
+    }
+
+    /// Turn by a finger drag of `dx`, `dy` pixels on a picture `height` pixels tall: across turns
+    /// about the up axis, down tips the view.
+    pub fn turn(&self, dx: f32, dy: f32, height: u32) {
+        let h = f64::from(height.max(1));
+        self.orbit().turn(-f64::from(dx) / h * TURN_PER_HEIGHT, f64::from(dy) / h * TURN_PER_HEIGHT);
+    }
+
+    /// Zoom by `factor` keeping the model point under (`x`, `y`) (pixels from the top-left of a
+    /// `width` by `height` picture) where it is.
+    pub fn zoom(&self, factor: f32, x: f32, y: f32, width: u32, height: u32) {
+        let (w, h) = (f64::from(width.max(1)), f64::from(height.max(1)));
+        let offset = [(f64::from(x) - w / 2.0) / h, (h / 2.0 - f64::from(y)) / h];
+        self.orbit().zoom_at(&self.bounds, self.reach, w / h, f64::from(factor), offset);
+    }
+
+    /// Slide the picture by `dx`, `dy` pixels on a picture `width` by `height`.
+    pub fn pan(&self, dx: f32, dy: f32, width: u32, height: u32) {
+        let Ok(camera) = self.camera_of(f64::from(width.max(1)) / f64::from(height.max(1))) else { return };
+        let visible = match camera.projection {
+            Projection::Orthographic { height } => height,
+            Projection::Perspective { fov_y } => {
+                2.0 * sub(camera.eye, camera.target).iter().map(|x| x * x).sum::<f64>().sqrt() * (fov_y.min(179.0).to_radians() / 2.0).tan()
+            }
+        };
+        let per_pixel = visible / f64::from(height.max(1)) / self.bounds.radius().max(1e-9);
+        self.orbit().pan_by([-f64::from(dx) * per_pixel, f64::from(dy) * per_pixel]);
+    }
+
+    /// Show the model from a named side: `iso`, `front`, `right`, `top`, `back`, or `home` for
+    /// the view it opened on, which also brings back the parts as it opened. True when the parts
+    /// shown changed, so the app asks for [`Self::mesh`] again.
+    pub fn show_view(&self, name: String) -> bool {
+        let mut orbit = self.orbit();
+        if name == "home" {
+            *orbit = self.start;
+            let mut parts = self.parts();
+            let changed = *parts != self.start_parts;
+            *parts = self.start_parts.clone();
+            return changed;
+        }
+        if let Some(view) = NamedView::from_token(&name) {
+            *orbit = Orbit::named(view, orbit.perspective(), Upright::default());
+        }
+        false
+    }
+
+    /// The model tree (#1163): every part, parents before their children. Empty when the model
+    /// stores no tree.
+    pub fn nodes(&self) -> Vec<Model3dNode> {
+        let parts = self.parts();
+        self.tree
+            .iter()
+            .enumerate()
+            .map(|(i, n)| Model3dNode {
+                name: n.name.clone().unwrap_or_else(|| format!("part {}", i + 1)),
+                parent: n.parent.and_then(|p| u32::try_from(p).ok()),
+                depth: u32::try_from(n.depth).unwrap_or(u32::MAX),
+                draws: !n.placements.is_empty(),
+                shown: parts.shown.get(i).copied().unwrap_or(true),
+                instance: n.uid.is_some(),
+            })
+            .collect()
+    }
+
+    /// Show or hide part `index` of [`Self::nodes`]. True when that changed what is drawn's
+    /// switches, so the app asks for [`Self::mesh`] again.
+    pub fn set_node_shown(&self, index: u32, shown: bool) -> bool {
+        let mut parts = self.parts();
+        match parts.shown.get_mut(index as usize) {
+            Some(s) if *s != shown => {
+                *s = shown;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Show every part at full opacity. True when anything changed.
+    pub fn show_all_nodes(&self) -> bool {
+        let mut parts = self.parts();
+        let all = Parts::new(&self.tree);
+        let changed = *parts != all;
+        *parts = all;
+        changed
+    }
+
+    /// The names of the file's saved views (`/VA`), in its order; an unnamed one is `View N`.
+    pub fn saved_views(&self) -> Vec<String> {
+        self.views.iter().enumerate().map(|(i, v)| v.name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| format!("View {}", i + 1))).collect()
+    }
+
+    /// Go to saved view `index` of [`Self::saved_views`]: its camera and the parts it shows.
+    /// True when the parts shown changed, so the app asks for [`Self::mesh`] again.
+    pub fn show_saved_view(&self, index: u32) -> bool {
+        let Some(view) = self.views.get(index as usize) else { return false };
+        if let Some(orbit) = file_orbit(view, &self.bounds, self.reach) {
+            *self.orbit() = orbit;
+        }
+        let mut parts = self.parts();
+        let mut next = Parts::new(&self.tree);
+        next.apply(&self.tree, &self.ids, view);
+        let changed = *parts != next;
+        *parts = next;
+        changed
+    }
+
+    /// A frame drawn on the CPU, premultiplied RGBA over `background` (straight RGBA).
+    pub fn render(&self, width: u32, height: u32, background: Vec<u8>) -> Result<RenderedImage, MobileError> {
+        catch_panic("model_3d_render", || {
+            let camera = self.camera_of(f64::from(width.max(1)) / f64::from(height.max(1)))?;
+            let background = <[u8; 4]>::try_from(background.as_slice()).unwrap_or([255, 255, 255, 255]);
+            let drawn: Vec<WorldMesh> = self
+                .drawn()
+                .into_iter()
+                .map(|(m, alpha)| {
+                    let mut m = m.clone();
+                    if alpha < 1.0 {
+                        let fade = |c: [u8; 4]| [c[0], c[1], c[2], faded(c[3], alpha)];
+                        m.colour = Some(fade(m.colour.unwrap_or_else(default_colour)));
+                        if let Some(tc) = &mut m.triangle_colours {
+                            tc.iter_mut().flatten().for_each(|c| *c = fade(*c));
+                        }
+                    }
+                    m
+                })
+                .collect();
+            let image = render(&drawn, &camera, &RenderOptions { width, height, background, ..RenderOptions::default() })
+                .map_err(|e| MobileError::Command(e.to_string()))?;
+            let mut rgba = image.rgba;
+            for px in rgba.chunks_exact_mut(4) {
+                let a = u16::from(px[3]);
+                for c in &mut px[..3] {
+                    *c = u8::try_from((u16::from(*c) * a + 127) / 255).unwrap_or(u8::MAX);
+                }
+            }
+            Ok(RenderedImage { width: image.width, height: image.height, rgba: rgba.into() })
+        })
+    }
+}
+
+#[uniffi::export]
+impl MobileSession {
+    /// The 3D models on page `page` of document `doc`.
+    pub fn models_3d(&self, doc: u64, page: u32) -> Result<Vec<Model3dSpot>, MobileError> {
+        self.with_doc(doc, |d| {
+            let page = page as usize;
+            let Some(p) = d.info.pages.get(page) else { return Vec::new() };
+            d.model_3d_annotations(page)
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|index| {
+                    let scene = d.model_3d_scene(page, index).ok()?;
+                    let format = d.model_3d(page, index).map(|m| format_name(m.kind).to_owned()).unwrap_or_else(|_| "unknown".into());
+                    let r = scene.rect.map(|x| x as f32);
+                    Some(Model3dSpot { index: u32::try_from(index).ok()?, rect: view_rect(p, r), format })
+                })
+                .collect()
+        })
+    }
+
+    /// Read and assemble the model of the 3D annotation at `/Annots` position `index` on `page`.
+    pub fn open_model_3d(&self, doc: u64, page: u32, index: u32) -> Result<Arc<Model3dView>, MobileError> {
+        let (model, view, views) = self.with_doc(doc, |d| {
+            let model = d.model_3d(page as usize, index as usize).map_err(MobileError::Command)?;
+            let scene = d.model_3d_scene(page as usize, index as usize).ok();
+            let (view, views) = scene.map(|s| (s.view, s.views)).unwrap_or_default();
+            Ok::<_, MobileError>((model, view, views))
+        })??;
+        catch_panic("open_model_3d", || {
+            let view = Model3dView::new(model, view, views)?;
+            let i = &view.info;
+            log::info!(
+                "model_3d_opened format={} bytes={} meshes={} triangles={} read_ms={} assemble_ms={} file_view={} view={:?}",
+                i.format,
+                i.model_bytes,
+                i.meshes,
+                i.triangles,
+                i.read_ms,
+                i.assemble_ms,
+                i.file_view,
+                i.view_name
+            );
+            Ok(Arc::new(view))
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "model3d_tests.rs"]
+mod tests;

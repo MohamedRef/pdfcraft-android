@@ -368,6 +368,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             vm.loadVisibleLinks(doc, at.page..at.page)
                         if (vm.document !== doc || doc.info.generation != generation) return@launch
                         when {
+                            ctl.tool == ViewerTool.None && tapModel3d(doc, at) -> Unit
                             vm.tapLink(doc, at) -> Unit
                             // Reading aloud may jump to a tapped word.
                             vm.sharing.readAloud != null && at != null && ctl.tool == ViewerTool.None -> {
@@ -426,6 +427,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                 if (!doc.info.commentsHidden) drawNotes(doc, ctl.nightMode, vm.commenting.selectedComment?.takeIf { it.first === doc }?.second)
                 drawStudyMasks(doc)
                 if (!doc.info.commentsHidden) drawLinkBadges(doc, linkBadges)
+                drawModel3dBadges(doc)
                 vm.commenting.selectedComment?.takeIf { it.first === doc }?.second?.let { drawCommentSelection(doc, it) }
                 vm.sharing.readAloud?.let { drawReadAloud(doc, it) }
                 drawSearchHits(doc)
@@ -850,6 +852,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         vm.sharing.readAloud?.let { ReadAloudBar(vm, doc, it) }
         if (ctl.goToPage) GoToPageDialog(doc, onDismiss = { ctl.goToPage = false })
         if (vm.sharing.shortcutsHelp) ShortcutsDialog(onDismiss = { vm.sharing.shortcutsHelp = false })
+        doc.model3dOpen?.let { open -> Model3dScreen(vm, doc, open) { doc.model3dOpen = null } }
         io.github.artcraftandroid.pdfcraft.ui.ScreenOverWhile(ctl.pagesOpen) { PagesScreen(vm, doc, onClose = { ctl.pagesOpen = false }) }
         // a saved scan's page alone, with Edit (#513)
         io.github.artcraftandroid.pdfcraft.ui.ScreenOver(vm.viewerScanEdit.shown?.takeIf { it.first === doc }) { (_, page) -> io.github.artcraftandroid.pdfcraft.ui.ViewerScanPage(vm, doc, page) }

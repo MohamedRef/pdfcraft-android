@@ -122,6 +122,12 @@ class OpenDocument(
     /** Only visible page links are loaded; the initial open never scans every page. */
     val linkPagesLoaded = HashSet<Int>()
 
+    /** The 3D models of each page loaded with its links (#1161). */
+    var models3d by mutableStateOf<Map<Int, List<io.github.artcraftandroid.pdfcraft.core.Model3dSpot>>>(emptyMap())
+
+    /** The 3D model open in the 3D viewer, if any (#1161). */
+    var model3dOpen by mutableStateOf<io.github.artcraftandroid.pdfcraft.ui.viewer.Model3dOpen?>(null)
+
     /** The comments, refreshed when the document changes (tapping one selects it). */
     var comments by mutableStateOf<List<io.github.artcraftandroid.pdfcraft.core.CommentInfo>>(emptyList())
     var commentsComplete by mutableStateOf(false)
@@ -183,6 +189,7 @@ class OpenDocument(
         if (pagesChanged || newInfo.generation != info.generation) {
             editPages.invalidate()
             links = emptyMap()
+            models3d = emptyMap()
             linkPagesLoaded.clear()
             comments = emptyList()
             widgets = emptyList()

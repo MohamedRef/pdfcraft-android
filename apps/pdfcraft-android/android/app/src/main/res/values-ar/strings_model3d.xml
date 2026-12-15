@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 3D models inside PDFs (#1161). -->
+<resources>
+    <string name="model3d_title">نموذج ثلاثي الأبعاد</string>
+    <string name="model3d_opening">جارٍ فتح النموذج ثلاثي الأبعاد…</string>
+    <string name="model3d_hint">اسحب للتدوير · قرّب بإصبعين للتكبير · حرّك بإصبعين للتنقل · انقر مرتين للعرض الأول</string>
+    <string name="model3d_failed">تعذّر عرض النموذج ثلاثي الأبعاد: %1$s</string>
+    <string name="model3d_u3d">هذا النموذج بصيغة U3D، ولا يستطيع PdfCraft عرضها بعد. تبقى صورته على الصفحة.</string>
+    <string name="model3d_no_gpu">هذا الجهاز لا يستطيع رسم الأشكال ثلاثية الأبعاد (لا يدعم OpenGL ES 2).</string>
+    <string name="model3d_view_home">العرض الأول</string>
+    <string name="model3d_view_front">الأمام</string>
+    <string name="model3d_view_top">الأعلى</string>
+    <string name="model3d_view_right">اليمين</string>
+    <string name="model3d_view_iso">الزاوية</string>
+    <string name="model3d_parts">الأجزاء</string>
+    <string name="model3d_show_all">إظهار الكل</string>
+</resources>

@@ -1398,6 +1398,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-prc"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "thiserror",
+]
+
+[[package]]
 name = "craft-print"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=0a6e42b80bfd586aee6ee1144aa98cf1ea37a844#0a6e42b80bfd586aee6ee1144aa98cf1ea37a844"
@@ -3604,6 +3612,7 @@ name = "pdfcraft-android"
 version = "0.23.0"
 dependencies = [
  "android_logger",
+ "craft-prc",
  "image",
  "log",
  "pdfcraft-android-ffi-bytes",
@@ -3613,6 +3622,7 @@ dependencies = [
  "pdfcraft-cos",
  "pdfcraft-engine",
  "pdfcraft-geom",
+ "pdfcraft-prc-render",
  "pdfcraft-render",
  "pdfcraft-scan",
  "serde_json",
@@ -3957,6 +3967,15 @@ dependencies = [
  "log",
  "rustix",
  "zbus",
+]
+
+[[package]]
+name = "pdfcraft-prc-render"
+version = "0.23.0"
+dependencies = [
+ "craft-prc",
+ "flate2",
+ "thiserror",
 ]
 
 [[package]]
