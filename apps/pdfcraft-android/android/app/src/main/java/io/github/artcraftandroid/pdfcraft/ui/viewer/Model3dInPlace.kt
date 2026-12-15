@@ -161,7 +161,7 @@ private fun LiveCanvas(model: Model3dView, background: Color, transparent: Boole
     AndroidView(
         modifier = Modifier.fillMaxSize().then(gestures),
         factory = { context ->
-            val renderer = Model3dRenderer(model, background, transparent)
+            val renderer = Model3dRenderer(model, background, transparent = transparent)
             Model3dTextureView(context, renderer, transparent).also {
                 gl.value = it
                 Model3dLiveBus.view = it

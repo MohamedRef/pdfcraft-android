@@ -14,7 +14,7 @@ pub(super) fn is_rich_media_3d(doc: &Document, annot: &Dict) -> bool {
 }
 
 /// Whether `annot` shows a 3D model: a 3D annotation, or a rich media one holding a 3D instance.
-pub(super) fn shows_model(doc: &Document, annot: &Dict) -> bool {
+pub(crate) fn shows_model(doc: &Document, annot: &Dict) -> bool {
     annot.name(b"Subtype") == Some(b"3D") || is_rich_media_3d(doc, annot)
 }
 
