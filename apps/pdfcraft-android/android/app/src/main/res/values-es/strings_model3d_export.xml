@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Exporting 3D models (#1181) and very large models (#1182). -->
+<resources>
+    <string name="model3d_export">Exportar</string>
+    <string name="model3d_export_glb">glTF (.glb), para Blender y apps 3D</string>
+    <string name="model3d_export_obj">OBJ, con nombres de piezas y colores</string>
+    <string name="model3d_export_stl">STL, para impresión 3D</string>
+    <string name="model3d_exported">Se exportaron %1$s triángulos.</string>
+    <string name="model3d_export_failed">No se pudo exportar el modelo 3D: %1$s</string>
+    <string name="model3d_over_budget">Este modelo es demasiado grande para este dispositivo: se omiten %1$s de sus triángulos más pequeños.</string>
+</resources>

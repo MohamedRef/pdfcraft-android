@@ -11,6 +11,7 @@
 
 use craft_prc::{BitReader, PrcError, Schema};
 
+use crate::compressed::BodyReader;
 use crate::model::{Body, Context, Curve, Frame, NurbsCurve, NurbsSurface, P3, Param, Surface, SurfaceKind, Topo, TopoId, UvParam, cross};
 
 const ROOT: u32 = 0;
@@ -59,6 +60,8 @@ const TOPO_SHELL: u32 = 150;
 const TOPO_CONNEX: u32 = 151;
 const TOPO_SINGLE_WIRE_BODY: u32 = 153;
 const TOPO_BREP_DATA: u32 = 154;
+const TOPO_SINGLE_WIRE_BODY_COMPRESS: u32 = 155;
+const TOPO_BREP_DATA_COMPRESS: u32 = 156;
 
 /// Deepest nesting of curves in curves, surfaces in surfaces and topology in topology.
 const MAX_DEPTH: usize = 48;
@@ -159,10 +162,71 @@ impl Reader<'_, '_> {
                 self.topo(ctx)?;
                 Body::Other(t)
             }
+            TOPO_BREP_DATA_COMPRESS => self.compressed_body(ctx)?,
+            TOPO_SINGLE_WIRE_BODY_COMPRESS => {
+                // A wire is not drawn: read past its one curve.
+                self.content_body()?;
+                let tolerance = self.r.double()?;
+                self.r.bit()?;
+                BodyReader::for_wire(&mut self.r, tolerance)?.curve()?;
+                Body::Other(t)
+            }
             t => return Err(PrcError::Unsupported(unsupported_body(t))),
         };
         self.schema.skip_added_fields(t, &mut self.r)?;
         Ok(body)
+    }
+
+    /// A compressed solid body [WD 7.9.20]: the tolerance, the width of a reference and the
+    /// numbers of vertices and curves the iso faces store, then one shell or the connexes with
+    /// their faces, and a `BaseTopology` per face.
+    fn compressed_body(&mut self, ctx: &mut Context) -> Result<Body, PrcError> {
+        self.content_body()?;
+        let tolerance = self.r.double()?;
+        let reference_bits = self.r.nbits_then_unsigned()?;
+        if reference_bits > 32 {
+            return Err(malformed(format!("{reference_bits}-bit references")));
+        }
+        let iso_vertices = self.r.bits(reference_bits)?;
+        let iso_edges = self.r.bits(reference_bits)?;
+        // A generic face stores its surface uncompressed: read it with a reader of this kind,
+        // which borrows the bits for the time.
+        let schema = self.schema;
+        let mut generic = |r: &mut BitReader<'_>| -> Result<Surface, PrcError> {
+            let mut sub = Reader { r: r.clone(), schema, depth: 0, numbered: Vec::new(), numbering: false, surface_numbers: Vec::new() };
+            let s = sub.typed_surface(ctx);
+            *r = sub.r;
+            s
+        };
+        let mut body = BodyReader::new(&mut self.r, tolerance, reference_bits, iso_vertices, iso_edges)?;
+        let faces = if body.one_shell()? { body.shell(&mut generic)? } else { body.connexes(&mut generic)? };
+        if faces != body.face_count() {
+            return Err(malformed("a compressed body counts its faces two ways"));
+        }
+        let body = body.finish();
+        self.fits(faces, 1, "compressed faces")?;
+        for _ in 0..faces {
+            self.base_topology()?;
+        }
+        Ok(Body::Compressed(Box::new(body)))
+    }
+
+    /// A surface with its type, as a generic compressed face stores it (`Unsupported` for none).
+    fn typed_surface(&mut self, ctx: &mut Context) -> Result<Surface, PrcError> {
+        let t = self.r.unsigned_integer()?;
+        if t == ROOT {
+            self.schema.skip_added_fields(ROOT, &mut self.r)?;
+            return Ok(Surface {
+                kind: SurfaceKind::Unsupported(t),
+                frame: Frame::IDENTITY,
+                uv: UvParam { swap: false, domain: [f64::NAN; 4], ua: 1.0, ub: 0.0, va: 1.0, vb: 0.0 },
+            });
+        }
+        self.enter()?;
+        let s = self.surface(t, ctx)?;
+        self.schema.skip_added_fields(t, &mut self.r)?;
+        self.depth -= 1;
+        Ok(s)
     }
 
     /// `ContentBody`: the base, then the bounding-box behaviour.
