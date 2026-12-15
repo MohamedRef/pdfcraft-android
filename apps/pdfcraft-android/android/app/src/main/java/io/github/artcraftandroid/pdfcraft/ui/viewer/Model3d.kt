@@ -85,8 +85,11 @@ private fun exportModel3d(context: Context, model: Model3dView, format: String, 
     }
 }
 
-/** A 3D model the viewer was asked to open (#1161): which annotation of which page. */
-data class Model3dOpen(val page: Int, val spot: Model3dSpot)
+/**
+ * A 3D model the viewer was asked to open (#1161): which annotation of which page. [partsOpen]
+ * opens the parts list with it, as a file's `/NP` asks (#1180).
+ */
+data class Model3dOpen(val page: Int, val spot: Model3dSpot, val partsOpen: Boolean = false)
 
 /** The 3D model whose box holds [at], if any. */
 fun model3dAt(doc: OpenDocument, at: PagePoint?): Model3dSpot? {
@@ -94,11 +97,15 @@ fun model3dAt(doc: OpenDocument, at: PagePoint?): Model3dSpot? {
     return doc.models3d[at.page]?.lastOrNull { m -> m.rect.size == 4 && at.x in m.rect[0]..m.rect[2] && at.y in m.rect[1]..m.rect[3] }
 }
 
-/** A tap on a 3D model's box opens it; returns whether there was one. */
+/**
+ * A tap on a 3D model's box brings it alive there on the page (#1180), or full screen when the
+ * file asks for its own window; returns whether there was one.
+ */
 fun tapModel3d(doc: OpenDocument, at: PagePoint?): Boolean {
     val spot = model3dAt(doc, at) ?: return false
-    Diag.event(DiagArea.Model3d, "model_3d_tapped", "page" to at!!.page, "index" to spot.index.toInt(), "format" to spot.format.lowercase())
-    doc.model3dOpen = Model3dOpen(at.page, spot)
+    Diag.event(DiagArea.Model3d, "model_3d_tapped", "page" to at!!.page, "index" to spot.index.toInt(), "format" to spot.format.lowercase(), "windowed" to spot.windowed)
+    if (spot.windowed) doc.model3dOpen = Model3dOpen(at.page, spot, spot.partsPane)
+    else doc.model3dLive = Model3dOpen(at.page, spot)
     return true
 }
 
@@ -109,8 +116,10 @@ fun DrawScope.drawModel3dBadges(doc: OpenDocument) {
     val h = 22.dp.toPx()
     val pad = 6.dp.toPx()
     val line = Stroke(1.6.dp.toPx())
+    val live = doc.model3dLive
     for ((page, spots) in doc.models3d) for (m in spots) {
         if (m.rect.size != 4) continue
+        if (live != null && live.page == page && live.spot.index == m.index) continue
         val corner = doc.viewer.pageToScreen(page, m.rect[2], m.rect[1])
         val topLeft = Offset(corner.x - w - pad, corner.y + pad)
         if (topLeft.x > size.width || topLeft.y > size.height || topLeft.x + w < 0 || topLeft.y + h < 0) continue
@@ -175,7 +184,7 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
     // the parts list (#1163) and the file's saved views, read once the model is open
     var parts by remember(open) { mutableStateOf<List<Model3dNode>>(emptyList()) }
     var savedViews by remember(open) { mutableStateOf<List<String>>(emptyList()) }
-    var partsOpen by remember(open) { mutableStateOf(false) }
+    var partsOpen by remember(open) { mutableStateOf(open.partsOpen) }
     // the markup (PMI: dimensions, notes, tolerances) drawn over the model (#1177)
     var markups by remember(open) { mutableStateOf<List<Model3dMarkup>>(emptyList()) }
     var markupsOpen by remember(open) { mutableStateOf(false) }
@@ -398,7 +407,7 @@ private fun Model3dCanvas(model: Model3dView, background: Color, tools: Model3dT
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     AndroidView(
         modifier = Modifier.fillMaxSize().pointerInput(model, tools) {
-            orbitGestures(model, onTap = { at ->
+            orbitGestures(model, Model3dCanvasBus::reload, onTap = { at ->
                 // a tap measures while the Measure tool is on (#1165)
                 if (tools?.tool == Model3dTool.Measure) {
                     scope.launch { tools.measureTap(at.x, at.y, size.width, size.height); Model3dCanvasBus.redraw() }
@@ -420,7 +429,7 @@ private fun Model3dCanvas(model: Model3dView, background: Color, tools: Model3dT
 }
 
 /** One finger turns, two or more pan by their centre and zoom by their spread, a double tap goes home. */
-private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGestures(model: Model3dView, onTap: (Offset) -> Boolean = { false }, redraw: () -> Unit) {
+internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGestures(model: Model3dView, reload: () -> Unit, onTap: (Offset) -> Boolean = { false }, redraw: () -> Unit) {
     var lastTapUp = 0L
     awaitEachGesture {
         val first = awaitFirstDown(requireUnconsumed = false)
@@ -470,7 +479,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGes
         } else if (!moved) {
             val now = System.currentTimeMillis()
             if (now - lastTapUp < viewConfiguration.doubleTapTimeoutMillis && downAt > 0) {
-                if (model.showView("home")) Model3dCanvasBus.reload() else redraw()
+                if (model.showView("home")) reload() else redraw()
                 lastTapUp = 0L
             } else lastTapUp = now
         }
@@ -499,7 +508,7 @@ private fun model3dSurface(context: Context, model: Model3dView, background: Col
     }
 
 /** Draws [model]'s triangles as its look says (#1164): lit as the engine's CPU renderer lights them. */
-private class Model3dRenderer(private val model: Model3dView, private val background: Color, private val budget: ULong, private val tools: Model3dTools? = null) : GLSurfaceView.Renderer {
+internal class Model3dRenderer(private val model: Model3dView, private val background: Color, private val budget: ULong, private val tools: Model3dTools? = null, private val transparent: Boolean = false) : GLSurfaceView.Renderer {
     private val toolsGl = Model3dToolsGl()
     /** Set when parts were shown or hidden: the next frame uploads the triangles again. */
     @Volatile var meshChanged = false
@@ -528,7 +537,8 @@ private class Model3dRenderer(private val model: Model3dView, private val backgr
         upload()
         wires.create()
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-        GLES20.glClearColor(background.red, background.green, background.blue, 1f)
+        // a see-through model (#1180) clears to nothing, so the page shows behind it
+        if (transparent) GLES20.glClearColor(0f, 0f, 0f, 0f) else GLES20.glClearColor(background.red, background.green, background.blue, 1f)
     }
 
     /** The drawn triangles into the GPU buffer, replacing what it held. */

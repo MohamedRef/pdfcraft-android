@@ -126,7 +126,8 @@ fn annot_3d(doc: &Document, page: usize, index: usize) -> Result<Dict, AnnotErro
     let list = annots(doc, page_ref(doc, page)?);
     let entry = list.get(index).ok_or(AnnotError::NoSuchAnnotation { page, index })?;
     let annot = doc.dict(entry).ok_or(AnnotError::NoSuchAnnotation { page, index })?;
-    if annot.name(b"Subtype") != Some(b"3D") {
+    // #1179: rich media 3D models are read the same way
+    if !super::model3d::shows_model(doc, &annot) {
         return Err(AnnotError::Invalid(format!("annotation {} on page {} is not a 3D annotation", index.saturating_add(1), page.saturating_add(1))));
     }
     Ok(annot)
