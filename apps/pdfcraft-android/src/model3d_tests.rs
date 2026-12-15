@@ -259,6 +259,28 @@ fn a_model_without_a_tree_has_no_parts_and_still_draws() {
 }
 
 #[test]
+fn wires_become_line_segments_of_the_shown_parts() {
+    let wire = |placement, points: &[[f64; 3]], colours: &[[u8; 4]]| PlacedWire { placement, points: points.to_vec(), colours: colours.to_vec() };
+    let wires = [
+        wire(0, &[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 2.0, 0.0]], &[[255, 0, 0, 255]; 3]),
+        wire(1, &[[5.0, 5.0, 5.0], [6.0, 5.0, 5.0]], &[]),
+    ];
+    let corners = wire_corners(&wires, &[true, true], &[1.0, 0.5]);
+    // two segments of the red line and one of the second, two corners each
+    assert_eq!(corners.len(), 6 * 28);
+    let f = |at: usize| f32::from_le_bytes(corners[at..at + 4].try_into().unwrap());
+    assert_eq!([f(28), f(32), f(36)], [1.0, 0.0, 0.0]);
+    assert_eq!([f(40), f(44), f(48)], [0.0; 3], "lines carry no normal");
+    assert_eq!(&corners[24..28], &[255, 0, 0, 255]);
+    // a wire without colours is near black, faded by its part's opacity
+    assert_eq!(&corners[4 * 28 + 24..4 * 28 + 28], &[32, 33, 36, 128]);
+    // a hidden part's wire is left out
+    assert_eq!(wire_corners(&wires, &[true, false], &[1.0, 1.0]).len(), 4 * 28);
+    let b = with_wires(None, &wires).unwrap();
+    assert_eq!((b.min, b.max), ([0.0, 0.0, 0.0], [6.0, 5.0, 5.0]));
+}
+
+#[test]
 #[ignore = "needs PDFCRAFT_3D_SAMPLE"]
 fn a_real_3d_pdf_opens_and_draws() {
     let Ok(path) = std::env::var("PDFCRAFT_3D_SAMPLE") else { return };

@@ -127,6 +127,8 @@ pub struct Model3dView {
     placement_of: Vec<usize>,
     placements: usize,
     tree: Vec<PartNode>,
+    /// The model's wires (#1176), drawn as lines.
+    wires: Vec<PlacedWire>,
     /// The parts' state: shown or hidden, and opacity, per tree node.
     parts: Mutex<Parts>,
     /// The file's saved views (`/VA`).
@@ -174,7 +176,7 @@ impl Model3dView {
         let mut u3d_extras = None;
         let t = Instant::now();
         let finishes;
-        let Assembled { meshes, placement_of, placements, tree, .. } = if model.kind == Model3dKind::U3d {
+        let Assembled { meshes, placement_of, placements, tree, wires, .. } = if model.kind == Model3dKind::U3d {
             // A U3D scene is read and placed in one pass (#1166); each placed node is a part.
             let (meshes, pictures, more) =
                 u3d::read(&model.data).map_err(|e| MobileError::Command(format!("The 3D model (U3D) could not be read: {e}")))?;
@@ -196,9 +198,11 @@ impl Model3dView {
         let (read_ms, assemble_ms) = timings.unwrap_or((millis(t), 0));
         // U3D lines and points count towards the model's size too.
         let frame = u3d_extras.as_ref().map(u3d::U3dExtras::frame).unwrap_or_default();
-        let bounds =
-            u3d::union(Bounds::of(&meshes), Bounds::of(&frame)).ok_or_else(|| MobileError::Command("The 3D model has nothing to draw.".into()))?;
-        let reach = reach(&meshes, &bounds).max(reach(&frame, &bounds));
+        // PRC wires (#1176) count towards it too.
+        let bounds = with_wires(u3d::union(Bounds::of(&meshes), Bounds::of(&frame)), &wires)
+            .ok_or_else(|| MobileError::Command("The 3D model has nothing to draw.".into()))?;
+        // a model of lines alone reaches as far as its box
+        let reach = if meshes.is_empty() && frame.is_empty() { bounds.radius() } else { reach(&meshes, &bounds).max(reach(&frame, &bounds)) };
         let triangles = meshes.iter().map(|m| m.mesh.triangles.len() as u64).sum();
         let from_file = view.as_ref().and_then(|v| file_orbit(v, &bounds, reach));
         let file_view = from_file.is_some();
@@ -259,6 +263,7 @@ impl Model3dView {
             start_parts,
             ids,
             tree,
+            wires,
             views,
             bounds,
             reach,
@@ -406,6 +411,73 @@ struct Assembled {
     placement_of: Vec<usize>,
     placements: usize,
     tree: Vec<PartNode>,
+    wires: Vec<PlacedWire>,
+}
+
+/// One polyline of a `TESS_3D_Wire` (#1176), in world coordinates, with its points' colours
+/// (empty: the default line colour) and the placement it belongs to.
+#[derive(Debug, Clone, PartialEq)]
+struct PlacedWire {
+    placement: usize,
+    points: Vec<[f64; 3]>,
+    colours: Vec<[u8; 4]>,
+}
+
+/// The polylines of `wire` moved into the world by `matrix`, for placement `placement`; a wire
+/// without stored colours takes `colour`.
+/// `bounds` grown to hold every finite wire point.
+fn with_wires(bounds: Option<Bounds>, wires: &[PlacedWire]) -> Option<Bounds> {
+    let mut out = bounds;
+    for p in wires.iter().flat_map(|w| &w.points).filter(|p| p.iter().all(|c| c.is_finite())) {
+        let b = out.get_or_insert(Bounds { min: *p, max: *p });
+        for i in 0..3 {
+            b.min[i] = b.min[i].min(p[i]);
+            b.max[i] = b.max[i].max(p[i]);
+        }
+    }
+    out
+}
+
+/// GPU corners of the shown wires' segments, two per segment, laid out as [`Model3dMesh`]
+/// with a zero normal (lines are not lit).
+fn wire_corners(wires: &[PlacedWire], on: &[bool], alpha: &[f64]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for w in wires {
+        if !on.get(w.placement).copied().unwrap_or(true) {
+            continue;
+        }
+        let fade = alpha.get(w.placement).copied().unwrap_or(1.0);
+        for (k, pair) in w.points.windows(2).enumerate() {
+            if pair.iter().any(|p| p.iter().any(|c| !c.is_finite())) {
+                continue;
+            }
+            for (j, p) in pair.iter().enumerate() {
+                let mut colour = w.colours.get(k + j).copied().unwrap_or(LINE_COLOUR);
+                colour[3] = faded(colour[3], fade);
+                for c in p.iter().chain(&[0.0; 3]) {
+                    out.extend_from_slice(&(*c as f32).to_le_bytes());
+                }
+                out.extend_from_slice(&colour);
+            }
+        }
+    }
+    out
+}
+
+/// The colour of a wire that stores none: near black, as Acrobat draws them.
+const LINE_COLOUR: [u8; 4] = [32, 33, 36, 255];
+
+fn place_wire(wire: &craft_prc::WireTessellation, matrix: &craft_prc::Matrix, colour: Option<[u8; 4]>, placement: usize) -> Vec<PlacedWire> {
+    wire.polylines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.len() >= 2)
+        .map(|(i, line)| PlacedWire {
+            placement,
+            points: line.iter().map(|&p| matrix.transform_point(p)).collect(),
+            colours: wire.colours.get(i).cloned().filter(|c| c.len() == line.len()).unwrap_or_else(|| colour.map(|c| vec![c; line.len()]).unwrap_or_default()),
+        })
+        .collect()
 }
 
 /// One entry of the parts list: a product occurrence of the PRC tree, or a named
@@ -459,8 +531,17 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
     if !prc.stores_tree() {
         let meshes = assemble(prc).map_err(|e| e.to_string())?;
         let placement_of: Vec<usize> = (0..meshes.len()).collect();
+        // a file with no tree draws its wires where they are, as `assemble` does its meshes
+        let mut wires = Vec::new();
+        for fs in &prc.file_structures {
+            for t in fs.tessellations().map_err(|e| e.to_string())? {
+                if let Tessellation::Wire(w) = t {
+                    wires.extend(place_wire(&w, &craft_prc::Matrix::IDENTITY, None, usize::MAX));
+                }
+            }
+        }
         let finishes = vec![Finish::default(); meshes.len()];
-        return Ok(Assembled { placements: meshes.len(), meshes, finishes, placement_of, tree: Vec::new() });
+        return Ok(Assembled { placements: meshes.len(), meshes, finishes, placement_of, tree: Vec::new(), wires });
     }
     let (mut triangles, mut vertices) = (0usize, 0usize);
     let mut spend = |m: &craft_prc::TriangleMesh| -> Result<(), String> {
@@ -487,6 +568,7 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
     let (mut triangles, mut vertices) = (0usize, 0usize);
     let mut meshes = Vec::new();
     let mut placement_of = Vec::new();
+    let mut wires = Vec::new();
     let mut finishes = Vec::new();
     for (i, p) in placements.iter().enumerate() {
         let cut;
@@ -498,6 +580,14 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
             let Some(t) = decoded.get(p.file_structure).and_then(|t| t.get(p.tessellation)) else {
                 return Err(format!("tessellation {} of file structure {}, which has none by that index", p.tessellation, p.file_structure));
             };
+            if let Tessellation::Wire(w) = t {
+                vertices = vertices.saturating_add(w.polylines.iter().map(Vec::len).sum());
+                if vertices > MAX_ASSEMBLED_VERTICES {
+                    return Err("the model has too many points".into());
+                }
+                wires.extend(place_wire(w, &p.matrix, p.colour.map(rgba_bytes), i));
+                continue;
+            }
             let Some(mesh) = as_mesh(t) else { continue };
             mesh
         };
@@ -511,7 +601,7 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
         placement_of.push(i);
         finishes.push(p.finish());
     }
-    Ok(Assembled { meshes, finishes, placement_of, placements: placements.len(), tree })
+    Ok(Assembled { meshes, finishes, placement_of, placements: placements.len(), tree, wires })
 }
 
 /// The bodies of exact geometry (#1178) the model's parts name, each file structure's section

@@ -58,7 +58,7 @@ pub(super) fn parts(named: Vec<(String, WorldMesh)>) -> Assembled {
         }
         meshes.push(mesh);
     }
-    Assembled { placement_of: (0..meshes.len()).collect(), placements: meshes.len(), finishes: Vec::new(), meshes, tree }
+    Assembled { placement_of: (0..meshes.len()).collect(), placements: meshes.len(), finishes: Vec::new(), meshes, tree, wires: Vec::new() }
 }
 
 fn world_mesh(m: SceneMesh) -> WorldMesh {
@@ -222,11 +222,19 @@ pub struct Model3dWires {
 
 #[uniffi::export]
 impl Model3dView {
-    /// The model's lines and points (U3D line and point sets), where they are now. Empty for
-    /// a model without them.
+    /// The model's lines and points (U3D line and point sets, and PRC wires of the shown parts,
+    /// #1176), where they are now. Empty for a model without them.
     pub fn wires(&self) -> Result<Model3dWires, MobileError> {
         catch_panic("model_3d_wires", || {
-            let (bytes, lines, points) = self.u3d.as_ref().map(U3dExtras::wire_corners).unwrap_or_default();
+            let (mut bytes, mut lines, points) = self.u3d.as_ref().map(U3dExtras::wire_corners).unwrap_or_default();
+            if !self.wires.is_empty() {
+                // PRC wires go with the lines, before the points
+                let (on, alpha) = self.parts().per_placement(&self.tree, self.placements);
+                let prc = super::wire_corners(&self.wires, &on, &alpha);
+                let at = (lines as usize).saturating_mul(28).min(bytes.len());
+                lines = lines.saturating_add(u32::try_from(prc.len() / 28).unwrap_or(u32::MAX));
+                bytes.splice(at..at, prc);
+            }
             Ok(Model3dWires { vertices: bytes.into(), line_vertex_count: lines, point_vertex_count: points })
         })
     }

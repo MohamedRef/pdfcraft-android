@@ -37,6 +37,7 @@ fn view(meshes: Vec<TriangleMesh>, from: NamedView) -> Model3dView {
         parts: Mutex::new(parts.clone()),
         start_parts: parts,
         tree,
+        wires: Vec::new(),
         views: Vec::new(),
         bounds,
         reach,
