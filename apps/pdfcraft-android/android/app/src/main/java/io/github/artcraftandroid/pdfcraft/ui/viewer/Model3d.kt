@@ -53,6 +53,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.artcraftandroid.pdfcraft.R
+import io.github.artcraftandroid.pdfcraft.core.Model3dMarkup
 import io.github.artcraftandroid.pdfcraft.core.Model3dNode
 import io.github.artcraftandroid.pdfcraft.core.Model3dSpot
 import io.github.artcraftandroid.pdfcraft.core.Model3dView
@@ -175,11 +176,16 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
     var parts by remember(open) { mutableStateOf<List<Model3dNode>>(emptyList()) }
     var savedViews by remember(open) { mutableStateOf<List<String>>(emptyList()) }
     var partsOpen by remember(open) { mutableStateOf(false) }
+    // the markup (PMI: dimensions, notes, tolerances) drawn over the model (#1177)
+    var markups by remember(open) { mutableStateOf<List<Model3dMarkup>>(emptyList()) }
+    var markupsOpen by remember(open) { mutableStateOf(false) }
     LaunchedEffect(model) {
         val m = model ?: return@LaunchedEffect
         parts = m.nodes()
         savedViews = m.savedViews()
+        markups = m.markups()
         Diag.event(DiagArea.Model3d, "model_3d_parts", "parts" to parts.size, "views" to savedViews.size, "hidden" to parts.count { !it.shown })
+        if (markups.isNotEmpty()) Diag.event(DiagArea.Model3d, "model_3d_markups", "markups" to markups.size)
     }
     // export (#1181): the format picked, then the place the person chose
     var exportMenu by remember(open) { mutableStateOf(false) }
@@ -218,12 +224,17 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
             val m = model
             if (m != null) Model3dCanvas(m, bg, tools)
             if (tools != null) Model3dMeasureLabels(tools) { Model3dCanvasBus.size() }
+            if (m != null && markups.any { it.shown }) Model3dMarkupOverlay(m, Model3dCanvasBus.tick.intValue)
             Column(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Pill { Text(stringResource(R.string.model3d_title), color = Color.White) }
                     Box(Modifier.weight(1f))
+                    if (m != null && markups.isNotEmpty()) {
+                        Pill { TextButton(onClick = { markupsOpen = !markupsOpen; partsOpen = false }) { Text(stringResource(R.string.model3d_pmi), color = Color.White) } }
+                        Box(Modifier.padding(start = 6.dp))
+                    }
                     if (m != null && parts.isNotEmpty()) {
-                        Pill { TextButton(onClick = { partsOpen = !partsOpen }) { Text(stringResource(R.string.model3d_parts), color = Color.White) } }
+                        Pill { TextButton(onClick = { partsOpen = !partsOpen; markupsOpen = false }) { Text(stringResource(R.string.model3d_parts), color = Color.White) } }
                         Box(Modifier.padding(start = 6.dp))
                     }
                     if (m != null) {
@@ -246,6 +257,14 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
                             onShown = { i, shown -> if (m.setNodeShown(i.toUInt(), shown)) partsChanged(m) },
                             onShowAll = { if (m.showAllNodes()) partsChanged(m) },
                         )
+                    }
+                    if (m != null && markupsOpen) {
+                        Model3dMarkupList(markups, Modifier.align(Alignment.CenterEnd)) { i, shown ->
+                            if (m.setMarkupShown(i?.toUInt(), shown)) {
+                                markups = m.markups()
+                                Model3dCanvasBus.redraw()
+                            }
+                        }
                     }
                     when {
                         error != null -> Pill { Text(error!!, color = Color.White, modifier = Modifier.padding(12.dp)) }
@@ -306,17 +325,20 @@ private object Model3dCanvasBus {
     var view: GLSurfaceView? = null
     var renderer: Model3dRenderer? = null
     var tools: Model3dTools? = null
+    /** Counts camera and parts changes, so the markup over the picture (#1177) draws again. */
+    val tick = androidx.compose.runtime.mutableIntStateOf(0)
     /** A finger is turning, zooming or moving the model: a slow model draws coarser (#1182). */
     @Volatile var moving = false
     /** Triangles left out because the model is over this device's budget (#1182). */
     val dropped = mutableStateOf(0L)
     fun redraw() {
         tools?.let { it.frame++ }
+        tick.intValue++
         view?.requestRender()
     }
     fun size(): Pair<Int, Int> = Pair(view?.width?.coerceAtLeast(1) ?: 1, view?.height?.coerceAtLeast(1) ?: 1)
     /** The parts shown changed: build the triangles again and draw. */
-    fun reload() { renderer?.meshChanged = true; view?.requestRender() }
+    fun reload() { renderer?.meshChanged = true; tick.intValue++; view?.requestRender() }
 }
 
 /**

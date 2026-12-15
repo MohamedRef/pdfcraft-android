@@ -417,7 +417,7 @@ fn face_line_attributes_style_its_triangles() {
 }
 
 #[test]
-fn markup_is_read_past() {
+fn markup_is_kept_as_stored() {
     let mut b = W::default();
     b.uint(176).bit(false).uint(3);
     for c in [1., 2., 3.] {
@@ -427,7 +427,10 @@ fn markup_is_read_past() {
     b.uint(1).string(Some("R1")).string(Some("label")).put(7, 8);
     wire(&mut b, false);
     let t = decode(&section(2, &b), &Schema::default(), 8137).unwrap();
-    assert_eq!(t[0], Tessellation::Markup);
+    let Tessellation::Markup(m) = &t[0] else { panic!("not a markup: {:?}", t[0]) };
+    assert_eq!((m.coordinates.as_slice(), m.codes.as_slice()), ([1., 2., 3.].as_slice(), [6, 0].as_slice()));
+    assert_eq!((m.texts.as_slice(), m.label.as_str(), m.behaviour), (["R1".to_owned()].as_slice(), "label", 7));
+    assert!(m.primitives().unwrap().is_empty());
     assert!(matches!(t[1], Tessellation::Wire(_)));
 }
 

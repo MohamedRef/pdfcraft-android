@@ -1,6 +1,7 @@
 //! The tree section's and the model file's entities: part definitions, representation items,
 //! product occurrences and their transformations and entity references [WD 7.3, 7.4, 7.6].
 
+use super::markup::MarkupData;
 use super::{
     ABSOLUTE_SCENE_FROM, BASE_WITH_GRAPHICS, CAMERA, CARTESIAN_TRANSFORMATION, ENTITY_REFERENCE, FILE_STRUCTURE, FILE_STRUCTURE_TREE, FILTER,
     GENERAL_TRANSFORMATION, Graphics, Item, MAX_DEPTH, MODEL_FILE, Matrix, ModelFile, Override, PART_DEFINITION, PRODUCT_OCCURRENCE, Product,
@@ -294,7 +295,7 @@ impl Ctx<'_, '_> {
     }
 
     /// `ReferenceOnPRCBase` (205) [WD 7.4.6] after its type code.
-    fn reference_on_prc_base_body(&mut self) -> Result<Target, PrcError> {
+    pub(super) fn reference_on_prc_base_body(&mut self) -> Result<Target, PrcError> {
         let kind = self.r.unsigned_integer()?;
         let fs = self.file_identifier()?;
         let uid = self.r.unsigned_integer()?;
@@ -337,8 +338,8 @@ impl Ctx<'_, '_> {
         self.user_data()
     }
 
-    /// `PartDefinition` (311): its drawable items and its name.
-    fn part_definition(&mut self) -> Result<(Vec<Item>, Option<String>), PrcError> {
+    /// `PartDefinition` (311): its drawable items, its name and its markup data (#1177).
+    fn part_definition(&mut self) -> Result<(Vec<Item>, Option<String>, MarkupData), PrcError> {
         self.expect_type(PART_DEFINITION)?;
         let (hidden, own) = self.base_with_graphics()?;
         let name = self.name.clone();
@@ -350,14 +351,15 @@ impl Ctx<'_, '_> {
         for _ in 0..n {
             self.representation_item(&at, &mut items, 0)?;
         }
-        self.markup_data()?;
+        let mut markups = self.markup_data()?;
         self.views()?;
         self.schema.skip_added_fields(PART_DEFINITION, &mut self.r)?;
         self.user_data()?;
         if hidden {
             items.clear();
+            markups = MarkupData::default();
         }
-        Ok((items, name))
+        Ok((items, name, markups))
     }
 
     /// `FileIdentifier` [WD 7.3.10.2.2]: `None` for the same structure.
@@ -392,7 +394,7 @@ impl Ctx<'_, '_> {
         for _ in 0..n {
             p.overrides.extend(self.entity_reference()?);
         }
-        self.markup_data()?;
+        p.markups = self.markup_data()?;
         self.views()?;
         if self.r.bit()? {
             self.filter()?;
@@ -417,9 +419,10 @@ impl Ctx<'_, '_> {
         let n = self.count(1, "part definitions")?;
         let mut tree = Tree::default();
         for _ in 0..n {
-            let (items, name) = self.part_definition()?;
+            let (items, name, markups) = self.part_definition()?;
             tree.parts.push(items);
             tree.part_names.push(name);
+            tree.part_markups.push(markups);
         }
         let n = self.count(1, "product occurrences")?;
         for _ in 0..n {
