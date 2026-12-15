@@ -111,6 +111,8 @@ pub struct Model3dView {
     start: Orbit,
     orbit: Mutex<Orbit>,
     info: Model3dInfo,
+    /// Millimetres per model unit, when the file gives its unit (for exports, #1181).
+    mm_per_unit: Option<f64>,
 }
 
 /// How far a drag across the whole picture height turns the model.
@@ -130,6 +132,7 @@ impl Model3dView {
         let Assembled { meshes, placement_of, placements, tree } =
             assemble_parts(&prc).map_err(|e| MobileError::Command(format!("The 3D model could not be read: {e}")))?;
         let assemble_ms = millis(t);
+        let mm_per_unit = prc.units().ok().flatten().map(|u| u.mm_per_unit);
         let bounds = Bounds::of(&meshes).ok_or_else(|| MobileError::Command("The 3D model has nothing to draw.".into()))?;
         let reach = reach(&meshes, &bounds);
         let triangles = meshes.iter().map(|m| m.mesh.triangles.len() as u64).sum();
@@ -166,6 +169,7 @@ impl Model3dView {
             start,
             orbit: Mutex::new(start),
             info,
+            mm_per_unit,
         })
     }
 
@@ -777,6 +781,15 @@ impl MobileSession {
     }
 }
 
+#[path = "model3d_export.rs"]
+mod export;
+#[path = "model3d_packed.rs"]
+mod packed;
+pub use packed::Model3dPackedMesh;
+
 #[cfg(test)]
 #[path = "model3d_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "model3d_export_tests.rs"]
+mod export_tests;
