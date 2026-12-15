@@ -647,7 +647,7 @@ fn a_colour_index_counts_doubles() {
 fn style_alpha_rules_combine_transparency_with_material_alpha() {
     let g = |alpha, transparency| Globals {
         colours: vec![BLUE],
-        materials: vec![Material::Plain { diffuse: 1, emissive: 0, alpha }],
+        materials: vec![Material::Plain { diffuse: 1, emissive: 0, alpha, specular: 0, shininess: 0.0 }],
         styles: vec![Style { is_material: true, index: 1, transparency }],
         ..Globals::default()
     };
@@ -659,7 +659,7 @@ fn style_alpha_rules_combine_transparency_with_material_alpha() {
     assert_eq!(a(f64::NAN, None, StyleAlpha::Multiply), 1.);
     // A textured material takes its base's colour.
     let mut t = g(1., None);
-    t.materials.push(Material::Textured { base: 1 });
+    t.materials.push(Material::Textured { base: 1, texture: 0 });
     t.styles[0].index = 2;
     assert_eq!(t.style_paint(1, StyleAlpha::default()).unwrap().rgba, BLUE);
 }

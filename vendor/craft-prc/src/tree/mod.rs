@@ -27,7 +27,7 @@ pub use overrides::EntityOverrides;
 use overrides::{Override, Target};
 pub(crate) use style::Graphics;
 use style::{Globals, Paint, resolve_style};
-pub use style::{Rgba, StyleAlpha};
+pub use style::{Finish, Rgba, StyleAlpha, Texture};
 use walk::{At, Walk};
 
 const BASE_WITH_GRAPHICS: u32 = 2;
@@ -144,6 +144,18 @@ fn paint_of(palettes: &Palettes, won: Graphics) -> Option<Paint> {
 }
 
 impl Placement {
+    /// Android adaptation (#1164): the light, shine and picture of the material the tree
+    /// resolves for this item as a whole (faces with their own style are not looked at).
+    #[must_use]
+    pub fn finish(&self) -> Finish {
+        let won = self.item_override.unwrap_or_else(|| resolve_style(&self.chain));
+        let mut finish = paint_of(&self.palettes, won).map(|p| p.finish).unwrap_or_default();
+        if let Some(t) = &mut finish.texture {
+            t.file_structure = won.fs;
+        }
+        finish
+    }
+
     /// Per triangle of `mesh` (this placement's tessellation), its colour as
     /// [`Self::colour`] describes, with each face's own style taking part in the inheritance
     /// [WD 7.2.4, 7.8.6]; `None` when no face of `mesh` carries a style or an override, so

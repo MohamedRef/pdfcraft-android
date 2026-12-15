@@ -36,10 +36,11 @@ log = { workspace = true }
 uniffi = { version = "=0.32.2", default-features = false }
 # Page pixels across the FFI in one copy (#86); the only crate here with `unsafe impl`.
 pdfcraft-android-ffi-bytes = { path = "ffi-bytes" }
+# PNG and JPEG pictures of 3D models' materials (#1164), and test photos for the scan functions;
+# the scanner (scan/) already builds the same crate with the same features into the app.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 
 [dev-dependencies]
-# test photos for the scan functions
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 pdfcraft-geom = { workspace = true }
 # the page-tree walk timed by examples/page_tree_timings.rs (#235)
 pdfcraft-annot = { workspace = true }
