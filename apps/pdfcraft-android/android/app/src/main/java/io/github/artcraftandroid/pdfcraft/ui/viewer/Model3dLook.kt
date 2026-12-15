@@ -315,6 +315,8 @@ internal class Model3dLookPainter(private val model: Model3dView) {
                 plain()
             }
         }
+        // leave no array on for the next program (the cross-section tools draw with their own)
+        for (name in listOf("aPos", "aNormal", "aColor")) GLES20.glDisableVertexAttribArray(GLES20.glGetAttribLocation(program, name))
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, mesh)
     }
 
@@ -408,6 +410,8 @@ internal class Model3dLookPainter(private val model: Model3dView) {
             uniform float uTextured;
             uniform sampler2D uTexture;
             uniform float uFinish;
+            uniform vec4 uClip;
+            uniform float uClipOn;
             varying vec3 vPos;
             varying vec3 vNormal;
             varying vec4 vColor;
@@ -415,6 +419,8 @@ internal class Model3dLookPainter(private val model: Model3dView) {
             varying vec4 vSpec;
             varying vec4 vGlow;
             void main() {
+                // a cross section (#1165) drops what lies past its plane
+                if (uClipOn > 0.5 && dot(uClip.xyz, vPos) > uClip.w) discard;
                 if (uOverride.a > 0.5) {
                     gl_FragColor = vec4(uOverride.rgb, uOpacity);
                     return;

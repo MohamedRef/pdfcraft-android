@@ -33,6 +33,12 @@ impl Finishes {
         Finishes { per_mesh, pictures }
     }
 
+    /// No material adds anything (models assembled without a tree, tests).
+    #[cfg_attr(not(test), expect(dead_code, reason = "test models"))]
+    pub(super) fn none() -> Finishes {
+        Finishes { per_mesh: Vec::new(), pictures: HashMap::new() }
+    }
+
     fn of(&self, mesh: usize) -> Finish {
         self.per_mesh.get(mesh).copied().unwrap_or_default()
     }

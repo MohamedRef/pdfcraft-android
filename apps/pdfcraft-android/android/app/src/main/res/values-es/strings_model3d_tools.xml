@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 3D viewer tools (#1165): cross sections, measuring, spinning. -->
+<resources>
+    <string name="model3d_tool_section">Corte</string>
+    <string name="model3d_tool_measure">Medir</string>
+    <string name="model3d_tool_spin">Girar</string>
+    <string name="model3d_section_x">Eje X</string>
+    <string name="model3d_section_y">Eje Y</string>
+    <string name="model3d_section_z">Eje Z</string>
+    <string name="model3d_section_view">Hacia mí</string>
+    <string name="model3d_section_flip">El otro lado</string>
+    <string name="model3d_section_off">Sin corte</string>
+    <string name="model3d_measure_distance">Distancia</string>
+    <string name="model3d_measure_edge">Longitud de arista</string>
+    <string name="model3d_measure_radius">Radio</string>
+    <string name="model3d_measure_clear">Borrar</string>
+    <string name="model3d_measure_first">Toca el primer punto</string>
+    <string name="model3d_measure_second">Toca el segundo punto</string>
+    <string name="model3d_measure_tap_edge">Toca cerca de una arista</string>
+    <string name="model3d_measure_missed">No hay nada del modelo ahí</string>
+    <string name="model3d_measure_no_edge">No se encontró ninguna arista ahí</string>
+    <string name="model3d_measure_not_round">Esa arista no es redonda</string>
+</resources>

@@ -116,6 +116,8 @@ pub struct Model3dView {
     start_look: look::Look,
     /// Each mesh's material glow, shine and picture (#1164).
     finishes: finish::Finishes,
+    /// Cross sections and measuring (#1165).
+    extras: tools::Extras,
 }
 
 /// How far a drag across the whole picture height turns the model.
@@ -176,6 +178,7 @@ impl Model3dView {
             look: Mutex::new(start_look.clone()),
             start_look,
             finishes,
+            extras: tools::Extras::new(&prc),
         })
     }
 
@@ -805,6 +808,10 @@ mod look;
 
 #[path = "model3d_finish.rs"]
 mod finish;
+
+#[path = "model3d_tools.rs"]
+mod tools;
+pub use tools::*;
 
 #[cfg(test)]
 #[path = "model3d_tests.rs"]
