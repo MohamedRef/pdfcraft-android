@@ -307,6 +307,7 @@
                 viewPlaneSize: camera.viewPlaneSize
             };
         }
+        if (current >= 0) out.view = current;
         if (background) out.background = [background[0], background[1], background[2]];
         if (scene.lightScheme !== lightStart) out.lightScheme = String(scene.lightScheme);
         if (scene.renderMode !== renderStart) out.renderMode = String(scene.renderMode);

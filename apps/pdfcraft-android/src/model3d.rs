@@ -230,6 +230,7 @@ impl Model3dView {
         let file_view = from_file.is_some();
         let mut start = from_file.unwrap_or_else(|| Orbit::named(NamedView::Isometric, true, Upright::default()));
         let mut background = view.as_ref().and_then(|v| v.background);
+        let script_views = script.as_ref().map(|s| s.views.clone()).unwrap_or_default();
         let scripted = script.map(|script| {
             let t = Instant::now();
             let names = tree.iter().filter_map(|n| n.name.clone()).collect::<std::collections::BTreeSet<_>>();
@@ -263,14 +264,17 @@ impl Model3dView {
                 run_ms: *run_ms,
             }),
         };
-        let mut start_look = look::Look::of_view(view.as_ref());
+        // the view the script showed with runtime.setView, in place of the file's (#1198)
+        let shown = scripted.as_ref().and_then(|(out, _, _)| out.view).and_then(|i| script_views.get(i).cloned().flatten());
+        let opening = shown.as_ref().or(view.as_ref());
+        let mut start_look = look::Look::of_view(opening);
         // the lighting and render mode the script chose, over the file view's (#1167)
         if let Some((out, _, _)) = &scripted {
             start_look = start_look.scripted(out.light_scheme.as_deref(), out.render_mode.as_deref());
         }
         let ids = NodeIds::fit(&tree, &view.iter().chain(&views).collect::<Vec<_>>());
         let mut start_parts = Parts::new(&tree);
-        if let Some(v) = view.as_ref().filter(|_| file_view) {
+        if let Some(v) = shown.as_ref().or(view.as_ref().filter(|_| file_view)) {
             start_parts.apply(&tree, &ids, v);
         }
         // the parts the script showed, hid or faded, over the file view's (#1167)

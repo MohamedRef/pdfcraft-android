@@ -73,6 +73,10 @@ pub struct Scene3dOutcome {
     /// `scene.renderMode` when the script changed it (`"wireframe"`, ...).
     pub render_mode: Option<String>,
     pub nodes: Vec<NodeChange3d>,
+    /// PdfCraft (#1198): the view `runtime.setView` last showed, as an index into
+    /// [`Scene3dSetup::views`], when it showed one. The host applies that view's parts, lighting
+    /// and render mode under what the script set itself.
+    pub view: Option<usize>,
     /// `console.println` lines, at most 100.
     pub console: Vec<String>,
     /// Why the script stopped early, when it did. What it changed before that is kept.
@@ -220,6 +224,7 @@ fn read_outcome(v: &JsValue, ctx: &mut Context) -> JsResult<Scene3dOutcome> {
     out.background = vector(&get(&o, "background", ctx)?, ctx)?.map(|c| c.map(|x| x.clamp(0.0, 1.0)));
     out.light_scheme = text(&get(&o, "lightScheme", ctx)?, 64);
     out.render_mode = text(&get(&o, "renderMode", ctx)?, 64);
+    out.view = finite(&get(&o, "view", ctx)?).filter(|i| *i >= 0.0 && *i < MAX_3D_NODES as f64).map(|i| i as usize);
     if let Some(lines) = get(&o, "console", ctx)?.as_object() {
         let n = finite(&get(&lines, "length", ctx)?).unwrap_or(0.0).clamp(0.0, 100.0) as usize;
         for i in 0..n {

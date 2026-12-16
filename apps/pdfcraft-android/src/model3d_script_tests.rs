@@ -87,3 +87,20 @@ fn the_scripts_lighting_and_render_mode_are_the_looks_it_opens_and_resets_to() {
     let look = model.look(300, 300).unwrap();
     assert_eq!((look.lighting.as_str(), look.render_mode.as_str()), ("Artwork", "Solid"));
 }
+
+/// A view the script shows with `runtime.setView` brings its lighting and render mode, under
+/// what the script sets itself (#1198).
+#[test]
+fn a_view_the_script_shows_brings_its_look() {
+    let views = "/VA [<< /Type /3DView /XN (Front) /MS /M /C2W [1 0 0 0 1 0 0 0 -1 0 0 5] /CO 5 >> \
+                 << /Type /3DView /XN (Back) /MS /M /C2W [-1 0 0 0 1 0 0 0 1 0 0 -6] /CO 6 \
+                 /LS << /Subtype /CAD >> /RM << /Subtype /Wireframe >> >>]";
+    let model = open("", &format!("{views} /OnInstantiate {}", hex("runtime.setView('Back');")));
+    let look = model.look(300, 300).unwrap();
+    assert_eq!((look.lighting.as_str(), look.render_mode.as_str()), ("CAD", "Wireframe"));
+    // The script's own choice wins over the view's.
+    let script = "runtime.setView(1); scene.renderMode = scene.RENDER_MODE_SOLID;";
+    let model = open("", &format!("{views} /OnInstantiate {}", hex(script)));
+    let look = model.look(300, 300).unwrap();
+    assert_eq!((look.lighting.as_str(), look.render_mode.as_str()), ("CAD", "Solid"));
+}
