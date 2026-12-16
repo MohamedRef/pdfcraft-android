@@ -43,7 +43,9 @@ fn script_text(doc: &Document, script: &Object, limit: usize) -> Option<String> 
         Object::String(js) if js.bytes.len() <= limit => js.bytes.clone(),
         _ => return None,
     };
-    Some(PdfString::literal(bytes).to_text())
+    // PDFDocEncoding and UTF-16 can expand when the runner receives UTF-8.
+    let text = PdfString::literal(bytes).to_text();
+    (text.len() <= limit).then_some(text)
 }
 
 /// The rich media annotation's activation scripts, in order, joined by line breaks: each a file
@@ -56,8 +58,15 @@ fn activation_scripts(doc: &Document, annot: &Dict) -> Option<String> {
     for spec in list.as_array()?.iter().filter_map(|s| doc.dict(s)) {
         let Some(files) = spec.get(b"EF").and_then(|f| doc.dict(f)) else { continue };
         let Some(file) = files.get(b"UF").or_else(|| files.get(b"F")).map(|f| doc.resolve(f)) else { continue };
-        let left = MAX_3D_SCRIPT_BYTES.saturating_sub(out.len());
+        // Reserve a line break between files. Never split a script to make it fit.
+        let left = MAX_3D_SCRIPT_BYTES.saturating_sub(out.len() + usize::from(!out.is_empty()));
+        if left == 0 {
+            break;
+        }
         let Some(text) = script_text(doc, &file, left) else { continue };
+        if text.is_empty() {
+            continue;
+        }
         if !out.is_empty() {
             out.push('\n');
         }

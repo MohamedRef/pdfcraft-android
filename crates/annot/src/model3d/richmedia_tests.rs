@@ -2,7 +2,10 @@
 
 use std::sync::Arc;
 
-use super::super::{Activate3d, Deactivate3d, Model3d, Model3dKind, model_3d, model_3d_activation, model_3d_annotations, model_3d_scene, model_3d_script, model_3d_views};
+use super::super::{
+    Activate3d, Deactivate3d, Model3d, Model3dKind, model_3d, model_3d_activation, model_3d_annotations, model_3d_scene, model_3d_script,
+    model_3d_views,
+};
 use super::kind_of;
 use crate::{AnnotError, Document};
 
@@ -198,4 +201,31 @@ fn a_rich_media_model_runs_its_activation_scripts_in_order() {
     let views = model_3d_views(&d, 0, 1).unwrap();
     let names: Vec<_> = views.iter().map(|v| v.as_ref().and_then(|v| v.name.clone())).collect();
     assert_eq!(names, [Some("Front".into()), Some("Back".into())]);
+}
+
+#[test]
+fn rich_media_script_limit_includes_separators_and_decoded_text() {
+    let spec = |i| format!("<< /Type /Filespec /F (script.js) /EF << /F {i} 0 R >> >>").into_bytes();
+    // After the separator there are two bytes left. Neither three ASCII bytes nor
+    // the UTF-8 spelling of two PDFDocEncoding characters fits. The last file does.
+    let first = vec![b'a'; crate::MAX_3D_SCRIPT_BYTES - 3];
+    let d = media9_with(
+        b"PRC",
+        "/Activation << /Scripts [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R] >>",
+        &[
+            spec(15),
+            spec(16),
+            spec(17),
+            spec(18),
+            spec(19),
+            stream("/Type /EmbeddedFile", &first),
+            stream("/Type /EmbeddedFile", b"abc"),
+            stream("/Type /EmbeddedFile", &[0xe9, 0xe9]),
+            stream("/Type /EmbeddedFile", b"ok"),
+            stream("/Type /EmbeddedFile", b""),
+        ],
+    );
+    let script = model_3d_script(&d, 0, 1).unwrap().unwrap();
+    assert_eq!(script.len(), crate::MAX_3D_SCRIPT_BYTES);
+    assert!(script.ends_with("\nok"));
 }
