@@ -7,6 +7,10 @@
 //! reads a file structure's exact-geometry section and [`ExactGeometry::body_mesh`] cuts one of
 //! its bodies into a [`TriangleMesh`], one face range per face.
 //!
+//! A face whose surface is not evaluated here (`Blend02` and `Blend03` blends) or was not read
+//! is rebuilt from its edges instead (`boundary`): a Coons patch of a four-sided loop (a
+//! fillet), else its loops cut flat.
+//!
 //! Compressed bodies (`BrepDataCompress`) keep only what the rest cannot be deduced from;
 //! their surfaces and sides are rebuilt first ([`compressed_mesh`]).
 //!
@@ -21,6 +25,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod boundary;
 mod compressed;
 mod compressed_mesh;
 mod geom;

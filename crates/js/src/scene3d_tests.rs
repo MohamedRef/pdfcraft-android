@@ -76,9 +76,10 @@ fn set_view_by_name_and_index_shows_that_views_camera_and_background() {
     assert!(close(c.position, [0.0, 10.0, 0.0]) && close(c.up, [0.0, 0.0, -1.0]));
     assert_eq!((c.fov, c.view_plane_size), (None, Some(4.0)));
     assert_eq!(out.background, Some([0.0, 0.0, 1.0]));
+    assert_eq!(out.view, Some(0));
     assert_eq!(run("runtime.setView(0);").camera, out.camera);
     let unknown = run("var ok = runtime.setView('Odd'); if (ok) throw 'placed'; runtime.setView(7);");
-    assert_eq!((unknown.camera, unknown.error), (None, None));
+    assert_eq!((unknown.camera, unknown.error, unknown.view), (None, None, None));
 }
 
 #[test]

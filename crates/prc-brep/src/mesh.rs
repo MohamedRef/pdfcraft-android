@@ -91,6 +91,20 @@ pub(crate) fn body_mesh_with_chord(ctx: &Context, body: &Body, chord: f64, allow
             }
             true
         });
+        // A face whose surface is not evaluated here (or was not read) is rebuilt from its edges.
+        let ok = ok
+            || (!evaluable(ctx, f)
+                && crate::boundary::face_from_edges(ctx, f, chord, (*allowance).min(MAX_FACE_TRIANGLES)).is_some_and(|(points, tris)| {
+                    let base = out.mesh.positions.len() as u32;
+                    out.mesh.positions.extend(points.into_iter().map(|p| scale(p, ctx.scale)));
+                    out.mesh.normals.extend(std::iter::repeat_n([f64::NAN; 3], out.mesh.positions.len() - base as usize));
+                    for [a, b, c] in tris {
+                        let t = if with { [a + base, b + base, c + base] } else { [a + base, c + base, b + base] };
+                        out.mesh.triangles.push(t);
+                        out.mesh.triangle_normals.push(t);
+                    }
+                    true
+                }));
         let added = out.mesh.triangles.len() - start;
         *allowance = allowance.saturating_sub(added);
         if !ok {
@@ -100,6 +114,12 @@ pub(crate) fn body_mesh_with_chord(ctx: &Context, body: &Body, chord: f64, allow
     }
     fill_missing_normals(&mut out.mesh);
     out
+}
+
+/// Whether face `f` has a surface that is read and evaluated here.
+fn evaluable(ctx: &Context, f: TopoId) -> bool {
+    let Some(Topo::Face { surface, .. }) = ctx.topology.get(f) else { return false };
+    surface.and_then(|s| ctx.surfaces.get(s)).is_some_and(|s| !matches!(s.kind, crate::model::SurfaceKind::Unsupported(_)))
 }
 
 /// Where the surface has no normal (a pole, a degenerate edge), the mean of the normals of the
