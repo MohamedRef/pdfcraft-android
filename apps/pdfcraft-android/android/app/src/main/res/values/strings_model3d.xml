@@ -4,6 +4,7 @@
     <string name="model3d_title">3D model</string>
     <string name="model3d_opening">Opening the 3D model…</string>
     <string name="model3d_hint">Drag to turn · Pinch to zoom · Two fingers to move · Double tap for the first view</string>
+    <string name="model3d_geometry_partial">Some geometry is missing. Measurements and exports may be incomplete.</string>
     <string name="model3d_script_partial">Some interactive features in this model are unavailable.</string>
     <string name="model3d_failed">The 3D model could not be shown: %1$s</string>
     <string name="model3d_no_gpu">This device can\'t draw 3D (OpenGL ES 2 is missing).</string>

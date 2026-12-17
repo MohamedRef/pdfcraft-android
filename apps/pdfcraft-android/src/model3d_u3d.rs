@@ -58,7 +58,7 @@ pub(super) fn parts(named: Vec<(String, WorldMesh)>) -> Assembled {
         }
         meshes.push(mesh);
     }
-    Assembled { placement_of: (0..meshes.len()).collect(), placements: meshes.len(), finishes: Vec::new(), meshes, tree, wires: Vec::new() }
+    Assembled { geometry_incomplete: false, placement_of: (0..meshes.len()).collect(), placements: meshes.len(), finishes: Vec::new(), meshes, tree, wires: Vec::new() }
 }
 
 fn world_mesh(m: SceneMesh) -> WorldMesh {

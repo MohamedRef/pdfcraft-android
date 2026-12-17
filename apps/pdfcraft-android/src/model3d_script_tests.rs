@@ -104,3 +104,25 @@ fn a_view_the_script_shows_brings_its_look() {
     let look = model.look(300, 300).unwrap();
     assert_eq!((look.lighting.as_str(), look.render_mode.as_str()), ("CAD", "Solid"));
 }
+
+#[test]
+fn picking_a_view_applies_its_look_and_home_restores_the_script_override() {
+    let views = "/VA [<< /Type /3DView /XN (Back) /MS /M /C2W [-1 0 0 0 1 0 0 0 1 0 0 -6] /CO 6 \
+                 /LS << /Subtype /CAD >> /RM << /Subtype /Wireframe >> >>]";
+    let script = "runtime.setView(0); scene.renderMode = scene.RENDER_MODE_SOLID;";
+    let model = open("", &format!("{views} /OnInstantiate {}", hex(script)));
+    assert_eq!(model.saved_views(), ["Back"]);
+    assert!(model.set_lighting("Night".into()));
+    assert!(model.set_render_mode("Points".into()));
+    assert!(!model.show_saved_view(99));
+    assert_eq!(model.look(100, 100).unwrap().render_mode, "Points");
+    // No part visibility changed. Both the model and the menus still need their new look.
+    assert!(!model.show_saved_view(0));
+    let saved = model.look(100, 100).unwrap();
+    assert_eq!((saved.lighting.as_str(), saved.render_mode.as_str()), ("CAD", "Wireframe"));
+    model.show_view("front".into());
+    assert_eq!(model.look(100, 100).unwrap().render_mode, "Wireframe");
+    assert!(!model.show_view("home".into()));
+    let home = model.look(100, 100).unwrap();
+    assert_eq!((home.lighting.as_str(), home.render_mode.as_str()), ("CAD", "Solid"));
+}

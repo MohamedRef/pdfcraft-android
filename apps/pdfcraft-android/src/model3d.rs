@@ -84,6 +84,8 @@ pub struct Model3dInfo {
     pub model_bytes: u64,
     pub meshes: u32,
     pub triangles: u64,
+    /// A PRC mesh or face could not be reconstructed, before applying the display budget.
+    pub geometry_incomplete: bool,
     /// The view the file opens on, when it names one (`/XN`).
     pub view_name: Option<String>,
     /// Whether that view was used for the first frame.
@@ -197,7 +199,7 @@ impl Model3dView {
         let mut u3d_extras = None;
         let t = Instant::now();
         let finishes;
-        let Assembled { meshes, placement_of, placements, tree, wires, .. } = if model.kind == Model3dKind::U3d {
+        let Assembled { meshes, placement_of, placements, tree, wires, geometry_incomplete, .. } = if model.kind == Model3dKind::U3d {
             // A U3D scene is read and placed in one pass (#1166); each placed node is a part.
             let (meshes, pictures, more) =
                 u3d::read(&model.data).map_err(|e| MobileError::Command(format!("The 3D model (U3D) could not be read: {e}")))?;
@@ -249,6 +251,7 @@ impl Model3dView {
             model_bytes,
             meshes: u32::try_from(meshes.len()).unwrap_or(u32::MAX),
             triangles,
+            geometry_incomplete,
             view_name: view.as_ref().and_then(|v| v.name.clone()),
             file_view,
             background: background.map(|c| c.map(|x| x.clamp(0.0, 1.0) as f32).to_vec()),
@@ -432,6 +435,7 @@ fn file_orbit(view: &View3d, bounds: &Bounds, reach: f64) -> Option<Orbit> {
 /// What [`assemble_parts`] gives: the meshes, each one's placement, and the tree that
 /// attributes placements to parts.
 struct Assembled {
+    geometry_incomplete: bool,
     meshes: Vec<WorldMesh>,
     /// Each mesh's material glow, shine and picture (#1164).
     finishes: Vec<Finish>,
@@ -555,6 +559,7 @@ fn part_nodes(tree: &[ModelNode], placements: &[Placement]) -> Vec<PartNode> {
 /// [`assemble`], keeping which placement each mesh came from so the model tree can show and
 /// hide parts. A file with no tree is assembled as before, each mesh its own placement.
 fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
+    let mut geometry_incomplete = false;
     if !prc.stores_tree() {
         let meshes = assemble(prc).map_err(|e| e.to_string())?;
         let placement_of: Vec<usize> = (0..meshes.len()).collect();
@@ -562,13 +567,14 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
         let mut wires = Vec::new();
         for fs in &prc.file_structures {
             for t in fs.tessellations().map_err(|e| e.to_string())? {
+                geometry_incomplete |= matches!(t, Tessellation::Compressed { .. });
                 if let Tessellation::Wire(w) = t {
                     wires.extend(place_wire(&w, &craft_prc::Matrix::IDENTITY, None, usize::MAX));
                 }
             }
         }
         let finishes = vec![Finish::default(); meshes.len()];
-        return Ok(Assembled { placements: meshes.len(), meshes, finishes, placement_of, tree: Vec::new(), wires });
+        return Ok(Assembled { geometry_incomplete, placements: meshes.len(), meshes, finishes, placement_of, tree: Vec::new(), wires });
     }
     let (mut triangles, mut vertices) = (0usize, 0usize);
     let mut spend = |m: &craft_prc::TriangleMesh| -> Result<(), String> {
@@ -600,7 +606,10 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
     for (i, p) in placements.iter().enumerate() {
         let cut;
         let mesh = if p.tessellation == usize::MAX {
-            let Some(m) = p.exact.and_then(|(c, b)| exact.mesh(p.file_structure, c, b)) else { continue };
+            let Some(m) = p.exact.and_then(|(c, b)| exact.mesh(p.file_structure, c, b)) else {
+                geometry_incomplete = true;
+                continue;
+            };
             cut = m;
             &*cut
         } else {
@@ -615,7 +624,10 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
                 wires.extend(place_wire(w, &p.matrix, p.colour.map(rgba_bytes), i));
                 continue;
             }
-            let Some(mesh) = as_mesh(t) else { continue };
+            let Some(mesh) = as_mesh(t) else {
+                geometry_incomplete |= matches!(t, Tessellation::Compressed { .. });
+                continue;
+            };
             mesh
         };
         triangles = triangles.saturating_add(mesh.triangles.len());
@@ -628,7 +640,7 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
         placement_of.push(i);
         finishes.push(p.finish());
     }
-    Ok(Assembled { meshes, finishes, placement_of, placements: placements.len(), tree, wires })
+    Ok(Assembled { geometry_incomplete: geometry_incomplete || exact.incomplete, meshes, finishes, placement_of, placements: placements.len(), tree, wires })
 }
 
 /// The bodies of exact geometry (#1178) the model's parts name, each file structure's section
@@ -638,11 +650,12 @@ struct ExactBodies<'a> {
     sections: HashMap<usize, Option<pdfcraft_prc_brep::ExactGeometry>>,
     cut: HashMap<(usize, u32, u32), Option<Arc<craft_prc::TriangleMesh>>>,
     allowance: usize,
+    incomplete: bool,
 }
 
 impl<'a> ExactBodies<'a> {
     fn new(prc: &'a PrcFile) -> Self {
-        Self { prc, sections: HashMap::new(), cut: HashMap::new(), allowance: pdfcraft_prc_brep::MAX_BREP_TRIANGLES }
+        Self { prc, sections: HashMap::new(), cut: HashMap::new(), allowance: pdfcraft_prc_brep::MAX_BREP_TRIANGLES, incomplete: false }
     }
 
     /// Body `body` of context `context` of structure `fs`, cut into triangles; `None` when it
@@ -653,7 +666,9 @@ impl<'a> ExactBodies<'a> {
         }
         let prc = self.prc;
         let section = self.sections.entry(fs).or_insert_with(|| prc.file_structures.get(fs).and_then(|s| pdfcraft_prc_brep::ExactGeometry::read(s).ok()));
-        let m = section.as_ref().and_then(|g| g.body_mesh(context, body, &mut self.allowance)).filter(|m| !m.mesh.triangles.is_empty()).map(|m| Arc::new(m.mesh));
+        let result = section.as_ref().and_then(|g| g.body_mesh(context, body, &mut self.allowance));
+        self.incomplete |= result.as_ref().is_some_and(|m| m.faces_missing > 0);
+        let m = result.filter(|m| !m.mesh.triangles.is_empty()).map(|m| Arc::new(m.mesh));
         self.cut.insert((fs, context, body), m.clone());
         m
     }
@@ -965,18 +980,19 @@ impl Model3dView {
     }
 
     /// Show the model from a named side: `iso`, `front`, `right`, `top`, `back`, or `home` for
-    /// the view it opened on, which also brings back the parts as it opened. True when the parts
+    /// the view it opened on, which restores the original parts, lighting and render mode. True when the parts
     /// shown changed, so the app asks for [`Self::mesh`] again.
     pub fn show_view(&self, name: String) -> bool {
-        let mut orbit = self.orbit();
         if name == "home" {
-            *orbit = self.start;
+            *self.orbit() = self.start;
+            self.reset_look();
             let mut parts = self.parts();
             let changed = *parts != self.start_parts;
             *parts = self.start_parts.clone();
             return changed;
         }
         if let Some(view) = NamedView::from_token(&name) {
+            let mut orbit = self.orbit();
             *orbit = Orbit::named(view, orbit.perspective(), Upright::default());
         }
         false
@@ -1031,10 +1047,11 @@ impl Model3dView {
             .collect()
     }
 
-    /// Go to saved view `index` of [`Self::saved_views`]: its camera and the parts it shows.
+    /// Go to saved view `index` of [`Self::saved_views`]: its camera, appearance and visible parts.
     /// True when the parts shown changed, so the app asks for [`Self::mesh`] again.
     pub fn show_saved_view(&self, index: u32) -> bool {
         let Some(view) = self.views.get(index as usize) else { return false };
+        *self.look_state() = look::Look::of_view(Some(view));
         if let Some(orbit) = file_orbit(view, &self.bounds, self.reach) {
             *self.orbit() = orbit;
         }

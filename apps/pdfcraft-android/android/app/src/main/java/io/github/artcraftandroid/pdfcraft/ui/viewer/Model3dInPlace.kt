@@ -122,7 +122,8 @@ fun BoxScope.Model3dInPlace(vm: AppViewModel, doc: OpenDocument) {
     val density = LocalDensity.current
     val w = with(density) { (bottomRight.x - topLeft.x).coerceAtLeast(1f).toDp() }
     val h = with(density) { (bottomRight.y - topLeft.y).coerceAtLeast(1f).toDp() }
-    val bg = model?.info()?.background?.takeIf { it.size == 3 }?.let { Color(it[0], it[1], it[2]) } ?: Color.White
+    val info = remember(model) { model?.info() }
+    val bg = info?.background?.takeIf { it.size == 3 }?.let { Color(it[0], it[1], it[2]) } ?: Color.White
     Box(
         model3dAnchor { IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()) }.size(w, h).clipToBounds()
             .then(if (live.spot.transparent) Modifier else Modifier.background(bg)),
@@ -133,6 +134,13 @@ fun BoxScope.Model3dInPlace(vm: AppViewModel, doc: OpenDocument) {
         }
         if (m != null) LiveCanvas(m, bg, live.spot.transparent, live.spot.interactive)
         error?.let { Text(it, color = Color.White, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center).background(Color(0xCC202124), RoundedCornerShape(8.dp)).padding(8.dp)) }
+        if (info?.geometryIncomplete == true && w >= 220.dp && h >= 160.dp) {
+            Text(
+                stringResource(R.string.model3d_geometry_partial), color = Color.White, fontSize = 12.sp, lineHeight = 16.sp,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(4.dp)
+                    .background(Color(0xCC202124), RoundedCornerShape(8.dp)).padding(6.dp),
+            )
+        }
         val toolbar = live.spot.toolbar && m != null
         Model3dLiveToolbar(
             modifier = Modifier.align(Alignment.TopEnd),
@@ -188,7 +196,11 @@ private object Model3dLiveBus {
 @Composable
 private fun LiveCanvas(model: Model3dView, background: Color, transparent: Boolean, interactive: Boolean) {
     val gl = remember(model) { mutableStateOf<Model3dTextureView?>(null) }
-    val gestures = if (interactive) Modifier.pointerInput(model) { orbitGestures(model, Model3dLiveBus::reload) { gl.value?.requestRender() } } else Modifier
+    val gestures = if (interactive) Modifier.pointerInput(model) {
+        orbitGestures(model, onHome = {
+            if (model.showView("home")) Model3dLiveBus.reload() else gl.value?.requestRender()
+        }) { gl.value?.requestRender() }
+    } else Modifier
     AndroidView(
         modifier = Modifier.fillMaxSize().then(gestures),
         factory = { context ->
