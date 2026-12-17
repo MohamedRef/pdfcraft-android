@@ -14,7 +14,7 @@ fn piece(shape: Shape) -> Piece {
 }
 
 fn item(pieces: Vec<Piece>) -> MarkupItem {
-    MarkupItem { name: "m".into(), node: 0, pieces }
+    MarkupItem { id: Default::default(), name: "m".into(), node: 0, pieces }
 }
 
 fn close(a: f32, b: f32) -> bool {
@@ -107,4 +107,35 @@ fn fills_are_projected_triangles() {
     let f = frame(&[item(vec![p])], &|_| true, &looking_down(), 1.0);
     assert_eq!(f.fills, [100.0, 100.0, 110.0, 100.0, 100.0, 90.0]);
     assert_eq!(f.fill_colours.len(), 1);
+}
+
+#[test]
+fn visibility_follows_the_saved_markup_reference_and_resets_to_the_initial_view() {
+    let mut a = item(Vec::new());
+    let mut b = a.clone();
+    a.id = (craft_prc::UniqueId([1, 2, 3, 4]), 137);
+    b.id = (craft_prc::UniqueId([2, 2, 3, 4]), 137);
+    let mut marks = Markups { items: vec![a, b], ..Default::default() };
+    let hidden = |name: &str| pdfcraft_engine::model3d::Node3d { name: name.into(), visible: Some(false), opacity: None };
+    // Two dimensions share their display name and uid. The last node is geometry.
+    let mut view = pdfcraft_engine::model3d::View3d {
+        name: None,
+        c2w: [0.; 12],
+        orbit_distance: None,
+        fov: None,
+        orthographic: false,
+        projection_axis: None,
+        ortho_span: None,
+        background: None,
+        nodes: vec![hidden("m.80a0481a08fb405890")],
+        lighting: None,
+        render_mode: None,
+    };
+    marks.set_initial_view(&view);
+    assert_eq!(*marks.shown.lock().unwrap(), [false, true]);
+    view.nodes = vec![hidden("m.8120481a08fb405890"), hidden("m.80a0481a08f43120")];
+    marks.show_view(&view);
+    assert_eq!(*marks.shown.lock().unwrap(), [true, false]);
+    marks.reset();
+    assert_eq!(*marks.shown.lock().unwrap(), [false, true]);
 }

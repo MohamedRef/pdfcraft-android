@@ -158,6 +158,7 @@ impl<'t> Walk<'t> {
             depth: at.depth,
             file_structure: fs,
             occurrence: index,
+            uid: p.uid,
             hidden: p.hidden,
             suppressed: p.suppressed,
             drawn,

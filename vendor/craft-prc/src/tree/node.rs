@@ -36,6 +36,8 @@ pub struct ModelNode {
     pub file_structure: usize,
     /// The occurrence's 0-based index in that structure's tree.
     pub occurrence: usize,
+    /// The product occurrence’s unique identifier in this file structure.
+    pub uid: u32,
     /// The occurrence's own graphics hide it (Show clear, or Removed)
     /// [WD 7.2.4.2]: the visibility the file stores, which a viewer opens on.
     pub hidden: bool,

@@ -241,6 +241,7 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
     val viewChanged: (Model3dView, Boolean) -> Unit = { m, changedParts ->
         // The view can change light and style even if all the same parts stay visible.
         lookRevision++
+        if (markups.isNotEmpty()) markups = m.markups()
         if (changedParts) partsChanged(m) else Model3dCanvasBus.redraw()
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {

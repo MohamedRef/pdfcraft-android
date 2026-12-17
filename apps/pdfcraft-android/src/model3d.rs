@@ -279,6 +279,7 @@ impl Model3dView {
         let mut start_parts = Parts::new(&tree);
         if let Some(v) = shown.as_ref().or(view.as_ref().filter(|_| file_view)) {
             start_parts.apply(&tree, &ids, v);
+            markup.set_initial_view(v);
         }
         // the parts the script showed, hid or faded, over the file view's (#1167)
         if let Some((out, _, _)) = scripted.as_ref().filter(|(out, _, _)| !out.nodes.is_empty()) {
@@ -532,6 +533,10 @@ struct PartNode {
     name: Option<String>,
     /// A representation set's or item's PRC unique identifier; `None` for an occurrence.
     uid: Option<u32>,
+    /// Item identifiers are local to a PRC file structure.
+    structure: Option<craft_prc::UniqueId>,
+    /// Product occurrences (310) have their own ids, separate from item groups.
+    occurrence_uid: Option<u32>,
     parent: Option<usize>,
     depth: usize,
     /// Indices into the placements, ascending.
@@ -541,12 +546,20 @@ struct PartNode {
 /// The parts list: the occurrence tree, then under each occurrence the named sets and items
 /// its placements come from, each name a group holding its instances; parents always before
 /// their children.
-fn part_nodes(tree: &[ModelNode], placements: &[Placement]) -> Vec<PartNode> {
+fn part_nodes(prc: &PrcFile, tree: &[ModelNode], placements: &[Placement]) -> Vec<PartNode> {
     let mut out: Vec<PartNode> = tree
         .iter()
-        .map(|n| PartNode { name: n.name.clone(), uid: None, parent: n.parent, depth: n.depth, placements: n.placements.clone().collect() })
+        .map(|n| PartNode {
+            name: n.name.clone(),
+            uid: None,
+            structure: prc.file_structures.get(n.file_structure).map(|fs| fs.id),
+            occurrence_uid: Some(n.uid),
+            parent: n.parent,
+            depth: n.depth,
+            placements: n.placements.clone().collect(),
+        })
         .collect();
-    let mut children: HashMap<(Option<usize>, String, Option<u32>), usize> = HashMap::new();
+    let mut children = HashMap::new();
     for (p, placement) in placements.iter().enumerate() {
         if placement.names.is_empty() {
             continue;
@@ -558,9 +571,10 @@ fn part_nodes(tree: &[ModelNode], placements: &[Placement]) -> Vec<PartNode> {
             for key in [None, Some(*uid)] {
                 let depth = parent.map_or(0, |i| out[i].depth + 1);
                 let next = out.len();
-                let i = *children.entry((parent, name.clone(), key)).or_insert(next);
+                let structure = key.and_then(|_| prc.file_structures.get(placement.file_structure)).map(|fs| fs.id);
+                let i = *children.entry((parent, name.clone(), key, structure)).or_insert(next);
                 if i == next {
-                    out.push(PartNode { name: Some(name.clone()), uid: key, parent, depth, placements: Vec::new() });
+                    out.push(PartNode { name: Some(name.clone()), uid: key, structure, occurrence_uid: None, parent, depth, placements: Vec::new() });
                 }
                 out[i].placements.push(p);
                 parent = Some(i);
@@ -610,7 +624,7 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
     // Parts stored only as exact geometry (B-rep, #1178) are listed too, and cut into
     // triangles below.
     let (placements, nodes) = prc.placements_with_exact().map_err(|e| e.to_string())?;
-    let tree = part_nodes(&nodes, &placements);
+    let tree = part_nodes(prc, &nodes, &placements);
     let mut exact = ExactBodies::new(prc);
     let (mut triangles, mut vertices) = (0usize, 0usize);
     let mut meshes = Vec::new();
@@ -708,6 +722,63 @@ fn faded(alpha: u8, opacity: f64) -> u8 {
     (f64::from(alpha) * opacity.clamp(0.0, 1.0)).round().clamp(0.0, 255.0) as u8
 }
 
+/// Some writers suffix a view node name with a hex-encoded PRC reference path.
+/// The first reference names the item, followed by its assembly context. Read
+/// the item and its immediate owner (six unsigned integers apiece, each
+/// record padded to the next byte). Ignore the rest of a longer path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PrcNodeRef {
+    pub(crate) structure: craft_prc::UniqueId,
+    pub(crate) kind: u32,
+    pub(crate) uid: u32,
+    owner: Option<(craft_prc::UniqueId, u32)>,
+}
+
+impl PrcNodeRef {
+    pub(crate) fn parse(name: &str) -> Option<Self> {
+        let (_, hex) = name.rsplit_once('.')?;
+        if !hex.len().is_multiple_of(2) || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let mut bytes = [0u8; 56];
+        let len = bytes.len().min(hex.len() / 2);
+        for (b, pair) in bytes.iter_mut().zip(hex.as_bytes().chunks_exact(2)) {
+            *b = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
+        }
+        let (mut first, used) = Self::record(&bytes[..len])?;
+        if let Some((owner, _)) = Self::record(bytes.get(used..len)?).filter(|(r, _)| r.kind == 310) {
+            first.owner = Some((owner.structure, owner.uid));
+        }
+        Some(first)
+    }
+
+    fn record(bytes: &[u8]) -> Option<(Self, usize)> {
+        let mut input = craft_prc::BitReader::new(bytes);
+        let mut read = || input.unsigned_integer().ok();
+        let structure = craft_prc::UniqueId([read()?, read()?, read()?, read()?]);
+        if structure == craft_prc::UniqueId::default() {
+            return None;
+        }
+        let record = Self { structure, kind: read()?, uid: read()?, owner: None };
+        Some((record, input.position().div_ceil(8)))
+    }
+
+    fn matches_item(self, node: &PartNode, tree: &[PartNode]) -> bool {
+        if node.structure != Some(self.structure) || node.uid != Some(self.uid) {
+            return false;
+        }
+        let Some((structure, uid)) = self.owner else { return true };
+        let mut parent = node.parent;
+        while let Some(p) = parent.and_then(|i| tree.get(i)) {
+            if let Some(id) = p.occurrence_uid {
+                return id == uid && p.structure == Some(structure);
+            }
+            parent = p.parent;
+        }
+        false
+    }
+}
+
 /// The parts' switches: per tree node, shown or hidden and the opacity a view sets.
 #[derive(Debug, Clone, PartialEq)]
 struct Parts {
@@ -721,17 +792,31 @@ impl Parts {
         Parts { shown: vec![true; tree.len()], opacity: vec![None; tree.len()] }
     }
 
-    /// Apply `view`'s node list (`/NA`): each entry sets the part it names, or the group of
-    /// every part of that name when `ids` can't tell which one.
+    /// Prefer a qualified PRC item to a name match. A missing item must not
+    /// hide every other item of that name. Keep the group fallback for bare
+    /// names and the older id suffixes.
     fn apply(&mut self, tree: &[PartNode], ids: &NodeIds, view: &View3d) {
+        let mut occurrences = HashMap::new();
         for entry in &view.nodes {
-            let one = ids.uid_of(&entry.name);
-            for (i, node) in tree.iter().enumerate() {
-                if !node.name.as_deref().is_some_and(|n| same_part(n, &entry.name)) {
+            let reference = match PrcNodeRef::parse(&entry.name) {
+                Some(r) if (232..=239).contains(&r.kind) => Some(r),
+                Some(r) if r.kind == 310 => {
+                    // Virtual folders for product views and PMI share the owning
+                    // product's identifier. Their names distinguish them from it.
+                    if let Some((name, _)) = entry.name.rsplit_once('.') {
+                        occurrences.insert((r.structure, r.uid, name), entry);
+                    }
                     continue;
                 }
-                // one instance when the id says which, else the name's group (or occurrence)
-                if node.uid != one {
+                Some(r) if matches!(r.kind, 501 | 502) => continue, // PMI views and markups
+                _ => None,
+            };
+            let one = reference.map(|r| r.uid).or_else(|| ids.uid_of(&entry.name));
+            for (i, node) in tree.iter().enumerate() {
+                if node.uid != one || reference.is_some_and(|r| !r.matches_item(node, tree)) {
+                    continue;
+                }
+                if !node.name.as_deref().is_some_and(|n| same_part(n, &entry.name)) {
                     continue;
                 }
                 if let Some(v) = entry.visible {
@@ -739,6 +824,32 @@ impl Parts {
                 }
                 if let Some(o) = entry.opacity {
                     self.opacity[i] = Some(o);
+                }
+            }
+        }
+        if !occurrences.is_empty() {
+            self.apply_occurrences(tree, &occurrences);
+        }
+    }
+
+    /// Views that isolate an assembly may hide the root and explicitly show
+    /// descendants. Inherit the nearest visibility down the occurrence tree,
+    /// then open only paths to visible children. A later user switch on a
+    /// parent still hides its whole subtree.
+    fn apply_occurrences(&mut self, tree: &[PartNode], entries: &HashMap<(craft_prc::UniqueId, u32, &str), &Node3d>) {
+        for (i, node) in tree.iter().enumerate() {
+            let Some(key) = node.structure.zip(node.occurrence_uid) else { continue };
+            let entry = node.name.as_deref().and_then(|name| entries.get(&(key.0, key.1, name)));
+            let inherited = node.parent.and_then(|p| self.shown.get(p)).copied().unwrap_or(true);
+            self.shown[i] = entry.and_then(|e| e.visible).unwrap_or(self.shown[i] && inherited);
+            if let Some(o) = entry.and_then(|e| e.opacity) {
+                self.opacity[i] = Some(o);
+            }
+        }
+        for (i, node) in tree.iter().enumerate().rev() {
+            if node.occurrence_uid.is_some() && self.shown[i] {
+                if let Some(parent) = node.parent {
+                    self.shown[parent] = true;
                 }
             }
         }
@@ -821,6 +932,9 @@ impl NodeIds {
     /// The hex after the last dot, less the shared tail, as a number (its last 30 digits).
     fn number(&self, name: &str) -> Option<i128> {
         let (_, hex) = name.rsplit_once('.')?;
+        if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
         let own = hex.get(..hex.len().checked_sub(self.tail)?)?;
         let own = &own[own.len().saturating_sub(30)..];
         i128::from_str_radix(own, 16).ok()
@@ -1000,6 +1114,7 @@ impl Model3dView {
         if name == "home" {
             *self.orbit() = self.start;
             self.reset_look();
+            self.markup.reset();
             let mut parts = self.parts();
             let changed = *parts != self.start_parts;
             *parts = self.start_parts.clone();
@@ -1066,6 +1181,7 @@ impl Model3dView {
     pub fn show_saved_view(&self, index: u32) -> bool {
         let Some(view) = self.views.get(index as usize) else { return false };
         *self.look_state() = look::Look::of_view(Some(view));
+        self.markup.show_view(view);
         if let Some(orbit) = file_orbit(view, &self.bounds, self.reach) {
             *self.orbit() = orbit;
         }

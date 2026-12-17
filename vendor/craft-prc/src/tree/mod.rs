@@ -311,6 +311,7 @@ struct Item {
 /// A `ProductOccurrence` (310) as far as placing and naming.
 #[derive(Debug, Clone, PartialEq, Default)]
 struct Product {
+    uid: u32,
     part: u32,
     prototype: u32,
     prototype_fs: Option<UniqueId>,
