@@ -1,5 +1,43 @@
 # Scanner: handover
 
+## Scan links, the sync folder and Undo after a delete (2026-12-17)
+
+Three fixes from a code review. None changes how a page looks.
+
+- **A PDF from another install no longer opens a draft here.** Draft ids start
+  again at 1 after the app's data is cleared, and every phone or tablet counts its
+  own, so a PDF carrying only `draft-5` could open an unrelated scan with Edit, and
+  Done could write its pages over the PDF. Save PDF now writes `draft-<id>-<tag>`,
+  where the tag is 16 random hex digits made once per install
+  (`StoredNames.installTag`, kept in `scan_store_ids`). Edit follows a link only
+  when its tag is this install's (`ScanArchive.ownDraft`); otherwise it edits the
+  page's picture and logs `viewer_edit_draft_skipped why=other_install`. Links
+  with no tag (PDFs saved before this change) are still followed on an install that
+  already had drafts when the tag was made, and never on a new or cleared one.
+  Limit: on such an older install, an untagged PDF from another phone is still
+  taken for one of its own drafts, as before.
+- **The sync folder keeps knowing which files are its copies.** The shelf now
+  stores the folder its copies were written to (`syncRoot`). Picking the same
+  folder again (sync off and on) keeps the copies' file names, so they are
+  overwritten in place rather than written again as `Name (1).pdf`; another folder
+  starts with none. A sync still writing into the old folder after a new one was
+  picked no longer marks its copies as being in the new one
+  (`ScanShelfData.recorded`). On storage that ignores case, a scan renamed only in
+  case finds its existing file and renames it instead of making a second one
+  (`BackupFolder.named`). Log `scan_sync_on` `same_folder`. Limit: a shelf saved
+  before this change has no `syncRoot`, so the first re-pick after updating, with
+  sync off in between, still writes the copies once more.
+- **Undo can't bring back a deleted scan's page.** SQLite gives a deleted page's
+  id to the next new page, and the Undo steps (`PageHistory`, kept in memory) were
+  keyed by id only. Deleting a scan now forgets its pages' steps, and Undo skips
+  and forgets steps kept for another photo file under the same id.
+
+No testing option was added: each fix keeps the user's files or edits from being
+replaced, and turning it off would only bring the fault back. Measured: the JVM
+tests in `StoredNamesTest`, `ViewerScanEditTest`, `ScanShelfTest` and
+`PageHistoryTest` (run by CI). Not checked: anything on a phone; a cloud app's
+folder provider; storage that keeps case apart.
+
 ## Preserve red lettering and graphics at photo edges (2026-12-13)
 
 Finger removal can mistake red lettering at a photo edge for a thumb.

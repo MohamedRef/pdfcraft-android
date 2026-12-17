@@ -153,6 +153,11 @@ internal object PageHistory {
         try {
             for ((id, from) in moves) {
                 val p = pages[id] ?: continue
+                // a page id given again to another photo is not the page these steps were kept for
+                if (synchronized(this) { lines[id]?.file.let { it != null && it != p.file } }) {
+                    forget(id)
+                    continue
+                }
                 val to = synchronized(this) { lines[id]?.now() } ?: continue
                 to.into(p)
                 if (!to.samePlace(from)) {

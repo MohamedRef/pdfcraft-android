@@ -25,6 +25,11 @@ data class ScanShelfData(
     /** When the last sync finished, and how many copies failed in it. */
     val lastSync: Long = 0,
     val lastFailed: Int = 0,
+    /**
+     * The sync folder (the picked tree's address) that the places' synced copies are in; null
+     * before any copy was recorded with it. Copies recorded for another folder are not ours there.
+     */
+    val syncRoot: String? = null,
 ) {
     fun place(id: Long): ScanPlace = places[id] ?: ScanPlace()
     fun folderOf(id: Long): String? = places[id]?.folder
@@ -35,6 +40,31 @@ data class ScanShelfData(
         return copy(places = if (p == ScanPlace()) places - id else places + (id to p))
     }
 
+    /**
+     * The shelf once [tree] is picked as the sync folder; [previous] is the folder sync used
+     * until now, if it is still on. The same folder picked again (sync turned off and on) keeps
+     * which files are our copies, so none is taken for someone else's and written again as
+     * "Name (1).pdf"; every copy is still written again once. Another folder holds none of them.
+     */
+    fun forFolder(tree: String, previous: String?): ScanShelfData {
+        val same = (syncRoot ?: previous) == tree
+        val written = places.mapValues { (_, p) ->
+            if (same) p.copy(syncedAt = 0) else p.copy(syncedFolder = null, syncedName = null, syncedAt = 0)
+        }
+        return copy(places = written, lastSync = 0, lastFailed = 0, syncRoot = tree)
+    }
+
+    /**
+     * The shelf with [copy] recorded as written into [tree]. Nothing changes when the shelf now
+     * belongs to another folder: a sync that was still writing into the old folder after a new one
+     * was picked must not mark its copies as being in the new one.
+     */
+    fun recorded(tree: String, copy: ScanCopy): ScanShelfData {
+        if (syncRoot != null && syncRoot != tree) return this
+        return withPlace(copy.id) { it.copy(syncedFolder = copy.folder, syncedName = copy.name, syncedAt = copy.updated) }
+            .copy(syncRoot = tree)
+    }
+
     /** Folders that no longer exist (a category was deleted) fall back to none. */
     fun forgetFolder(id: String): ScanShelfData =
         copy(places = places.mapValues { (_, p) -> if (p.folder == id) p.copy(folder = null) else p })
@@ -43,6 +73,7 @@ data class ScanShelfData(
         put("syncNew", syncNew)
         put("lastSync", lastSync)
         put("lastFailed", lastFailed)
+        syncRoot?.let { put("syncRoot", it) }
         put("places", JSONObject().apply {
             for ((id, p) in places) put(id.toString(), JSONObject().apply {
                 p.folder?.let { put("folder", it) }
@@ -70,7 +101,10 @@ data class ScanShelfData(
                     )
                 }
             }
-            return ScanShelfData(places, o.optBoolean("syncNew", true), o.optLong("lastSync", 0), o.optInt("lastFailed", 0))
+            return ScanShelfData(
+                places, o.optBoolean("syncNew", true), o.optLong("lastSync", 0), o.optInt("lastFailed", 0),
+                o.optString("syncRoot").takeIf { o.has("syncRoot") && it.isNotEmpty() },
+            )
         }
     }
 }

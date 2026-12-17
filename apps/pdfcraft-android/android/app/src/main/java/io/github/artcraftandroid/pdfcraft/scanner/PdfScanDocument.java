@@ -120,7 +120,7 @@ final class PdfScanDocument {
         for (int k=0;k<outline.size();k++) pdf.object(3+3*pages.size()+k,outline.get(k));
         PageTitles.saved(pages.size(),Math.max(0,outline.size()-1));
         // Names the draft the PDF was made from, so the viewer's Edit as scan reopens it (#877).
-        pdf.object(pdf.offsets.length-1,"<< /"+ScanArchive.LINK_KEY+" ("+ScanArchive.link(pages.get(0).doc)+") >>");
+        pdf.object(pdf.offsets.length-1,"<< /"+ScanArchive.LINK_KEY+" ("+ScanArchive.link(store.context,pages.get(0).doc)+") >>");
         pdf.finish();
         return rasterBytes;
     }

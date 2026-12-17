@@ -10,6 +10,8 @@ class ViewerScanEditTest {
     @Test
     fun a_pdf_names_a_scanner_draft_or_an_earlier_scan_and_nothing_else() {
         assertEquals("draft-42", scanLinkId(listOf(SCAN_LINK_KEY to " draft-42 ")))
+        assertEquals("draft-42-0123456789abcdef", scanLinkId(listOf(SCAN_LINK_KEY to "draft-42-0123456789abcdef")))
+        assertNull(scanLinkId(listOf(SCAN_LINK_KEY to "draft-42-0123")))
         assertEquals("scan-1731571200000-4242", scanLinkId(listOf(SCAN_LINK_KEY to "scan-1731571200000-4242")))
         assertNull(scanLinkId(listOf(SCAN_LINK_KEY to "draft-")))
         assertNull(scanLinkId(listOf(SCAN_LINK_KEY to "draft-12/../x")))

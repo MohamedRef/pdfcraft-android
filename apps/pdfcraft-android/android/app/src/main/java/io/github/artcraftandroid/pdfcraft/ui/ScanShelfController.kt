@@ -89,16 +89,21 @@ class ScanShelfController internal constructor(private val vm: AppViewModel) {
         val resolver = app.contentResolver
         val ok = runCatching { resolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }.isSuccess
         if (!ok) { vm.fail(text(R.string.backup_folder_not_writable)); return }
-        syncTree?.takeIf { it != tree }?.let(::releaseGrant)
+        val previous = syncTree
+        previous?.takeIf { it != tree }?.let(::releaseGrant)
         syncTree = tree
         vm.settings.appPrefs.edit().putString(TREE, tree.toString()).apply()
-        Diag.event(DiagArea.Scan, "scan_sync_on", "provider" to (tree.authority ?: "?"))
-        // a new folder holds none of the copies yet: every synced scan is written there (the
-        // reset is stored before the sync plans, in one coroutine)
+        // every synced scan is written again; the same folder picked again keeps which files are
+        // our copies (forFolder). Stored before the sync plans, in one coroutine.
         vm.viewModelScope.launch {
+            var same = false
             data = withContext(Dispatchers.IO) {
-                store.update { d -> d.copy(places = d.places.mapValues { (_, p) -> p.copy(syncedFolder = null, syncedName = null, syncedAt = 0) }, lastSync = 0, lastFailed = 0) }
+                store.update { d ->
+                    same = (d.syncRoot ?: previous?.toString()) == tree.toString()
+                    d.forFolder(tree.toString(), previous?.toString())
+                }
             }
+            Diag.event(DiagArea.Scan, "scan_sync_on", "provider" to (tree.authority ?: "?"), "same_folder" to same)
             sync("folder_picked")
         }
     }
@@ -184,7 +189,7 @@ class ScanShelfController internal constructor(private val vm: AppViewModel) {
                         tmp.delete()
                         if (ok) {
                             written++
-                            data = store.update { d -> d.withPlace(copy.id) { it.copy(syncedFolder = copy.folder, syncedName = copy.name, syncedAt = copy.updated) } }
+                            data = store.update { d -> d.recorded(tree.toString(), copy) }
                         } else failed++
                     }
                 }

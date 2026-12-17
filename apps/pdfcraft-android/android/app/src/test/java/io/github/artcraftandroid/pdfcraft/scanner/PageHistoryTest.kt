@@ -157,4 +157,36 @@ class PageHistoryTest {
         store.edit(store.page(doc, 0).apply { ocr = "words"; ocrLayout = "{}" })
         assertFalse(PageHistory.canUndo(id))
     }
+
+    @Test
+    fun aDeletedScansStepsDoNotReachANewPageWithTheSameId() {
+        Store(RuntimeEnvironment.getApplication()).use { store ->
+            val old = store.append(0, "Old", listOf("old.jpg"))
+            val oldId = store.pages(old)[0].id
+            store.edit(store.pages(old)[0].apply { corners = crop; ink = "[1]" })
+            assertTrue(PageHistory.canUndo(oldId))
+
+            store.removeDoc(old)
+            assertFalse(PageHistory.canUndo(oldId))
+            val fresh = store.append(0, "New", listOf("new.jpg"))
+            val page = store.pages(fresh)[0]
+            assertFalse(PageHistory.undo(store, page.id))
+            assertEquals(Store.FULL, store.pages(fresh)[0].corners)
+        }
+    }
+
+    @Test
+    fun undoLeavesAPageWhoseIdNowHoldsAnotherPhoto() {
+        Store(RuntimeEnvironment.getApplication()).use { store ->
+            val doc = store.append(0, "Swap", listOf("a.jpg"))
+            val id = store.pages(doc)[0].id
+            store.edit(store.pages(doc)[0].apply { filter = 2 })
+            // the row now holds another photo without the store telling the history
+            store.getWritableDatabase().execSQL("UPDATE pages SET file='b.jpg' WHERE id=?", arrayOf<Any>(id))
+
+            PageHistory.undo(store, id)
+            assertEquals(2, store.pages(doc)[0].filter)
+            assertFalse(PageHistory.canUndo(id))
+        }
+    }
 }

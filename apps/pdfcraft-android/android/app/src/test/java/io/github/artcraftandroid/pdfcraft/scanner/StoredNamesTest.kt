@@ -15,11 +15,15 @@ import org.robolectric.RobolectricTestRunner
 class StoredNamesTest {
     @Test
     fun aPdfSavedBeforeTheRenameStillNamesItsDraft() {
-        assertEquals("draft-42", ScanArchive.link(42))
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val tag = StoredNames.installTag(context)
+        assertEquals("draft-42-$tag", ScanArchive.link(context, 42))
+        assertEquals(42L, ScanArchive.linkedDraft(ScanArchive.link(context, 42)))
         assertEquals(42L, ScanArchive.linkedDraft(" draft-42 "))
         assertEquals(42L, ScanArchive.linkedDraft(StoredNames.OLD_LINK_PREFIX + "42"))
         assertTrue(Regex(ScanArchive.LINK_PATTERN).matches(StoredNames.OLD_LINK_PREFIX + "42"))
-        assertTrue(Regex(ScanArchive.LINK_PATTERN).matches(ScanArchive.link(7)))
+        assertTrue(Regex(ScanArchive.LINK_PATTERN).matches(ScanArchive.link(context, 7)))
+        assertTrue(Regex(ScanArchive.LINK_PATTERN).matches("draft-7"))
         assertEquals(0L, ScanArchive.linkedDraft("draft-"))
         assertEquals(0L, ScanArchive.linkedDraft("draft-0"))
         assertEquals(0L, ScanArchive.linkedDraft("scan-1731571200000-4242"))
@@ -63,5 +67,36 @@ class StoredNamesTest {
             }
             assertEquals(10, store.readableDatabase.version)
         }
+    }
+
+    @Test
+    fun aPdfFromAnotherInstallNeverOpensADraftHere() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val tag = StoredNames.installTag(context)
+        assertTrue(tag.matches(Regex(StoredNames.TAG_PATTERN)))
+        // made once and kept
+        assertEquals(tag, StoredNames.installTag(context))
+        assertEquals(5L, ScanArchive.ownDraft(context, "draft-5-$tag"))
+        // another phone, tablet, or this app before its data was cleared: its draft 5 is another scan
+        assertEquals(0L, ScanArchive.ownDraft(context, "draft-5-0123456789abcdef"))
+        assertEquals(5L, ScanArchive.linkedDraft("draft-5-0123456789abcdef"))
+        assertEquals(0L, ScanArchive.ownDraft(context, "draft-5-XYZ"))
+    }
+
+    @Test
+    fun anUntaggedLinkIsFollowedOnlyWhereDraftsWereMadeBeforeTheTag() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val ids = context.getSharedPreferences(StoredNames.IDS, Context.MODE_PRIVATE)
+        // a new install (or cleared data): the PDF was saved elsewhere or before
+        ids.edit().clear().commit()
+        context.getDatabasePath(StoredNames.DATABASE).delete()
+        context.getDatabasePath(StoredNames.OLD_DATABASE).delete()
+        StoredNames.installTag(context)
+        assertEquals(0L, ScanArchive.ownDraft(context, "draft-5"))
+        assertEquals(0L, ScanArchive.ownDraft(context, StoredNames.OLD_LINK_PREFIX + "5"))
+        // an install that already had drafts when it was updated keeps opening its older PDFs
+        ids.edit().clear().putLong(Store.LAST_DOC_ID, 9).commit()
+        StoredNames.installTag(context)
+        assertEquals(5L, ScanArchive.ownDraft(context, "draft-5"))
     }
 }
