@@ -9,6 +9,12 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## 3D viewer and saved projections (#1201, 2026-12-17)
+
+- When rebasing the engine, preserve the named PDF projection bindings from `crates/annot` through `FrameAxis` in `crates/prc-render/src/nav`. The renderer recomputes the vertical field of view or orthographic span for the current viewport. Test a landscape annotation in portrait full screen, a saved view and pointer zoom. Numeric PS and Absolute OB still use the fallback scale.
+- The vendored PRC walk can follow compact status arrays and reject a continuation that would reuse a closed edge at the next referenced vertex. Keep the traversal, array-consumption and allocation checks. Some meshes still cannot be reconstructed. The Android viewer warns about incomplete geometry and about unsupported scripts.
+- Exercise both the PRC crate tests and Android model tests during upgrades. Check RTL placement, full-screen controls, home and saved views, visibility, measurements and exports against the original files. Keep third-party test PDFs outside the repository.
+
 ## Android signature verification (#1028)
 
 - The Android build uses RustCrypto `rsa` 0.10.0 for public-key verification. Private-key operations still use `aws-lc-rs`. This change leaves the APK signing identity and the F-Droid recipe untouched.
