@@ -114,6 +114,10 @@ pub struct View3d {
     pub fov: Option<f64>,
     /// `/P /O`: an orthographic projection.
     pub orthographic: bool,
+    /// Named projection binding from /PS or /OB (width, height, smaller or larger side).
+    pub projection_axis: Option<&'static str>,
+    /// Model units across the bound side of an orthographic view.
+    pub ortho_span: Option<f64>,
     /// `/BG /C`: the background colour, RGB 0..1.
     pub background: Option<[f64; 3]>,
     /// `/NA`: how the view shows each part it names.
@@ -183,6 +187,25 @@ fn read_view(doc: &Document, v: &Object) -> Option<View3d> {
     let projection = d.get(b"P").map(|p| doc.resolve(p));
     let projection = projection.as_ref().and_then(|p| p.as_dict());
     let orthographic = projection.is_some_and(|p| p.name(b"Subtype") == Some(b"O"));
+    // ISO 32000-1, Table 305. Numeric /PS and /Absolute use page units, not a
+    // side of the viewport. Leave those on the reader's default scale.
+    let projection_axis = projection.and_then(|p| {
+        let binding = p.get(if orthographic { b"OB" } else { b"PS" }).map(|v| doc.resolve(v));
+        match binding.as_ref().and_then(|v| v.as_name()) {
+            Some(b"Min") => Some("Min"),
+            Some(b"Max") => Some("Max"),
+            Some(b"H") => Some("H"),
+            Some(b"W") => Some("W"),
+            None if binding.is_none() && !orthographic => Some("W"),
+            _ => None,
+        }
+    });
+    let ortho_span = projection
+        .filter(|_| orthographic && projection_axis.is_some())
+        .and_then(|p| p.get(b"OS"))
+        .and_then(|v| doc.resolve(v).as_f64())
+        .map(f64::recip)
+        .filter(|s| s.is_finite() && *s > 0.0);
     let fov = projection
         .filter(|_| !orthographic)
         .and_then(|p| p.get(b"FOV"))
@@ -228,7 +251,7 @@ fn read_view(doc: &Document, v: &Object) -> Option<View3d> {
             })
         })
         .unwrap_or_default();
-    Some(View3d { name, c2w, orbit_distance, fov, orthographic, background, nodes, lighting, render_mode })
+    Some(View3d { name, c2w, orbit_distance, fov, orthographic, projection_axis, ortho_span, background, nodes, lighting, render_mode })
 }
 
 /// The view dictionary a 3D annotation opens on (its `/3DV`: a view, an index or name in the

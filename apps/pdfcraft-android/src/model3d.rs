@@ -16,7 +16,7 @@ use pdfcraft_engine::js::Limits;
 use pdfcraft_engine::model3d::{
     Activate3d, Camera3d, Deactivate3d, MAX_3D_NODES, Model3dKind, Node3d, NodeChange3d, Scene3dOutcome, Scene3dSetup, View3d, View3dChoice, run_3d_script,
 };
-use pdfcraft_prc_render::nav::{NamedView, Orbit, Upright, reach};
+use pdfcraft_prc_render::nav::{FrameAxis, NamedView, Orbit, Upright, reach};
 use pdfcraft_prc_render::{
     Bounds, Camera, MAX_ASSEMBLED_TRIANGLES, MAX_ASSEMBLED_VERTICES, Projection, RenderOptions, WorldMesh, assemble, place, render,
 };
@@ -84,6 +84,8 @@ pub struct Model3dInfo {
     pub model_bytes: u64,
     pub meshes: u32,
     pub triangles: u64,
+    /// A PRC mesh or face could not be reconstructed, before applying the display budget.
+    pub geometry_incomplete: bool,
     /// The view the file opens on, when it names one (`/XN`).
     pub view_name: Option<String>,
     /// Whether that view was used for the first frame.
@@ -197,7 +199,7 @@ impl Model3dView {
         let mut u3d_extras = None;
         let t = Instant::now();
         let finishes;
-        let Assembled { meshes, placement_of, placements, tree, wires, .. } = if model.kind == Model3dKind::U3d {
+        let Assembled { meshes, placement_of, placements, tree, wires, geometry_incomplete, .. } = if model.kind == Model3dKind::U3d {
             // A U3D scene is read and placed in one pass (#1166); each placed node is a part.
             let (meshes, pictures, more) =
                 u3d::read(&model.data).map_err(|e| MobileError::Command(format!("The 3D model (U3D) could not be read: {e}")))?;
@@ -249,6 +251,7 @@ impl Model3dView {
             model_bytes,
             meshes: u32::try_from(meshes.len()).unwrap_or(u32::MAX),
             triangles,
+            geometry_incomplete,
             view_name: view.as_ref().and_then(|v| v.name.clone()),
             file_view,
             background: background.map(|c| c.map(|x| x.clamp(0.0, 1.0) as f32).to_vec()),
@@ -276,6 +279,7 @@ impl Model3dView {
         let mut start_parts = Parts::new(&tree);
         if let Some(v) = shown.as_ref().or(view.as_ref().filter(|_| file_view)) {
             start_parts.apply(&tree, &ids, v);
+            markup.set_initial_view(v);
         }
         // the parts the script showed, hid or faded, over the file view's (#1167)
         if let Some((out, _, _)) = scripted.as_ref().filter(|(out, _, _)| !out.nodes.is_empty()) {
@@ -353,6 +357,8 @@ fn script_parts(nodes: &[NodeChange3d]) -> View3d {
         orbit_distance: None,
         fov: None,
         orthographic: false,
+        projection_axis: None,
+        ortho_span: None,
         background: None,
         nodes,
         lighting: None,
@@ -402,6 +408,8 @@ fn scripted_orbit(c: &Camera3d, bounds: &Bounds, reach: f64) -> Option<Orbit> {
         orbit_distance: Some(distance),
         fov: c.fov.map(f64::to_degrees),
         orthographic: c.fov.is_none(),
+        projection_axis: None,
+        ortho_span: c.view_plane_size,
         background: None,
         nodes: Vec::new(),
         lighting: None,
@@ -423,8 +431,18 @@ fn file_orbit(view: &View3d, bounds: &Bounds, reach: f64) -> Option<Orbit> {
         return None;
     }
     let target = [0, 1, 2].map(|i| eye[i] + dir[i] / len * distance);
-    let camera = Camera { eye, target, up, projection: Projection::Perspective { fov_y: view.fov.unwrap_or(30.0) } };
-    orbit.anchor_at(&camera, target).then_some(orbit)?;
+    let axis = match view.projection_axis {
+        Some("Min") => FrameAxis::Shorter,
+        Some("Max") => FrameAxis::Longer,
+        Some("W") => FrameAxis::Width,
+        _ => FrameAxis::Height,
+    };
+    let projection = match view.ortho_span {
+        Some(height) if view.orthographic => Projection::Orthographic { height },
+        _ => Projection::Perspective { fov_y: view.fov.unwrap_or(30.0) },
+    };
+    let camera = Camera { eye, target, up, projection };
+    orbit.anchor_view(&camera, target, axis).then_some(orbit)?;
     // a view the orbit can't frame falls back to the fitted one
     orbit.camera(bounds, reach, 1.0).ok().map(|_| orbit)
 }
@@ -432,6 +450,7 @@ fn file_orbit(view: &View3d, bounds: &Bounds, reach: f64) -> Option<Orbit> {
 /// What [`assemble_parts`] gives: the meshes, each one's placement, and the tree that
 /// attributes placements to parts.
 struct Assembled {
+    geometry_incomplete: bool,
     meshes: Vec<WorldMesh>,
     /// Each mesh's material glow, shine and picture (#1164).
     finishes: Vec<Finish>,
@@ -514,6 +533,10 @@ struct PartNode {
     name: Option<String>,
     /// A representation set's or item's PRC unique identifier; `None` for an occurrence.
     uid: Option<u32>,
+    /// Item identifiers are local to a PRC file structure.
+    structure: Option<craft_prc::UniqueId>,
+    /// Product occurrences (310) have their own ids, separate from item groups.
+    occurrence_uid: Option<u32>,
     parent: Option<usize>,
     depth: usize,
     /// Indices into the placements, ascending.
@@ -523,12 +546,20 @@ struct PartNode {
 /// The parts list: the occurrence tree, then under each occurrence the named sets and items
 /// its placements come from, each name a group holding its instances; parents always before
 /// their children.
-fn part_nodes(tree: &[ModelNode], placements: &[Placement]) -> Vec<PartNode> {
+fn part_nodes(prc: &PrcFile, tree: &[ModelNode], placements: &[Placement]) -> Vec<PartNode> {
     let mut out: Vec<PartNode> = tree
         .iter()
-        .map(|n| PartNode { name: n.name.clone(), uid: None, parent: n.parent, depth: n.depth, placements: n.placements.clone().collect() })
+        .map(|n| PartNode {
+            name: n.name.clone(),
+            uid: None,
+            structure: prc.file_structures.get(n.file_structure).map(|fs| fs.id),
+            occurrence_uid: Some(n.uid),
+            parent: n.parent,
+            depth: n.depth,
+            placements: n.placements.clone().collect(),
+        })
         .collect();
-    let mut children: HashMap<(Option<usize>, String, Option<u32>), usize> = HashMap::new();
+    let mut children = HashMap::new();
     for (p, placement) in placements.iter().enumerate() {
         if placement.names.is_empty() {
             continue;
@@ -540,9 +571,10 @@ fn part_nodes(tree: &[ModelNode], placements: &[Placement]) -> Vec<PartNode> {
             for key in [None, Some(*uid)] {
                 let depth = parent.map_or(0, |i| out[i].depth + 1);
                 let next = out.len();
-                let i = *children.entry((parent, name.clone(), key)).or_insert(next);
+                let structure = key.and_then(|_| prc.file_structures.get(placement.file_structure)).map(|fs| fs.id);
+                let i = *children.entry((parent, name.clone(), key, structure)).or_insert(next);
                 if i == next {
-                    out.push(PartNode { name: Some(name.clone()), uid: key, parent, depth, placements: Vec::new() });
+                    out.push(PartNode { name: Some(name.clone()), uid: key, structure, occurrence_uid: None, parent, depth, placements: Vec::new() });
                 }
                 out[i].placements.push(p);
                 parent = Some(i);
@@ -555,6 +587,7 @@ fn part_nodes(tree: &[ModelNode], placements: &[Placement]) -> Vec<PartNode> {
 /// [`assemble`], keeping which placement each mesh came from so the model tree can show and
 /// hide parts. A file with no tree is assembled as before, each mesh its own placement.
 fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
+    let mut geometry_incomplete = false;
     if !prc.stores_tree() {
         let meshes = assemble(prc).map_err(|e| e.to_string())?;
         let placement_of: Vec<usize> = (0..meshes.len()).collect();
@@ -562,13 +595,14 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
         let mut wires = Vec::new();
         for fs in &prc.file_structures {
             for t in fs.tessellations().map_err(|e| e.to_string())? {
+                geometry_incomplete |= matches!(t, Tessellation::Compressed { .. });
                 if let Tessellation::Wire(w) = t {
                     wires.extend(place_wire(&w, &craft_prc::Matrix::IDENTITY, None, usize::MAX));
                 }
             }
         }
         let finishes = vec![Finish::default(); meshes.len()];
-        return Ok(Assembled { placements: meshes.len(), meshes, finishes, placement_of, tree: Vec::new(), wires });
+        return Ok(Assembled { geometry_incomplete, placements: meshes.len(), meshes, finishes, placement_of, tree: Vec::new(), wires });
     }
     let (mut triangles, mut vertices) = (0usize, 0usize);
     let mut spend = |m: &craft_prc::TriangleMesh| -> Result<(), String> {
@@ -590,7 +624,7 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
     // Parts stored only as exact geometry (B-rep, #1178) are listed too, and cut into
     // triangles below.
     let (placements, nodes) = prc.placements_with_exact().map_err(|e| e.to_string())?;
-    let tree = part_nodes(&nodes, &placements);
+    let tree = part_nodes(prc, &nodes, &placements);
     let mut exact = ExactBodies::new(prc);
     let (mut triangles, mut vertices) = (0usize, 0usize);
     let mut meshes = Vec::new();
@@ -600,7 +634,10 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
     for (i, p) in placements.iter().enumerate() {
         let cut;
         let mesh = if p.tessellation == usize::MAX {
-            let Some(m) = p.exact.and_then(|(c, b)| exact.mesh(p.file_structure, c, b)) else { continue };
+            let Some(m) = p.exact.and_then(|(c, b)| exact.mesh(p.file_structure, c, b)) else {
+                geometry_incomplete = true;
+                continue;
+            };
             cut = m;
             &*cut
         } else {
@@ -615,7 +652,10 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
                 wires.extend(place_wire(w, &p.matrix, p.colour.map(rgba_bytes), i));
                 continue;
             }
-            let Some(mesh) = as_mesh(t) else { continue };
+            let Some(mesh) = as_mesh(t) else {
+                geometry_incomplete |= matches!(t, Tessellation::Compressed { .. });
+                continue;
+            };
             mesh
         };
         triangles = triangles.saturating_add(mesh.triangles.len());
@@ -628,7 +668,7 @@ fn assemble_parts(prc: &PrcFile) -> Result<Assembled, String> {
         placement_of.push(i);
         finishes.push(p.finish());
     }
-    Ok(Assembled { meshes, finishes, placement_of, placements: placements.len(), tree, wires })
+    Ok(Assembled { geometry_incomplete: geometry_incomplete || exact.incomplete, meshes, finishes, placement_of, placements: placements.len(), tree, wires })
 }
 
 /// The bodies of exact geometry (#1178) the model's parts name, each file structure's section
@@ -638,11 +678,12 @@ struct ExactBodies<'a> {
     sections: HashMap<usize, Option<pdfcraft_prc_brep::ExactGeometry>>,
     cut: HashMap<(usize, u32, u32), Option<Arc<craft_prc::TriangleMesh>>>,
     allowance: usize,
+    incomplete: bool,
 }
 
 impl<'a> ExactBodies<'a> {
     fn new(prc: &'a PrcFile) -> Self {
-        Self { prc, sections: HashMap::new(), cut: HashMap::new(), allowance: pdfcraft_prc_brep::MAX_BREP_TRIANGLES }
+        Self { prc, sections: HashMap::new(), cut: HashMap::new(), allowance: pdfcraft_prc_brep::MAX_BREP_TRIANGLES, incomplete: false }
     }
 
     /// Body `body` of context `context` of structure `fs`, cut into triangles; `None` when it
@@ -653,7 +694,9 @@ impl<'a> ExactBodies<'a> {
         }
         let prc = self.prc;
         let section = self.sections.entry(fs).or_insert_with(|| prc.file_structures.get(fs).and_then(|s| pdfcraft_prc_brep::ExactGeometry::read(s).ok()));
-        let m = section.as_ref().and_then(|g| g.body_mesh(context, body, &mut self.allowance)).filter(|m| !m.mesh.triangles.is_empty()).map(|m| Arc::new(m.mesh));
+        let result = section.as_ref().and_then(|g| g.body_mesh(context, body, &mut self.allowance));
+        self.incomplete |= result.as_ref().is_some_and(|m| m.faces_missing > 0);
+        let m = result.filter(|m| !m.mesh.triangles.is_empty()).map(|m| Arc::new(m.mesh));
         self.cut.insert((fs, context, body), m.clone());
         m
     }
@@ -679,6 +722,63 @@ fn faded(alpha: u8, opacity: f64) -> u8 {
     (f64::from(alpha) * opacity.clamp(0.0, 1.0)).round().clamp(0.0, 255.0) as u8
 }
 
+/// Some writers suffix a view node name with a hex-encoded PRC reference path.
+/// The first reference names the item, followed by its assembly context. Read
+/// the item and its immediate owner (six unsigned integers apiece, each
+/// record padded to the next byte). Ignore the rest of a longer path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PrcNodeRef {
+    pub(crate) structure: craft_prc::UniqueId,
+    pub(crate) kind: u32,
+    pub(crate) uid: u32,
+    owner: Option<(craft_prc::UniqueId, u32)>,
+}
+
+impl PrcNodeRef {
+    pub(crate) fn parse(name: &str) -> Option<Self> {
+        let (_, hex) = name.rsplit_once('.')?;
+        if !hex.len().is_multiple_of(2) || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let mut bytes = [0u8; 56];
+        let len = bytes.len().min(hex.len() / 2);
+        for (b, pair) in bytes.iter_mut().zip(hex.as_bytes().chunks_exact(2)) {
+            *b = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
+        }
+        let (mut first, used) = Self::record(&bytes[..len])?;
+        if let Some((owner, _)) = Self::record(bytes.get(used..len)?).filter(|(r, _)| r.kind == 310) {
+            first.owner = Some((owner.structure, owner.uid));
+        }
+        Some(first)
+    }
+
+    fn record(bytes: &[u8]) -> Option<(Self, usize)> {
+        let mut input = craft_prc::BitReader::new(bytes);
+        let mut read = || input.unsigned_integer().ok();
+        let structure = craft_prc::UniqueId([read()?, read()?, read()?, read()?]);
+        if structure == craft_prc::UniqueId::default() {
+            return None;
+        }
+        let record = Self { structure, kind: read()?, uid: read()?, owner: None };
+        Some((record, input.position().div_ceil(8)))
+    }
+
+    fn matches_item(self, node: &PartNode, tree: &[PartNode]) -> bool {
+        if node.structure != Some(self.structure) || node.uid != Some(self.uid) {
+            return false;
+        }
+        let Some((structure, uid)) = self.owner else { return true };
+        let mut parent = node.parent;
+        while let Some(p) = parent.and_then(|i| tree.get(i)) {
+            if let Some(id) = p.occurrence_uid {
+                return id == uid && p.structure == Some(structure);
+            }
+            parent = p.parent;
+        }
+        false
+    }
+}
+
 /// The parts' switches: per tree node, shown or hidden and the opacity a view sets.
 #[derive(Debug, Clone, PartialEq)]
 struct Parts {
@@ -692,17 +792,31 @@ impl Parts {
         Parts { shown: vec![true; tree.len()], opacity: vec![None; tree.len()] }
     }
 
-    /// Apply `view`'s node list (`/NA`): each entry sets the part it names, or the group of
-    /// every part of that name when `ids` can't tell which one.
+    /// Prefer a qualified PRC item to a name match. A missing item must not
+    /// hide every other item of that name. Keep the group fallback for bare
+    /// names and the older id suffixes.
     fn apply(&mut self, tree: &[PartNode], ids: &NodeIds, view: &View3d) {
+        let mut occurrences = HashMap::new();
         for entry in &view.nodes {
-            let one = ids.uid_of(&entry.name);
-            for (i, node) in tree.iter().enumerate() {
-                if !node.name.as_deref().is_some_and(|n| same_part(n, &entry.name)) {
+            let reference = match PrcNodeRef::parse(&entry.name) {
+                Some(r) if (232..=239).contains(&r.kind) => Some(r),
+                Some(r) if r.kind == 310 => {
+                    // Virtual folders for product views and PMI share the owning
+                    // product's identifier. Their names distinguish them from it.
+                    if let Some((name, _)) = entry.name.rsplit_once('.') {
+                        occurrences.insert((r.structure, r.uid, name), entry);
+                    }
                     continue;
                 }
-                // one instance when the id says which, else the name's group (or occurrence)
-                if node.uid != one {
+                Some(r) if matches!(r.kind, 501 | 502) => continue, // PMI views and markups
+                _ => None,
+            };
+            let one = reference.map(|r| r.uid).or_else(|| ids.uid_of(&entry.name));
+            for (i, node) in tree.iter().enumerate() {
+                if node.uid != one || reference.is_some_and(|r| !r.matches_item(node, tree)) {
+                    continue;
+                }
+                if !node.name.as_deref().is_some_and(|n| same_part(n, &entry.name)) {
                     continue;
                 }
                 if let Some(v) = entry.visible {
@@ -710,6 +824,32 @@ impl Parts {
                 }
                 if let Some(o) = entry.opacity {
                     self.opacity[i] = Some(o);
+                }
+            }
+        }
+        if !occurrences.is_empty() {
+            self.apply_occurrences(tree, &occurrences);
+        }
+    }
+
+    /// Views that isolate an assembly may hide the root and explicitly show
+    /// descendants. Inherit the nearest visibility down the occurrence tree,
+    /// then open only paths to visible children. A later user switch on a
+    /// parent still hides its whole subtree.
+    fn apply_occurrences(&mut self, tree: &[PartNode], entries: &HashMap<(craft_prc::UniqueId, u32, &str), &Node3d>) {
+        for (i, node) in tree.iter().enumerate() {
+            let Some(key) = node.structure.zip(node.occurrence_uid) else { continue };
+            let entry = node.name.as_deref().and_then(|name| entries.get(&(key.0, key.1, name)));
+            let inherited = node.parent.and_then(|p| self.shown.get(p)).copied().unwrap_or(true);
+            self.shown[i] = entry.and_then(|e| e.visible).unwrap_or(self.shown[i] && inherited);
+            if let Some(o) = entry.and_then(|e| e.opacity) {
+                self.opacity[i] = Some(o);
+            }
+        }
+        for (i, node) in tree.iter().enumerate().rev() {
+            if node.occurrence_uid.is_some() && self.shown[i] {
+                if let Some(parent) = node.parent {
+                    self.shown[parent] = true;
                 }
             }
         }
@@ -792,6 +932,9 @@ impl NodeIds {
     /// The hex after the last dot, less the shared tail, as a number (its last 30 digits).
     fn number(&self, name: &str) -> Option<i128> {
         let (_, hex) = name.rsplit_once('.')?;
+        if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
         let own = hex.get(..hex.len().checked_sub(self.tail)?)?;
         let own = &own[own.len().saturating_sub(30)..];
         i128::from_str_radix(own, 16).ok()
@@ -965,18 +1108,20 @@ impl Model3dView {
     }
 
     /// Show the model from a named side: `iso`, `front`, `right`, `top`, `back`, or `home` for
-    /// the view it opened on, which also brings back the parts as it opened. True when the parts
+    /// the view it opened on, which restores the original parts, lighting and render mode. True when the parts
     /// shown changed, so the app asks for [`Self::mesh`] again.
     pub fn show_view(&self, name: String) -> bool {
-        let mut orbit = self.orbit();
         if name == "home" {
-            *orbit = self.start;
+            *self.orbit() = self.start;
+            self.reset_look();
+            self.markup.reset();
             let mut parts = self.parts();
             let changed = *parts != self.start_parts;
             *parts = self.start_parts.clone();
             return changed;
         }
         if let Some(view) = NamedView::from_token(&name) {
+            let mut orbit = self.orbit();
             *orbit = Orbit::named(view, orbit.perspective(), Upright::default());
         }
         false
@@ -1031,10 +1176,12 @@ impl Model3dView {
             .collect()
     }
 
-    /// Go to saved view `index` of [`Self::saved_views`]: its camera and the parts it shows.
+    /// Go to saved view `index` of [`Self::saved_views`]: its camera, appearance and visible parts.
     /// True when the parts shown changed, so the app asks for [`Self::mesh`] again.
     pub fn show_saved_view(&self, index: u32) -> bool {
         let Some(view) = self.views.get(index as usize) else { return false };
+        *self.look_state() = look::Look::of_view(Some(view));
+        self.markup.show_view(view);
         if let Some(orbit) = file_orbit(view, &self.bounds, self.reach) {
             *self.orbit() = orbit;
         }

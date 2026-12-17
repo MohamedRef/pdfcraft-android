@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -330,7 +329,7 @@ fun Model3dMeasureLabels(tools: Model3dTools, size: () -> Pair<Int, Int>) {
         for (m in tools.measures) {
             val at = tools.model.project(m.anchor, w.toUInt(), h.toUInt()) ?: continue
             Box(
-                Modifier.offset { IntOffset(at[0].roundToInt() - with(density) { 20.dp.roundToPx() }, at[1].roundToInt() - with(density) { 28.dp.roundToPx() }) }
+                model3dAnchor { IntOffset(at[0].roundToInt() - with(density) { 20.dp.roundToPx() }, at[1].roundToInt() - with(density) { 28.dp.roundToPx() }) }
                     .background(Color(0xE6D81B60), RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
             ) { Text(model3dMeasureLabel(m), color = Color.White) }
         }

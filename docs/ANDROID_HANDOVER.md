@@ -9,6 +9,16 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## 3D viewer and saved projections (#1201, 2026-12-17)
+
+- When rebasing the engine, preserve the named PDF projection bindings from `crates/annot` through `FrameAxis` in `crates/prc-render/src/nav`. The renderer recomputes the vertical field of view or orthographic span for the current viewport. Test a landscape annotation in portrait full screen, a saved view and pointer zoom. Numeric PS and Absolute OB still use the fallback scale.
+- The vendored PRC walk can follow compact status arrays and reject a continuation that would reuse a closed edge at the next referenced vertex. Keep the traversal, array-consumption and allocation checks. When this walk fails, the fallback uses normal data and checks every edge and array. Its only retry changes the side of a collinear fork. The Android viewer warns about any remaining incomplete geometry and about unsupported scripts.
+- The orientation fallback follows [Caly.Rendering.Scene3D at bc36ce58](https://github.com/CalyPdf/Caly.Rendering.Scene3D/blob/bc36ce584c08a3e701a77e61032adaa1e673f110/docs/prc-compressed-tessellation.md). Retain the MIT notice from `crates/prc-brep/LICENSE-Caly.Rendering.Scene3D` in source and APKs. The normal history is temporary. Mesh shading still uses recalculated normals.
+- In exact geometry, some writers count nested surfaces. Detect this per context when a numbered reference to the most recently stored surface cannot fit the primary table. When joining coedges on a cone, keep a seam or the tip from turning a sector into a full ring. Check the bounds and inspect the result even if all faces were counted.
+- A PRC instance with no explicit location inherits the first location in its prototype chain. Apply it once, under the parent. Preserve an explicit instance location even when it is identity. Check placement and size as well as counts in multi-structure assemblies.
+- Some view node names end in a binary PRC path encoded as hex. Use the file structure, entity type, id and, when available, immediate product occurrence to distinguish repeated items. An isolated assembly can hide the root and explicitly show descendants. Check the initial and saved views for both triangle content and PMI visibility. The file may also use plain names or older numeric suffixes.
+- Exercise both the PRC crate tests and Android model tests during upgrades. Check RTL placement, full-screen controls, home and saved views, visibility, measurements and exports against the original files. Keep third-party test PDFs outside the repository.
+
 ## Android signature verification (#1028)
 
 - The Android build uses RustCrypto `rsa` 0.10.0 for public-key verification. Private-key operations still use `aws-lc-rs`. This change leaves the APK signing identity and the F-Droid recipe untouched.

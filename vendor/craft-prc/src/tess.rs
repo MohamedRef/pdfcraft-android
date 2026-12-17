@@ -3,9 +3,9 @@
 //! `TESS_3D_Compressed` (173) [WD 7.3.7, 7.8].
 //!
 //! `TESS_3D_Compressed` is read field by field to its end [WD 7.8.9.7] and rebuilt into
-//! triangles ([`compressed`]), whether its normals are recalculated or stored (stored normals
-//! are read past and worked out again from the triangles; #1174). One whose arrays do not fit
-//! the traversal is not rebuilt.
+//! triangles ([`compressed`]). If the initial walk fails, normal data can disambiguate the
+//! neighbour order (#1201). Shading still uses normals recalculated from the triangles.
+//! A mesh that fails both traversals stays compressed.
 //!
 //! The schema runs after the fields of each concrete type read here (201, 172, 173, 174, 175,
 //! 176, 305), not for the abstract levels (`PRCBase`, `TESS`).
@@ -388,7 +388,7 @@ impl Ctx<'_, '_> {
         if references.len() != flagged {
             return Err(malformed(format!("{} point references for {flagged} flagged points", references.len())));
         }
-        self.compressed_normals(t, faces)?;
+        let normals = self.compressed_normals(t, faces)?;
         let attributes = self.compressed_attributes(faces, has_faces)?;
         let arrays = compressed::Arrays {
             tolerance,
@@ -402,7 +402,8 @@ impl Ctx<'_, '_> {
         };
         // A walk that would outgrow the allowance left stops there, and the arrays stay
         // compressed, as do arrays the walk does not fit.
-        let Ok(m) = compressed::rebuild(&arrays) else {
+        let rebuild = compressed::rebuild(&arrays).or_else(|_| compressed::oriented::recover(&arrays, &face_of, &normals));
+        let Ok(m) = rebuild else {
             return Ok(Tessellation::Compressed { triangles: t });
         };
         // The rebuilt triangles, their styles and every face range are charged once the arrays
@@ -417,24 +418,24 @@ impl Ctx<'_, '_> {
         Ok(Tessellation::Mesh(by_face(m, &face_of, faces, &styles, &colours)))
     }
 
-    /// A compressed tessellation's normals, from `must_recalculate_normals` on, read past.
-    fn compressed_normals(&mut self, triangles: usize, faces: usize) -> Result<(), PrcError> {
+    /// The normal data determines the order of a compressed mesh's neighbours.
+    fn compressed_normals(&mut self, triangles: usize, faces: usize) -> Result<compressed::oriented::Normals, PrcError> {
         let r = &mut self.r;
         if r.bit()? {
-            arrays::bool_array(r, triangles)?; // normal_is_reversed
+            let reversed = arrays::bool_array(r, triangles)?;
             r.double()?; // crease_angle
             r.character()?; // normal_recalculation_flags
-            return Ok(());
+            return Ok(compressed::oriented::Normals::Reversed(reversed));
         }
         let angle_bits = u32::from(r.character()?);
         if angle_bits > MAX_ANGLE_BITS {
             return Err(malformed(format!("{angle_bits}-bit normal angles")));
         }
         let n = r.unsigned_integer()? as usize;
-        arrays::bool_array(r, n)?; // is_binary_normal
-        arrays::short_array(r, angle_bits)?; // normal angles
-        arrays::bool_array(r, faces)?; // is_face_planar
-        Ok(())
+        let flags = arrays::bool_array(r, n)?;
+        let angles = arrays::short_array(r, angle_bits)?;
+        let planar = arrays::bool_array(r, faces)?;
+        Ok(compressed::oriented::Normals::Stored { flags, angles, planar, angle_bits })
     }
 
     /// A compressed tessellation's colours, line attributes, texture and behaviours, through

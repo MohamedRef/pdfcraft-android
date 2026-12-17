@@ -33,6 +33,7 @@ impl At {
 struct Resolved<'t> {
     part: (usize, u32),
     sons: (usize, &'t [u32]),
+    location: Option<Matrix>,
     proto_name: Option<&'t str>,
     /// The entity references in force: the occurrence's own, else its prototype chain's
     /// first.
@@ -138,10 +139,10 @@ impl<'t> Walk<'t> {
             return Err(malformed(format!("product occurrence {index} contains itself")));
         }
         let p = self.product(fs, index)?;
-        let m = p.location.map_or(*father, |l| father.multiply(&l));
+        let r = self.resolve(fs, index, p)?;
+        let m = r.location.map_or(*father, |l| father.multiply(&l));
         let mut chain = graphics.to_vec();
         chain.push(Graphics { fs, ..p.graphics });
-        let r = self.resolve(fs, index, p)?;
         let drawn = at.drawn && !p.hidden && !p.suppressed;
         let in_force = self.active.len();
         if self.scope == EntityOverrides::Subtree {
@@ -157,6 +158,7 @@ impl<'t> Walk<'t> {
             depth: at.depth,
             file_structure: fs,
             occurrence: index,
+            uid: p.uid,
             hidden: p.hidden,
             suppressed: p.suppressed,
             drawn,
@@ -196,11 +198,15 @@ impl<'t> Walk<'t> {
     /// chain's for whichever it leaves empty [WD 7.3.10.1], and the first name on that chain.
     fn resolve(&self, fs: usize, index: usize, p: &'t Product) -> Result<Resolved<'t>, PrcError> {
         let (mut part, mut sons) = ((fs, p.part), (fs, p.sons.as_slice()));
+        // A reference can supply only a name, with the actual transform
+        // (including unit conversion) on an intermediate prototype. An
+        // explicit location, even identity, takes precedence over that one.
+        let mut location = p.location;
         let mut proto_name = None;
         let mut overrides = (fs, p.overrides.as_slice());
         let mut proto = (fs, p.prototype, p.prototype_fs);
         let mut seen = vec![(fs, index)];
-        while proto.1 != 0 && (part.1 == 0 || sons.1.is_empty() || proto_name.is_none() || overrides.1.is_empty()) {
+        while proto.1 != 0 && (part.1 == 0 || sons.1.is_empty() || proto_name.is_none() || overrides.1.is_empty() || location.is_none()) {
             let pfs = self.named(proto.2, proto.0)?;
             let pi = offset(proto.1.saturating_sub(1));
             if seen.contains(&(pfs, pi)) {
@@ -211,6 +217,7 @@ impl<'t> Walk<'t> {
             }
             seen.push((pfs, pi));
             let q = self.product(pfs, pi)?;
+            location = location.or(q.location);
             if part.1 == 0 {
                 part = (pfs, q.part);
             }
@@ -225,7 +232,7 @@ impl<'t> Walk<'t> {
             }
             proto = (pfs, q.prototype, q.prototype_fs);
         }
-        Ok(Resolved { part, sons, proto_name, overrides })
+        Ok(Resolved { part, sons, location, proto_name, overrides })
     }
 
     /// The display name: the occurrence's, its prototype chain's, then its part's.

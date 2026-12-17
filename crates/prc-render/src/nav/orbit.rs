@@ -74,6 +74,27 @@ impl NamedView {
 /// How far from parallel two unit vectors must be to give a direction across them.
 const PARALLEL: f64 = 1e-9;
 
+/// The viewport dimension that spans the saved camera's field of view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameAxis {
+    Width,
+    Height,
+    Shorter,
+    Longer,
+}
+
+impl FrameAxis {
+    fn in_heights(self, aspect: f64) -> f64 {
+        let width = if aspect.is_finite() && aspect > 0.0 { aspect } else { 1.0 };
+        match self {
+            Self::Width => width,
+            Self::Height => 1.0,
+            Self::Shorter => width.min(1.0),
+            Self::Longer => width.max(1.0),
+        }
+    }
+}
+
 /// The model point an orbit turns about: its depth along the look, and its offset right and up
 /// from the look's axis in model units. An orthographic view shows the height a perspective one
 /// would at that depth, so switching projection keeps the scale.
@@ -82,6 +103,8 @@ struct Anchor {
     point: Vec3,
     distance: f64,
     offset: [f64; 2],
+    axis: FrameAxis,
+    half_tangent: f64,
 }
 
 impl Anchor {
@@ -240,17 +263,24 @@ impl Orbit {
     /// camera, and `point` stays where it shows on it. Whether the point was taken: not when it
     /// is not finite, or lies at or behind the eye of a perspective view.
     pub fn anchor_at(&mut self, camera: &Camera, point: [f64; 3]) -> bool {
+        self.anchor_view(camera, point, FrameAxis::Height)
+    }
+
+    /// Anchor a saved view whose angle or orthographic span refers to the chosen side.
+    /// Retain that binding when the viewport changes shape, including during pointer zoom.
+    pub fn anchor_view(&mut self, camera: &Camera, point: [f64; 3], axis: FrameAxis) -> bool {
         let dir = self.direction();
         let Some((right, image_up)) = self.axes.picture(dir) else { return false };
         let v = sub(point, camera.eye);
         let offset = [dot(v, right), dot(v, image_up)];
-        let distance = match camera.projection {
-            Projection::Orthographic { height } => height / 2.0 / half_fov().tan(),
-            Projection::Perspective { .. } => dot(v, dir),
+        let (distance, half_tangent) = match camera.projection {
+            Projection::Orthographic { height } => (height / 2.0 / half_fov().tan(), half_fov().tan()),
+            Projection::Perspective { fov_y } if fov_y > 0.0 && fov_y < 180.0 => (dot(v, dir), (fov_y.to_radians() / 2.0).tan()),
+            Projection::Perspective { .. } => return false,
         };
-        let taken = distance.is_finite() && distance > 0.0 && offset.iter().all(|c| c.is_finite());
+        let taken = distance.is_finite() && distance > 0.0 && half_tangent > 0.0 && offset.iter().all(|c| c.is_finite());
         if taken {
-            self.anchor = Some(Anchor { point, distance, offset });
+            self.anchor = Some(Anchor { point, distance, offset, axis, half_tangent });
             (self.zoom, self.pan) = (1.0, [0.0; 2]);
         }
         taken
@@ -300,7 +330,7 @@ impl Orbit {
         let (right, image_up) = self.axes.picture(dir).ok_or(RenderError::Camera("the view looks along its up axis"))?;
         let up = self.axes.up;
         let mut camera = match self.anchor {
-            Some(a) => about(a, dir, (right, image_up), up, self.perspective),
+            Some(a) => about(a, dir, (right, image_up), up, self.perspective, aspect),
             None => {
                 let reach = match reach {
                     r if !r.is_finite() => return Err(RenderError::Camera("the model's reach is out of range")),
@@ -367,12 +397,13 @@ fn fitted(centre: Vec3, reach: f64, dir: Vec3, up: Vec3, perspective: bool, aspe
 }
 
 /// The camera looking along `dir` that shows `anchor`'s point at its depth and offset.
-fn about(anchor: Anchor, dir: Vec3, (right, image_up): (Vec3, Vec3), up: Vec3, perspective: bool) -> Camera {
+fn about(anchor: Anchor, dir: Vec3, (right, image_up): (Vec3, Vec3), up: Vec3, perspective: bool, aspect: f64) -> Camera {
     let base = anchor.base(right, image_up);
+    let vertical = anchor.half_tangent / anchor.axis.in_heights(aspect);
     let projection = if perspective {
-        Projection::Perspective { fov_y: FOV_Y }
+        Projection::Perspective { fov_y: (2.0 * vertical.atan()).to_degrees() }
     } else {
-        Projection::Orthographic { height: 2.0 * anchor.distance * half_fov().tan() }
+        Projection::Orthographic { height: 2.0 * anchor.distance * vertical }
     };
     Camera { eye: sub(base, scale(dir, anchor.distance)), target: base, up, projection }
 }

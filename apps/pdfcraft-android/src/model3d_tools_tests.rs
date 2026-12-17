@@ -20,6 +20,7 @@ fn view(meshes: Vec<TriangleMesh>, from: NamedView) -> Model3dView {
         model_bytes: 0,
         meshes: 1,
         triangles: 0,
+        geometry_incomplete: false,
         view_name: None,
         file_view: false,
         background: None,

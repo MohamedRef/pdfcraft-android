@@ -54,11 +54,11 @@ pub(super) fn parts(named: Vec<(String, WorldMesh)>) -> Assembled {
     for (i, (node, mesh)) in named.into_iter().enumerate() {
         match tree.iter_mut().find(|p| p.name.as_deref() == Some(node.as_str())) {
             Some(part) => part.placements.push(i),
-            None => tree.push(PartNode { name: Some(node), uid: None, parent: None, depth: 0, placements: vec![i] }),
+            None => tree.push(PartNode { name: Some(node), uid: None, structure: None, occurrence_uid: None, parent: None, depth: 0, placements: vec![i] }),
         }
         meshes.push(mesh);
     }
-    Assembled { placement_of: (0..meshes.len()).collect(), placements: meshes.len(), finishes: Vec::new(), meshes, tree, wires: Vec::new() }
+    Assembled { geometry_incomplete: false, placement_of: (0..meshes.len()).collect(), placements: meshes.len(), finishes: Vec::new(), meshes, tree, wires: Vec::new() }
 }
 
 fn world_mesh(m: SceneMesh) -> WorldMesh {
