@@ -12,6 +12,10 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -49,6 +53,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -60,6 +66,8 @@ import io.github.artcraftandroid.pdfcraft.core.Model3dView
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
+import io.github.artcraftandroid.pdfcraft.ui.BarIcon
+import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import io.github.artcraftandroid.pdfcraft.ui.OpenDocument
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -74,7 +82,7 @@ import kotlinx.coroutines.launch
  * triangles written.
  */
 private fun exportModel3d(context: Context, model: Model3dView, format: String, uri: android.net.Uri): Long {
-    val tmp = java.io.File(context.cacheDir, "model3d-export.$format")
+    val tmp = java.io.File.createTempFile("model3d-", ".$format", context.cacheDir)
     try {
         val n = model.exportTo(format, tmp.path).toLong()
         val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("no output stream")
@@ -235,16 +243,13 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
             if (tools != null) Model3dMeasureLabels(tools) { Model3dCanvasBus.size() }
             if (m != null && markups.any { it.shown }) Model3dMarkupOverlay(m, Model3dCanvasBus.tick.intValue)
             Column(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Pill { Text(stringResource(R.string.model3d_title), color = Color.White) }
-                    Box(Modifier.weight(1f))
+                Model3dHeader(onClose) {
+                    if (m == null) Pill { Text(stringResource(R.string.model3d_title), color = Color.White) }
                     if (m != null && markups.isNotEmpty()) {
                         Pill { TextButton(onClick = { markupsOpen = !markupsOpen; partsOpen = false }) { Text(stringResource(R.string.model3d_pmi), color = Color.White) } }
-                        Box(Modifier.padding(start = 6.dp))
                     }
                     if (m != null && parts.isNotEmpty()) {
                         Pill { TextButton(onClick = { partsOpen = !partsOpen; markupsOpen = false }) { Text(stringResource(R.string.model3d_parts), color = Color.White) } }
-                        Box(Modifier.padding(start = 6.dp))
                     }
                     if (m != null) {
                         Box {
@@ -255,9 +260,7 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
                                 DropdownMenuItem(text = { Text(stringResource(R.string.model3d_export_stl)) }, onClick = { exportMenu = false; exportStl.launch("3d-model.stl") })
                             }
                         }
-                        Box(Modifier.padding(start = 6.dp))
                     }
-                    Pill { TextButton(onClick = onClose) { Text(stringResource(R.string.viewer_close), color = Color.White) } }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (m != null && partsOpen) {
@@ -280,42 +283,80 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
                         m == null -> Pill { Text(stringResource(R.string.model3d_opening), color = Color.White, modifier = Modifier.padding(12.dp)) }
                     }
                 }
-                if (m != null && dropped > 0) {
-                    Pill { Text(stringResource(R.string.model3d_over_budget, "%,d".format(dropped)), color = Color.White, modifier = Modifier.padding(8.dp)) }
-                }
-                exportNote?.let { note ->
-                    Pill { TextButton(onClick = { exportNote = null }) { Text(note, color = Color.White) } }
-                }
-                if (m != null) {
-                    Text(stringResource(R.string.model3d_hint), color = Color(0xFF5F6368), modifier = Modifier.align(Alignment.CenterHorizontally).padding(4.dp))
-                    if (savedViews.isNotEmpty()) {
-                        Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            savedViews.forEachIndexed { i, name ->
-                                Pill {
-                                    TextButton(onClick = {
-                                        Diag.event(DiagArea.Model3d, "model_3d_saved_view", "index" to i)
-                                        if (m.showSavedView(i.toUInt())) partsChanged(m) else Model3dCanvasBus.redraw()
-                                    }) { Text(name, color = Color.White) }
+                Model3dControlPanel {
+                    if (m != null && dropped > 0) {
+                        Pill { Text(stringResource(R.string.model3d_over_budget, "%,d".format(dropped)), color = Color.White, modifier = Modifier.padding(8.dp)) }
+                    }
+                    exportNote?.let { note ->
+                        Pill { TextButton(onClick = { exportNote = null }) { Text(note, color = Color.White) } }
+                    }
+                    if (m != null) {
+                        val partial = remember(m) { m.info().script?.error != null }
+                        Text(
+                            stringResource(if (partial) R.string.model3d_script_partial else R.string.model3d_hint),
+                            color = Color.White, fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.Center,
+                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp)
+                                .background(Color(0xCC202124), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                        if (savedViews.isNotEmpty()) {
+                            Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                savedViews.forEachIndexed { i, name ->
+                                    Pill {
+                                        TextButton(onClick = {
+                                            Diag.event(DiagArea.Model3d, "model_3d_saved_view", "index" to i)
+                                            if (m.showSavedView(i.toUInt())) partsChanged(m) else Model3dCanvasBus.redraw()
+                                        }) { Text(name, color = Color.White) }
+                                    }
                                 }
                             }
                         }
-                    }
-                    Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        // a U3D model whose parts move gets a play button (#1183)
-                        if (m.animationSeconds() > 0.0) Model3dPlayButton(m) { Model3dCanvasBus.reload() }
-                        for ((name, label) in listOf(
-                            "home" to R.string.model3d_view_home, "front" to R.string.model3d_view_front, "top" to R.string.model3d_view_top,
-                            "right" to R.string.model3d_view_right, "iso" to R.string.model3d_view_iso,
-                        )) Pill { TextButton(onClick = { if (m.showView(name)) partsChanged(m) else Model3dCanvasBus.redraw() }) { Text(stringResource(label), color = Color.White) } }
-                    }
-                    Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Model3dLookMenus(m, { Pill(it) }) { Model3dCanvasBus.redraw() }
-                    }
-                    if (tools != null) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) {
-                        Model3dToolBar(tools, { Model3dCanvasBus.size() }) { Model3dCanvasBus.redraw() }
+                        Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            // a U3D model whose parts move gets a play button (#1183)
+                            if (m.animationSeconds() > 0.0) Model3dPlayButton(m) { Model3dCanvasBus.reload() }
+                            for ((name, label) in listOf(
+                                "home" to R.string.model3d_view_home, "front" to R.string.model3d_view_front, "top" to R.string.model3d_view_top,
+                                "right" to R.string.model3d_view_right, "iso" to R.string.model3d_view_iso,
+                            )) Pill { TextButton(onClick = { if (m.showView(name)) partsChanged(m) else Model3dCanvasBus.redraw() }) { Text(stringResource(label), color = Color.White) } }
+                        }
+                        Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Model3dLookMenus(m, { Pill(it) }) { Model3dCanvasBus.redraw() }
+                        }
+                        if (tools != null) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) {
+                            Model3dToolBar(tools, { Model3dCanvasBus.size() }) { Model3dCanvasBus.redraw() }
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+/** On a short display leave room to turn the model. Start at the tool buttons and
+ * scroll to earlier rows, keeping the header and Close outside this panel. */
+@Composable
+internal fun Model3dControlPanel(content: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.52f)
+                .verticalScroll(rememberScrollState(), reverseScrolling = true),
+            content = content,
+        )
+    }
+}
+
+/** Keep Close outside the scrollable controls, including with larger fonts or translated labels. */
+@Composable
+internal fun Model3dHeader(onClose: () -> Unit, actions: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            actions()
+        }
+        Box(Modifier.background(Color(0xCC202124), RoundedCornerShape(50))) {
+            BarIcon(LucideIcons.X, stringResource(R.string.viewer_close), onClose, tint = Color.White, size = 48.dp)
         }
     }
 }

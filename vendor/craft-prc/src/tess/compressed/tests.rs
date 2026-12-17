@@ -135,11 +135,26 @@ fn a_closed_continuation_edge_gives_way_to_the_open_one() {
 }
 
 #[test]
+fn compact_statuses_recover_the_same_apex_and_reject_an_inconsistent_walk() {
+    let pts = [0, 0, 0, 4, 0, 0, -2, 4, 0, 2, -6, 2];
+    let compact = run(&pts, &[2, 0], 2, &[false; 4], &[]).unwrap();
+    let padded = run(&pts, &[2, 0, 0, 0, 0, 0], 2, &[false; 4], &[]).unwrap();
+    assert_eq!(compact.triangles, padded.triangles);
+    assert_eq!(compact.positions, padded.positions);
+    assert!(run(&pts, &[0, 0], 2, &[false; 4], &[]).is_err(), "missing second seed");
+    assert!(run(&pts, &[2, 0], 2, &[false; 5], &[]).is_err(), "extra slot");
+    assert!(run(&pts, &[2, 0], 2, &[false, false, false, true], &[99]).is_err(), "unknown vertex");
+    let third = run(&pts[..9], &[2, 2, 0], 3, &[false, false, false, true, true], &[0, 0]).map(|_| ());
+    assert_eq!(third, Err("an edge is shared by more than two triangles"));
+}
+
+#[test]
 fn arrays_that_do_not_fit_are_refused() {
     let pts = [0; 9];
     let ok = [false; 3];
     assert!(run(&pts, &[0, 0, 0], 1, &ok, &[]).is_ok());
-    assert!(run(&pts, &[0], 1, &ok, &[]).is_err(), "T form");
+    assert!(run(&pts, &[], 1, &ok, &[]).is_err(), "missing status");
+    assert!(run(&pts, &[0, 0], 1, &ok, &[]).is_err(), "invalid status count");
     assert!(run(&[0; 12], &[0, 0, 0], 1, &ok, &[]).is_err(), "points left");
     assert!(run(&[0; 6], &[0, 0, 0], 1, &ok, &[]).is_err(), "points short");
     assert!(run(&pts, &[0, 0, 0], 1, &[false; 4], &[]).is_err(), "slots left");

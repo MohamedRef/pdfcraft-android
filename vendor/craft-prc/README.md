@@ -30,7 +30,7 @@ BitReader: bit, bits, character, unsigned_integer, integer, integer_vbn, double_
 - `Tessellation::Mesh` is a `TriangleMesh`: positions, triangles, one triangle range per face, the stored normals and
   texture coordinates with each triangle's corner indices into them, and per-triangle line-attribute styles.
   `Wire` is a `WireTessellation`: polylines and, when stored, each point's RGBA colour; `Markup` is read past.
-- `Tessellation::Compressed` is read to its end so later entities decode. Recalculated-normal meshes in the accepted 3T form are rebuilt when their arrays fit; stored-normal meshes and unsupported traversals stay `Compressed`.
+- `Tessellation::Compressed` is read to its end so later entities decode. Both compact (T) and padded (3T) meshes are rebuilt when all arrays fit the traversal, including meshes with stored normals. Unsupported traversals stay `Compressed`.
 - A face may carry at most 8 texture-coordinate sets; more is `Malformed`. Optimised vertex colours are `Unsupported`.
 - The product tree: each drawable tessellation placed by its occurrence path's locations and the item's coordinate
   systems (a 4x4 `Matrix`), coloured by the style inheritance rules, with occurrences' entity references applied

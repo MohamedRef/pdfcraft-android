@@ -4,6 +4,7 @@
     <string name="model3d_title">نموذج ثلاثي الأبعاد</string>
     <string name="model3d_opening">جارٍ فتح النموذج ثلاثي الأبعاد…</string>
     <string name="model3d_hint">اسحب للتدوير · قرّب بإصبعين للتكبير · حرّك بإصبعين للتنقل · انقر مرتين للعرض الأول</string>
+    <string name="model3d_script_partial">بعض الخصائص التفاعلية في هذا المجسّم غير متاحة.</string>
     <string name="model3d_failed">تعذّر عرض النموذج ثلاثي الأبعاد: %1$s</string>
     <string name="model3d_no_gpu">هذا الجهاز لا يستطيع رسم الأشكال ثلاثية الأبعاد (لا يدعم OpenGL ES 2).</string>
     <string name="model3d_view_home">العرض الأول</string>

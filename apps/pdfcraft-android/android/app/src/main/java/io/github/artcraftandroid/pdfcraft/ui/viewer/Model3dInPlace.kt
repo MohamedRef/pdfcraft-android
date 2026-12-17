@@ -7,16 +7,24 @@ import android.opengl.EGLConfig
 import android.opengl.GLSurfaceView
 import android.view.TextureView
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.unit.Density
+import io.github.artcraftandroid.pdfcraft.ui.BarIcon
+import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -78,7 +86,7 @@ fun Model3dActivation(doc: OpenDocument) {
  * lets the reader (`/3DI`), with a small toolbar (`/TB`) for full screen and closing.
  */
 @Composable
-fun Model3dInPlace(vm: AppViewModel, doc: OpenDocument) {
+fun BoxScope.Model3dInPlace(vm: AppViewModel, doc: OpenDocument) {
     val live = doc.model3dLive ?: return
     val box = live.spot.viewBox.takeIf { it.size == 4 } ?: return
     var model by remember(live) { mutableStateOf<Model3dView?>(null) }
@@ -116,28 +124,56 @@ fun Model3dInPlace(vm: AppViewModel, doc: OpenDocument) {
     val h = with(density) { (bottomRight.y - topLeft.y).coerceAtLeast(1f).toDp() }
     val bg = model?.info()?.background?.takeIf { it.size == 3 }?.let { Color(it[0], it[1], it[2]) } ?: Color.White
     Box(
-        Modifier.offset { IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()) }.size(w, h).clipToBounds()
+        model3dAnchor { IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()) }.size(w, h).clipToBounds()
             .then(if (live.spot.transparent) Modifier else Modifier.background(bg)),
     ) {
         val m = model
+        if (m == null && error == null) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center).size(32.dp))
+        }
         if (m != null) LiveCanvas(m, bg, live.spot.transparent, live.spot.interactive)
         error?.let { Text(it, color = Color.White, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center).background(Color(0xCC202124), RoundedCornerShape(8.dp)).padding(8.dp)) }
-        // the toolbar the file asks for; without it a small close button stays, so the model
-        // can always be put back to its picture
-        Row(Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (live.spot.toolbar && m != null) {
-                if (live.spot.interactive) LiveButton(stringResource(R.string.model3d_view_home)) { if (m.showView("home")) Model3dLiveBus.reload() else Model3dLiveBus.redraw() }
-                LiveButton(stringResource(R.string.model3d_full_screen), fullScreen)
-            }
-            LiveButton(stringResource(R.string.viewer_close), close)
-        }
+        val toolbar = live.spot.toolbar && m != null
+        Model3dLiveToolbar(
+            modifier = Modifier.align(Alignment.TopEnd),
+            onReset = if (toolbar && live.spot.interactive && m != null) ({
+                if (m.showView("home")) Model3dLiveBus.reload() else Model3dLiveBus.redraw()
+            }) else null,
+            onExpand = fullScreen.takeIf { toolbar },
+            onClose = close,
+        )
     }
 }
 
+// Page positions and projected measurement points are always measured from the physical left.
+// Keep the actions and labels in the reader's language direction.
+internal fun BoxScope.model3dAnchor(at: Density.() -> IntOffset): Modifier =
+    Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(at)
+
+/** Use a vertical strip on a narrow model, or a menu when neither side fits the actions. */
 @Composable
-private fun LiveButton(label: String, onClick: () -> Unit) {
-    Box(Modifier.background(Color(0xCC202124), RoundedCornerShape(50))) {
-        TextButton(onClick = onClick, modifier = Modifier.padding(horizontal = 2.dp)) { Text(label, color = Color.White, fontSize = 12.sp) }
+internal fun Model3dLiveToolbar(modifier: Modifier, onReset: (() -> Unit)?, onExpand: (() -> Unit)?, onClose: () -> Unit) {
+    BoxWithConstraints(modifier.padding(2.dp)) {
+        val required = (1 + listOfNotNull(onReset, onExpand).size) * 48
+        val background = Modifier.background(Color(0xCC202124), RoundedCornerShape(24.dp))
+        val actions: @Composable () -> Unit = {
+            if (onReset != null) BarIcon(LucideIcons.RotateCcw, stringResource(R.string.model3d_view_home), onReset, tint = Color.White, size = 48.dp)
+            if (onExpand != null) BarIcon(LucideIcons.Maximize, stringResource(R.string.model3d_full_screen), onExpand, tint = Color.White, size = 48.dp)
+            BarIcon(LucideIcons.X, stringResource(R.string.viewer_close), onClose, tint = Color.White, size = 48.dp)
+        }
+        when {
+            maxWidth >= required.dp || required == 48 -> Row(background) { actions() }
+            maxHeight >= required.dp -> Column(background) { actions() }
+            else -> Box(background) {
+                var menu by remember { mutableStateOf(false) }
+                BarIcon(LucideIcons.Ellipsis, stringResource(R.string.common_more_options), { menu = true }, tint = Color.White, size = 48.dp)
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (onReset != null) DropdownMenuItem(text = { Text(stringResource(R.string.model3d_view_home)) }, onClick = { menu = false; onReset() })
+                    if (onExpand != null) DropdownMenuItem(text = { Text(stringResource(R.string.model3d_full_screen)) }, onClick = { menu = false; onExpand() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.viewer_close)) }, onClick = { menu = false; onClose() })
+                }
+            }
+        }
     }
 }
 

@@ -34,8 +34,9 @@
 //! again with the fold inverted at its second triangle, where an apex that is a reference
 //! leaves no other trace of its fold.
 //!
-//! Only the three-statuses-per-triangle `edge_status` form is reconstructed (the first `T`
-//! are read); the one-per-triangle form walks differently.
+//! Both the compact (`T`) and padded (`3T`) edge arrays can hold the same traversal.
+//! Read the first `T` statuses. A component with another traversal must still pass every
+//! edge, reference, slot and point check or the entire tessellation stays compressed.
 
 use std::collections::HashMap;
 
@@ -63,8 +64,8 @@ pub(super) struct Rebuilt {
 
 /// Rebuilds the mesh, or says why the arrays do not fit the traversal.
 pub(super) fn rebuild(a: &Arrays<'_>) -> Result<Rebuilt, &'static str> {
-    if a.edge_status.len() != a.triangles.saturating_mul(3) {
-        return Err("the one-status-per-triangle edge form is not reconstructed");
+    if a.edge_status.len() != a.triangles && a.edge_status.len() != a.triangles.saturating_mul(3) {
+        return Err("the edge status count must be T or 3T");
     }
     let mut w = Walk::new(a.triangles, a.limit);
     w.walk(a)?;
