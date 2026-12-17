@@ -31,6 +31,8 @@ Builds:
       - tesseract4android@4.9.0
     rm:
       - apps/pdfcraft-android/android/app/libs/tesseract4android-4.9.0.aar
+      - crates/u3d/tests/fixtures/*.idtf.gz
+      - crates/u3d/tests/fixtures/RGB.tga.gz
     prebuild:
       - sed -i -e '/GITHUB_ACTIONS/,/^        }$/d' ../settings.gradle.kts
       - cd ../../../..
