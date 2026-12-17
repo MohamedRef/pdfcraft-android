@@ -2,22 +2,27 @@
 //! it sets up.
 //!
 //! Only the part of Acrobat's 3D JavaScript API that decides what the first frame shows is
-//! modelled (`scene.js`): the camera (`scene.cameras`, `canvas.getCamera`, `runtime.setView`),
+//! modelled (`scene3d.js`): the camera (`scene.cameras`, `canvas.getCamera`, `runtime.setView`),
 //! the background colour, `scene.lightScheme`, `scene.renderMode` and each node's `visible`,
-//! `opacity` and `renderMode`, plus `Vector3` and `Color`. Event handlers, menus, animation and
-//! `host` answer and do nothing, so the rest of a script runs on.
+//! `opacity` and `renderMode`, plus `Vector3` and `Color`. First-frame render handlers can set a moving
+//! headlamp. An annotation can query its own scene and read a limited subset of XML.
+//! Document actions, custom menus, subsequent events and animations are not executed.
 //!
 //! The script runs in its own boa context with the limits form scripts have ([`Limits`], no code
 //! from strings, [`crate::run::refuse`]). What it changed comes back as checked data
 //! ([`Scene3dOutcome`]); the script never reaches the model, the document or the app.
 
 use boa_engine::object::builtins::JsArray;
+use boa_engine::{NativeFunction, Script, object::FunctionObjectBuilder};
+
+#[path = "scene3d_legacy.rs"]
+mod legacy;
 
 use super::run::{NoCodeFromStrings, refuse};
 use super::{Context, JsObject, JsResult, JsValue, Limits, Source, js_string};
 
-/// A camera in model units. `fov` is the vertical field of view in radians for a perspective
-/// camera, `None` for an orthographic one, which shows `view_plane_size` across its height.
+/// A camera in model units. The bound dimension spans `fov` radians in perspective
+/// or `view_plane_size` model units for an orthographic view.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Camera3d {
     pub position: [f64; 3],
@@ -25,6 +30,8 @@ pub struct Camera3d {
     pub up: [f64; 3],
     pub fov: Option<f64>,
     pub view_plane_size: Option<f64>,
+    /// The PDF view axis (Min, Max, W or H). Unspecified means vertical.
+    pub projection_axis: Option<&'static str>,
 }
 
 /// A view in the 3D stream's `/VA` the script can show with `runtime.setView`.
@@ -70,6 +77,8 @@ pub struct Scene3dOutcome {
     pub background: Option<[f64; 3]>,
     /// `scene.lightScheme` when the script changed it (`"day"`, `"cad"`, ...).
     pub light_scheme: Option<String>,
+    /// Up to eight file lights. RGB intensity and the world direction towards the source.
+    pub lights: Vec<([f64; 3], [f64; 3])>,
     /// `scene.renderMode` when the script changed it (`"wireframe"`, ...).
     pub render_mode: Option<String>,
     pub nodes: Vec<NodeChange3d>,
@@ -126,12 +135,22 @@ fn run_here(script: &str, setup: &Scene3dSetup, limits: Limits) -> Scene3dOutcom
         Ok(c) => c,
         Err(e) => return failed(&format!("the 3D script interface could not start: {e}")),
     };
-    let error = ctx.eval(Source::from_bytes(script)).err().map(|e| e.to_string());
-    let mut out = match collect.call(&JsValue::undefined(), &[], &mut ctx).and_then(|v| read_outcome(&v, &mut ctx)) {
+    // A few UTF-16 writers include a terminal NUL. Always try the original
+    // grammar first. Never replay a script that already started executing.
+    let script = script.trim_end_matches('\0');
+    let parsed = Script::parse(Source::from_bytes(script), None, &mut ctx).or_else(|original| {
+        let Some(compatible) = legacy::translate(script) else { return Err(original) };
+        if let Some(why) = refuse(&compatible) {
+            return Err(boa_engine::JsNativeError::syntax().with_message(why).into());
+        }
+        Script::parse(Source::from_bytes(&compatible), None, &mut ctx)
+    });
+    let error = parsed.and_then(|s| s.evaluate(&mut ctx)).err().map(|e| e.to_string());
+    let mut out = match collect.call(&JsValue::undefined(), &[error.is_none().into()], &mut ctx).and_then(|v| read_outcome(&v, &mut ctx)) {
         Ok(out) => out,
         Err(e) => return failed(&format!("what the script changed could not be read: {e}")),
     };
-    out.error = error;
+    out.error = error.or(out.error);
     out
 }
 
@@ -140,7 +159,8 @@ fn prepare(ctx: &mut Context, setup: &Scene3dSetup) -> JsResult<JsObject> {
     let factory = ctx.eval(Source::from_bytes(PRELUDE))?;
     let factory = factory.as_object().ok_or_else(|| boa_engine::JsNativeError::typ().with_message("no 3D interface"))?;
     let data = setup_value(setup, ctx)?;
-    let collect = factory.call(&JsValue::undefined(), &[data], ctx)?;
+    let xml = FunctionObjectBuilder::new(ctx.realm(), NativeFunction::from_fn_ptr(legacy::read_xml)).length(1).build();
+    let collect = factory.call(&JsValue::undefined(), &[data, xml.into()], ctx)?;
     collect.as_object().ok_or_else(|| boa_engine::JsNativeError::typ().with_message("no 3D collector").into())
 }
 
@@ -154,6 +174,13 @@ fn opt_numbers(values: Option<&[f64]>, ctx: &mut Context) -> JsValue {
 
 fn camera_value(c: &Camera3d, ctx: &mut Context) -> JsResult<JsValue> {
     let o = JsObject::with_null_proto();
+    let binding = match c.projection_axis {
+        Some("Min") => "min",
+        Some("Max") => "max",
+        Some("W") => "horizontal",
+        _ => "vertical",
+    };
+    o.set(js_string!("binding"), js_string!(binding), false, ctx)?;
     o.set(js_string!("position"), numbers(&c.position, ctx), false, ctx)?;
     o.set(js_string!("target"), numbers(&c.target, ctx), false, ctx)?;
     o.set(js_string!("up"), numbers(&c.up, ctx), false, ctx)?;
@@ -221,8 +248,17 @@ fn read_outcome(v: &JsValue, ctx: &mut Context) -> JsResult<Scene3dOutcome> {
     if let Some(c) = get(&o, "camera", ctx)?.as_object() {
         out.camera = read_camera(&c, ctx)?;
     }
+    out.error = text(&get(&o, "renderError", ctx)?, 256);
     out.background = vector(&get(&o, "background", ctx)?, ctx)?.map(|c| c.map(|x| x.clamp(0.0, 1.0)));
     out.light_scheme = text(&get(&o, "lightScheme", ctx)?, 64);
+    if let Some(lights) = get(&o, "lights", ctx)?.as_object() {
+        for i in 0..8u32 {
+            let Some(light) = lights.get(i, ctx)?.as_object() else { break };
+            let Some(rgb) = vector(&get(&light, "rgb", ctx)?, ctx)? else { continue };
+            let Some(dir) = vector(&get(&light, "direction", ctx)?, ctx)?.and_then(unit) else { continue };
+            out.lights.push((rgb.map(|c| c.clamp(0.0, 1.0)), scale(dir, -1.0)));
+        }
+    }
     out.render_mode = text(&get(&o, "renderMode", ctx)?, 64);
     out.view = finite(&get(&o, "view", ctx)?).filter(|i| *i >= 0.0 && *i < MAX_3D_NODES as f64).map(|i| i as usize);
     if let Some(lines) = get(&o, "console", ctx)?.as_object() {
@@ -257,7 +293,15 @@ fn read_camera(c: &JsObject, ctx: &mut Context) -> JsResult<Option<Camera3d>> {
     let orthographic = get(c, "orthographic", ctx)?.to_boolean();
     let fov = finite(&get(c, "fov", ctx)?).filter(|f| *f > 0.0 && *f < std::f64::consts::PI);
     let view_plane_size = finite(&get(c, "viewPlaneSize", ctx)?).filter(|s| *s > 0.0);
+    let projection_axis = match text(&get(c, "binding", ctx)?, 16).as_deref() {
+        Some("min") => Some("Min"),
+        Some("max") => Some("Max"),
+        Some("horizontal") => Some("W"),
+        Some("vertical") => Some("H"),
+        _ => None,
+    };
     Ok(placed(position, target, up, roll).map(|up| Camera3d {
+        projection_axis,
         position,
         target,
         up,
