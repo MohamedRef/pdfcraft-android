@@ -326,7 +326,12 @@ fn loop_uv(ctx: &Context, s: &Surface, l: TopoId, chord: f64, domain: Option<[f6
         }
         pieces.push(piece);
     }
-    Some(chain(pieces))
+    let period = if matches!(s.kind, crate::model::SurfaceKind::Cone { .. }) && s.periodic(0) {
+        periodic_u(s).filter(|p| p.is_finite() && *p > 0.0)
+    } else {
+        None
+    };
+    Some(chain(pieces, period))
 }
 
 /// A 2D curve on the surface, sampled finely enough in (u, v).
@@ -470,7 +475,7 @@ fn invert(s: &Surface, p: P3, start: [f64; 2]) -> [f64; 2] {
 
 /// Pieces joined end to end: each turned so that its start is the nearer end to where the
 /// last one stopped; the first turned to suit the second.
-fn chain(mut pieces: Vec<Vec<[f64; 2]>>) -> Vec<[f64; 2]> {
+fn chain(mut pieces: Vec<Vec<[f64; 2]>>, period: Option<f64>) -> Vec<[f64; 2]> {
     let dist = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
     if pieces.len() >= 2
         && let (Some(first), Some(second)) = (pieces.first(), pieces.get(1))
@@ -480,16 +485,39 @@ fn chain(mut pieces: Vec<Vec<[f64; 2]>>) -> Vec<[f64; 2]> {
     {
         first.reverse();
     }
-    let mut out: Vec<[f64; 2]> = Vec::new();
-    for mut p in pieces {
-        if let (Some(&last), Some(&ps), Some(&pe)) = (out.last(), p.first(), p.last())
-            && dist(pe, last) < dist(ps, last)
+    let mut last = None;
+    for p in &mut pieces {
+        if let (Some(prev), Some(&ps), Some(&pe)) = (last, p.first(), p.last())
+            && dist(pe, prev) < dist(ps, prev)
         {
             p.reverse();
         }
-        out.extend(p);
+        last = p.last().copied().or(last);
     }
-    out
+    // A patch can appear to run around the entire cone when two coedges
+    // meet on different turns. Bridge only coincident endpoints, preserving
+    // winding inside each edge (a circle can itself be a two-point edge).
+    if let Some(period) = period
+        && let Some(&first) = pieces.iter().find_map(|p| p.first())
+        && let Some(end) = last
+        && is_ring(&[first, end], period)
+    {
+        let mut prev = first;
+        for p in &mut pieces {
+            let Some(&start) = p.first() else { continue };
+            let du = prev[0] - start[0];
+            let shift = (du / period).round() * period;
+            if shift != 0.0 && (du - shift).abs() <= 1e-9 * period && (prev[1] - start[1]).abs() <= 1e-9 * (1.0 + prev[1].abs()) {
+                for point in &mut *p {
+                    point[0] += shift;
+                }
+            }
+            if let Some(&end) = p.last() {
+                prev = end;
+            }
+        }
+    }
+    pieces.into_iter().flatten().collect()
 }
 
 // ---- trimmed faces
@@ -519,6 +547,7 @@ impl Trim {
             });
             let size = size.map_or(0.0, |(_, r)| r);
             for l in &mut loops {
+                close_cone_sector(s, l, period);
                 if let Some(&[u, v]) = l.first()
                     && l.iter().all(|p| (p[0] - u).abs() < 1e-9 * period && (p[1] - v).abs() <= 1e-9 * (1.0 + v.abs()))
                     && let (Some(a), Some(b)) = (s.point(u, v), s.point(u + 0.5 * period, v))
@@ -739,9 +768,72 @@ fn periodic_u(s: &Surface) -> Option<f64> {
     (a.is_finite() && a != 0.0).then(|| std::f64::consts::TAU / a.abs())
 }
 
+/// At a cone tip every angle names the same point. A sector that crosses
+/// the seam can look like a complete ring if the tip was stored at a single
+/// angle. Keep the two incident edges on their own meridians, joining them
+/// at the tip in space. Leave separate rim and pole loops alone.
+fn close_cone_sector(s: &Surface, path: &mut Vec<[f64; 2]>, period: f64) {
+    let crate::model::SurfaceKind::Cone { r, tan } = s.kind else { return };
+    if !is_ring(path, period) || path.len() < 4 || s.uv.swap || tan == 0.0 || s.uv.va == 0.0 {
+        return;
+    }
+    let tip = (-r / tan - s.uv.vb) / s.uv.va;
+    let at_tip = |v: f64| (v - tip).abs() <= 1e-10 * (1.0 + tip.abs());
+    let Some(i) = path.iter().position(|p| at_tip(p[1])) else { return };
+    if i == 0 || i + 1 >= path.len() || path[i + 1..].iter().any(|p| at_tip(p[1])) {
+        return;
+    }
+    let du = path[path.len() - 1][0] - path[0][0];
+    let shift = period.copysign(du);
+    if (du - shift).abs() > 1e-8 * period {
+        return;
+    }
+    for p in &mut path[..i] {
+        p[0] += shift;
+    }
+    path[i] = [path[i - 1][0], tip];
+    path.insert(i + 1, [path[i + 1][0], tip]);
+}
+
 /// Whether a loop runs once round in u instead of closing in the plane.
 fn is_ring(l: &[[f64; 2]], period: f64) -> bool {
     let (Some(a), Some(b)) = (l.first(), l.last()) else { return false };
     let du = (b[0] - a[0]).abs();
     (du - period).abs() < period * 0.05
+}
+
+#[cfg(test)]
+mod seam_tests {
+    use super::{Trim, chain, is_ring};
+    use crate::model::{Frame, Surface, SurfaceKind, UvParam};
+    use std::f64::consts::TAU;
+
+    #[test]
+    fn a_patch_crossing_a_cone_seam_is_not_a_ring_to_the_domain_edge() {
+        // The shared vertex at u=0 is stored on two different turns. A
+        // spurious ring would extend the cone to the unbounded end of v.
+        let path =
+            chain(vec![vec![[TAU - 0.5, 0.0], [TAU - 0.5, 2.0], [TAU, 2.0]], vec![[TAU, 2.0], [TAU, 0.0]], vec![[0.0, 0.0], [-0.5, 0.0]]], Some(TAU));
+        assert_eq!(path.first(), path.last());
+        assert!(!is_ring(&path, TAU));
+        let circle = chain(vec![vec![[0.0, 0.0], [TAU, 0.0]]], Some(TAU));
+        assert!(is_ring(&circle, TAU));
+    }
+
+    #[test]
+    fn a_cone_sector_through_the_tip_does_not_extend_to_the_surface_limits() {
+        let uv = UvParam { swap: false, domain: [0.0, -2500.0, TAU, 2500.0], ua: 1.0, ub: 0.0, va: 2.0, vb: -1.0 };
+        let cone = Surface { kind: SurfaceKind::Cone { r: 1.0, tan: 1.0 }, frame: Frame::IDENTITY, uv };
+        for direction in [-1.0, 1.0] {
+            let mut path = vec![[0.0, 1.0], [0.0, 0.0]];
+            for i in 0..=16 {
+                path.push([direction * TAU * (0.5 + f64::from(i) / 32.0), 1.0]);
+            }
+            let trim = Trim::new(&cone, uv.domain, vec![path]);
+            assert_eq!(trim.d[1], 0.0);
+            assert_eq!(trim.d[3], 1.0);
+            assert!(trim.inside([TAU * (0.5 + direction * 0.25), 0.5]));
+            assert!(!trim.inside([TAU * (0.5 - direction * 0.25), 0.5]));
+        }
+    }
 }

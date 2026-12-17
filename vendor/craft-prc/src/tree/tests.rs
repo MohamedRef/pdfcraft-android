@@ -780,3 +780,19 @@ fn representation_sets_nested_past_the_ceiling_are_an_error() {
     let ok = part(None, PLAIN, 1, |w| nested_sets(w, super::MAX_DEPTH));
     assert_eq!(single(&[ok], &occs).placements().unwrap().len(), 1);
 }
+
+#[test]
+fn an_instance_inherits_only_the_nearest_location_unless_it_sets_its_own() {
+    // One assembly with three occurrences, an intermediate prototype and its part.
+    let occs = [
+        Occ { sons: vec![1, 2, 3], location: Some(translate_scale([10., 0., 0.], 2.)), ..Occ::default() },
+        Occ { prototype: 5, ..Occ::default() },
+        Occ { prototype: 5, location: Some(translate([0., 0., 0.])), ..Occ::default() },
+        Occ { prototype: 5, location: Some(translate([0., 5., 0.])), ..Occ::default() },
+        Occ { prototype: 6, location: Some(translate_scale([0., 0., 4.], 0.5)), ..Occ::default() },
+        Occ { part: 1, location: Some(translate([0., 0., 100.])), ..Occ::default() },
+    ];
+    let p = single(&[plate(S_RED)], &occs).placements().unwrap();
+    let moved: Vec<_> = p.iter().map(|p| p.matrix.transform_point([1., 0., 0.])).collect();
+    assert_eq!(moved, [[11., 0., 8.], [12., 0., 0.], [12., 10., 0.]]);
+}

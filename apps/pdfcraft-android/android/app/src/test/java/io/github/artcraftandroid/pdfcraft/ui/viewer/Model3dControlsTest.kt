@@ -2,6 +2,7 @@ package io.github.artcraftandroid.pdfcraft.ui.viewer
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -50,6 +51,24 @@ class Model3dControlsTest {
     }
 
     private fun button(label: Int) = rule.onNodeWithContentDescription(rule.activity.getString(label))
+
+    @Test fun scriptNoteClearsButMissingGeometryRemainsVisible() {
+        val script = rule.activity.getString(R.string.model3d_script_partial)
+        val geometry = rule.activity.getString(R.string.model3d_geometry_partial)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Column {
+                Model3dInlineNotice("first", geometryIncomplete = false, scriptIncomplete = true)
+                Model3dInlineNotice("second", geometryIncomplete = true, scriptIncomplete = true)
+            }
+        }
+        rule.mainClock.advanceTimeBy(100)
+        rule.onNodeWithText(script).assertIsDisplayed()
+        rule.onNodeWithText(geometry).assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(7000)
+        rule.onNodeWithText(script).assertDoesNotExist()
+        rule.onNodeWithText(geometry).assertIsDisplayed()
+    }
 
     @Test fun tallNarrowModelStillOffersAllActions() {
         val taps = mutableListOf<String>()

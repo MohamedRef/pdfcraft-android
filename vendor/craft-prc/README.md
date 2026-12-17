@@ -39,7 +39,7 @@ BitReader: bit, bits, character, unsigned_integer, integer, integer_vbn, double_
   came from, its visibility and the range of placements it drew.
 - Occurrence and prototype cycles are `Malformed`; the walk is capped at depth 64, 2^20 visits and `MAX_PLACEMENTS`.
 - A tree's markups (PMI), views, scene lights and clipping planes are read past, not modelled; so are textures.
-- A mesh that cannot be reconstructed stays compressed. Its triangle count remains available for diagnostics.
+- When geometric traversal fails, the Android adaptation uses normals to recover neighbour order. See [Caly.Rendering.Scene3D](https://github.com/CalyPdf/Caly.Rendering.Scene3D/tree/bc36ce584c08a3e701a77e61032adaa1e673f110) and its [MIT notice](../../crates/prc-brep/LICENSE-Caly.Rendering.Scene3D). Meshes that fail all checks stay compressed.
 - The `Double` code table's rows come from [prc-rs](https://github.com/ralovich/prc-rs) (MIT); its notice is in `src/acof/table.rs`.
   A few reading choices also follow prc-rs; each is marked `// prc-rs:` in the source.
 

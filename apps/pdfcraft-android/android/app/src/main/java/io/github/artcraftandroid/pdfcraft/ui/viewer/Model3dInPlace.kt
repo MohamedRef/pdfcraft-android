@@ -38,7 +38,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -134,11 +138,12 @@ fun BoxScope.Model3dInPlace(vm: AppViewModel, doc: OpenDocument) {
         }
         if (m != null) LiveCanvas(m, bg, live.spot.transparent, live.spot.interactive)
         error?.let { Text(it, color = Color.White, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center).background(Color(0xCC202124), RoundedCornerShape(8.dp)).padding(8.dp)) }
-        if (info?.geometryIncomplete == true && w >= 220.dp && h >= 160.dp) {
-            Text(
-                stringResource(R.string.model3d_geometry_partial), color = Color.White, fontSize = 12.sp, lineHeight = 16.sp,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(4.dp)
-                    .background(Color(0xCC202124), RoundedCornerShape(8.dp)).padding(6.dp),
+        if (info != null && w >= 220.dp && h >= 160.dp) {
+            Model3dInlineNotice(
+                modelKey = live,
+                geometryIncomplete = info.geometryIncomplete,
+                scriptIncomplete = info.script?.error != null,
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
         val toolbar = live.spot.toolbar && m != null
@@ -151,6 +156,28 @@ fun BoxScope.Model3dInPlace(vm: AppViewModel, doc: OpenDocument) {
             onClose = close,
         )
     }
+}
+
+// An author can hide the toolbar, so the full-screen warning may be unreachable.
+// Keep a geometry warning visible. A script note clears to uncover the model.
+@Composable
+internal fun Model3dInlineNotice(modelKey: Any, geometryIncomplete: Boolean, scriptIncomplete: Boolean, modifier: Modifier = Modifier) {
+    if (!geometryIncomplete && !scriptIncomplete) return
+    val notice = if (geometryIncomplete) R.string.model3d_geometry_partial else R.string.model3d_script_partial
+    if (!geometryIncomplete) {
+        var expired by remember(modelKey) { mutableStateOf(false) }
+        val timeout = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(6000L, containsText = true) ?: 6000L
+        LaunchedEffect(modelKey, timeout) {
+            kotlinx.coroutines.delay(timeout)
+            expired = true
+        }
+        if (expired) return
+    }
+    Text(
+        stringResource(notice), color = Color.White, fontSize = 12.sp, lineHeight = 16.sp,
+        modifier = modifier.padding(4.dp).semantics { liveRegion = LiveRegionMode.Polite }
+            .background(Color(0xCC202124), RoundedCornerShape(8.dp)).padding(6.dp),
+    )
 }
 
 // Page positions and projected measurement points are always measured from the physical left.

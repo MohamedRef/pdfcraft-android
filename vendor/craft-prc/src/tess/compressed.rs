@@ -1,6 +1,6 @@
 //! Triangle reconstruction for a `TESS_3D_Compressed` (173) [WD 7.8.9, 7.8.9.2, 7.8.9.7],
-//! whether its normals are recalculated or stored (#1174: stored normals are not used to orient
-//! the walk; the fold rule and the component retry below find the same triangles).
+//! whether its normals are recalculated or stored. This first pass uses the fold rule.
+//! A failed walk can be retried using the normals in [`oriented`].
 //!
 //! The WD names the arrays but not the traversal that wrote them; the rules below are the ones
 //! the arrays fit when every slot, reference and point is consumed exactly. They are inferred
@@ -39,6 +39,8 @@
 //! edge, reference, slot and point check or the entire tessellation stays compressed.
 
 use std::collections::HashMap;
+
+pub(super) mod oriented;
 
 type V = [f64; 3];
 
@@ -234,7 +236,7 @@ impl Walk {
 
     /// The next triangle and its default fold: the seed, or the apex across the edge to
     /// continue from.
-    fn triangle(&mut self, a: &Arrays<'_>) -> Result<([u32; 3], bool), &'static str> {
+    fn triangle(&mut self, a: &Arrays<'_>, place: fn(V, V, V, V) -> Result<V, &'static str>) -> Result<([u32; 3], bool), &'static str> {
         if let Some((p, q, w)) = self.next.take() {
             if let Some(r) = self.take(a)? {
                 return Ok(([p, q, r], false));
@@ -243,7 +245,7 @@ impl Walk {
             let (lo, hi) = if p < q { (pp, qq) } else { (qq, pp) };
             let fold = matches!(a.points.get(self.pi..self.pi.saturating_add(3)), Some(&[_, dy, 0]) if dy > 0);
             let d = self.point(a)?;
-            let r = self.push(apex(lo, hi, ww, d))?;
+            let r = self.push(place(lo, hi, ww, d)?)?;
             return Ok(([p, q, r], fold));
         }
         let mut v = [0u32; 3];
@@ -283,7 +285,7 @@ impl Walk {
 
     /// Adds one triangle; `flip` inverts its fold.
     fn step(&mut self, a: &Arrays<'_>, status: i32, flip: bool) -> Result<(), &'static str> {
-        let ([ta, tb, tc], fold) = self.triangle(a)?;
+        let ([ta, tb, tc], fold) = self.triangle(a, |lo, hi, w, d| Ok(apex(lo, hi, w, d)))?;
         for (x, y) in [(ta, tb), (tb, tc), (tc, ta)] {
             let n = self.edges.entry(key(x, y)).or_insert(0);
             *n = n.saturating_add(1);

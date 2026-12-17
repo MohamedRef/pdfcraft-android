@@ -7,7 +7,8 @@
 //! Caly.Rendering.Scene3D (MIT, <https://github.com/CalyPdf/Caly.Rendering.Scene3D>) found on its
 //! corpus: topology from 1, in file order with an entity before what it holds, counted across the
 //! solid bodies of a context, null pointers not counted; face surfaces (and an edge's intersection
-//! curve's two surfaces) likewise on a count of their own.
+//! curve's two surfaces) likewise on a count of their own. Some writers include nested surfaces
+//! in this count. See [`SurfaceNumbers`].
 
 use craft_prc::{BitReader, PrcError, Schema};
 
@@ -69,7 +70,8 @@ const MAX_DEPTH: usize = 48;
 /// The section's topological contexts, and the error that stopped the reading if one did:
 /// the contexts before it (and the bodies read of the one it stopped in) are kept.
 pub(crate) fn read_geometry(section: &[u8], schema: &Schema) -> (Vec<Context>, Option<PrcError>) {
-    let mut g = Reader { r: BitReader::new(section), schema, depth: 0, numbered: Vec::new(), numbering: false, surface_numbers: Vec::new() };
+    let mut g =
+        Reader { r: BitReader::new(section), schema, depth: 0, numbered: Vec::new(), numbering: false, surface_numbers: SurfaceNumbers::default() };
     let mut out = Vec::new();
     let err = g.file_structure_geometry(&mut out).err();
     (out, err)
@@ -87,8 +89,30 @@ struct Reader<'a, 's> {
     numbered: Vec<TopoId>,
     /// Inside a solid body, where inline topology is numbered.
     numbering: bool,
-    /// Surface numbers: number `n` is `surface_numbers[n - 1]`, an index into the context's surfaces.
-    surface_numbers: Vec<usize>,
+    surface_numbers: SurfaceNumbers,
+}
+
+/// Resolve one-based references within a single topological context. A face
+/// immediately reusing the last stored surface can refer beyond the primary
+/// table only if the writer counts nested surfaces too. Use that numbering
+/// for later references in this context, including the ambiguous small ones.
+#[derive(Default)]
+struct SurfaceNumbers {
+    primary: Vec<usize>,
+    includes_nested: bool,
+}
+
+impl SurfaceNumbers {
+    fn resolve(&mut self, number: u32, count: usize, numbered: bool) -> Option<usize> {
+        let index = number.checked_sub(1)? as usize;
+        if index >= count {
+            return None;
+        }
+        if numbered && index + 1 == count && index >= self.primary.len() {
+            self.includes_nested = true;
+        }
+        if self.includes_nested { Some(index) } else { self.primary.get(index).copied() }
+    }
 }
 
 /// A wire edge's curve and its trim interval.
@@ -112,7 +136,7 @@ impl Reader<'_, '_> {
 
     fn context(&mut self, ctx: &mut Context) -> Result<(), PrcError> {
         self.numbered.clear();
-        self.surface_numbers.clear();
+        self.surface_numbers = SurfaceNumbers::default();
         self.expect(TOPO_CONTEXT)?;
         self.content_prc_base()?;
         self.r.character()?; // behaviour
@@ -193,7 +217,8 @@ impl Reader<'_, '_> {
         // which borrows the bits for the time.
         let schema = self.schema;
         let mut generic = |r: &mut BitReader<'_>| -> Result<Surface, PrcError> {
-            let mut sub = Reader { r: r.clone(), schema, depth: 0, numbered: Vec::new(), numbering: false, surface_numbers: Vec::new() };
+            let mut sub =
+                Reader { r: r.clone(), schema, depth: 0, numbered: Vec::new(), numbering: false, surface_numbers: SurfaceNumbers::default() };
             let s = sub.typed_surface(ctx);
             *r = sub.r;
             s
@@ -576,7 +601,7 @@ impl Reader<'_, '_> {
     fn surface_ptr(&mut self, ctx: &mut Context, numbered: bool) -> Result<Option<usize>, PrcError> {
         if self.r.bit()? {
             let n = self.r.unsigned_integer()?;
-            return Ok(n.checked_sub(1).and_then(|i| self.surface_numbers.get(i as usize).copied()));
+            return Ok(self.surface_numbers.resolve(n, ctx.surfaces.len(), numbered));
         }
         let t = self.r.unsigned_integer()?;
         if t == ROOT {
@@ -590,7 +615,7 @@ impl Reader<'_, '_> {
         ctx.surfaces.push(s);
         let at = ctx.surfaces.len() - 1;
         if numbered {
-            self.surface_numbers.push(at);
+            self.surface_numbers.primary.push(at);
         }
         Ok(Some(at))
     }
@@ -966,5 +991,23 @@ fn unsupported_surface(t: u32) -> &'static str {
         93 => "transformed surfaces",
         94 => "Blend04 surfaces",
         _ => "a kind of surface this reader does not know",
+    }
+}
+
+#[cfg(test)]
+mod surface_tests {
+    use super::SurfaceNumbers;
+
+    #[test]
+    fn only_an_unambiguous_reuse_changes_the_surface_table() {
+        let mut table = SurfaceNumbers { primary: vec![0, 3, 4], ..SurfaceNumbers::default() };
+        assert_eq!(table.resolve(0, 5, true), None);
+        assert_eq!(table.resolve(6, 5, true), None);
+        assert_eq!(table.resolve(5, 5, false), None);
+        assert_eq!(table.resolve(4, 5, true), None);
+        assert_eq!(table.resolve(2, 5, true), Some(3));
+        assert_eq!(table.resolve(5, 5, true), Some(4));
+        assert_eq!(table.resolve(2, 5, true), Some(1));
+        assert_eq!(table.resolve(6, 5, true), None);
     }
 }
