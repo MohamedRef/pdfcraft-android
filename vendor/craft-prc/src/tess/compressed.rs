@@ -13,8 +13,8 @@
 //! `edge_status & 3`: bit 1 continues across `[C B]`, bit 0 across `[A C]`; with both,
 //! `[C B]` is taken and `[A C]` pushed. With neither, pushed edges are popped, skipping any
 //! already shared by two triangles; an empty stack starts the next component. A triangle
-//! whose continuation edge is already shared by two triangles, while the other edge is open,
-//! continues across the open one.
+//! with only one feasible continuation takes that edge. If the next apex is a reference,
+//! all three edges of the next triangle must still be available.
 //!
 //! Geometry, in units of `tolerance`:
 //! - seed: `V0 = origin + d`, `V1 = V0 + d`, `V2 = mid(V0, V1) + d`;
@@ -302,8 +302,17 @@ impl Walk {
             std::mem::swap(&mut left, &mut right);
         }
         let (taken, other) = if status & 2 != 0 { (left, right) } else { (right, left) };
-        if status & 3 != 0 && self.closed(taken) && !self.closed(other) {
-            std::mem::swap(&mut left, &mut right);
+        if status & 3 != 0 {
+            // A referenced apex fixes the two other edges before we even take its slot.
+            // Only swap if the preferred continuation cannot form the next triangle.
+            let apex = if a.is_reference.get(self.slot) == Some(&true) { a.references.get(self.ri).copied() } else { None };
+            let blocked = |edge: (u32, u32, u32)| {
+                let (p, q, _) = edge;
+                self.closed(edge) || apex.is_some_and(|r| p == r || q == r || self.closed((p, r, q)) || self.closed((q, r, p)))
+            };
+            if blocked(taken) && !blocked(other) {
+                std::mem::swap(&mut left, &mut right);
+            }
         }
         match (status & 2 != 0, status & 1 != 0) {
             (true, true) => {

@@ -148,6 +148,20 @@ fn compact_statuses_recover_the_same_apex_and_reject_an_inconsistent_walk() {
     assert_eq!(third, Err("an edge is shared by more than two triangles"));
 }
 
+/// The next reference would reuse edge [1 2], shared by the first two triangles.
+/// Continuing across [3 4] instead keeps all three edges available to the last triangle.
+#[test]
+fn a_known_apex_rules_out_an_otherwise_open_edge() {
+    let pts = [0, 0, 0, 4, 0, 0, -2, 4, 0, 0, -3, 1, 1, -2, 1];
+    let flags = [false, false, false, false, false, true];
+    for status in [&[2, 2, 2, 0][..], &[2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]] {
+        let m = run(&pts, status, 4, &flags, &[2]).unwrap();
+        assert_eq!(m.triangles, [[0, 1, 2], [2, 1, 3], [3, 1, 4], [3, 4, 2]]);
+        assert_eq!(m.positions.len(), 5);
+        assert!(run(&pts, status, 4, &flags, &[5]).is_err());
+    }
+}
+
 #[test]
 fn arrays_that_do_not_fit_are_refused() {
     let pts = [0; 9];
