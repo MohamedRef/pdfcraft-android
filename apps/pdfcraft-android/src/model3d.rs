@@ -165,6 +165,7 @@ pub struct Model3dView {
     /// The lighting and render mode (#1164), and those the model opened with.
     look: Mutex<look::Look>,
     start_look: look::Look,
+    artwork_lights: Vec<([f64; 3], [f64; 3])>,
     /// Each mesh's material glow, shine and picture (#1164).
     finishes: finish::Finishes,
     /// Cross sections and measuring (#1165).
@@ -236,7 +237,8 @@ impl Model3dView {
         let scripted = script.map(|script| {
             let t = Instant::now();
             let names = tree.iter().filter_map(|n| n.name.clone()).collect::<std::collections::BTreeSet<_>>();
-            let out = run_script(&script, names.into_iter().collect(), start, background, &bounds, reach);
+            let out =
+                run_script(&script, names.into_iter().collect(), start, view.as_ref().and_then(|v| v.projection_axis), background, &bounds, reach);
             let camera = out.camera.as_ref().and_then(|c| scripted_orbit(c, &bounds, reach));
             if let Some(orbit) = camera {
                 start = orbit;
@@ -302,6 +304,7 @@ impl Model3dView {
             info,
             look: Mutex::new(start_look.clone()),
             start_look,
+            artwork_lights: scripted.map(|(out, _, _)| out.lights).unwrap_or_default(),
             finishes,
             extras,
             u3d: u3d_extras,
@@ -367,18 +370,26 @@ fn script_parts(nodes: &[NodeChange3d]) -> View3d {
 }
 
 /// `camera` as the 3D script interface takes it.
-fn script_camera(camera: &Camera) -> Camera3d {
+fn script_camera(camera: &Camera, projection_axis: Option<&'static str>) -> Camera3d {
     let (fov, view_plane_size) = match camera.projection {
         Projection::Perspective { fov_y } => (Some(fov_y.to_radians()), None),
         Projection::Orthographic { height } => (None, Some(height)),
     };
-    Camera3d { position: camera.eye, target: camera.target, up: camera.up, fov, view_plane_size }
+    Camera3d { projection_axis, position: camera.eye, target: camera.target, up: camera.up, fov, view_plane_size }
 }
 
 /// Run `script` from the view `start` shows, with the model's part names `nodes` (#1167).
-fn run_script(script: &Model3dScript, nodes: Vec<String>, start: Orbit, background: Option<[f64; 3]>, bounds: &Bounds, reach: f64) -> Scene3dOutcome {
-    let camera_of = |orbit: Orbit| orbit.camera(bounds, reach, 1.0).ok().map(|c| script_camera(&c));
-    let Some(camera) = camera_of(start) else {
+fn run_script(
+    script: &Model3dScript,
+    nodes: Vec<String>,
+    start: Orbit,
+    axis: Option<&'static str>,
+    background: Option<[f64; 3]>,
+    bounds: &Bounds,
+    reach: f64,
+) -> Scene3dOutcome {
+    let camera_of = |orbit: Orbit, binding| orbit.camera(bounds, reach, 1.0).ok().map(|c| script_camera(&c, binding));
+    let Some(camera) = camera_of(start, axis) else {
         return Scene3dOutcome { error: Some("the view the model opens on could not be placed".into()), ..Scene3dOutcome::default() };
     };
     let views = script
@@ -386,7 +397,7 @@ fn run_script(script: &Model3dScript, nodes: Vec<String>, start: Orbit, backgrou
         .iter()
         .map(|v| View3dChoice {
             name: v.as_ref().and_then(|v| v.name.clone()),
-            camera: v.as_ref().and_then(|v| file_orbit(v, bounds, reach)).and_then(camera_of),
+            camera: v.as_ref().and_then(|v| camera_of(file_orbit(v, bounds, reach)?, v.projection_axis)),
             background: v.as_ref().and_then(|v| v.background),
         })
         .collect();
@@ -408,7 +419,7 @@ fn scripted_orbit(c: &Camera3d, bounds: &Bounds, reach: f64) -> Option<Orbit> {
         orbit_distance: Some(distance),
         fov: c.fov.map(f64::to_degrees),
         orthographic: c.fov.is_none(),
-        projection_axis: None,
+        projection_axis: c.projection_axis,
         ortho_span: c.view_plane_size,
         background: None,
         nodes: Vec::new(),

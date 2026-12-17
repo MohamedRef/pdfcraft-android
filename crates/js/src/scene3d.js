@@ -1,10 +1,10 @@
 // Android adaptation (#1167): the part of Acrobat's 3D JavaScript API that sets up a 3D
 // annotation's view (JavaScript for Acrobat 3D Annotations API Reference): Vector3, Color,
 // scene.cameras, scene.background, scene.lightScheme, scene.renderMode, scene.nodes and
-// runtime.setView. Everything else answers and does nothing. This file is evaluated once into a
+// runtime.setView, XML metadata and first-frame lighting. This file is evaluated once into a
 // fresh, sandboxed context before the file's script; it returns the function that collects what
 // the script changed.
-(function (setup) {
+(function (setup, readXML) {
     "use strict";
     var G = globalThis;
     var lines = [];
@@ -15,6 +15,48 @@
         v = +v;
         return isFinite(v) ? v : fallback;
     }
+
+    // A small read-only E4X subset. Element lists offer indexed access,
+    // length(), child names and @attribute values. No DTDs or host objects.
+    var xmlBudget = 131072, xmlCalls = 32;
+    function xmlList(items) {
+        return new Proxy(Object.create(null), {
+            get: function (_, key) {
+                if (key === "length") return function () { return items.length; };
+                if (key === "toString") return function () { return items.map(function (x) { return x.text; }).join(""); };
+                if (typeof key !== "string") return undefined;
+                if (key[0] === "@") {
+                    var value = items.length ? items[0].attrs[key.slice(1)] : undefined;
+                    return value === undefined ? "" : value;
+                }
+                if (key !== "" && String(+key) === key) return items[key] ? xmlList([items[key]]) : undefined;
+                var children = [];
+                for (var i = 0; i < items.length; i++) {
+                    var list = items[i].children[key];
+                    if (list) for (var j = 0; j < list.length; j++) children.push(list[j]);
+                }
+                return xmlList(children);
+            }
+        });
+    }
+    function XML(data) {
+        var text = String(data);
+        if (--xmlCalls < 0 || (xmlBudget -= text.length) < 0) throw new RangeError("3D XML limit");
+        var rows = readXML(text);
+        var stack = [];
+        for (var i = 0; i < rows.length; i++) {
+            var row = rows[i], depth = row[0], name = row[1];
+            var child = { attrs: row[2], text: row[3], children: Object.create(null) };
+            if (depth) {
+                var parent = stack[depth - 1].children;
+                if (!parent[name]) parent[name] = [];
+                parent[name].push(child);
+            }
+            stack[depth] = child;
+        }
+        return xmlList([stack[0]]);
+    }
+    G.XML = XML;
 
     function Vector3(x, y, z) {
         if (!(this instanceof Vector3)) return new Vector3(x, y, z);
@@ -127,7 +169,7 @@
         this.fov = c.fov === null ? 30 * Math.PI / 180 : c.fov;
         this.projectionType = c.fov === null ? "orthographic" : "perspective";
         this.viewPlaneSize = c.viewPlaneSize === null ? 1 : c.viewPlaneSize;
-        this.binding = "min";
+        this.binding = c.binding;
         this.near = -1;
         this.far = -1;
     }
@@ -143,6 +185,7 @@
         set: function (v) { this.targetPosition.set(v); }
     });
     Camera.prototype.show = function (c) {
+        this.binding = c.binding;
         this.position.set(c.position[0], c.position[1], c.position[2]);
         this.targetPosition.set(c.target[0], c.target[1], c.target[2]);
         this.up.set(c.up[0], c.up[1], c.up[2]);
@@ -157,7 +200,7 @@
     };
     function snapshot(c) {
         return [c.position.x, c.position.y, c.position.z, c.targetPosition.x, c.targetPosition.y, c.targetPosition.z,
-            c.up.x, c.up.y, c.up.z, c.roll, c.fov, c.projectionType, c.viewPlaneSize].join("|");
+            c.up.x, c.up.y, c.up.z, c.roll, c.fov, c.projectionType, c.viewPlaneSize, c.binding].join("|");
     }
 
     var camera = new Camera(setup.camera);
@@ -217,11 +260,19 @@
     };
     var lightStart = "file";
     var renderStart = "default";
+    var lights = [];
+    function createLight() {
+        if (lights.length >= 8) throw new RangeError("3D light limit");
+        var light = { type: "infinite", brightness: 1, color: new Color(1, 1, 1), direction: new Vector3(0, 0, -1) };
+        lights.push(light);
+        return light;
+    }
     var scene = {
         cameras: new Collection([camera], function (name) { return name === camera.name ? camera : undefined; }),
         nodes: new Collection(nodes, node),
         meshes: new Collection(nodes, node),
-        lights: new Collection([], null),
+        lights: new Collection(lights, null),
+        createLight: createLight,
         materials: new Collection([], null),
         animations: new Collection([], null),
         background: backgroundObject,
@@ -233,6 +284,9 @@
         smoothing: true,
         computeBoundingBox: box,
         update: function () {}
+    };
+    scene.lights.removeByIndex = function (index) {
+        if (Number.isInteger(index) && index >= 0 && index < lights.length) lights.splice(index, 1);
     };
     var lightModes = { FILE: "file", NONE: "none", WHITE: "white", DAY: "day", BRIGHT: "bright", PRIMARY: "rgb", NIGHT: "night",
         BLUE: "blue", RED: "red", CUBE: "cube", CAD: "cad", HEADLAMP: "headlamp" };
@@ -251,6 +305,8 @@
         return -1;
     }
     var current = -1;
+    var renderHandlers = [];
+    function RenderEventHandler() {}
     var runtime = lenient({
         get viewCount() { return views.length; },
         setView: function (which) {
@@ -263,8 +319,16 @@
             return true;
         },
         getView: function () { return current >= 0 ? (views[current].name || current) : undefined; },
-        addEventHandler: function () {},
-        removeEventHandler: function () {},
+        addEventHandler: function (handler) {
+            if (handler instanceof RenderEventHandler && renderHandlers.indexOf(handler) < 0) {
+                if (renderHandlers.length >= 16) throw new RangeError("3D render handler limit");
+                renderHandlers.push(handler);
+            }
+        },
+        removeEventHandler: function (handler) {
+            var i = renderHandlers.indexOf(handler);
+            if (i >= 0) renderHandlers.splice(i, 1);
+        },
         refresh: function () {}
     }, "runtime");
 
@@ -282,25 +346,48 @@
     };
 
     var handlers = ["MouseEventHandler", "KeyEventHandler", "TimeEventHandler", "CameraEventHandler", "MenuEventHandler",
-        "SelectionEventHandler", "ToolEventHandler", "RenderEventHandler", "ActivationEventHandler", "Matrix4x4", "Ray", "Plane3",
+        "SelectionEventHandler", "ToolEventHandler", "ActivationEventHandler", "Matrix4x4", "Ray", "Plane3",
         "Matrix3x3", "TextureMapper"];
     for (var h = 0; h < handlers.length; h++) G[handlers[h]] = quiet(handlers[h]);
+    G.RenderEventHandler = RenderEventHandler;
     G.Vector3 = Vector3;
     G.Color = Color;
     G.scene = scene;
     G.runtime = runtime;
     G.canvas = canvas;
+    // A private single-annotation view of the scene. No document access.
     G.host = quiet("host");
+    // Optional-content groups belong to the page. The isolated scene has none.
+    G.host.pageNum = 0;
+    G.host.getOCGs = function () { return []; };
+    G.host.getAnnots3D = function (page) {
+        if (page !== undefined && +page !== 0) return [];
+        return [{ activated: true, context3D: G }];
+    };
     G.console = console;
 
     // What the script changed, as plain data the host reads and checks.
-    return function () {
-        var out = { console: lines.slice(0, MAX_LINES), nodes: [] };
+    return function (render) {
+        // The context only lives for the first frame. A camera-aligned
+        // infinite light can be retained by the native moving headlamp.
+        var out = { nodes: [] };
+        if (render) {
+            try {
+                var handlers = renderHandlers.slice();
+                for (var h = 0; h < handlers.length; h++) {
+                    if (typeof handlers[h].onEvent === "function") handlers[h].onEvent({});
+                }
+            } catch (_) {
+                out.renderError = "A 3D first-frame handler failed";
+            }
+        }
+        out.console = lines.slice(0, MAX_LINES);
         if (viewChosen || snapshot(camera) !== cameraStart) {
             out.camera = {
                 position: [camera.position.x, camera.position.y, camera.position.z],
                 target: [camera.targetPosition.x, camera.targetPosition.y, camera.targetPosition.z],
                 up: [camera.up.x, camera.up.y, camera.up.z],
+                binding: camera.binding,
                 roll: camera.roll,
                 fov: camera.fov,
                 orthographic: camera.projectionType === "orthographic",
@@ -310,6 +397,19 @@
         if (current >= 0) out.view = current;
         if (background) out.background = [background[0], background[1], background[2]];
         if (scene.lightScheme !== lightStart) out.lightScheme = String(scene.lightScheme);
+        else if (lights.length === 1 && lights[0].type === "infinite" && lights[0].brightness > 0) {
+            var forward = new Vector3().set(camera.targetPosition).subtract(camera.position).normalize();
+            var d = new Vector3().set(lights[0].direction);
+            if (isFinite(d.length) && forward.dot(d) > 0.999 * d.length) out.lightScheme = "headlamp";
+        }
+        out.lights = [];
+        for (var k = 0; k < lights.length && k < 8; k++) {
+            var lamp = lights[k];
+            if (!lamp || lamp.type !== "infinite" || !lamp.color || !lamp.direction || !(lamp.brightness > 0)) continue;
+            var c = lamp.color, dir = lamp.direction;
+            out.lights.push({ rgb: [c.r * lamp.brightness, c.g * lamp.brightness, c.b * lamp.brightness],
+                direction: [dir.x, dir.y, dir.z] });
+        }
         if (scene.renderMode !== renderStart) out.renderMode = String(scene.renderMode);
         for (var i = 0; i < nodes.length && out.nodes.length < 10000; i++) {
             var n = nodes[i];

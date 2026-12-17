@@ -9,6 +9,14 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## 3D first-frame scripts (2026-12-17)
+
+- Preserve the original parser and preflight. Only a syntax failure permits the two legacy forms in `crates/js/src/scene3d_legacy.rs`. Recheck translated input and never repeat a script after execution starts. This applies only to 3D view setup.
+- The XML adapter accepts small read-only element lists and attribute strings. Keep DTDs disabled, the input, node, attribute, depth and call limits, and the null-prototype dictionaries. An annotation can query only its own simulated scene.
+- Keep the binding of the opening or script-selected camera. A Min view spans the shorter side in both orientations. Apply the binding separately from position and zoom to avoid clipping a wide model after switching to portrait full screen.
+- The Android GPU viewer accepts up to eight fixed directional lights when the user chooses the model's lighting. The separate CPU renderer uses the existing preset fallback.
+- Initial render handlers run once. A single directional light aligned with the camera can use the native Headlamp as the model turns. Test it with saved views and reset. Full document actions, custom menus and subsequent JavaScript events remain outside the viewer. Use the native lighting, parts and section tools when the file permits them.
+
 ## 3D viewer and saved projections (#1201, 2026-12-17)
 
 - When rebasing the engine, preserve the named PDF projection bindings from `crates/annot` through `FrameAxis` in `crates/prc-render/src/nav`. The renderer recomputes the vertical field of view or orthographic span for the current viewport. Test a landscape annotation in portrait full screen, a saved view and pointer zoom. Numeric PS and Absolute OB still use the fallback scale.
