@@ -129,6 +129,28 @@ fn the_file_view_places_the_camera_where_its_author_put_it() {
 }
 
 #[test]
+fn the_saved_projection_uses_its_bound_side_after_resizing() {
+    let open = |projection: &str| {
+        let view = format!("/3DV << /Type /3DView /MS /M /C2W [1 0 0 0 1 0 0 0 -1 0 0 5] /CO 5 /P << {projection} >> >>");
+        let s = MobileSession::new();
+        let doc = s.open(pdf("PRC", &view), None).unwrap().id;
+        s.open_model_3d(doc, 0, 1).unwrap()
+    };
+    let model = open("/Subtype /P /FOV 48 /PS /Min");
+    let wide = model.camera(600, 300).unwrap();
+    let tall = model.camera(300, 600).unwrap();
+    assert!((wide.fov_y - 48.0).abs() < 0.001);
+    assert!(((tall.fov_y.to_radians() / 2.0).tan() - 2.0 * (wide.fov_y.to_radians() / 2.0).tan()).abs() < 0.001);
+    assert!(close(&wide.eye, &tall.eye));
+    let ortho = open("/Subtype /O /OS 0.25 /OB /Max");
+    assert!((ortho.camera(600, 300).unwrap().ortho_height - 2.0).abs() < 0.001);
+    assert!((ortho.camera(300, 600).unwrap().ortho_height - 4.0).abs() < 0.001);
+    let invalid = open("/Subtype /O /OS 0 /OB /Min");
+    let span = invalid.camera(300, 600).unwrap().ortho_height;
+    assert!(span.is_finite() && span > 0.0);
+}
+
+#[test]
 fn a_view_named_from_the_streams_list_is_found() {
     let s = MobileSession::new();
     let doc = s.open(pdf("PRC", "/3DV /F"), None).unwrap().id;
@@ -183,6 +205,8 @@ fn view_hiding(names: &[&str]) -> View3d {
         orbit_distance: None,
         fov: None,
         orthographic: false,
+        projection_axis: None,
+        ortho_span: None,
         background: None,
         nodes: names.iter().map(|n| pdfcraft_engine::model3d::Node3d { name: (*n).into(), visible: Some(false), opacity: None }).collect(),
         lighting: None,

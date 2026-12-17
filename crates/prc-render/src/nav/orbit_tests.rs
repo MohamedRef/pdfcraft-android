@@ -1,6 +1,26 @@
 use super::super::axes::Axis;
 use super::*;
 
+#[test]
+fn saved_projection_keeps_the_pointer_still_after_resizing() {
+    let bounds = cube();
+    for perspective in [false, true] {
+        let mut orbit = Orbit::named(NamedView::Front, perspective, Upright::default());
+        let mut initial = orbit.camera(&bounds, 2.0, 1.0).unwrap();
+        if perspective {
+            initial.projection = Projection::Perspective { fov_y: 47.0 };
+        }
+        assert!(orbit.anchor_view(&initial, initial.target, FrameAxis::Shorter));
+        let before = orbit.camera(&bounds, 2.0, 0.5).unwrap();
+        let (r, u) = orbit.axes.picture(orbit.direction()).unwrap();
+        let point = add(before.target, add(scale(r, 0.1), scale(u, 0.2)));
+        let offset = shown(&before, point);
+        orbit.zoom_at(&bounds, 2.0, 0.5, 2.0, offset);
+        let after = shown(&orbit.camera(&bounds, 2.0, 0.5).unwrap(), point);
+        assert!((after[0] - offset[0]).abs() < 1e-9 && (after[1] - offset[1]).abs() < 1e-9);
+    }
+}
+
 fn cube() -> Bounds {
     Bounds { min: [-1.0; 3], max: [1.0; 3] }
 }

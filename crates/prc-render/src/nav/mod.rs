@@ -6,4 +6,4 @@ mod axes;
 mod orbit;
 
 pub use axes::{Axis, Upright};
-pub use orbit::{NamedView, Orbit, PITCH_LIMIT, ZOOM_RANGE, reach};
+pub use orbit::{FrameAxis, NamedView, Orbit, PITCH_LIMIT, ZOOM_RANGE, reach};

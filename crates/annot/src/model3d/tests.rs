@@ -63,6 +63,25 @@ fn a_3d_annotation_without_a_stream_is_invalid() {
 }
 
 #[test]
+fn projection_scaling_tracks_the_named_viewport_dimension() {
+    let projection = |settings: &str| {
+        let page = format!(
+            "[<< /Subtype /3D /Rect [0 0 100 200] /3DD 4 0 R /3DV << /Type /3DView /MS /M /C2W [1 0 0 0 1 0 0 0 -1 0 0 5] /P << {settings} >> >> >>]"
+        );
+        let d = doc(&page, &[stream("/Type /3D /Subtype /PRC", b"x"), b"/Min".to_vec()]);
+        model_3d_scene(&d, 0, 0).unwrap().view.unwrap()
+    };
+    assert_eq!(projection("/Subtype /P /FOV 48").projection_axis, Some("W"));
+    assert_eq!(projection("/Subtype /P /PS /H").projection_axis, Some("H"));
+    assert_eq!(projection("/Subtype /P /PS 1").projection_axis, None);
+    let ortho = projection("/Subtype /O /OS 0.25 /OB 5 0 R");
+    assert_eq!(ortho.projection_axis, Some("Min"));
+    assert_eq!(ortho.ortho_span, Some(4.0));
+    assert_eq!(projection("/Subtype /O /OS 0 /OB /Max").ortho_span, None);
+    assert_eq!(projection("/Subtype /O /OS 0.25 /OB /Absolute").ortho_span, None);
+}
+
+#[test]
 fn an_unknown_format_is_invalid() {
     let d = doc("[4 0 R]", &[annot("5 0 R"), stream("/Type /3D /Subtype /STL", b"x")]);
     assert!(matches!(model_3d(&d, 0, 0), Err(AnnotError::Invalid(m)) if m.contains("unknown format (STL)")));

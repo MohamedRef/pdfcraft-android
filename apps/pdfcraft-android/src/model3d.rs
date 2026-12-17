@@ -16,7 +16,7 @@ use pdfcraft_engine::js::Limits;
 use pdfcraft_engine::model3d::{
     Activate3d, Camera3d, Deactivate3d, MAX_3D_NODES, Model3dKind, Node3d, NodeChange3d, Scene3dOutcome, Scene3dSetup, View3d, View3dChoice, run_3d_script,
 };
-use pdfcraft_prc_render::nav::{NamedView, Orbit, Upright, reach};
+use pdfcraft_prc_render::nav::{FrameAxis, NamedView, Orbit, Upright, reach};
 use pdfcraft_prc_render::{
     Bounds, Camera, MAX_ASSEMBLED_TRIANGLES, MAX_ASSEMBLED_VERTICES, Projection, RenderOptions, WorldMesh, assemble, place, render,
 };
@@ -356,6 +356,8 @@ fn script_parts(nodes: &[NodeChange3d]) -> View3d {
         orbit_distance: None,
         fov: None,
         orthographic: false,
+        projection_axis: None,
+        ortho_span: None,
         background: None,
         nodes,
         lighting: None,
@@ -405,6 +407,8 @@ fn scripted_orbit(c: &Camera3d, bounds: &Bounds, reach: f64) -> Option<Orbit> {
         orbit_distance: Some(distance),
         fov: c.fov.map(f64::to_degrees),
         orthographic: c.fov.is_none(),
+        projection_axis: None,
+        ortho_span: c.view_plane_size,
         background: None,
         nodes: Vec::new(),
         lighting: None,
@@ -426,8 +430,18 @@ fn file_orbit(view: &View3d, bounds: &Bounds, reach: f64) -> Option<Orbit> {
         return None;
     }
     let target = [0, 1, 2].map(|i| eye[i] + dir[i] / len * distance);
-    let camera = Camera { eye, target, up, projection: Projection::Perspective { fov_y: view.fov.unwrap_or(30.0) } };
-    orbit.anchor_at(&camera, target).then_some(orbit)?;
+    let axis = match view.projection_axis {
+        Some("Min") => FrameAxis::Shorter,
+        Some("Max") => FrameAxis::Longer,
+        Some("W") => FrameAxis::Width,
+        _ => FrameAxis::Height,
+    };
+    let projection = match view.ortho_span {
+        Some(height) if view.orthographic => Projection::Orthographic { height },
+        _ => Projection::Perspective { fov_y: view.fov.unwrap_or(30.0) },
+    };
+    let camera = Camera { eye, target, up, projection };
+    orbit.anchor_view(&camera, target, axis).then_some(orbit)?;
     // a view the orbit can't frame falls back to the fitted one
     orbit.camera(bounds, reach, 1.0).ok().map(|_| orbit)
 }
