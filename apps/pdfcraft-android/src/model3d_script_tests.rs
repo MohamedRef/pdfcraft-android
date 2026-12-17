@@ -113,9 +113,9 @@ fn picking_a_view_applies_its_look_and_home_restores_the_script_override() {
     let model = open("", &format!("{views} /OnInstantiate {}", hex(script)));
     assert_eq!(model.saved_views(), ["Back"]);
     assert!(model.set_lighting("Night".into()));
-    assert!(model.set_render_mode("Points".into()));
+    assert!(model.set_render_mode("Vertices".into()));
     assert!(!model.show_saved_view(99));
-    assert_eq!(model.look(100, 100).unwrap().render_mode, "Points");
+    assert_eq!(model.look(100, 100).unwrap().render_mode, "Vertices");
     // No part visibility changed. Both the model and the menus still need their new look.
     assert!(!model.show_saved_view(0));
     let saved = model.look(100, 100).unwrap();
