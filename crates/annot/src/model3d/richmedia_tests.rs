@@ -2,7 +2,10 @@
 
 use std::sync::Arc;
 
-use super::super::{Activate3d, Deactivate3d, Model3d, Model3dKind, model_3d, model_3d_activation, model_3d_annotations, model_3d_scene};
+use super::super::{
+    Activate3d, Deactivate3d, Model3d, Model3dKind, model_3d, model_3d_activation, model_3d_annotations, model_3d_scene, model_3d_script,
+    model_3d_views,
+};
 use super::kind_of;
 use crate::{AnnotError, Document};
 
@@ -46,6 +49,11 @@ fn view(name: &str, z: f64) -> String {
 /// `(model.prc)` at 5 with the embedded file at 6, the configuration at 7 and two views at 8, 9.
 /// `settings` goes inside `/RichMediaSettings`.
 fn media9(body: &[u8], settings: &str) -> Document {
+    media9_with(body, settings, &[])
+}
+
+/// [`media9`] with `extra` objects from 10 on.
+fn media9_with(body: &[u8], settings: &str, extra: &[Vec<u8>]) -> Document {
     let annot = format!(
         "<< /Type /Annot /Subtype /RichMedia /Rect [100 200 300 400] \
          /RichMediaContent << /Assets << /Names [(model.prc) 5 0 R] >> /Configurations [7 0 R] /Views [8 0 R 9 0 R] >> \
@@ -60,7 +68,10 @@ fn media9(body: &[u8], settings: &str) -> Document {
             b"<< /Type /RichMediaConfiguration /Subtype /3D /Instances [<< /Type /RichMediaInstance /Subtype /3D /Asset 5 0 R >>] >>".to_vec(),
             view("Front", 10.0).into_bytes(),
             view("Back", -10.0).into_bytes(),
-        ],
+        ]
+        .into_iter()
+        .chain(extra.iter().cloned())
+        .collect::<Vec<_>>(),
     )
 }
 
@@ -165,4 +176,56 @@ fn a_3d_annotation_reads_3da_3di_and_its_view_box() {
     // a box wholly outside is not used
     let a = model_3d_activation(&three_d("/3DB [500 500 600 600]"), 0, 0).unwrap();
     assert_eq!(a.view_box, [100.0, 200.0, 300.0, 400.0]);
+}
+
+/// A rich media model's activation scripts are its 3D script (#1179): each file named by
+/// `/Activation /Scripts`, in order, through its filters; a file that can't be read is left out.
+#[test]
+fn a_rich_media_model_runs_its_activation_scripts_in_order() {
+    let spec = |n: u32, name: &str| format!("<< /Type /Filespec /F ({name}) /EF << /F {n} 0 R >> >>").into_bytes();
+    let d = media9_with(
+        b"PRC",
+        "/Activation << /Scripts [10 0 R 11 0 R 12 0 R] >>",
+        &[
+            spec(13, "a.js"),
+            spec(14, "b.js"),
+            b"<< /Type /Filespec /F (missing.js) >>".to_vec(),
+            stream("/Type /EmbeddedFile", b"runtime.setView(1);"),
+            stream("/Type /EmbeddedFile /Filter /ASCIIHexDecode", b"7363656e652e757064617465282029>"),
+        ],
+    );
+    assert_eq!(model_3d_script(&d, 0, 1), Ok(Some("runtime.setView(1);\nscene.update( )".into())));
+    // Without scripts, none; the views are the content's.
+    let d = media9(b"PRC", "");
+    assert_eq!(model_3d_script(&d, 0, 1), Ok(None));
+    let views = model_3d_views(&d, 0, 1).unwrap();
+    let names: Vec<_> = views.iter().map(|v| v.as_ref().and_then(|v| v.name.clone())).collect();
+    assert_eq!(names, [Some("Front".into()), Some("Back".into())]);
+}
+
+#[test]
+fn rich_media_script_limit_includes_separators_and_decoded_text() {
+    let spec = |i| format!("<< /Type /Filespec /F (script.js) /EF << /F {i} 0 R >> >>").into_bytes();
+    // After the separator there are two bytes left. Neither three ASCII bytes nor
+    // the UTF-8 spelling of two PDFDocEncoding characters fits. The last file does.
+    let first = vec![b'a'; crate::MAX_3D_SCRIPT_BYTES - 3];
+    let d = media9_with(
+        b"PRC",
+        "/Activation << /Scripts [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R] >>",
+        &[
+            spec(15),
+            spec(16),
+            spec(17),
+            spec(18),
+            spec(19),
+            stream("/Type /EmbeddedFile", &first),
+            stream("/Type /EmbeddedFile", b"abc"),
+            stream("/Type /EmbeddedFile", &[0xe9, 0xe9]),
+            stream("/Type /EmbeddedFile", b"ok"),
+            stream("/Type /EmbeddedFile", b""),
+        ],
+    );
+    let script = model_3d_script(&d, 0, 1).unwrap().unwrap();
+    assert_eq!(script.len(), crate::MAX_3D_SCRIPT_BYTES);
+    assert!(script.ends_with("\nok"));
 }

@@ -224,7 +224,9 @@ impl Model3dView {
         let forward = unit(sub(camera.target, camera.eye)).ok_or_else(|| MobileError::Command("the camera has no direction".into()))?;
         let right = unit(cross(forward, camera.up)).ok_or_else(|| MobileError::Command("the camera has no up direction".into()))?;
         let up = cross(right, forward);
+        let artwork = look.lighting == "Artwork" && !self.artwork_lights.is_empty();
         let (light_model, ambient, lights) = match look.lighting() {
+            _ if artwork => ("scheme", [0.0; 3], self.artwork_lights.clone()),
             Lighting::Unlit => ("unlit", [0.0; 3], Vec::new()),
             Lighting::Scheme(scheme) => {
                 let (ambient, lamps) = scheme.lights();
@@ -236,8 +238,12 @@ impl Model3dView {
         let mut light_directions = Vec::with_capacity(lights.len() * 3);
         for (rgb, [x, y, z]) in lights {
             light_colours.extend(rgb.map(|c| c as f32));
-            // a table direction is where the light shines from, in the camera's frame
-            light_directions.extend([0, 1, 2].map(|i| (right[i] * x + up[i] * y + forward[i] * z) as f32));
+            // Scripted artwork lights are fixed in world space. Table presets follow the camera.
+            if artwork {
+                light_directions.extend([x, y, z].map(|v| v as f32));
+            } else {
+                light_directions.extend([0, 1, 2].map(|i| (right[i] * x + up[i] * y + forward[i] * z) as f32));
+            }
         }
         let (faces, face_opacity, lines, lines_shaded, points, box_faces) = plan(&look.mode, look.opacity);
         Ok(Model3dLook {

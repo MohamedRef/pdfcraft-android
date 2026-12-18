@@ -4,6 +4,8 @@
     <string name="model3d_title">Modelo 3D</string>
     <string name="model3d_opening">Abriendo el modelo 3D…</string>
     <string name="model3d_hint">Arrastra para girar · Pellizca para ampliar · Dos dedos para mover · Toca dos veces para la primera vista</string>
+    <string name="model3d_geometry_partial">Faltan partes del modelo. Las medidas y los archivos exportados pueden estar incompletos.</string>
+    <string name="model3d_script_partial">Algunas funciones interactivas de este modelo no están disponibles.</string>
     <string name="model3d_failed">No se pudo mostrar el modelo 3D: %1$s</string>
     <string name="model3d_no_gpu">Este dispositivo no puede dibujar en 3D (falta OpenGL ES 2).</string>
     <string name="model3d_view_home">Primera vista</string>

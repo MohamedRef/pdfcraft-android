@@ -1,6 +1,6 @@
 //! Triangle reconstruction for a `TESS_3D_Compressed` (173) [WD 7.8.9, 7.8.9.2, 7.8.9.7],
-//! whether its normals are recalculated or stored (#1174: stored normals are not used to orient
-//! the walk; the fold rule and the component retry below find the same triangles).
+//! whether its normals are recalculated or stored. This first pass uses the fold rule.
+//! A failed walk can be retried using the normals in [`oriented`].
 //!
 //! The WD names the arrays but not the traversal that wrote them; the rules below are the ones
 //! the arrays fit when every slot, reference and point is consumed exactly. They are inferred
@@ -13,8 +13,8 @@
 //! `edge_status & 3`: bit 1 continues across `[C B]`, bit 0 across `[A C]`; with both,
 //! `[C B]` is taken and `[A C]` pushed. With neither, pushed edges are popped, skipping any
 //! already shared by two triangles; an empty stack starts the next component. A triangle
-//! whose continuation edge is already shared by two triangles, while the other edge is open,
-//! continues across the open one.
+//! with only one feasible continuation takes that edge. If the next apex is a reference,
+//! all three edges of the next triangle must still be available.
 //!
 //! Geometry, in units of `tolerance`:
 //! - seed: `V0 = origin + d`, `V1 = V0 + d`, `V2 = mid(V0, V1) + d`;
@@ -34,10 +34,13 @@
 //! again with the fold inverted at its second triangle, where an apex that is a reference
 //! leaves no other trace of its fold.
 //!
-//! Only the three-statuses-per-triangle `edge_status` form is reconstructed (the first `T`
-//! are read); the one-per-triangle form walks differently.
+//! Both the compact (`T`) and padded (`3T`) edge arrays can hold the same traversal.
+//! Read the first `T` statuses. A component with another traversal must still pass every
+//! edge, reference, slot and point check or the entire tessellation stays compressed.
 
 use std::collections::HashMap;
+
+pub(super) mod oriented;
 
 type V = [f64; 3];
 
@@ -63,8 +66,8 @@ pub(super) struct Rebuilt {
 
 /// Rebuilds the mesh, or says why the arrays do not fit the traversal.
 pub(super) fn rebuild(a: &Arrays<'_>) -> Result<Rebuilt, &'static str> {
-    if a.edge_status.len() != a.triangles.saturating_mul(3) {
-        return Err("the one-status-per-triangle edge form is not reconstructed");
+    if a.edge_status.len() != a.triangles && a.edge_status.len() != a.triangles.saturating_mul(3) {
+        return Err("the edge status count must be T or 3T");
     }
     let mut w = Walk::new(a.triangles, a.limit);
     w.walk(a)?;
@@ -233,7 +236,7 @@ impl Walk {
 
     /// The next triangle and its default fold: the seed, or the apex across the edge to
     /// continue from.
-    fn triangle(&mut self, a: &Arrays<'_>) -> Result<([u32; 3], bool), &'static str> {
+    fn triangle(&mut self, a: &Arrays<'_>, place: fn(V, V, V, V) -> Result<V, &'static str>) -> Result<([u32; 3], bool), &'static str> {
         if let Some((p, q, w)) = self.next.take() {
             if let Some(r) = self.take(a)? {
                 return Ok(([p, q, r], false));
@@ -242,7 +245,7 @@ impl Walk {
             let (lo, hi) = if p < q { (pp, qq) } else { (qq, pp) };
             let fold = matches!(a.points.get(self.pi..self.pi.saturating_add(3)), Some(&[_, dy, 0]) if dy > 0);
             let d = self.point(a)?;
-            let r = self.push(apex(lo, hi, ww, d))?;
+            let r = self.push(place(lo, hi, ww, d)?)?;
             return Ok(([p, q, r], fold));
         }
         let mut v = [0u32; 3];
@@ -282,7 +285,7 @@ impl Walk {
 
     /// Adds one triangle; `flip` inverts its fold.
     fn step(&mut self, a: &Arrays<'_>, status: i32, flip: bool) -> Result<(), &'static str> {
-        let ([ta, tb, tc], fold) = self.triangle(a)?;
+        let ([ta, tb, tc], fold) = self.triangle(a, |lo, hi, w, d| Ok(apex(lo, hi, w, d)))?;
         for (x, y) in [(ta, tb), (tb, tc), (tc, ta)] {
             let n = self.edges.entry(key(x, y)).or_insert(0);
             *n = n.saturating_add(1);
@@ -301,8 +304,17 @@ impl Walk {
             std::mem::swap(&mut left, &mut right);
         }
         let (taken, other) = if status & 2 != 0 { (left, right) } else { (right, left) };
-        if status & 3 != 0 && self.closed(taken) && !self.closed(other) {
-            std::mem::swap(&mut left, &mut right);
+        if status & 3 != 0 {
+            // A referenced apex fixes the two other edges before we even take its slot.
+            // Only swap if the preferred continuation cannot form the next triangle.
+            let apex = if a.is_reference.get(self.slot) == Some(&true) { a.references.get(self.ri).copied() } else { None };
+            let blocked = |edge: (u32, u32, u32)| {
+                let (p, q, _) = edge;
+                self.closed(edge) || apex.is_some_and(|r| p == r || q == r || self.closed((p, r, q)) || self.closed((q, r, p)))
+            };
+            if blocked(taken) && !blocked(other) {
+                std::mem::swap(&mut left, &mut right);
+            }
         }
         match (status & 2 != 0, status & 1 != 0) {
             (true, true) => {

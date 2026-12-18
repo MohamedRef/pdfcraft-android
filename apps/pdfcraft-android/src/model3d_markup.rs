@@ -63,6 +63,7 @@ pub struct Model3dMarkupFrame {
 pub(crate) struct Markups {
     pub(crate) items: Vec<MarkupItem>,
     pub(crate) shown: std::sync::Mutex<Vec<bool>>,
+    initial: Vec<bool>,
     /// Markups left out because their drawing does not read.
     pub(crate) skipped: usize,
 }
@@ -70,13 +71,44 @@ pub(crate) struct Markups {
 impl Markups {
     pub(crate) fn of(prc: &PrcFile) -> Self {
         let (items, skipped) = markup_items(prc);
-        Markups { shown: std::sync::Mutex::new(vec![true; items.len()]), items, skipped }
+        let initial = vec![true; items.len()];
+        Markups { shown: std::sync::Mutex::new(initial.clone()), initial, items, skipped }
+    }
+
+    fn visibility(&self, view: &pdfcraft_engine::model3d::View3d) -> Vec<bool> {
+        if self.items.is_empty() {
+            return Vec::new();
+        }
+        let mut switches = std::collections::HashMap::new();
+        for entry in &view.nodes {
+            let Some(visible) = entry.visible else { continue };
+            let Some(r) = crate::model3d::PrcNodeRef::parse(&entry.name) else { continue };
+            if r.kind == 502 {
+                switches.insert((r.structure, r.uid), visible);
+            }
+        }
+        self.items.iter().map(|item| switches.get(&item.id).copied().unwrap_or(true)).collect()
+    }
+
+    pub(crate) fn set_initial_view(&mut self, view: &pdfcraft_engine::model3d::View3d) {
+        self.initial = self.visibility(view);
+        self.reset();
+    }
+
+    pub(crate) fn reset(&self) {
+        self.shown.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone_from(&self.initial);
+    }
+
+    pub(crate) fn show_view(&self, view: &pdfcraft_engine::model3d::View3d) {
+        let shown = self.visibility(view);
+        *self.shown.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = shown;
     }
 }
 
 /// A markup ready to project: its pieces in world space.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct MarkupItem {
+    id: (craft_prc::UniqueId, u32),
     pub(crate) name: String,
     /// The parts-list node (a product occurrence) it is drawn under.
     pub(crate) node: usize,
@@ -126,7 +158,8 @@ pub(crate) fn markup_items(prc: &PrcFile) -> (Vec<MarkupItem>, usize) {
             *slot = Some(prc.file_structures.get(m.file_structure).and_then(|fs| fs.tessellations().ok()).unwrap_or_default());
         }
         let tess = slot.as_deref().unwrap_or_default();
-        match item_of(m, tess, n) {
+        let Some(fs) = prc.file_structures.get(m.file_structure) else { continue };
+        match item_of(m, fs.id, tess, n) {
             Some(item) => {
                 points = points.saturating_add(item.pieces.iter().map(Piece::points).sum());
                 if points > MAX_MARKUP_POINTS {
@@ -140,7 +173,7 @@ pub(crate) fn markup_items(prc: &PrcFile) -> (Vec<MarkupItem>, usize) {
     (items, skipped)
 }
 
-fn item_of(m: &MarkupPlacement, tess: &[Tessellation], n: usize) -> Option<MarkupItem> {
+fn item_of(m: &MarkupPlacement, structure: craft_prc::UniqueId, tess: &[Tessellation], n: usize) -> Option<MarkupItem> {
     let own = m.colour.map(rgba).unwrap_or([0, 0, 0, 255]);
     let mut pieces = Vec::new();
     for &t in &m.tessellations {
@@ -172,7 +205,7 @@ fn item_of(m: &MarkupPlacement, tess: &[Tessellation], n: usize) -> Option<Marku
         }
     }
     let name = m.name.clone().unwrap_or_else(|| format!("{} {}", kind_name(m.kind), n + 1));
-    Some(MarkupItem { name, node: m.node, pieces })
+    Some(MarkupItem { id: (structure, m.uid), name, node: m.node, pieces })
 }
 
 impl Piece {

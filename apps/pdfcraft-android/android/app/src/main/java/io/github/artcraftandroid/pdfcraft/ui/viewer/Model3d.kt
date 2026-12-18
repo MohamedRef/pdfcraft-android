@@ -12,6 +12,10 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,6 +39,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,6 +55,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -60,6 +68,8 @@ import io.github.artcraftandroid.pdfcraft.core.Model3dView
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
+import io.github.artcraftandroid.pdfcraft.ui.BarIcon
+import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import io.github.artcraftandroid.pdfcraft.ui.OpenDocument
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -74,7 +84,7 @@ import kotlinx.coroutines.launch
  * triangles written.
  */
 private fun exportModel3d(context: Context, model: Model3dView, format: String, uri: android.net.Uri): Long {
-    val tmp = java.io.File(context.cacheDir, "model3d-export.$format")
+    val tmp = java.io.File.createTempFile("model3d-", ".$format", context.cacheDir)
     try {
         val n = model.exportTo(format, tmp.path).toLong()
         val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("no output stream")
@@ -160,7 +170,7 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
             Diag.event(
                 DiagArea.Model3d, "model_3d_opened",
                 "format" to info.format.lowercase(), "bytes" to info.modelBytes.toLong(), "meshes" to info.meshes.toInt(), "triangles" to info.triangles.toLong(),
-                "read_ms" to info.readMs.toInt(), "assemble_ms" to info.assembleMs.toInt(), "file_view" to info.fileView,
+                "geometry_incomplete" to info.geometryIncomplete, "read_ms" to info.readMs.toInt(), "assemble_ms" to info.assembleMs.toInt(), "file_view" to info.fileView,
                 "ms" to (System.nanoTime() - started) / 1_000_000,
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -222,29 +232,33 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
     val exportGlb = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("model/gltf-binary")) { exportTo("glb", it) }
     val exportObj = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("model/obj")) { exportTo("obj", it) }
     val exportStl = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("model/stl")) { exportTo("stl", it) }
+    var lookRevision by remember(model) { mutableIntStateOf(0) }
     val dropped by Model3dCanvasBus.dropped
     val partsChanged: (Model3dView) -> Unit = { m ->
         parts = m.nodes()
         Model3dCanvasBus.reload()
     }
+    val viewChanged: (Model3dView, Boolean) -> Unit = { m, changedParts ->
+        // The view can change light and style even if all the same parts stay visible.
+        lookRevision++
+        if (markups.isNotEmpty()) markups = m.markups()
+        if (changedParts) partsChanged(m) else Model3dCanvasBus.redraw()
+    }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val bg = model?.info()?.background?.takeIf { it.size == 3 }?.let { Color(it[0], it[1], it[2]) } ?: Color.White
         Box(Modifier.fillMaxSize().background(bg)) {
             val m = model
-            if (m != null) Model3dCanvas(m, bg, tools)
+            if (m != null) Model3dCanvas(m, bg, tools) { viewChanged(m, m.showView("home")) }
             if (tools != null) Model3dMeasureLabels(tools) { Model3dCanvasBus.size() }
             if (m != null && markups.any { it.shown }) Model3dMarkupOverlay(m, Model3dCanvasBus.tick.intValue)
             Column(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Pill { Text(stringResource(R.string.model3d_title), color = Color.White) }
-                    Box(Modifier.weight(1f))
+                Model3dHeader(onClose) {
+                    if (m == null) Pill { Text(stringResource(R.string.model3d_title), color = Color.White) }
                     if (m != null && markups.isNotEmpty()) {
                         Pill { TextButton(onClick = { markupsOpen = !markupsOpen; partsOpen = false }) { Text(stringResource(R.string.model3d_pmi), color = Color.White) } }
-                        Box(Modifier.padding(start = 6.dp))
                     }
                     if (m != null && parts.isNotEmpty()) {
                         Pill { TextButton(onClick = { partsOpen = !partsOpen; markupsOpen = false }) { Text(stringResource(R.string.model3d_parts), color = Color.White) } }
-                        Box(Modifier.padding(start = 6.dp))
                     }
                     if (m != null) {
                         Box {
@@ -255,9 +269,7 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
                                 DropdownMenuItem(text = { Text(stringResource(R.string.model3d_export_stl)) }, onClick = { exportMenu = false; exportStl.launch("3d-model.stl") })
                             }
                         }
-                        Box(Modifier.padding(start = 6.dp))
                     }
-                    Pill { TextButton(onClick = onClose) { Text(stringResource(R.string.viewer_close), color = Color.White) } }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (m != null && partsOpen) {
@@ -280,42 +292,85 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
                         m == null -> Pill { Text(stringResource(R.string.model3d_opening), color = Color.White, modifier = Modifier.padding(12.dp)) }
                     }
                 }
-                if (m != null && dropped > 0) {
-                    Pill { Text(stringResource(R.string.model3d_over_budget, "%,d".format(dropped)), color = Color.White, modifier = Modifier.padding(8.dp)) }
-                }
-                exportNote?.let { note ->
-                    Pill { TextButton(onClick = { exportNote = null }) { Text(note, color = Color.White) } }
-                }
-                if (m != null) {
-                    Text(stringResource(R.string.model3d_hint), color = Color(0xFF5F6368), modifier = Modifier.align(Alignment.CenterHorizontally).padding(4.dp))
-                    if (savedViews.isNotEmpty()) {
-                        Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            savedViews.forEachIndexed { i, name ->
-                                Pill {
-                                    TextButton(onClick = {
-                                        Diag.event(DiagArea.Model3d, "model_3d_saved_view", "index" to i)
-                                        if (m.showSavedView(i.toUInt())) partsChanged(m) else Model3dCanvasBus.redraw()
-                                    }) { Text(name, color = Color.White) }
+                Model3dControlPanel {
+                    if (m != null && dropped > 0) {
+                        Pill { Text(stringResource(R.string.model3d_over_budget, "%,d".format(dropped)), color = Color.White, modifier = Modifier.padding(8.dp)) }
+                    }
+                    exportNote?.let { note ->
+                        Pill { TextButton(onClick = { exportNote = null }) { Text(note, color = Color.White) } }
+                    }
+                    if (m != null) {
+                        val info = remember(m) { m.info() }
+                        val note = when {
+                            info.geometryIncomplete -> R.string.model3d_geometry_partial
+                            info.script?.error != null -> R.string.model3d_script_partial
+                            else -> R.string.model3d_hint
+                        }
+                        Text(
+                            stringResource(note),
+                            color = Color.White, fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.Center,
+                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp)
+                                .background(Color(0xCC202124), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                        if (savedViews.isNotEmpty()) {
+                            Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                savedViews.forEachIndexed { i, name ->
+                                    Pill {
+                                        TextButton(onClick = {
+                                            Diag.event(DiagArea.Model3d, "model_3d_saved_view", "index" to i)
+                                            viewChanged(m, m.showSavedView(i.toUInt()))
+                                        }) { Text(name, color = Color.White) }
+                                    }
                                 }
                             }
                         }
-                    }
-                    Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        // a U3D model whose parts move gets a play button (#1183)
-                        if (m.animationSeconds() > 0.0) Model3dPlayButton(m) { Model3dCanvasBus.reload() }
-                        for ((name, label) in listOf(
-                            "home" to R.string.model3d_view_home, "front" to R.string.model3d_view_front, "top" to R.string.model3d_view_top,
-                            "right" to R.string.model3d_view_right, "iso" to R.string.model3d_view_iso,
-                        )) Pill { TextButton(onClick = { if (m.showView(name)) partsChanged(m) else Model3dCanvasBus.redraw() }) { Text(stringResource(label), color = Color.White) } }
-                    }
-                    Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Model3dLookMenus(m, { Pill(it) }) { Model3dCanvasBus.redraw() }
-                    }
-                    if (tools != null) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) {
-                        Model3dToolBar(tools, { Model3dCanvasBus.size() }) { Model3dCanvasBus.redraw() }
+                        Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            // a U3D model whose parts move gets a play button (#1183)
+                            if (m.animationSeconds() > 0.0) Model3dPlayButton(m) { Model3dCanvasBus.reload() }
+                            for ((name, label) in listOf(
+                                "home" to R.string.model3d_view_home, "front" to R.string.model3d_view_front, "top" to R.string.model3d_view_top,
+                                "right" to R.string.model3d_view_right, "iso" to R.string.model3d_view_iso,
+                            )) Pill { TextButton(onClick = { viewChanged(m, m.showView(name)) }) { Text(stringResource(label), color = Color.White) } }
+                        }
+                        Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            key(lookRevision) { Model3dLookMenus(m, { Pill(it) }) { Model3dCanvasBus.redraw() } }
+                        }
+                        if (tools != null) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) {
+                            Model3dToolBar(tools, { Model3dCanvasBus.size() }) { Model3dCanvasBus.redraw() }
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+/** On a short display leave room to turn the model. Start at the tool buttons and
+ * scroll to earlier rows, keeping the header and Close outside this panel. */
+@Composable
+internal fun Model3dControlPanel(content: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.52f)
+                .verticalScroll(rememberScrollState(), reverseScrolling = true),
+            content = content,
+        )
+    }
+}
+
+/** Keep Close outside the scrollable controls, including with larger fonts or translated labels. */
+@Composable
+internal fun Model3dHeader(onClose: () -> Unit, actions: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            actions()
+        }
+        Box(Modifier.background(Color(0xCC202124), RoundedCornerShape(50))) {
+            BarIcon(LucideIcons.X, stringResource(R.string.viewer_close), onClose, tint = Color.White, size = 48.dp)
         }
     }
 }
@@ -402,12 +457,12 @@ private fun Model3dParts(parts: List<Model3dNode>, modifier: Modifier, onShown: 
 }
 
 @Composable
-private fun Model3dCanvas(model: Model3dView, background: Color, tools: Model3dTools?) {
+private fun Model3dCanvas(model: Model3dView, background: Color, tools: Model3dTools?, onHome: () -> Unit) {
     val gl = remember(model) { mutableStateOf<GLSurfaceView?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     AndroidView(
         modifier = Modifier.fillMaxSize().pointerInput(model, tools) {
-            orbitGestures(model, Model3dCanvasBus::reload, onTap = { at ->
+            orbitGestures(model, onHome, onTap = { at ->
                 // a tap measures while the Measure tool is on (#1165)
                 if (tools?.tool == Model3dTool.Measure) {
                     scope.launch { tools.measureTap(at.x, at.y, size.width, size.height); Model3dCanvasBus.redraw() }
@@ -429,7 +484,7 @@ private fun Model3dCanvas(model: Model3dView, background: Color, tools: Model3dT
 }
 
 /** One finger turns, two or more pan by their centre and zoom by their spread, a double tap goes home. */
-internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGestures(model: Model3dView, reload: () -> Unit, onTap: (Offset) -> Boolean = { false }, redraw: () -> Unit) {
+internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGestures(model: Model3dView, onHome: () -> Unit, onTap: (Offset) -> Boolean = { false }, redraw: () -> Unit) {
     var lastTapUp = 0L
     awaitEachGesture {
         val first = awaitFirstDown(requireUnconsumed = false)
@@ -479,7 +534,7 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.orbitGe
         } else if (!moved) {
             val now = System.currentTimeMillis()
             if (now - lastTapUp < viewConfiguration.doubleTapTimeoutMillis && downAt > 0) {
-                if (model.showView("home")) reload() else redraw()
+                onHome()
                 lastTapUp = 0L
             } else lastTapUp = now
         }

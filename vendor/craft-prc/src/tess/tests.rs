@@ -575,9 +575,8 @@ fn a_compressed_mesh_is_read_to_its_end() {
             let t = ctx.file_structure_tessellation().unwrap();
             assert_eq!(ctx.r.position(), w.len(), "full={full} v={v}");
             assert!(matches!(t[1], Tessellation::Mesh(_)), "full={full} v={v}: {t:?}");
-            // The one-status-per-triangle form is not rebuilt, nor the `full` arrays (four
-            // slots for a lone seed); the 3T seed is.
-            if full || !three_t {
+            // Both edge encodings rebuild the seed. The full variant has an extra slot.
+            if full {
                 assert!(matches!(t[0], Tessellation::Compressed { triangles: 1, .. }), "full={full} v={v}: {t:?}");
             } else {
                 let m = mesh(&t[0]);

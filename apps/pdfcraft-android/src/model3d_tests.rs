@@ -129,6 +129,28 @@ fn the_file_view_places_the_camera_where_its_author_put_it() {
 }
 
 #[test]
+fn the_saved_projection_uses_its_bound_side_after_resizing() {
+    let open = |projection: &str| {
+        let view = format!("/3DV << /Type /3DView /MS /M /C2W [1 0 0 0 1 0 0 0 -1 0 0 5] /CO 5 /P << {projection} >> >>");
+        let s = MobileSession::new();
+        let doc = s.open(pdf("PRC", &view), None).unwrap().id;
+        s.open_model_3d(doc, 0, 1).unwrap()
+    };
+    let model = open("/Subtype /P /FOV 48 /PS /Min");
+    let wide = model.camera(600, 300).unwrap();
+    let tall = model.camera(300, 600).unwrap();
+    assert!((wide.fov_y - 48.0).abs() < 0.001);
+    assert!(((tall.fov_y.to_radians() / 2.0).tan() - 2.0 * (wide.fov_y.to_radians() / 2.0).tan()).abs() < 0.001);
+    assert!(close(&wide.eye, &tall.eye));
+    let ortho = open("/Subtype /O /OS 0.25 /OB /Max");
+    assert!((ortho.camera(600, 300).unwrap().ortho_height - 2.0).abs() < 0.001);
+    assert!((ortho.camera(300, 600).unwrap().ortho_height - 4.0).abs() < 0.001);
+    let invalid = open("/Subtype /O /OS 0 /OB /Min");
+    let span = invalid.camera(300, 600).unwrap().ortho_height;
+    assert!(span.is_finite() && span > 0.0);
+}
+
+#[test]
 fn a_view_named_from_the_streams_list_is_found() {
     let s = MobileSession::new();
     let doc = s.open(pdf("PRC", "/3DV /F"), None).unwrap().id;
@@ -161,6 +183,8 @@ pub(super) fn building() -> Vec<PartNode> {
     let node = |name: &str, uid, parent, depth, placements: &[usize]| PartNode {
         name: Some(name.into()),
         uid,
+        structure: None,
+        occurrence_uid: None,
         parent,
         depth,
         placements: placements.to_vec(),
@@ -183,6 +207,8 @@ fn view_hiding(names: &[&str]) -> View3d {
         orbit_distance: None,
         fov: None,
         orthographic: false,
+        projection_axis: None,
+        ortho_span: None,
         background: None,
         nodes: names.iter().map(|n| pdfcraft_engine::model3d::Node3d { name: (*n).into(), visible: Some(false), opacity: None }).collect(),
         lighting: None,
@@ -339,4 +365,77 @@ fn markup_frames_follow_the_viewer_camera() {
         let theirs = view.project(p.iter().map(|x| *x as f32).collect(), 300, 200).unwrap();
         assert!(close(&[ours[0] as f32, ours[1] as f32], &theirs), "{ours:?} {theirs:?}");
     }
+}
+
+#[test]
+fn a_binary_view_reference_selects_the_item_in_its_own_file_structure() {
+    let mut tree = building();
+    tree[2].structure = Some(craft_prc::UniqueId([1, 2, 3, 4]));
+    tree[3].structure = Some(craft_prc::UniqueId([2, 2, 3, 4]));
+    tree[3].uid = tree[2].uid;
+    // PRC integers [1, 2, 3, 4], 232 (B-rep), 137. A third file structure is absent.
+    let view = view_hiding(&["Oak.80a0481a08f43120", "Oak.81A0481A08F43120"]);
+    let mut parts = Parts::new(&tree);
+    parts.apply(&tree, &NodeIds::fit(&tree, &[&view]), &view);
+    assert_eq!(parts.per_placement(&tree, 4).0, [false, true, true, true]);
+}
+
+#[test]
+fn markup_ids_do_not_switch_parts_and_invalid_suffixes_are_not_references() {
+    let tree = building();
+    let view = view_hiding(&["Oak.80a0481a08fb405890"]);
+    let mut parts = Parts::new(&tree);
+    parts.apply(&tree, &NodeIds::fit(&tree, &[&view]), &view);
+    assert_eq!(parts, Parts::new(&tree));
+    for bad in ["Oak.80a0481a08f4", "Oak.8", "Oak.0あ0", "Oak.ffzz", "Oak.00000000"] {
+        assert_eq!(PrcNodeRef::parse(bad), None);
+    }
+    let ids = NodeIds { tail: 0, step: 1, offset: 0 };
+    assert_eq!(ids.uid_of(&format!("Oak.日{}", "1".repeat(29))), None);
+}
+
+#[test]
+fn isolating_an_occurrence_opens_only_its_path_through_hidden_parents() {
+    let mut tree = building();
+    for (node, id) in tree.iter_mut().zip([1, 2, 3, 4, 5, 6, 7]) {
+        node.structure = Some(craft_prc::UniqueId([1, 2, 3, 4]));
+        node.occurrence_uid = Some(id);
+        node.uid = None;
+    }
+    let mut view = view_hiding(&["Site.80a0481a089b405010", "Oak.80a0481a089b405030"]);
+    view.nodes[1].visible = Some(true);
+    let mut parts = Parts::new(&tree);
+    parts.apply(&tree, &NodeIds::default(), &view);
+    assert_eq!(parts.per_placement(&tree, 4).0, [true, false, false, false]);
+    parts.shown[1] = false;
+    assert_eq!(parts.per_placement(&tree, 4).0, [false; 4]);
+}
+
+#[test]
+fn a_repeated_items_path_selects_its_immediate_occurrence() {
+    let mut tree = building();
+    for i in [1, 2, 3, 4] {
+        tree[i].structure = Some(craft_prc::UniqueId([1, 2, 3, 4]));
+    }
+    tree[1].occurrence_uid = Some(1);
+    tree[4].occurrence_uid = Some(2);
+    tree[3].parent = Some(4);
+    tree[4].placements = vec![1, 2];
+    tree[1].placements = vec![0, 3];
+    tree[3].uid = tree[2].uid;
+    let view = view_hiding(&["Oak.80a0481a08f4312080a0481a089b405020"]);
+    let mut parts = Parts::new(&tree);
+    parts.apply(&tree, &NodeIds::default(), &view);
+    assert_eq!(parts.per_placement(&tree, 4).0, [true, false, true, true]);
+}
+
+#[test]
+fn hiding_a_virtual_folder_leaves_its_namesake_assembly_visible() {
+    let mut tree = building();
+    tree[0].structure = Some(craft_prc::UniqueId([1, 2, 3, 4]));
+    tree[0].occurrence_uid = Some(1);
+    let view = view_hiding(&["Site.PRODUCT VIEWS.80a0481a089b405010", "Site.3D PMI.80a0481a089b405010"]);
+    let mut parts = Parts::new(&tree);
+    parts.apply(&tree, &NodeIds::default(), &view);
+    assert_eq!(parts, Parts::new(&tree));
 }

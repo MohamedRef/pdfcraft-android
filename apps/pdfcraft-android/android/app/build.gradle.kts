@@ -391,6 +391,7 @@ androidComponents {
                 File(assetsDir, "icons/LICENSE-lucide.txt") to "licences/LICENSE-lucide.txt",
                 File(assetsDir, "fonts/OFL-DancingScript.txt") to "licences/OFL-DancingScript.txt",
                 File(cargoWorkspaceDir, "vendor/hayro-interpret/assets/LICENSE_FOXIT") to "licences/LICENSE-foxit.txt",
+                File(cargoWorkspaceDir, "crates/prc-brep/LICENSE-Caly.Rendering.Scene3D") to "licences/LICENSE-Caly.Rendering.Scene3D.txt",
             )
             files.from(map.keys)
             targets.set(map.mapKeys { (k, _) -> k.name })

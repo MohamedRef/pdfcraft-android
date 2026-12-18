@@ -3900,6 +3900,7 @@ version = "0.23.0"
 dependencies = [
  "boa_engine",
  "chrono",
+ "roxmltree",
 ]
 
 [[package]]

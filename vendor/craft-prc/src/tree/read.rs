@@ -371,7 +371,7 @@ impl Ctx<'_, '_> {
     fn product_occurrence(&mut self) -> Result<Product, PrcError> {
         self.expect_type(PRODUCT_OCCURRENCE)?;
         let (hidden, graphics) = self.base_with_graphics()?;
-        let mut p = Product { hidden, graphics, name: self.name.clone(), part: self.r.unsigned_integer()?, ..Product::default() };
+        let mut p = Product { uid: self.uid, hidden, graphics, name: self.name.clone(), part: self.r.unsigned_integer()?, ..Product::default() };
         p.prototype = self.r.unsigned_integer()?;
         if p.prototype != 0 {
             p.prototype_fs = self.file_identifier()?;
