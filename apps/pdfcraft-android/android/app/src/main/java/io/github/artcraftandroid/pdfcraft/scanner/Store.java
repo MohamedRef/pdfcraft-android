@@ -467,6 +467,11 @@ final class Store extends SQLiteOpenHelper {
     usedDocId(id);
     getWritableDatabase().delete("docs", "id=?", new String[] {"" + id});
     for(String file:originals) new File(photos,file).delete();
-    for (Page p : all) new File(photos, p.file).delete();
+    // the pages' ids can be given to a new scan's pages (SQLite reuses the highest): their
+    // Undo steps go with them, or a new page would undo to a deleted page's crop and marks
+    for (Page p : all) {
+      PageHistory.forget(p.id);
+      new File(photos, p.file).delete();
+    }
   }
 }

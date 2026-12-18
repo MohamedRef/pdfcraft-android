@@ -72,7 +72,7 @@ class BackupFolder(private val resolver: ContentResolver, private val tree: Uri)
     /** Folder [name] in the tree; the empty name is the picked folder itself (#1069). */
     private fun dir(name: String, create: Boolean): String? {
         if (name.isEmpty()) return rootId
-        children(rootId).firstOrNull { it.second == name }?.let { return it.first }
+        named(children(rootId), name)?.let { return it.first }
         if (!create) return null
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
         val made = DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, name) ?: return null
@@ -100,11 +100,21 @@ class BackupFolder(private val resolver: ContentResolver, private val tree: Uri)
      */
     fun put(folder: String, name: String, mime: String, file: File) {
         val dirId = dir(folder, create = true) ?: error("cannot create the folder")
-        val existing = children(dirId).firstOrNull { it.second == name }
+        val existing = named(children(dirId), name)
         if (existing == null) { write(folder, name, mime, file); return }
         val target = DocumentsContract.buildDocumentUriUsingTree(tree, existing.first)
         resolver.openOutputStream(target, "wt")?.use { out -> file.inputStream().use { it.copyTo(out) } } ?: error("cannot write $name")
+        // a scan renamed only in case ("Receipt" to "receipt"): the same file takes the new name
+        if (existing.second != name) runCatching { DocumentsContract.renameDocument(resolver, target, name) }
     }
+
+    /**
+     * The entry called [name]; on storage that ignores case (a phone's own storage), the one whose
+     * name differs only in case when none matches exactly, so a name the sync plan counts as the
+     * same file (it compares in lower case) is never made a second time as "name (1)".
+     */
+    private fun named(entries: List<Triple<String, String, Long>>, name: String): Triple<String, String, Long>? =
+        entries.firstOrNull { it.second == name } ?: entries.filter { it.second.equals(name, ignoreCase = true) }.singleOrNull()
 
     /** The files in [folder] (name to size). */
     fun list(folder: String): Map<String, Long> {

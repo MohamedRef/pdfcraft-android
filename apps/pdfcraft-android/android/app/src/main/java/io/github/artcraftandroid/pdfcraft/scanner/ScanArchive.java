@@ -16,13 +16,19 @@ public final class ScanArchive {
   public static final String LINK_KEY = "PdfCraftScan";
   /** A link value naming a draft, as a regular expression: the current prefix or the old one. */
   public static final String LINK_PATTERN =
-      "(?:" + StoredNames.LINK_PREFIX + "|" + StoredNames.OLD_LINK_PREFIX + ")[0-9]{1,18}";
+      "(?:" + StoredNames.LINK_PREFIX + "[0-9]{1,18}(?:-" + StoredNames.TAG_PATTERN + ")?|"
+          + StoredNames.OLD_LINK_PREFIX + "[0-9]{1,18})";
 
-  /** The link value written into a PDF made from draft [id]. */
-  public static String link(long id) { return StoredNames.LINK_PREFIX + id; }
+  /** The link value written into a PDF made from draft [id] on this install. */
+  public static String link(Context context, long id) { return StoredNames.link(context, id); }
 
-  /** The draft a PDF's link value names, or 0 when it names none. */
+  /** The draft id a PDF's link value names, or 0 when it names none; it may be another install's. */
   public static long linkedDraft(String value) { return StoredNames.linkedDraft(value); }
+
+  /** The draft of this install a PDF's link value names, or 0. Call off the UI thread. */
+  public static long ownDraft(Context context, String value) {
+    return StoredNames.ownDraft(context.getApplicationContext(), value);
+  }
 
   /** Whether draft [id] still exists with pages. Call off the UI thread. */
   public static boolean exists(Context context, long id) {

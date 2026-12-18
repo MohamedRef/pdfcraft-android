@@ -112,4 +112,45 @@ class ScanShelfTest {
         val data = ScanShelfData().withPlace(1) { it.copy(folder = "work") }.forgetFolder("work")
         assertEquals(null, data.folderOf(1))
     }
+
+    @Test fun theSameFolderPickedAgainKeepsOurCopiesAndWritesThemOverThemselves() {
+        val synced = ScanShelfData(syncRoot = "content://tree/a")
+            .withPlace(1) { it.copy(syncedFolder = "", syncedName = "A.pdf", syncedAt = 10) }
+        // sync turned off and on with the same folder: "A.pdf" is still ours, so no "A (1).pdf"
+        val again = synced.forFolder("content://tree/a", previous = null)
+        val p = ScanSync.plan(listOf(ScanDraft(1, "A", 10, 1)), again, { names[it] }) { setOf("a.pdf") }
+        assertEquals(listOf(ScanCopy(1, "", "A.pdf", 10)), p.copies)
+        assertTrue(p.removals.isEmpty())
+    }
+
+    @Test fun anotherFolderHoldsNoneOfOurCopies() {
+        val synced = ScanShelfData(syncRoot = "content://tree/a")
+            .withPlace(1) { it.copy(syncedFolder = "", syncedName = "A.pdf", syncedAt = 10) }
+        val moved = synced.forFolder("content://tree/b", previous = "content://tree/a")
+        assertEquals("content://tree/b", moved.syncRoot)
+        // the person's own "A.pdf" in the new folder is never written over
+        val p = ScanSync.plan(listOf(ScanDraft(1, "A", 10, 1)), moved, { names[it] }) { setOf("a.pdf") }
+        assertEquals(listOf(ScanCopy(1, "", "A (1).pdf", 10)), p.copies)
+    }
+
+    @Test fun aShelfFromBeforeTheFolderWasKeptFollowsTheFolderInUse() {
+        val old = ScanShelfData().withPlace(1) { it.copy(syncedFolder = "", syncedName = "A.pdf", syncedAt = 10) }
+        assertEquals("A.pdf", old.forFolder("content://tree/a", previous = "content://tree/a").place(1).syncedName)
+        assertEquals(null, old.forFolder("content://tree/a", previous = null).place(1).syncedName)
+    }
+
+    @Test fun aCopyWrittenIntoTheOldFolderIsNotRecordedOnceAnotherIsPicked() {
+        val copy = ScanCopy(1, "", "A.pdf", 10)
+        val picked = ScanShelfData(syncRoot = "content://tree/b")
+        assertEquals(picked, picked.recorded("content://tree/a", copy))
+        val kept = picked.recorded("content://tree/b", copy)
+        assertEquals("A.pdf", kept.place(1).syncedName)
+        assertEquals("content://tree/b", ScanShelfData().recorded("content://tree/b", copy).syncRoot)
+    }
+
+    @Test fun jsonRoundTripKeepsTheSyncFolder() {
+        val data = ScanShelfData(syncRoot = "content://tree/a")
+        assertEquals(data, ScanShelfData.fromJson(data.toJson()))
+        assertEquals(null, ScanShelfData.fromJson(ScanShelfData().toJson()).syncRoot)
+    }
 }

@@ -119,7 +119,13 @@ internal class ViewerScanEdit(private val vm: AppViewModel) {
     fun edit(doc: OpenDocument, page: Int) {
         vm.viewModelScope.launch {
             val app = vm.getApplication<android.app.Application>()
-            val draft = ScanArchive.linkedDraft(doc.scanLink)
+            // a PDF saved on another phone or tablet, or before this app's data was cleared, names a
+            // draft id that is another scan here (or none): only its picture is edited then
+            val named = ScanArchive.linkedDraft(doc.scanLink)
+            val draft = if (named > 0) withContext(Dispatchers.IO) { runCatching { ScanArchive.ownDraft(app, doc.scanLink) }.getOrDefault(0L) } else 0L
+            if (named > 0 && draft == 0L) {
+                Diag.event(DiagArea.Scan, "viewer_edit_draft_skipped", "why" to "other_install", "index" to page + 1, "pages" to doc.pageCount)
+            }
             val draftPages = if (draft > 0) withContext(Dispatchers.IO) { runCatching { ScanArchive.pageCount(app, draft) }.getOrDefault(0) } else 0
             shown = null
             // The draft's pages go back over all of the PDF's, page for page. A PDF whose pages
