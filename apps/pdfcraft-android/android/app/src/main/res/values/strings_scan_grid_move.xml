@@ -5,4 +5,6 @@
     <string name="scan_grid_page_moved">Page moved to %1$d</string>
     <string name="scan_lab_grid_remake">Document grid: make old page images again when it opens</string>
     <string name="scan_lab_grid_look_draft">Document grid: show each page with its look at once, from a small copy</string>
+    <string name="scan_lab_import_screen_all">Every import shows its pages as they are read, with Cancel</string>
+    <string name="scan_lab_import_read_once">Imported photos: read each photo once for its edges and upright check</string>
 </resources>

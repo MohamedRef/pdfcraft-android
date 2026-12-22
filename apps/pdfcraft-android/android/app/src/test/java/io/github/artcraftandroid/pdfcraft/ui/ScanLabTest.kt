@@ -289,4 +289,16 @@ class ScanLabTest {
         assertEquals(off, ScanLab.decode(off.encode()))
         assertFalse(off.json().getBoolean("grid_look_draft"))
     }
+
+    @Test
+    fun theImportScreenAndOneReadAreOnUnlessSwitchedOff() {
+        // #1207: on by default; text saved before the options existed reads as on
+        assertTrue(ScanLab().importScreenAll)
+        assertTrue(ScanLab().importReadOnce)
+        assertTrue(ScanLab.decode("keep=1;grid_look_draft=0").importScreenAll)
+        val off = ScanLab(importScreenAll = false, importReadOnce = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("import_screen_all"))
+        assertFalse(off.json().getBoolean("import_read_once"))
+    }
 }

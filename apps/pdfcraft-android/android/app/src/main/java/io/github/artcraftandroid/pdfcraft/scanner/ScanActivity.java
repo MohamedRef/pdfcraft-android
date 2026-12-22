@@ -719,9 +719,14 @@ public final class ScanActivity extends Activity {
 
   /** Decide orientation once for each new page after its stored crop. Keep its orientation when evidence is weak. */
   private int classifyUpright(File file, String crop) {
+    return classifyUpright(file, crop, null);
+  }
+
+  /** [photo]: the photo already read at 1120 px (#1207), left for the caller to recycle; null reads it here. */
+  private int classifyUpright(File file, String crop, Bitmap photo) {
     Bitmap source = null, page = null;
     try {
-      source = Images.readPage(file, 1120); // PageJpeg applies imported EXIF orientation here.
+      source = photo != null ? photo : Images.readPage(file, ImportReads.UPRIGHT_SIDE); // PageJpeg applies imported EXIF orientation here.
       page = source;
       if (crop != null && !crop.isEmpty() && !CaptureScenes.preserveSource(crop))
         page = ClassicRectifier.render(source, Images.corners(crop), 1120);
@@ -732,7 +737,7 @@ public final class ScanActivity extends Activity {
       return 0;
     } finally {
       if (page != null && page != source) page.recycle();
-      if (source != null) source.recycle();
+      if (source != null && source != photo) source.recycle();
     }
   }
 
@@ -751,10 +756,11 @@ public final class ScanActivity extends Activity {
   private void importImages(List<Uri> uris, long dest, boolean openDocument, Intent capture,
                            Bitmap capturePreview) {
     if (busy) return;
-    boolean quick = ScanFlowFacts.quickPhotos(getIntent().getAction(),
-        capture == null && dest == 0 && replacePage == 0, getIntent().getBooleanExtra(EXTRA_INSERT, false),
-        BookScanFacts.options(this).getQuickPhotoScan());
-    final PhotoImport stage = quick ? new PhotoImport(this, uris.size()) : null;
+    boolean quick = ScanFlowFacts.quickImport(getIntent().getAction(),
+        capture == null && replacePage == 0, dest != 0, getIntent().getBooleanExtra(EXTRA_INSERT, false),
+        BookScanFacts.options(this).getQuickPhotoScan(), ScanFlowFacts.importScreenEverywhere(this));
+    final PhotoImport stage = quick ? new PhotoImport(this, uris.size(), dest) : null;
+    if (stage != null) ScanFlowFacts.importScreen(dest != 0 ? "add" : String.valueOf(getIntent().getAction()), uris.size());
     importing = stage;
     final int preferred = ScanPreferences.enhanceMode(this);
     final SceneOutput scene = new SceneOutput(capture);
@@ -770,6 +776,7 @@ public final class ScanActivity extends Activity {
     final boolean pdfAsIs = (scene.mode == CaptureScenes.SINGLE || scene.mode == CaptureScenes.BATCH)
         && PdfImportFacts.asIs(this);
     final HashSet<String> asIsPages = new HashSet<>();
+    final boolean readOnce = ImportReads.enabled(this);
     job(
         ScanActivity.this.getString(R.string.scan_caption_adding_pages),
         capturePreview,
@@ -796,14 +803,18 @@ public final class ScanActivity extends Activity {
             }
             if (pdfFiles > 0)
               PdfImportFacts.logged(pdfPages, pdfFiles, !asIsPages.isEmpty(), android.os.SystemClock.uptimeMillis() - pdfStarted);
-            scene.prepare(store, inputs, preferred, stage, asIsPages);
+            boolean autoUpright = (scene.mode == CaptureScenes.SINGLE || scene.mode == CaptureScenes.BATCH)
+                && ScanRust.autoUprightEnabled(this);
+            // #1207: one read of each photo for both its edges and its upright check
+            scene.prepare(store, inputs, preferred, stage, asIsPages,
+                autoUpright && readOnce ? (file, crop, photo) -> classifyUpright(file, crop, photo) : null);
             if (files.isEmpty()) throw new IOException(ScanActivity.this.getString(R.string.scan_caption_there_are_no_pages_in_this_selection));
             for (Store.Page p : store.pages(dest)) if (p.id == replace) old = p;
             int[] uprightTurns = new int[files.size()];
-            boolean autoUpright = (scene.mode == CaptureScenes.SINGLE || scene.mode == CaptureScenes.BATCH)
-                && ScanRust.autoUprightEnabled(this);
             for (int i = 0; i < files.size(); i++) {
+              int found = i < scene.turns.size() ? scene.turns.get(i) : -1;
               if (old != null && i == 0) uprightTurns[i] = old.turns;
+              else if (found >= 0) uprightTurns[i] = found;
               else if (autoUpright && !asIsPages.contains(files.get(i))) {
                 if (stage != null) stage.step(R.string.scan_photo_align, i, files.size());
                 uprightTurns[i] = classifyUpright(new File(store.photos, files.get(i)), scene.crops.get(i));

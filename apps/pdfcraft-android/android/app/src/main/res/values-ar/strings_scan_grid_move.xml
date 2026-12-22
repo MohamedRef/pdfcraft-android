@@ -5,4 +5,6 @@
     <string name="scan_grid_page_moved">تم نقل الصفحة إلى %1$d</string>
     <string name="scan_lab_grid_remake">شبكة المستند: أعِد صنع صور الصفحات القديمة عند فتحها</string>
     <string name="scan_lab_grid_look_draft">شبكة المستند: اعرض كل صفحة بمظهرها فورًا من نسخة صغيرة</string>
+    <string name="scan_lab_import_screen_all">كل استيراد يعرض صفحاته أثناء قراءتها، مع إلغاء</string>
+    <string name="scan_lab_import_read_once">الصور المستوردة: اقرأ كل صورة مرة واحدة للحواف والاتجاه</string>
 </resources>
