@@ -9,4 +9,8 @@
     <string name="scan_photo_saving">Saving scan…</string>
     <string name="scan_preview_failed">Preview unavailable</string>
     <string name="scan_photo_position">%1$d/%2$d</string>
+    <!-- A PDF imported into the scanner (#1206) -->
+    <string name="scan_lab_pdf_pages_as_is">Imported PDFs: keep each page as it is (no crop, no turn, Original look)</string>
+    <string name="scan_photo_pdf_page">Reading PDF page · %1$d/%2$d</string>
+    <string name="scan_pdf_locked">This PDF is locked with a password. Open it in PdfCraft, unlock it, then import it again.</string>
 </resources>

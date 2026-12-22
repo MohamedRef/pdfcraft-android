@@ -106,6 +106,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     // a picture shared from another app: Enhance's tick opens the document (#1042)
     Sw(R.string.scan_lab_quick_photo_scan, o.quickPhotoScan) { lab.update(o.copy(quickPhotoScan = it)) }
     Sw(R.string.scan_lab_shared_to_document, o.sharedToDocument) { lab.update(o.copy(sharedToDocument = it)) }
+    // a PDF imported into the scanner keeps its pages as they are (#1206)
+    Sw(R.string.scan_lab_pdf_pages_as_is, o.pdfPagesAsIs) { lab.update(o.copy(pdfPagesAsIs = it)) }
     // a page's own title (#1043)
     Sw(R.string.scan_lab_page_title, o.pageTitle) { lab.update(o.copy(pageTitle = it)) }
     // the page editor's tools in tabs (#1043)

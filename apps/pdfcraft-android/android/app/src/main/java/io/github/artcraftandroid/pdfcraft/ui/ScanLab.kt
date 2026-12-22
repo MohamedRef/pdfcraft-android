@@ -74,6 +74,8 @@ internal data class ScanLab(
     val fingerPrintGuard: Boolean = true,
     /** The document grid makes again, in order, every page whose tile is not its latest result each time it opens (#1123). Off: only tiles on screen, as they are drawn. */
     val gridRemake: Boolean = true,
+    /** Pages of a PDF imported into the scanner come in as they are: no crop, no turn, Original look (#1206). Off: each page goes through the photo path (edges, upright, default look), as before. */
+    val pdfPagesAsIs: Boolean = true,
     /** In Book, tapping Auto after rotation finds the split in the displayed orientation. */
     val bookTurnAuto: Boolean = true,
     /** Select the closest matching book handle and allow it to slide along the photo edge. */
@@ -106,6 +108,7 @@ internal data class ScanLab(
         "shadows_speckles" to shadowsSpeckles,
         "finger_print_guard" to fingerPrintGuard,
         "grid_remake" to gridRemake,
+        "pdf_pages_as_is" to pdfPagesAsIs,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -136,6 +139,7 @@ internal data class ScanLab(
         "shadows_speckles" to shadowsSpeckles,
         "finger_print_guard" to fingerPrintGuard,
         "grid_remake" to gridRemake,
+        "pdf_pages_as_is" to pdfPagesAsIs,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -186,6 +190,7 @@ internal data class ScanLab(
                 shadowsSpeckles = on("shadows_speckles", default.shadowsSpeckles),
                 fingerPrintGuard = on("finger_print_guard", default.fingerPrintGuard),
                 gridRemake = on("grid_remake", default.gridRemake),
+                pdfPagesAsIs = on("pdf_pages_as_is", default.pdfPagesAsIs),
             )
         }
     }
