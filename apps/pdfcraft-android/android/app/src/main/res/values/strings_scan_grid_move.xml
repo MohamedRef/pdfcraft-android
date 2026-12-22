@@ -9,5 +9,5 @@
     <string name="scan_lab_import_read_once">Imported photos: read each photo once for its edges and upright check</string>
     <string name="scan_lab_import_grid_first">Several imported pages: open the grid at once and find their edges after</string>
     <string name="scan_finding_page_edges">Finding this page\'s edges…</string>
-    <string name="scan_lab_camera_frames_off_ui">Camera: read the live outline\'s frames off the screen thread</string>
+    <string name="scan_lab_camera_frames_off_ui">Camera: read preview frames (outline, Book, live filter) off the screen thread</string>
 </resources>

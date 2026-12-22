@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The scanner camera's live capture (#1212) -->
+<resources>
+    <string name="scan_lab_camera_steady_shot">الكاميرا: انتظر ضبط التركيز قبل الالتقاط وثبّت العدسة</string>
+    <string name="scan_lab_camera_focus_release">الكاميرا: التركيز باللمس يعود تلقائيًا بعد 5 ثوانٍ</string>
+    <string name="scan_lab_camera_sharp_preview">الكاميرا: معاينة أوضح (حتى 1080p)</string>
+    <string name="scan_lab_camera_outline_on_view">الكاميرا: ارسم حدود الصفحة حيث تظهر الصفحة في المعاينة</string>
+</resources>

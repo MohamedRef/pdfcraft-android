@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The scanner camera's live capture (#1212) -->
+<resources>
+    <string name="scan_lab_camera_steady_shot">Cámara: esperar el enfoque antes de la foto y estabilizar la lente</string>
+    <string name="scan_lab_camera_focus_release">Cámara: el enfoque tocado vuelve a automático tras 5 segundos</string>
+    <string name="scan_lab_camera_sharp_preview">Cámara: visor más nítido (hasta 1080p)</string>
+    <string name="scan_lab_camera_outline_on_view">Cámara: dibujar el contorno de la página donde la vista previa la muestra</string>
+</resources>

@@ -319,4 +319,20 @@ class ScanLabTest {
         assertEquals(off, ScanLab.decode(off.encode()))
         assertFalse(off.json().getBoolean("camera_frames_off_ui"))
     }
+
+    @Test
+    fun theCamerasLiveCaptureFixesAreOnUnlessSwitchedOff() {
+        val on = ScanLab()
+        assertTrue(on.cameraSteadyShot && on.cameraFocusRelease && on.cameraSharpPreview && on.cameraOutlineOnView)
+        assertEquals(on, ScanLab.decode("keep=1;camera_frames_off_ui=1"))
+        for (off in listOf(
+            ScanLab(cameraSteadyShot = false) to "camera_steady_shot",
+            ScanLab(cameraFocusRelease = false) to "camera_focus_release",
+            ScanLab(cameraSharpPreview = false) to "camera_sharp_preview",
+            ScanLab(cameraOutlineOnView = false) to "camera_outline_on_view",
+        )) {
+            assertEquals(off.first, ScanLab.decode(off.first.encode()))
+            assertFalse(off.first.json().getBoolean(off.second))
+        }
+    }
 }

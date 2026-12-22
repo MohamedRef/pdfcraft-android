@@ -111,6 +111,25 @@ public final class CameraActivity extends Activity {
     private boolean pinching;
     private boolean highQuality=true, idCard, extractText, autoCapture, volumeShutter;
     private final DocumentShutter autoShutter = new DocumentShutter();
+    // #1212 live capture: Scanner testing switches, read on resume
+    private boolean steadyShot, focusRelease, sharpPreview, outlineOnView, previewLogged;
+    // the camera's latest focus and exposure states, written on [io] by the repeating request's results
+    private volatile int lastAf=-1, lastAe=-1;
+    private volatile long lastResultFrame=-1, triggerFrame=-1;
+    private volatile boolean triggerPending;
+    private ShotReadiness readiness;
+    private long readinessStart, readinessGeneration;
+    private boolean focusTriggered;
+    private volatile float[] viewMatrix;
+    private boolean bookFramePending;
+    private final Runnable shotLoop=this::checkShot;
+    private final Runnable releaseFocus=this::releaseTappedFocus;
+    private final CameraCaptureSession.CaptureCallback stateWatch=new CameraCaptureSession.CaptureCallback(){
+        @Override public void onCaptureCompleted(CameraCaptureSession s,CaptureRequest request,TotalCaptureResult result){
+            Integer af=result.get(CaptureResult.CONTROL_AF_STATE),ae=result.get(CaptureResult.CONTROL_AE_STATE);
+            lastAf=af==null?-1:af;lastAe=ae==null?-1:ae;lastResultFrame=result.getFrameNumber();
+        }
+    };
     private long lastCaptureAt;
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
     private TextView label(String text,int size,int color){
@@ -428,6 +447,10 @@ public final class CameraActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         framesOffUi=CameraFrames.offUi(this);
+        steadyShot=LiveCapture.steadyShot(this);
+        focusRelease=LiveCapture.focusRelease(this);
+        sharpPreview=LiveCapture.sharpPreview(this);
+        outlineOnView=LiveCapture.outlineOnView(this);
         resumed=true;
         if(portableDocumentPreview())ScanRust.previewModelReady(this);
         if(preview!=null&&preview.isAvailable())open();
@@ -467,6 +490,14 @@ public final class CameraActivity extends Activity {
             if(score<bestScore){best=s;bestScore=score;}
         }
         return best;
+    }
+    /** #1212: up to the 1080p area every camera streams beside a full-size JPEG, never over it while a size fits. */
+    private static Size sharpPreview(Size[] sizes,double wanted){
+        if (sizes == null || sizes.length == 0) return null;
+        int[] flat=new int[sizes.length*2];
+        for(int i=0;i<sizes.length;i++){flat[i*2]=sizes[i].getWidth();flat[i*2+1]=sizes[i].getHeight();}
+        int best=LiveCapture.choosePreview(flat,LiveCapture.SHARP_PREVIEW_AREA,wanted,true);
+        return best<0?null:sizes[best];
     }
     private static boolean extendedSize(Size size) {
         return Math.round(area(size) / 1_000_000.0) > 8;
@@ -603,7 +634,7 @@ public final class CameraActivity extends Activity {
             imageSize = selectPicture();
             if (imageSize == null) throw new IllegalStateException("No supported JPEG output");
             Size[] textureSizes=map.getOutputSizes(SurfaceTexture.class);
-            previewSize=choosePreview(textureSizes,1_228_800,ratio(imageSize));
+            previewSize=sharpPreview ? sharpPreview(textureSizes,ratio(imageSize)) : choosePreview(textureSizes,LiveCapture.OLD_PREVIEW_AREA,ratio(imageSize));
             if(previewSize==null)throw new IllegalStateException("No supported preview");
             transform();opening=true;
             mgr.openCamera(cameraId,new CameraDevice.StateCallback(){
@@ -624,6 +655,7 @@ public final class CameraActivity extends Activity {
         try{
             SurfaceTexture st=preview.getSurfaceTexture();if(st==null||camera==null)return;
             st.setDefaultBufferSize(previewSize.getWidth(),previewSize.getHeight());surface=new Surface(st);
+            previewLogged=false;lastAf=lastAe=-1;lastResultFrame=triggerFrame=-1;triggerPending=false;
             jpeg=ImageReader.newInstance(imageSize.getWidth(),imageSize.getHeight(),ImageFormat.JPEG,2);
             jpeg.setOnImageAvailableListener(r->storeImage(r,g),io);
             startPreviewSession(g);
@@ -664,7 +696,7 @@ public final class CameraActivity extends Activity {
         generation++;singlePreviewPaused=false;resetLivePreview();resetBookMonitor();opening=false;taking=false;
         if(session!=null){session.close();session=null;}if(camera!=null){camera.close();camera=null;}
         if(jpeg!=null){jpeg.close();jpeg=null;}if(surface!=null){surface.release();surface=null;}repeating=null;
-        ui.removeCallbacks(outlineLoop);refreshControls();
+        ui.removeCallbacks(outlineLoop);ui.removeCallbacks(shotLoop);ui.removeCallbacks(releaseFocus);readiness=null;focusTriggered=false;bookFramePending=false;refreshControls();
     }
     private int rotation(){return getWindowManager().getDefaultDisplay().getRotation()*90;}
     private int jpegRotation(){
@@ -688,6 +720,8 @@ public final class CameraActivity extends Activity {
             m.setScale(sx,sy,cx,cy);if(rot==180)m.postRotate(180,cx,cy);
         }
         preview.setTransform(m);
+        float[] values=new float[9];m.getValues(values);viewMatrix=values;
+        if(!previewLogged){previewLogged=true;LiveCapture.previewChosen(previewSize.getWidth(),previewSize.getHeight(),sharpPreview,values[0],values[4],outlineOnView);}
     }
     private boolean hasAf(int mode){
         int[] modes=info==null?null:info.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
@@ -766,13 +800,22 @@ public final class CameraActivity extends Activity {
         boolean available=info!=null&&Boolean.TRUE.equals(info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
         b.set(CaptureRequest.CONTROL_AE_MODE,available&&illumination==1?CaptureRequest.CONTROL_AE_MODE_ON_AUTO_FLASH:CaptureRequest.CONTROL_AE_MODE_ON);
         if(available)b.set(CaptureRequest.FLASH_MODE,illumination==2?CaptureRequest.FLASH_MODE_TORCH:CaptureRequest.FLASH_MODE_OFF);
+        if(steadyShot&&opticalStabilisation())b.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
     }
+    private boolean opticalStabilisation(){
+        int[] modes=info==null?null:info.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
+        if(modes!=null)for(int v:modes)if(v==CameraCharacteristics.LENS_OPTICAL_STABILIZATION_MODE_ON)return true;return false;
+    }
+    private boolean autoFlash(){
+        return info!=null&&Boolean.TRUE.equals(info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE))&&illumination==1;
+    }
+    private CameraCaptureSession.CaptureCallback results(){return steadyShot?stateWatch:null;}
     private void submitRepeating() throws CameraAccessException {
         setCaptureControls(repeating);
         if(hasAf(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE))
             repeating.set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
         repeating.set(CaptureRequest.CONTROL_AF_TRIGGER,CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
-        session.setRepeatingRequest(repeating.build(),null,ui);
+        session.setRepeatingRequest(repeating.build(),results(),io);
     }
     private void repeat(){
         if(repeating==null||session==null)return;
@@ -804,8 +847,24 @@ public final class CameraActivity extends Activity {
                 session.capture(repeating.build(),null,ui);
             }
             repeating.set(CaptureRequest.CONTROL_AF_TRIGGER,CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
-            session.setRepeatingRequest(repeating.build(),null,ui);
+            session.setRepeatingRequest(repeating.build(),results(),io);
+            if(focusRelease){ui.removeCallbacks(releaseFocus);ui.postDelayed(releaseFocus,LiveCapture.FOCUS_HOLD_MS);}
         }catch(Exception ignored){}
+    }
+    /** #1212: a tapped focus and metering spot go back to continuous autofocus over the whole view. */
+    private void releaseTappedFocus(){
+        if(session==null||repeating==null)return;
+        if(taking){ui.postDelayed(releaseFocus,1000);return;}
+        try{
+            repeating.set(CaptureRequest.CONTROL_AF_REGIONS,null);
+            repeating.set(CaptureRequest.CONTROL_AE_REGIONS,null);
+            if(hasAf(CaptureRequest.CONTROL_AF_MODE_AUTO)){
+                repeating.set(CaptureRequest.CONTROL_AF_TRIGGER,CaptureRequest.CONTROL_AF_TRIGGER_CANCEL);
+                session.capture(repeating.build(),null,io);
+            }
+            submitRepeating();
+            LiveCapture.focusReleased();
+        }catch(CameraAccessException|RuntimeException ignored){}
     }
     private void capture(){
         if(camera==null||session==null||taking||saving)return;
@@ -818,22 +877,95 @@ public final class CameraActivity extends Activity {
         retryPreviewModelAt=0;
         bookGeneration++;
             }
-            captureGuide = guides.quad == null ? null : guides.quad.clone();
+            captureGuide = guides.shown == null ? null : guides.shown.clone();
             captureViewport = new Size(Math.max(1, stage.getWidth()), Math.max(1, stage.getHeight()));
             taking=true;lastCaptureAt=SystemClock.uptimeMillis();
             autoShutter.reset(SystemClock.uptimeMillis());
             refreshControls();status.setText(CameraActivity.this.getString(R.string.scan_caption_capturing));
+            if(steadyShot&&repeating!=null&&!singlePreviewPaused){
+                // #1212: wait for focus (and Flash Auto's metering) before the still
+                readinessStart=SystemClock.uptimeMillis();readinessGeneration=generation;
+                readiness=new ShotReadiness(hasAf(CaptureRequest.CONTROL_AF_MODE_AUTO)||hasAf(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE),autoFlash(),readinessStart);
+                ui.removeCallbacks(shotLoop);ui.post(shotLoop);
+                return;
+            }
+            shootStill();
+        }catch(Exception e){taking=false;error(CameraActivity.this.getString(R.string.scan_caption_capture_failed_try_again));}
+    }
+
+    private void checkShot(){
+        ShotReadiness r=readiness;
+        if(r==null)return;
+        if(!taking||session==null||camera==null||readinessGeneration!=generation){readiness=null;return;}
+        long now=SystemClock.uptimeMillis();
+        int af=lastAf,ae=lastAe;
+        boolean fresh=!triggerPending&&lastResultFrame>triggerFrame;
+        switch(r.next(af<0?null:af,ae<0?null:ae,fresh,now)){
+            case FOCUS:
+                if(trigger(CaptureRequest.CONTROL_AF_TRIGGER,CaptureRequest.CONTROL_AF_TRIGGER_START,CaptureRequest.CONTROL_AF_TRIGGER_IDLE))focusTriggered=true;
+                break;
+            case EXPOSE:
+                trigger(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER,CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER_START,CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER_IDLE);
+                break;
+            case SHOOT:
+                readiness=null;
+                LiveCapture.shotReady(r,now-readinessStart,opticalStabilisation());
+                try{shootStill();}
+                catch(Exception e){taking=false;error(CameraActivity.this.getString(R.string.scan_caption_capture_failed_try_again));}
+                return;
+            default: break;
+        }
+        ui.postDelayed(shotLoop,30);
+    }
+
+    /** Sends [key]=[start] once on the preview, then leaves the preview at [idle]. True when sent. */
+    private <T> boolean trigger(CaptureRequest.Key<T> key,T start,T idle){
+        if(repeating==null||session==null)return false;
+        triggerPending=true;
+        try{
+            repeating.set(key,start);
+            session.capture(repeating.build(),new CameraCaptureSession.CaptureCallback(){
+                @Override public void onCaptureCompleted(CameraCaptureSession s,CaptureRequest request,TotalCaptureResult result){
+                    triggerFrame=result.getFrameNumber();triggerPending=false;
+                }
+                @Override public void onCaptureFailed(CameraCaptureSession s,CaptureRequest request,CaptureFailure failure){triggerPending=false;}
+            },io);
+            return true;
+        }catch(CameraAccessException|RuntimeException unavailable){
+            triggerPending=false;
+            return false;
+        }finally{repeating.set(key,idle);}
+    }
+
+    /** After a shot whose focus was locked for it, the preview's continuous focus is let go again. */
+    private void unlockFocus(){
+        if(!focusTriggered)return;
+        focusTriggered=false;
+        if(repeating==null||session==null)return;
+        try{
+            repeating.set(CaptureRequest.CONTROL_AF_TRIGGER,CaptureRequest.CONTROL_AF_TRIGGER_CANCEL);
+            session.capture(repeating.build(),null,io);
+        }catch(CameraAccessException|RuntimeException ignored){
+        }finally{repeating.set(CaptureRequest.CONTROL_AF_TRIGGER,CaptureRequest.CONTROL_AF_TRIGGER_IDLE);}
+    }
+
+    private void shootStill() throws CameraAccessException {
             final long g=generation;
             CaptureRequest.Builder b=camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);b.addTarget(jpeg.getSurface());
             setCaptureControls(b);b.set(CaptureRequest.JPEG_ORIENTATION,jpegRotation());b.set(CaptureRequest.JPEG_QUALITY,(byte)(highQuality?95:80));
-            if(hasAf(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE))b.set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+            Integer previewFocus=steadyShot&&repeating!=null?repeating.get(CaptureRequest.CONTROL_AF_MODE):null;
+            // #1212: a tapped focus (AUTO) or a lock made for this shot is kept, not searched again
+            if(previewFocus!=null)b.set(CaptureRequest.CONTROL_AF_MODE,previewFocus);
+            else if(hasAf(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE))b.set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
             session.capture(b.build(),new CameraCaptureSession.CaptureCallback(){
+                @Override public void onCaptureCompleted(CameraCaptureSession s,CaptureRequest request,TotalCaptureResult result){
+                    if(g==generation)unlockFocus();
+                }
                 @Override public void onCaptureFailed(CameraCaptureSession s,CaptureRequest request,CaptureFailure failure){
-                    if(g==generation){taking=false;error(CameraActivity.this.getString(R.string.scan_caption_capture_failed_try_again));}
+                    if(g==generation){unlockFocus();taking=false;error(CameraActivity.this.getString(R.string.scan_caption_capture_failed_try_again));}
                 }
             },ui);
             if (scene == CaptureScenes.SINGLE) holdShutterFrame();
-        }catch(Exception e){taking=false;error(CameraActivity.this.getString(R.string.scan_caption_capture_failed_try_again));}
     }
 
     private void holdShutterFrame() {
@@ -1017,6 +1149,9 @@ public final class CameraActivity extends Activity {
                     if (scene!=CaptureScenes.BOOK) {
                         scheduleOutline();
                     }
+                    else if (framesOffUiNow()) {
+                        scheduleBookFrame();
+                    }
                     else {
                         int w = preview.getWidth(), h = preview.getHeight();
                         float scale = 224f / Math.max(1, Math.max(w,h));
@@ -1093,18 +1228,31 @@ public final class CameraActivity extends Activity {
         if(!resumed||taking||saving||livePending||now<nextLiveAt||!preview.isAvailable())return;
         int w=preview.getWidth(),h=preview.getHeight();
         if(w<2||h<2)return;
-        float scale=360f/Math.max(w,h);
-        Bitmap frame;
-        try{frame=preview.getBitmap(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));}
-        catch(RuntimeException|OutOfMemoryError unavailable){return;}
-        if(frame==null)return;
         if(liveThread==null){liveThread=new HandlerThread("pdfcraft-live-filter",android.os.Process.THREAD_PRIORITY_BACKGROUND);
             liveThread.start();liveWorker=new Handler(liveThread.getLooper());}
         int revision=liveRevision;
         int[] look=captureLook();
         float[] at=quad.clone();
+        if(framesOffUiNow()){
+            // #1212: the frame is copied on [io], then filtered on the live filter's own thread
+            livePending=true;nextLiveAt=now+800;
+            if(!onFrame(360,frame->{
+                if(!liveWorker.post(()->renderLivePage(frame,at,look,revision))){frame.recycle();ui.post(()->livePending=false);}
+            },()->ui.post(()->livePending=false)))livePending=false;
+            return;
+        }
+        float scale=360f/Math.max(w,h);
+        Bitmap frame;
+        try{frame=preview.getBitmap(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));}
+        catch(RuntimeException|OutOfMemoryError unavailable){return;}
+        if(frame==null)return;
         livePending=true;nextLiveAt=now+800;
-        liveWorker.post(()->{
+        liveWorker.post(()->renderLivePage(frame,at,look,revision));
+    }
+
+    /** On the live filter's thread: the page cut from [frame] at [at], with its look. */
+    private void renderLivePage(Bitmap frame,float[] at,int[] look,int revision){
+        {
             Bitmap tile=null;
             try{tile=ClassicRectifier.render(frame,at,256);Bitmap enhanced=ScanFilters.apply(tile,look[0],look[1],look[2],look[3],null,look[4]);
                 if(enhanced!=tile)tile.recycle();tile=enhanced;
@@ -1118,7 +1266,7 @@ public final class CameraActivity extends Activity {
                     livePage.setImageBitmap(result);
                 else if(result!=null)result.recycle();
             });
-        });
+        }
     }
 
     private static boolean sameLivePage(float[] captured,float[] current){
@@ -1347,14 +1495,56 @@ public final class CameraActivity extends Activity {
         bookTurn.reset();
     }
 
+    /** #1207/#1212: true while preview frames are copied on [io] rather than on the UI thread. */
+    private boolean framesOffUiNow() {
+        return framesOffUi && surface!=null && frameCopyFailures<CameraFrames.MAX_FAILURES;
+    }
+
+    /** Book mode's 224 px frame, its corners and its 16 x 16 sample, read on [io] instead of the UI thread. */
+    private void scheduleBookFrame() {
+        if (bookFramePending) return;
+        long now=SystemClock.uptimeMillis();
+        boolean outline=now>=nextBookOutline;
+        boolean sample=autoCapture && !bookPending;
+        if (!outline && !sample) return;
+        if (outline) nextBookOutline=now+SHUTTER_SAMPLE_MS;
+        Object tracker=outlineSession;
+        long cameraGeneration=generation;
+        int w=preview.getWidth(), h=preview.getHeight();
+        bookFramePending=true;
+        if (!onFrame(224, frame -> {
+            float[] found=null;
+            byte[] values=null;
+            try {
+                if (outline) found=PageCorners.detect(frame);
+                if (sample) values=BookTurn.sample(frame);
+            } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
+                android.util.Log.w("PdfCraftScan","Could not read the book frame",error);
+            } finally { frame.recycle(); }
+            final float[] quad=found;
+            final byte[] seen=values;
+            ui.post(() -> {
+                bookFramePending=false;
+                if (scene!=CaptureScenes.BOOK || tracker!=outlineSession || cameraGeneration!=generation
+                        || !resumed || taking || saving || session==null) return;
+                if (outline) handleOutline(quad,w,h);
+                if (seen!=null) monitorBookSample(seen,now);
+            });
+        }, () -> ui.post(() -> bookFramePending=false))) bookFramePending=false;
+    }
+
     private void monitorBook(Bitmap image, long now) {
+        if(!autoCapture||taking||saving||bookPending)return;
+        monitorBookSample(BookTurn.sample(image),now);
+    }
+
+    private void monitorBookSample(byte[] values, long now) {
         if(!autoCapture||taking||saving||bookPending)return;
         if (bookThread==null) {
             bookThread=new HandlerThread("pdfcraft-book-shutter",android.os.Process.THREAD_PRIORITY_BACKGROUND);
             bookThread.start();
             bookWorker=new Handler(bookThread.getLooper());
         }
-        byte[] values=BookTurn.sample(image);
         Object tracker=outlineSession;
         long cameraGeneration=generation;
         boolean option=bookNetworks;
@@ -1433,15 +1623,22 @@ public final class CameraActivity extends Activity {
         private final OutlineTransition transition = new OutlineTransition();
         private final boolean checkMixedCorners = OverlapCrop.enabled(CameraActivity.this);
         private final float[] painted = new float[8];
+        /**
+         * [next] is in shares of the frame copy; [quad] keeps it so for the live filter and the
+         * shutter. [shown] is where the view shows it: with #1212's switch, through the preview's
+         * crop (the frame copy is the whole camera picture, the view a part of it).
+         */
         void setOutline(float[] next) {
             long now = SystemClock.uptimeMillis();
             if (quad != null && java.util.Arrays.equals(quad, next)) return;
-            if (quad != null) transition.draw(quad, painted, now);
+            float[] view = outlineOnView ? LiveCapture.onView(next, viewMatrix, getWidth(), getHeight()) : next;
+            if (shown != null) transition.draw(shown, painted, now);
             boolean fast=portableDocumentPreview();
-            transition.update((fast || checkMixedCorners) && quad != null ? painted : null, next, getWidth(), getHeight(), now, fast);
+            transition.update((fast || checkMixedCorners) && shown != null ? painted : null, view, getWidth(), getHeight(), now, fast);
             quad = next;
+            shown = view;
         }
-        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float[] quad;float focusX,focusY;long focusUntil;
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float[] quad, shown;float focusX,focusY;long focusUntil;
         Guides(Context c){super(c);setContentDescription(CameraActivity.this.getString(R.string.scan_caption_document_framing_and_tap_to_focus_area));}
         @Override protected void onDraw(Canvas c){
             float w=getWidth(),h=getHeight();p.setStyle(Paint.Style.STROKE);
@@ -1449,8 +1646,8 @@ public final class CameraActivity extends Activity {
             if(idCard){
                 float rw=w*.86f,rh=rw/1.586f,cy=h*.5f;p.setColor(TEAL);p.setStrokeWidth(dp(2));
                 c.drawRoundRect((w-rw)/2,cy-rh/2,(w+rw)/2,cy+rh/2,dp(5),dp(5),p);
-            } else if(quad!=null){
-                if (transition.draw(quad, painted, SystemClock.uptimeMillis())) postInvalidateOnAnimation();
+            } else if(shown!=null){
+                if (transition.draw(shown, painted, SystemClock.uptimeMillis())) postInvalidateOnAnimation();
                 outline.rewind();
                 outline.moveTo(painted[0]*w,painted[1]*h);
                 for(int i=1;i<4;i++) outline.lineTo(painted[i*2]*w,painted[i*2+1]*h);

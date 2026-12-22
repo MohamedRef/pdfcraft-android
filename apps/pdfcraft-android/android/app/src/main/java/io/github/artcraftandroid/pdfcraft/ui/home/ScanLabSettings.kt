@@ -135,6 +135,11 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_model_camera_bounds, o.modelCameraBounds) { lab.update(o.copy(modelCameraBounds = it)) }
     // the live outline's frames copied off the screen thread (#1207)
     Sw(R.string.scan_lab_camera_frames_off_ui, o.cameraFramesOffUi) { lab.update(o.copy(cameraFramesOffUi = it)) }
+    // the shot waits for focus, a tapped focus lets go, a sharper viewfinder, the outline on the page (#1212)
+    Sw(R.string.scan_lab_camera_steady_shot, o.cameraSteadyShot) { lab.update(o.copy(cameraSteadyShot = it)) }
+    Sw(R.string.scan_lab_camera_focus_release, o.cameraFocusRelease) { lab.update(o.copy(cameraFocusRelease = it)) }
+    Sw(R.string.scan_lab_camera_sharp_preview, o.cameraSharpPreview) { lab.update(o.copy(cameraSharpPreview = it)) }
+    Sw(R.string.scan_lab_camera_outline_on_view, o.cameraOutlineOnView) { lab.update(o.copy(cameraOutlineOnView = it)) }
     // a PDF's page edited again in the scanner from the viewer (#513, #877)
     Sw(R.string.scan_lab_edit_viewer, o.editFromViewer) { lab.update(o.copy(editFromViewer = it)) }
 
