@@ -82,6 +82,8 @@ internal data class ScanLab(
     val importScreenAll: Boolean = true,
     /** An imported photo is read once for its edges and its upright check (#1207). Off: read twice, as before. */
     val importReadOnce: Boolean = true,
+    /** Several imported pages open the grid as soon as they are copied, and each page's edges are found after, page 1 first (#1207). Off: the grid opens once every page's edges are found, as before. */
+    val importGridFirst: Boolean = true,
     /** In Book, tapping Auto after rotation finds the split in the displayed orientation. */
     val bookTurnAuto: Boolean = true,
     /** Select the closest matching book handle and allow it to slide along the photo edge. */
@@ -117,6 +119,7 @@ internal data class ScanLab(
         "pdf_pages_as_is" to pdfPagesAsIs,
         "grid_look_draft" to gridLookDraft,
         "import_screen_all" to importScreenAll, "import_read_once" to importReadOnce,
+        "import_grid_first" to importGridFirst,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -150,6 +153,7 @@ internal data class ScanLab(
         "pdf_pages_as_is" to pdfPagesAsIs,
         "grid_look_draft" to gridLookDraft,
         "import_screen_all" to importScreenAll, "import_read_once" to importReadOnce,
+        "import_grid_first" to importGridFirst,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -204,6 +208,7 @@ internal data class ScanLab(
                 gridLookDraft = on("grid_look_draft", default.gridLookDraft),
                 importScreenAll = on("import_screen_all", default.importScreenAll),
                 importReadOnce = on("import_read_once", default.importReadOnce),
+                importGridFirst = on("import_grid_first", default.importGridFirst),
             )
         }
     }

@@ -123,6 +123,7 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     // every import shows the live import screen with Cancel; each photo read once (#1207)
     Sw(R.string.scan_lab_import_screen_all, o.importScreenAll) { lab.update(o.copy(importScreenAll = it)) }
     Sw(R.string.scan_lab_import_read_once, o.importReadOnce) { lab.update(o.copy(importReadOnce = it)) }
+    Sw(R.string.scan_lab_import_grid_first, o.importGridFirst) { lab.update(o.copy(importGridFirst = it)) }
     Sw(R.string.scan_lab_screen_motion, o.screenMotion) { lab.update(o.copy(screenMotion = it)) }
     // Photos opens the photo picker or a gallery app, not the file manager (#1073)
     Sw(R.string.scan_lab_gallery_picker, o.galleryPicker) { lab.update(o.copy(galleryPicker = it)) }

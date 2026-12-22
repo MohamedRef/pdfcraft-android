@@ -157,6 +157,19 @@ final class SceneOutput {
     if (upright != null) ImportReads.logged(inputs.size(), readOnce, android.os.SystemClock.uptimeMillis() - started);
   }
 
+  /**
+   * #1207: the pages go in as they are, to have their edges found after the grid opens: each
+   * photo with the pending whole-photo crop, a PDF page taken as it is with its own crop.
+   */
+  void defer(List<String> inputs, Set<String> asIs) {
+    for (String input : inputs) {
+      boolean kept = asIs.contains(input);
+      files.add(input);
+      crops.add(kept ? PdfImportFacts.startCrop(true, "") : GridFirst.PENDING);
+      turns.add(kept ? -1 : 0);
+    }
+  }
+
   int pageFilter(android.content.Context context, int preferred) {
     switch (mode) {
       case CaptureScenes.CERTIFICATE: return ScanPreferences.certificateFilter(context);

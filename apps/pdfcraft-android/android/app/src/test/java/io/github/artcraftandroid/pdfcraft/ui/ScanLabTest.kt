@@ -301,4 +301,13 @@ class ScanLabTest {
         assertFalse(off.json().getBoolean("import_screen_all"))
         assertFalse(off.json().getBoolean("import_read_once"))
     }
+
+    @Test
+    fun severalImportedPagesOpenTheGridFirstUnlessSwitchedOff() {
+        assertTrue(ScanLab().importGridFirst)
+        assertTrue(ScanLab.decode("keep=1;import_read_once=0").importGridFirst)
+        val off = ScanLab(importGridFirst = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("import_grid_first"))
+    }
 }

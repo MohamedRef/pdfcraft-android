@@ -313,6 +313,20 @@ final class Store extends SQLiteOpenHelper {
             "UPDATE docs SET updated=? WHERE id=?", new Object[] {System.currentTimeMillis(), doc});
   }
 
+  /**
+   * The edges and turn found for a page imported grid-first (#1207), written only while the page
+   * still has [expected] as its corners, so a crop set in between is kept. True when written.
+   */
+  boolean foundEdges(long doc, long id, String expected, String crop, int turns) {
+    android.content.ContentValues values = new android.content.ContentValues();
+    values.put("corners", crop);
+    values.put("turns", turns);
+    boolean written = getWritableDatabase().update("pages", values, "id=? AND corners=?",
+        new String[] {String.valueOf(id), expected}) > 0;
+    if (written) touch(doc);
+    return written;
+  }
+
   /** Set page [id]'s own title (#1043); blank removes it. Nothing else of the page changes. */
   void titlePage(long id, String title) {
     getWritableDatabase().execSQL("UPDATE pages SET title=? WHERE id=?", new Object[] {PageTitles.clean(title), id});

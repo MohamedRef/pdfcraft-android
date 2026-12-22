@@ -777,6 +777,8 @@ public final class ScanActivity extends Activity {
         && PdfImportFacts.asIs(this);
     final HashSet<String> asIsPages = new HashSet<>();
     final boolean readOnce = ImportReads.enabled(this);
+    final boolean gridFirst = GridFirst.enabled(this);
+    final long importStarted = android.os.SystemClock.uptimeMillis();
     job(
         ScanActivity.this.getString(R.string.scan_caption_adding_pages),
         capturePreview,
@@ -805,8 +807,11 @@ public final class ScanActivity extends Activity {
               PdfImportFacts.logged(pdfPages, pdfFiles, !asIsPages.isEmpty(), android.os.SystemClock.uptimeMillis() - pdfStarted);
             boolean autoUpright = (scene.mode == CaptureScenes.SINGLE || scene.mode == CaptureScenes.BATCH)
                 && ScanRust.autoUprightEnabled(this);
+            // #1207: several pages open the grid now and have their edges found after it opens
+            if (GridFirst.applies(stage != null, capture == null && replace == 0, scene.mode, inputs.size(), gridFirst))
+              scene.defer(inputs, asIsPages);
             // #1207: one read of each photo for both its edges and its upright check
-            scene.prepare(store, inputs, preferred, stage, asIsPages,
+            else scene.prepare(store, inputs, preferred, stage, asIsPages,
                 autoUpright && readOnce ? (file, crop, photo) -> classifyUpright(file, crop, photo) : null);
             if (files.isEmpty()) throw new IOException(ScanActivity.this.getString(R.string.scan_caption_there_are_no_pages_in_this_selection));
             for (Store.Page p : store.pages(dest)) if (p.id == replace) old = p;
@@ -892,7 +897,15 @@ public final class ScanActivity extends Activity {
         },
         ids -> {
           if (stage != null) {
-            stage.complete(target -> target.openImportedPhotos(ids, scene, stage));
+            stage.complete(target -> {
+              target.openImportedPhotos(ids, scene, stage);
+              int pending = 0;
+              for (String crop : scene.crops) if (GridFirst.pending(crop)) pending++;
+              if (pending > 0) {
+                GridFirst.opened(scene.files.size(), pending, android.os.SystemClock.uptimeMillis() - importStarted);
+                target.findPendingEdges(ids[0]);
+              }
+            });
             return;
           }
           doc = ids[0];
@@ -917,6 +930,90 @@ public final class ScanActivity extends Activity {
           }
           if (openDocument && saveGallery) publishScansToGallery(doc, 0);
         });
+  }
+
+  /** Pages whose edges are queued on [worker] now (#1207), main thread only, so a redraw does not queue them twice. */
+  private final java.util.Set<Long> findingEdges = new java.util.HashSet<>();
+  private long edgesStarted;
+
+  boolean findingEdges() {
+    return !findingEdges.isEmpty();
+  }
+
+  /**
+   * #1207: finds, one after another on [worker], the edges and upright turn of each page of
+   * [document] still stored with the pending whole-photo crop, page 1 first. Each page is written
+   * only while it still has that crop, so a crop the person set in between is kept, and its tile
+   * switches to the cut-out page. A Save or Share queued meanwhile runs after them on the same
+   * worker. Called after a grid-first import and whenever the grid opens, so pages left pending
+   * when the scanner was closed are found too.
+   */
+  void findPendingEdges(long document) {
+    if (document == 0) return;
+    List<Store.Page> pages = store.pages(document);
+    int total = pages.size();
+    boolean autoUpright = ScanRust.autoUprightEnabled(this);
+    for (int i = 0; i < total; i++) {
+      Store.Page p = pages.get(i);
+      if (!GridFirst.pending(p.corners) || !findingEdges.add(p.id)) continue;
+      if (findingEdges.size() == 1) edgesStarted = android.os.SystemClock.uptimeMillis();
+      final long id = p.id;
+      final int index = i;
+      try {
+        worker.execute(() -> findEdges(document, id, index, total, autoUpright));
+      } catch (java.util.concurrent.RejectedExecutionException closing) {
+        findingEdges.remove(id);
+        return;
+      }
+    }
+  }
+
+  private void findEdges(long document, long id, int index, int total, boolean autoUpright) {
+    long started = android.os.SystemClock.uptimeMillis();
+    Store.Page page = null;
+    for (Store.Page p : store.pages(document)) if (p.id == id) page = p;
+    boolean changed = false, failed = false;
+    int turn = 0;
+    if (page != null && GridFirst.pending(page.corners)) {
+      File file = new File(store.photos, page.file);
+      String crop = Store.FULL;
+      PhotoFrameCheck frame = new PhotoFrameCheck(index + 1, total);
+      turn = page.turns;
+      try {
+        Bitmap photo = Images.readPage(file, ImportReads.UPRIGHT_SIDE);
+        try {
+          Bitmap small = ImportReads.shrink(photo, ImportReads.EDGE_SIDE);
+          try {
+            crop = Images.guessCrop(this, file, small, true, false, frame);
+          } finally {
+            if (small != photo) small.recycle();
+          }
+          crop = frame.finish(this, file, crop);
+          if (autoUpright) turn = classifyUpright(file, crop, photo);
+        } finally {
+          photo.recycle();
+        }
+      } catch (Exception | LinkageError | OutOfMemoryError unavailable) {
+        android.util.Log.w("PdfCraftScan", "Page edges left as the whole photo", unavailable);
+        failed = true;
+        // the whole photo, marked for a check, as a page whose edges were not found
+        crop = ScanFlowFacts.flagFrame(Store.FULL);
+      }
+      changed = store.foundEdges(document, id, page.corners, crop, turn);
+    }
+    if (changed) GridFirst.found(index + 1, total, android.os.SystemClock.uptimeMillis() - started, turn != 0, failed);
+    Store.Page fresh = null;
+    if (changed) for (Store.Page p : store.pages(document)) if (p.id == id) fresh = p;
+    final Store.Page shown = fresh;
+    handler.post(() -> {
+      findingEdges.remove(id);
+      if (findingEdges.isEmpty() && edgesStarted != 0) {
+        GridFirst.allFound(total, android.os.SystemClock.uptimeMillis() - edgesStarted);
+        edgesStarted = 0;
+      }
+      if (isDestroyed() || isFinishing()) return;
+      if (shown != null && docSurface != null && doc == document) docSurface.pageFound(shown);
+    });
   }
 
   /** New photo imports only. Retakes, camera results and insertions keep their own flow. */
