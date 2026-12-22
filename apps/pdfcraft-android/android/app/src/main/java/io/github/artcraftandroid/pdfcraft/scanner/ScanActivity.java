@@ -70,6 +70,11 @@ public final class ScanActivity extends Activity {
       (int) Math.min(64L * 1024 * 1024, Math.max(24L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 8))) {
     @Override protected int sizeOf(String key, Bitmap value) { return value.getAllocationByteCount(); }
   };
+  /** Quick pictures of grid tiles by render token (#1207): scrolling back shows them at once while the page is made. */
+  final android.util.LruCache<String, Bitmap> draftTiles = new android.util.LruCache<String, Bitmap>(
+      (int) Math.min(24L * 1024 * 1024, Math.max(8L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 24))) {
+    @Override protected int sizeOf(String key, Bitmap value) { return value.getAllocationByteCount(); }
+  };
   /** Grid tiles whose page is being made now (#828): getView runs often and must not queue it twice. */
   final java.util.Set<String> tilesInFlight = new java.util.HashSet<>();
   /** Tiles made at least once; the grid's progress line counts these, since the bitmap cache can drop some. */

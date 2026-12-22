@@ -1,5 +1,13 @@
 # Scanner: handover
 
+## Grid tiles show their look at once (#1207, part 1)
+
+A code review (2026-12-22) found the grid's Magic Pro tiles waiting for the full-size master, 2 to 3 s a page one after another, so a 20-page import showed the plain straightened photo on most tiles for half a minute. The tile's quick picture now has the page's look: `Images.lookDraft` decodes the photo only as large as the cut-out page needs (`draftDecodeLimit`: about 512 px of page, at most four times that, never the whole photo), straightens it, gives it its look through the camera card's quick route (`ScanFilters.captureCard`, Pro Scan's network on the small copy), then its turn and markup. The made page still replaces it when ready, and the spinner and "Processing pages n/N" still count made pages only. Quick pictures stay in a small memory cache (`ScanActivity.draftTiles`), so scrolling back shows them at once.
+
+Scrolling no longer repeats work: a tile bound again keeps its picture view instead of a new blank one, a token's quick picture is queued once (`draftsQueued`), and a queued quick picture whose tile has scrolled away (`visibleTiles`, kept by the grid's recycler listener) is skipped and queued again only when the tile is drawn again.
+
+Testing option: Scanner testing, "Document grid: show each page with its look at once, from a small copy" (`grid_look_draft`, on; off shows the straightened photo, as before). Log: `tile_draft` gains `look` (true when the quick picture had the look). JVM tests: `ScanTileTest` (`draftDecodeLimit`, a missing photo), `ScanLabTest`. Not measured on a phone; the small Pro Scan copy's time is not yet in a log beyond `tile_draft ms`.
+
 ## Scan links, the sync folder and Undo after a delete (2026-12-17)
 
 Three fixes from a code review. None changes how a page looks.

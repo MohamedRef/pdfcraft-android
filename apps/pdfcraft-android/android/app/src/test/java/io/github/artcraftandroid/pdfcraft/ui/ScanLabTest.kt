@@ -279,4 +279,14 @@ class ScanLabTest {
         assertEquals(off, ScanLab.decode(off.encode()))
         assertFalse(off.json().getBoolean("grid_remake"))
     }
+
+    @Test
+    fun gridTilesShowTheirLookFromASmallCopyUnlessSwitchedOff() {
+        // #1207: on by default; text saved before the option existed reads as on
+        assertTrue(ScanLab().gridLookDraft)
+        assertTrue(ScanLab.decode("keep=1;grid_remake=0").gridLookDraft)
+        val off = ScanLab(gridLookDraft = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("grid_look_draft"))
+    }
 }

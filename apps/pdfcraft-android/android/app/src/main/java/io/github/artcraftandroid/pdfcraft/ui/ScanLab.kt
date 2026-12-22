@@ -74,6 +74,8 @@ internal data class ScanLab(
     val fingerPrintGuard: Boolean = true,
     /** The document grid makes again, in order, every page whose tile is not its latest result each time it opens (#1123). Off: only tiles on screen, as they are drawn. */
     val gridRemake: Boolean = true,
+    /** The document grid shows each page's look at once, made from a small copy, until the full page is made (#1207). Off: the straightened photo without its look, as before. */
+    val gridLookDraft: Boolean = true,
     /** In Book, tapping Auto after rotation finds the split in the displayed orientation. */
     val bookTurnAuto: Boolean = true,
     /** Select the closest matching book handle and allow it to slide along the photo edge. */
@@ -106,6 +108,7 @@ internal data class ScanLab(
         "shadows_speckles" to shadowsSpeckles,
         "finger_print_guard" to fingerPrintGuard,
         "grid_remake" to gridRemake,
+        "grid_look_draft" to gridLookDraft,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -136,6 +139,7 @@ internal data class ScanLab(
         "shadows_speckles" to shadowsSpeckles,
         "finger_print_guard" to fingerPrintGuard,
         "grid_remake" to gridRemake,
+        "grid_look_draft" to gridLookDraft,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -186,6 +190,7 @@ internal data class ScanLab(
                 shadowsSpeckles = on("shadows_speckles", default.shadowsSpeckles),
                 fingerPrintGuard = on("finger_print_guard", default.fingerPrintGuard),
                 gridRemake = on("grid_remake", default.gridRemake),
+                gridLookDraft = on("grid_look_draft", default.gridLookDraft),
             )
         }
     }
