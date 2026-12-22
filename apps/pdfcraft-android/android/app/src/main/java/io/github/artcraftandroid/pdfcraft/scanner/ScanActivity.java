@@ -52,6 +52,8 @@ public final class ScanActivity extends Activity {
   int docTab = 0;
   DocumentSurface docSurface;
   int nextEditor = EditorSurface.EDIT;
+  /** The side the next editor page slides in from after a swipe: -1 left, 1 right, 0 none (#1208). */
+  int pageEnter = 0;
   /** Set by a multi-page import so the grid makes every page in order and shows its progress. */
   boolean makeAllTiles;
   /** The Batch Edit pass in progress (#824), or null. */
@@ -367,10 +369,15 @@ public final class ScanActivity extends Activity {
     insertAfter = 0;
     new AlertDialog.Builder(this)
         .setItems(
-            new String[] {ScanActivity.this.getString(R.string.scan_caption_scan_with_camera), ScanActivity.this.getString(R.string.scan_caption_import_images_or_pdf)},
+            new String[] {
+              ScanActivity.this.getString(R.string.scan_caption_scan_with_camera),
+              ScanActivity.this.getString(R.string.scan_caption_import_images_from_gallery),
+              ScanActivity.this.getString(R.string.scan_caption_import_images_or_pdf)
+            },
             (dialog, n) -> {
               insertAfter = after;
               if (n == 0) launchCamera(doc);
+              else if (n == 1) pickPhotos(doc);
               else pickImages(doc);
             })
         .show();
@@ -513,6 +520,15 @@ public final class ScanActivity extends Activity {
 
   void pickImages(long dest) {
     pick(dest, "*/*");
+  }
+
+  /**
+   * Pictures from the phone's gallery for [dest], several at once: the Photo Picker where there is
+   * one, as the Scanner tab's Photos does (#1073), so adding photos to a scan no longer means
+   * browsing folders in the file manager (#1208).
+   */
+  void pickPhotos(long dest) {
+    pick(dest, "image/*");
   }
 
   void pick(long dest, String mime) {

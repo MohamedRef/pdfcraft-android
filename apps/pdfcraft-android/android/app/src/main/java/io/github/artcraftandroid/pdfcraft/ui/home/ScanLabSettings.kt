@@ -123,6 +123,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_screen_motion, o.screenMotion) { lab.update(o.copy(screenMotion = it)) }
     // Photos opens the photo picker or a gallery app, not the file manager (#1073)
     Sw(R.string.scan_lab_gallery_picker, o.galleryPicker) { lab.update(o.copy(galleryPicker = it)) }
+    // the page editor's page follows the finger when swiping between pages (#1208)
+    Sw(R.string.scan_lab_page_drag, o.pageDrag) { lab.update(o.copy(pageDrag = it)) }
 
     SettingsHeader(stringResource(R.string.scan_lab_group_camera))
     Sw(R.string.scan_lab_capture_card, o.captureCard) { lab.update(o.copy(captureCard = it)) }
