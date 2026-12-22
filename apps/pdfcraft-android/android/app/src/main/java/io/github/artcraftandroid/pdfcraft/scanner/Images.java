@@ -254,6 +254,69 @@ final class Images {
     }
   }
 
+  /**
+   * The grid's first picture of a page with its look (#1207): the photo decoded only as large as
+   * the cut-out page needs, straightened, given its look by the same quick route as the camera's
+   * capture card, then its markup and turn. A small copy takes a fraction of a second, where the
+   * full-size page made for saving takes 2 to 3 s, so every tile shows its look almost at once and
+   * the made page replaces it later. Null when it cannot be made.
+   */
+  static Bitmap lookDraft(Store store, Store.Page page, int limit) {
+    Bitmap source = null, draft = null;
+    try {
+      File file = new File(store.photos, page.file);
+      boolean whole = CaptureScenes.preserveSource(page.corners) || page.corners == null;
+      float[] quad = whole ? null : corners(page.corners);
+      PageJpeg header = PageJpeg.describe(file);
+      int decodeLimit = draftDecodeLimit(quad, header.displayWidth, header.displayHeight, limit);
+      source = decode(ImageDecoder.createSource(file), decodeLimit);
+      if (whole) {
+        draft = source.isMutable() && source.getConfig() == Bitmap.Config.ARGB_8888
+            ? source : source.copy(Bitmap.Config.ARGB_8888, true);
+      } else draft = ClassicRectifier.render(source, quad, limit);
+      if (draft != source) {
+        source.recycle();
+        source = null;
+      }
+      if (!draft.isMutable() || draft.getConfig() != Bitmap.Config.ARGB_8888) {
+        Bitmap mutable = draft.copy(Bitmap.Config.ARGB_8888, true);
+        draft.recycle();
+        draft = mutable;
+      }
+      Bitmap looked = ScanFilters.captureCard(draft, page.filter, page.brightness, page.contrast, page.sharpness, page.lookOptions);
+      if (looked != draft) draft.recycle();
+      draft = orientPage(looked, page.turns);
+      PageInk.paint(draft, page);
+      return draft;
+    } catch (Exception | LinkageError | OutOfMemoryError unavailable) {
+      if (draft != null && draft != source) draft.recycle();
+      return null;
+    } finally {
+      if (source != null && source != draft) source.recycle();
+    }
+  }
+
+  /**
+   * How large to decode a photo so the page cut out of it is about [limit] pixels on its long
+   * side (#1207): a page that fills a third of the photo needs a decode three times as large, up to
+   * four times [limit], so a tiny crop never decodes the whole photo.
+   */
+  static int draftDecodeLimit(float[] quad, int width, int height, int limit) {
+    if (quad == null || quad.length != 8 || width <= 0 || height <= 0) return limit;
+    float minX = 1, maxX = 0, minY = 1, maxY = 0;
+    for (int i = 0; i < 8; i += 2) {
+      minX = Math.min(minX, quad[i]);
+      maxX = Math.max(maxX, quad[i]);
+      minY = Math.min(minY, quad[i + 1]);
+      maxY = Math.max(maxY, quad[i + 1]);
+    }
+    float pageSide = Math.max(Math.max(0, maxX - minX) * width, Math.max(0, maxY - minY) * height);
+    int photoSide = Math.max(width, height);
+    if (pageSide <= 0) return limit;
+    long wanted = (long) Math.ceil((double) limit * photoSide / pageSide);
+    return (int) Math.max(limit, Math.min((long) limit * 4, Math.min(wanted, photoSide)));
+  }
+
   static Bitmap orientPage(Bitmap dest, int turns) {
     if (turns % 4 != 0) {
       Matrix rotate = new Matrix();

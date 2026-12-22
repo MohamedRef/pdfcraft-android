@@ -76,6 +76,8 @@ internal data class ScanLab(
     val gridRemake: Boolean = true,
     /** Pages of a PDF imported into the scanner come in as they are: no crop, no turn, Original look (#1206). Off: each page goes through the photo path (edges, upright, default look), as before. */
     val pdfPagesAsIs: Boolean = true,
+    /** The document grid shows each page's look at once, made from a small copy, until the full page is made (#1207). Off: the straightened photo without its look, as before. */
+    val gridLookDraft: Boolean = true,
     /** In Book, tapping Auto after rotation finds the split in the displayed orientation. */
     val bookTurnAuto: Boolean = true,
     /** Select the closest matching book handle and allow it to slide along the photo edge. */
@@ -109,6 +111,7 @@ internal data class ScanLab(
         "finger_print_guard" to fingerPrintGuard,
         "grid_remake" to gridRemake,
         "pdf_pages_as_is" to pdfPagesAsIs,
+        "grid_look_draft" to gridLookDraft,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -140,6 +143,7 @@ internal data class ScanLab(
         "finger_print_guard" to fingerPrintGuard,
         "grid_remake" to gridRemake,
         "pdf_pages_as_is" to pdfPagesAsIs,
+        "grid_look_draft" to gridLookDraft,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -191,6 +195,7 @@ internal data class ScanLab(
                 fingerPrintGuard = on("finger_print_guard", default.fingerPrintGuard),
                 gridRemake = on("grid_remake", default.gridRemake),
                 pdfPagesAsIs = on("pdf_pages_as_is", default.pdfPagesAsIs),
+                gridLookDraft = on("grid_look_draft", default.gridLookDraft),
             )
         }
     }

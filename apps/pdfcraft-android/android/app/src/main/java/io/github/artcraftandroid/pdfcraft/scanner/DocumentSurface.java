@@ -241,18 +241,26 @@ final class DocumentSurface {
             }
             FrameLayout tile =
                 recycled instanceof FrameLayout ? (FrameLayout) recycled : new FrameLayout(a);
-            tile.removeAllViews();
-            ImageView iv = new ImageView(a);
-            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            iv.setBackgroundColor(WHITE);
-            tile.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+            // #1207: a tile bound again keeps its picture, so scrolling and redraws neither blank
+            // it nor queue the same quick picture again; only the badges are made anew
+            ImageView iv = tile.getChildCount() > 0 && tile.getChildAt(0) instanceof ImageView
+                ? (ImageView) tile.getChildAt(0) : null;
+            if (iv == null) {
+              tile.removeAllViews();
+              iv = new ImageView(a);
+              iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+              iv.setBackgroundColor(WHITE);
+              tile.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+            } else if (tile.getChildCount() > 1) tile.removeViews(1, tile.getChildCount() - 1);
             int height = tileHeight(parent, multi);
             tile.setMinimumHeight(height);
             tile.setLayoutParams(new AbsListView.LayoutParams(-1, height));
             int previewPixels = previewPixels(parent, multi);
             String token = token(p, previewPixels);
+            if (!token.equals(iv.getTag())) iv.setImageDrawable(null);
             iv.setTag(token);
-            showTile(iv, tile, p, token, previewPixels);
+            if (multi) visibleTiles.add(token);
+            showTile(iv, p, token, previewPixels);
             if (failed(token)) {
               markFailed(tile);
             } else if (a.tiles.get(token) == null && !TileCache.has(a, token)) {
@@ -296,6 +304,11 @@ final class DocumentSurface {
       list.onRestoreInstanceState(a.gridState);
       a.gridState = null;
     }
+    if (multi) list.setRecyclerListener(view -> {
+      if (view instanceof FrameLayout && ((FrameLayout) view).getChildCount() > 0
+          && ((FrameLayout) view).getChildAt(0).getTag() instanceof String)
+        visibleTiles.remove((String) ((FrameLayout) view).getChildAt(0).getTag());
+    });
     list.setOnItemClickListener(
         (parent, view, i, id) -> {
           if (a.picking) {
@@ -336,43 +349,94 @@ final class DocumentSurface {
    * once even though the grid asks for the same tile many times, and a failure is logged and
    * leaves the quick picture rather than a blank tile.
    */
-  private void showTile(ImageView iv, FrameLayout tile, Store.Page p, String token, int previewPixels) {
+  private void showTile(ImageView iv, Store.Page p, String token, int previewPixels) {
     Bitmap done = a.tiles.get(token);
     if (done != null && !done.isRecycled()) {
       iv.setImageBitmap(done);
       if (incoming != null) incoming.remove(p.file);
       return;
     }
-    if (incoming != null) iv.setImageBitmap(incoming.get(p.file));
-    android.graphics.drawable.Drawable placeholder = iv.getDrawable();
     long started = android.os.SystemClock.uptimeMillis();
-    a.drafts.execute(() -> {
-      if (a.tiles.get(token) != null) return;
-      // #849: a page made before (on this visit or an earlier one) shows at once from disk,
-      // without waiting behind the pages still being made
-      Bitmap kept = TileCache.read(a, token);
-      if (kept != null) {
-        synchronized (a.tilesMade) {
-          a.tilesMade.add(token);
-        }
-        a.handler.post(() -> {
-          a.tiles.put(token, kept);
-          if (a.docSurface != null && a.docSurface.list != null) a.docSurface.refreshTile(token, kept);
-        });
-        return;
-      }
-      Bitmap draft = Images.draftPreview(a.store, p, Math.min(previewPixels, 512));
-      if (draft == null) return;
-      a.handler.post(() -> {
-        if (a.docSurface == DocumentSurface.this && iv.getParent() == tile && token.equals(iv.getTag())
-            && iv.getDrawable() == placeholder) {
-          if (incoming != null) incoming.remove(p.file);
-          iv.setImageBitmap(draft);
-          ScanTileFacts.draft(android.os.SystemClock.uptimeMillis() - started);
-        } else draft.recycle();
-      });
-    });
+    Bitmap quick = a.draftTiles.get(token);
+    if (quick != null && !quick.isRecycled()) iv.setImageBitmap(quick);
+    else {
+      // a tile bound again for the same page keeps what it shows until its quick picture comes
+      if (iv.getDrawable() == null && incoming != null) iv.setImageBitmap(incoming.get(p.file));
+      queueDraft(p, token, previewPixels, started);
+    }
     if (!failed(token)) makeTile(p, token, previewPixels, started);
+  }
+
+  /** Tokens of the tiles on screen now (#1207); a quick picture for a tile scrolled away is skipped. */
+  final java.util.Set<String> visibleTiles = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+  /** Quick pictures queued and not yet shown (#1207), main thread only: a token is queued once. */
+  private final java.util.Set<String> draftsQueued = new java.util.HashSet<>();
+
+  /**
+   * The tile's quick picture on the drafts executor: the finished tile from disk when there is one
+   * (#849), else the page with its look made from a small copy (#1207, {@link Images#lookDraft}),
+   * or, with that testing option off, the straightened photo alone as before.
+   */
+  private void queueDraft(Store.Page p, String token, int previewPixels, long started) {
+    if (!draftsQueued.add(token)) return;
+    boolean look = ScanTileFacts.lookDrafts(a);
+    a.drafts.execute(() -> {
+      Bitmap draft = null;
+      boolean withLook = look;
+      try {
+        if (a.tiles.get(token) != null) return;
+        // #849: a page made before (on this visit or an earlier one) shows at once from disk,
+        // without waiting behind the pages still being made
+        Bitmap kept = TileCache.read(a, token);
+        if (kept != null) {
+          synchronized (a.tilesMade) {
+            a.tilesMade.add(token);
+          }
+          a.handler.post(() -> {
+            a.tiles.put(token, kept);
+            if (a.docSurface != null && a.docSurface.list != null) a.docSurface.refreshTile(token, kept);
+          });
+          return;
+        }
+        // scrolled past before its turn came: drawn again, it is queued again
+        if (multi && !visibleTiles.contains(token)) return;
+        int limit = Math.min(previewPixels, 512);
+        draft = withLook ? Images.lookDraft(a.store, p, limit) : null;
+        if (draft == null) {
+          withLook = false;
+          draft = Images.draftPreview(a.store, p, limit);
+        }
+      } finally {
+        final Bitmap quick = draft;
+        final boolean looked = withLook;
+        a.handler.post(() -> {
+          draftsQueued.remove(token);
+          if (quick == null || a.tiles.get(token) != null) return;
+          a.draftTiles.put(token, quick);
+          if (a.docSurface == DocumentSurface.this && showDraft(token, quick)) {
+            if (incoming != null) incoming.remove(p.file);
+            ScanTileFacts.draft(android.os.SystemClock.uptimeMillis() - started, looked);
+          }
+        });
+      }
+    });
+  }
+
+  /** Puts a quick picture into the tiles on screen that still show this token and no made page. */
+  private boolean showDraft(String token, Bitmap quick) {
+    if (list == null) return false;
+    boolean shown = false;
+    for (int i = 0; i < list.getChildCount(); i++) {
+      View child = list.getChildAt(i);
+      if (!(child instanceof FrameLayout)) continue;
+      FrameLayout tile = (FrameLayout) child;
+      if (tile.getChildCount() == 0 || !(tile.getChildAt(0) instanceof ImageView)) continue;
+      ImageView iv = (ImageView) tile.getChildAt(0);
+      if (!token.equals(iv.getTag())) continue;
+      iv.setImageBitmap(quick);
+      shown = true;
+    }
+    return shown;
   }
 
   /** Makes one page's tile on the tile worker, once per token, and puts it in the cache. */
