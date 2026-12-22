@@ -9,4 +9,5 @@
     <string name="scan_lab_import_read_once">الصور المستوردة: اقرأ كل صورة مرة واحدة للحواف والاتجاه</string>
     <string name="scan_lab_import_grid_first">عند استيراد عدة صفحات: افتح الشبكة فورًا وابحث عن الحواف بعدها</string>
     <string name="scan_finding_page_edges">جارٍ العثور على حواف هذه الصفحة…</string>
+    <string name="scan_lab_camera_frames_off_ui">الكاميرا: اقرأ إطارات الإطار الحي بعيدًا عن خيط الشاشة</string>
 </resources>

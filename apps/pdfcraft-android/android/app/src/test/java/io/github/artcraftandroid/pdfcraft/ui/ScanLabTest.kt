@@ -310,4 +310,13 @@ class ScanLabTest {
         assertEquals(off, ScanLab.decode(off.encode()))
         assertFalse(off.json().getBoolean("import_grid_first"))
     }
+
+    @Test
+    fun cameraFramesAreReadOffTheScreenThreadUnlessSwitchedOff() {
+        assertTrue(ScanLab().cameraFramesOffUi)
+        assertTrue(ScanLab.decode("keep=1;import_grid_first=0").cameraFramesOffUi)
+        val off = ScanLab(cameraFramesOffUi = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("camera_frames_off_ui"))
+    }
 }

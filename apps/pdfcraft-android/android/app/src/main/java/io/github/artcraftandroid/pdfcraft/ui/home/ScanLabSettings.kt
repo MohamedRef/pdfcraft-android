@@ -131,6 +131,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     SettingsHeader(stringResource(R.string.scan_lab_group_camera))
     Sw(R.string.scan_lab_capture_card, o.captureCard) { lab.update(o.copy(captureCard = it)) }
     Sw(R.string.scan_lab_model_camera_bounds, o.modelCameraBounds) { lab.update(o.copy(modelCameraBounds = it)) }
+    // the live outline's frames copied off the screen thread (#1207)
+    Sw(R.string.scan_lab_camera_frames_off_ui, o.cameraFramesOffUi) { lab.update(o.copy(cameraFramesOffUi = it)) }
     // a PDF's page edited again in the scanner from the viewer (#513, #877)
     Sw(R.string.scan_lab_edit_viewer, o.editFromViewer) { lab.update(o.copy(editFromViewer = it)) }
 

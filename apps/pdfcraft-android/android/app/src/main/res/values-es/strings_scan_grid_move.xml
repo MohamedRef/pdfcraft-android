@@ -8,4 +8,5 @@
     <string name="scan_lab_import_read_once">Fotos importadas: leer cada foto una sola vez para sus bordes y su orientación</string>
     <string name="scan_lab_import_grid_first">Varias páginas importadas: abrir la cuadrícula al instante y buscar sus bordes después</string>
     <string name="scan_finding_page_edges">Buscando los bordes de esta página…</string>
+    <string name="scan_lab_camera_frames_off_ui">Cámara: leer los fotogramas del contorno en vivo fuera del hilo de la pantalla</string>
 </resources>
