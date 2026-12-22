@@ -777,6 +777,10 @@ public final class ScanActivity extends Activity {
     replacePage = 0;
     long after = replace == 0 ? insertAfter : 0;
     insertAfter = 0;
+    // pages of an imported PDF come in as they are (#1206); camera scenes never carry PDFs
+    final boolean pdfAsIs = (scene.mode == CaptureScenes.SINGLE || scene.mode == CaptureScenes.BATCH)
+        && PdfImportFacts.asIs(this);
+    final HashSet<String> asIsPages = new HashSet<>();
     job(
         ScanActivity.this.getString(R.string.scan_caption_adding_pages),
         capturePreview,
@@ -786,14 +790,24 @@ public final class ScanActivity extends Activity {
           boolean committed = false;
           Store.Page old = null;
           try {
-            int read = 0;
+            int read = 0, pdfFiles = 0, pdfPages = 0;
+            long pdfStarted = android.os.SystemClock.uptimeMillis();
             for (Uri u : uris) {
               if (stage != null) stage.step(R.string.scan_photo_read, read++, uris.size());
-              if ("application/pdf".equalsIgnoreCase(getContentResolver().getType(u)))
-                inputs.addAll(PdfImport.read(this, store, u));
+              // a PDF is known by its type, or by its first bytes when the provider doesn't say (#1206)
+              if (PdfImportFacts.isPdf(this, u)) {
+                List<String> pages = PdfImport.read(this, store, u,
+                    stage == null ? null : (page, count) -> stage.step(R.string.scan_photo_pdf_page, page, count));
+                inputs.addAll(pages);
+                if (pdfAsIs) asIsPages.addAll(pages);
+                pdfFiles++;
+                pdfPages += pages.size();
+              }
               else inputs.add(Images.ingest(this, store, u));
             }
-            scene.prepare(store, inputs, preferred, stage);
+            if (pdfFiles > 0)
+              PdfImportFacts.logged(pdfPages, pdfFiles, !asIsPages.isEmpty(), android.os.SystemClock.uptimeMillis() - pdfStarted);
+            scene.prepare(store, inputs, preferred, stage, asIsPages);
             if (files.isEmpty()) throw new IOException(ScanActivity.this.getString(R.string.scan_caption_there_are_no_pages_in_this_selection));
             for (Store.Page p : store.pages(dest)) if (p.id == replace) old = p;
             int[] uprightTurns = new int[files.size()];
@@ -801,7 +815,7 @@ public final class ScanActivity extends Activity {
                 && ScanRust.autoUprightEnabled(this);
             for (int i = 0; i < files.size(); i++) {
               if (old != null && i == 0) uprightTurns[i] = old.turns;
-              else if (autoUpright) {
+              else if (autoUpright && !asIsPages.contains(files.get(i))) {
                 if (stage != null) stage.step(R.string.scan_photo_align, i, files.size());
                 uprightTurns[i] = classifyUpright(new File(store.photos, files.get(i)), scene.crops.get(i));
               }
@@ -842,7 +856,7 @@ public final class ScanActivity extends Activity {
               for (int i = 0; i < files.size(); i++)
                 db.execSQL(
                     "UPDATE pages SET corners=?,filter=?,gallery_pending=?,batch_render=?,turns=? WHERE file=?",
-                    new Object[] {scene.crops.get(i), defaultMode, saveGallery ? 1 : 0, files.size() > 1 || (old != null && old.batchRender) ? 1 : 0, uprightTurns[i], files.get(i)});
+                    new Object[] {scene.crops.get(i), PdfImportFacts.startLook(asIsPages.contains(files.get(i)), defaultMode), saveGallery ? 1 : 0, files.size() > 1 || (old != null && old.batchRender) ? 1 : 0, uprightTurns[i], files.get(i)});
               if (old != null && look != null) {
                 db.execSQL("UPDATE pages SET filter=?,brightness=?,contrast=?,sharpness=?,look_options=? WHERE id=?",
                     new Object[]{look[0],look[1],look[2],look[3],look.length > 4 ? look[4] : ProScanOptions.DEFAULT,old.id});

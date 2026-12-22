@@ -14,6 +14,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,7 +23,16 @@ import java.util.UUID;
 final class PdfImport {
     private PdfImport() {}
 
+    /** Told before each page is drawn, so the import screen can count pages and Cancel can stop between them (#1206). */
+    interface Pages {
+        void page(int index, int total) throws InterruptedIOException;
+    }
+
     static List<String> read(Context context, Store store, Uri uri) throws IOException {
+        return read(context, store, uri, null);
+    }
+
+    static List<String> read(Context context, Store store, Uri uri, Pages pages) throws IOException {
         // Document providers can return pipes. PdfRenderer requires a seekable descriptor.
         File local = File.createTempFile("incoming-", ".pdf", context.getCacheDir());
         List<String> names = new ArrayList<>();
@@ -40,6 +50,10 @@ final class PdfImport {
             PdfRenderer renderer;
             try {
                 renderer = new PdfRenderer(fd);
+            } catch (SecurityException locked) {
+                // a PDF locked with a password (#1206): say so, not the renderer's own words
+                fd.close();
+                throw new IOException(context.getString(R.string.scan_pdf_locked), locked);
             } catch (IOException | RuntimeException e) {
                 fd.close();
                 throw e;
@@ -47,6 +61,7 @@ final class PdfImport {
             try (PdfRenderer pdf = renderer) {
                 if (pdf.getPageCount() == 0) throw new IOException(context.getString(R.string.scan_caption_this_pdf_has_no_pages));
                 for (int i = 0; i < pdf.getPageCount(); i++) {
+                    if (pages != null) pages.page(i, pdf.getPageCount());
                     try (PdfRenderer.Page page = pdf.openPage(i)) {
                         double scale = Math.min(2.5, 2600d / Math.max(1, Math.max(page.getWidth(), page.getHeight())));
                         int width = Math.max(1, (int) Math.round(page.getWidth() * scale));

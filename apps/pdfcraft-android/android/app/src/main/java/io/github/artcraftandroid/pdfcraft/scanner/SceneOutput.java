@@ -35,6 +35,11 @@ final class SceneOutput {
   }
 
   void prepare(Store store, List<String> inputs, int preferred, PhotoImport stage) throws IOException {
+    prepare(store, inputs, preferred, stage, Collections.emptySet());
+  }
+
+  /** [asIs]: pages of an imported PDF, kept whole without looking for edges (#1206). */
+  void prepare(Store store, List<String> inputs, int preferred, PhotoImport stage, Set<String> asIs) throws IOException {
     if (stage != null) stage.pages(inputs.size());
     List<Bitmap> cards = new ArrayList<>();
     try {
@@ -42,8 +47,21 @@ final class SceneOutput {
         String input = inputs.get(i);
         File file = new File(store.photos, input);
         String crop = at(reviewed, i);
-        PhotoFrameCheck frame = stage == null ? null : new PhotoFrameCheck(i + 1, inputs.size());
-        if (mode != CaptureScenes.BOOK && crop.isEmpty()) {
+        boolean kept = asIs.contains(input) && (mode == CaptureScenes.SINGLE || mode == CaptureScenes.BATCH);
+        PhotoFrameCheck frame = stage == null || kept ? null : new PhotoFrameCheck(i + 1, inputs.size());
+        if (kept) {
+          // a PDF page is already flat: only its small picture for the import screen
+          if (stage != null) {
+            stage.step(R.string.scan_photo_edges, i, inputs.size());
+            Bitmap small = Images.readPage(file, 350);
+            try {
+              stage.preview(i, small);
+            } finally {
+              small.recycle();
+            }
+          }
+          crop = PdfImportFacts.startCrop(true, crop);
+        } else if (mode != CaptureScenes.BOOK && crop.isEmpty()) {
           if (stage != null) stage.step(R.string.scan_photo_edges, i, inputs.size());
           Bitmap small = Images.readPage(file, 350);
           try {

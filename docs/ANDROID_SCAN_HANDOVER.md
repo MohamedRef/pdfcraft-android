@@ -1,5 +1,37 @@
 # Scanner: handover
 
+## Imported PDF pages come in as they are (2026-12-22)
+
+Issue #1206, from a code review. **Import files**, **Add > Import images or PDF**
+and a PDF inside a photo share rendered each PDF page (`PdfImport`) and then sent
+it down the photo path: the edge finder with the learned model, the upright check
+and the default look (Magic Pro). On a digital page the finder could take a table
+border, a framed box or a coloured header for the sheet and cut the page down to
+it; a page of landscape tables could be turned; clean print was re-drawn through
+shadow removal.
+
+- PDF pages now start kept whole (`CaptureScenes.PRESERVE_SOURCE`), not turned,
+  in the **Original** look (`PdfImportFacts.startCrop` / `startLook`). Crop, turn
+  and every look stay available by hand. Camera scenes and photos are unchanged.
+- A PDF is known by its type, or by `%PDF-` in its first 1024 bytes when the
+  provider reports no type, a generic one, or anything that isn't a picture
+  (`PdfImportFacts.isPdf`). Before, such a PDF reached the image decoder and the
+  person saw its raw error.
+- A PDF locked with a password says so (`scan_pdf_locked`) instead of showing the
+  renderer's `SecurityException` text.
+- The live import screen counts PDF pages ("Reading PDF page · 3/120") and Cancel
+  is checked before every page, not only between files (`PdfImport.Pages`).
+  Imports that still use the modal "Adding pages" box are #1207.
+
+Testing option: Scanner testing, "Imported PDFs: keep each page as it is"
+(`pdf_pages_as_is`, on; off sends PDF pages through the photo path as before).
+Log: `[scan] pdf_import pages files as_is ms` once per import that held a PDF; the
+option is in the scanner options line and kept scans. JVM test
+`PdfImportFactsTest` (header search, which types are sniffed, a typeless PDF known
+by its bytes, the start crop and look, the option). Read from the code and tested
+on the host only: not run on a phone or emulator, and the edge finder's cuts on
+digital pages were not measured.
+
 ## Scan links, the sync folder and Undo after a delete (2026-12-17)
 
 Three fixes from a code review. None changes how a page looks.
