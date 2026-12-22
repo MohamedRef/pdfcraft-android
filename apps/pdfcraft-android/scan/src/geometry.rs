@@ -25,6 +25,24 @@ pub fn offset_border(points: [i32; 8], distance: f32) -> [i32; 8] {
     out
 }
 
+/// [`file_trim`] with [`crate::warp`]'s sampling (#1212's follow-up on text sharpness): the trim is
+/// usually magnified to 3000 pixels on its long side, and a bicubic (Catmull-Rom) sample keeps a
+/// stroke's edge steeper than the bilinear one, so the finish draws fewer grey fringe pixels.
+/// Where the trim is shrunk, a grid of samples averages fine print instead of aliasing it. The
+/// geometry is the same page boundary; [`file_trim`] samples output pixel `x` at the boundary's
+/// point `x`, this one at its centre `x + 0.5`, as [`crate::warp`] does. Takes the photo's buffer,
+/// which the caller drops anyway.
+pub fn file_trim_sharp(rgb: Vec<u8>, width: u32, height: u32, geometry: &[i32; 10]) -> Option<crate::Rgb> {
+    let dw = u32::try_from(geometry[8]).ok().filter(|&v| v > 0 && v <= u32::from(u16::MAX))?;
+    let dh = u32::try_from(geometry[9]).ok().filter(|&v| v > 0 && v <= u32::from(u16::MAX))?;
+    if u64::from(dw) * u64::from(dh) > crate::photo::MAX_PHOTO_PIXELS {
+        return None;
+    }
+    let corners = std::array::from_fn(|i| [f64::from(geometry[2 * i]), f64::from(geometry[2 * i + 1])]);
+    let photo = crate::Photo { width, height, rgb };
+    crate::warp::rectify_corners(&photo, corners, dw, dh)
+}
+
 /// File-based Pro trim. The four source coordinates follow the ordered outer page
 /// boundary. Samples land on a 1/32-pixel grid with white outside the photograph.
 pub fn file_trim(rgb: &[u8], width: u32, height: u32, geometry: &[i32; 10]) -> Option<crate::Rgb> {
@@ -91,5 +109,57 @@ mod file_trim_tests {
         assert_eq!(large.data, [0, 0, 0, 50, 10, 30, 100, 20, 60, 178, 138, 158]);
         assert!(file_trim(&rgb, 4, 3, &[0; 10]).is_none());
         assert!(file_trim(&rgb[..4], 4, 3, &identity).is_none());
+    }
+
+    #[test]
+    fn the_sharp_trim_copies_a_frontal_page_and_refuses_what_file_trim_refuses() {
+        let rgb: Vec<_> = (0..4 * 3 * 3).map(|i| i as u8).collect();
+        let identity = [0, 0, 4, 0, 4, 3, 0, 3, 4, 3];
+        assert_eq!(super::file_trim_sharp(rgb.clone(), 4, 3, &identity).unwrap().data, rgb);
+        assert!(super::file_trim_sharp(rgb.clone(), 4, 3, &[0; 10]).is_none());
+        assert!(super::file_trim_sharp(rgb[..4].to_vec(), 4, 3, &identity).is_none());
+    }
+
+    /// A page of thin dark strokes, photographed smaller and magnified 1.5 times as the trim is:
+    /// the sharp trim's strokes are closer to the page drawn at the trim's size, with fewer
+    /// grey pixels between ink and paper.
+    #[test]
+    fn the_sharp_trim_keeps_magnified_strokes_steeper() {
+        // the page at 300 x 300: vertical strokes 3 px wide every 12 px, horizontal every 15 px
+        let truth = |x: usize, y: usize| -> u8 { if x % 12 < 3 || y % 15 < 3 { 30 } else { 240 } };
+        let (big, small) = (300usize, 200usize);
+        // the photo: the page at 200 x 200, each pixel the mean of the page under it
+        let mut photo = Vec::with_capacity(small * small * 3);
+        for y in 0..small {
+            for x in 0..small {
+                let (mut sum, mut n) = (0u32, 0u32);
+                for sy in (y * big / small)..((y + 1) * big).div_ceil(small) {
+                    for sx in (x * big / small)..((x + 1) * big).div_ceil(small) {
+                        sum += u32::from(truth(sx, sy));
+                        n += 1;
+                    }
+                }
+                let v = (sum / n) as u8;
+                photo.extend([v, v, v]);
+            }
+        }
+        let geometry = [0, 0, 200, 0, 200, 200, 0, 200, 300, 300];
+        let soft = file_trim(&photo, 200, 200, &geometry).unwrap();
+        let sharp = super::file_trim_sharp(photo, 200, 200, &geometry).unwrap();
+        let score = |page: &crate::Rgb| {
+            let (mut error, mut grey) = (0f64, 0usize);
+            // away from the borders, where the two treat the last row differently
+            for y in 6..294 {
+                for x in 6..294 {
+                    let v = page.data[(y * 300 + x) * 3];
+                    error += (f64::from(v) - f64::from(truth(x, y))).powi(2);
+                    grey += usize::from((70..=200).contains(&v));
+                }
+            }
+            (error, grey)
+        };
+        let ((soft_error, soft_grey), (sharp_error, sharp_grey)) = (score(&soft), score(&sharp));
+        assert!(sharp_error < soft_error * 0.95, "squared error {sharp_error} vs {soft_error}");
+        assert!(sharp_grey < soft_grey, "grey pixels {sharp_grey} vs {soft_grey}");
     }
 }

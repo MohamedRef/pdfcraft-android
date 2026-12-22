@@ -346,13 +346,20 @@ pub fn scan_encode_page_jpeg(rgb: Vec<u8>, width: u32, height: u32, quality: u8,
     encoder(&rgb, width, height, quality).map_err(|e| MobileError::Command(e.to_string()))
 }
 
-/// Produce the full-size, quality-95 trim consumed by the Pro editor before enhancement.
+/// Produce the full-size, quality-95 trim consumed by the Pro editor before enhancement. With
+/// `sharp` (Scanner testing's "Pages: straighten with sharper sampling"), the trim is sampled
+/// bicubic where magnified, as `pdfcraft_scan::warp` does, instead of bilinear.
 #[uniffi::export]
-pub fn scan_encode_trim_jpeg(rgb: Vec<u8>, width: u32, height: u32, geometry: Vec<i32>) -> Result<Vec<u8>, MobileError> {
+pub fn scan_encode_trim_jpeg(rgb: Vec<u8>, width: u32, height: u32, geometry: Vec<i32>, sharp: bool) -> Result<Vec<u8>, MobileError> {
     let q = geometry.try_into().map_err(|_| MobileError::Command("invalid trim coordinates".into()))?;
-    let page =
-        pdfcraft_scan::geometry::file_trim(&rgb, width, height, &q).ok_or_else(|| MobileError::Command("invalid trim geometry".into()))?;
-    drop(rgb);
+    let page = if sharp {
+        pdfcraft_scan::geometry::file_trim_sharp(rgb, width, height, &q)
+    } else {
+        let page = pdfcraft_scan::geometry::file_trim(&rgb, width, height, &q);
+        drop(rgb);
+        page
+    }
+    .ok_or_else(|| MobileError::Command("invalid trim geometry".into()))?;
     pdfcraft_scan::jpeg::encode_standard_page(&page.data, page.width, page.height, 95).map_err(|e| MobileError::Command(e.to_string()))
 }
 

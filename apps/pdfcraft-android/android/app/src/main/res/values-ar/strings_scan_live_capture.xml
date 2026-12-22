@@ -5,4 +5,5 @@
     <string name="scan_lab_camera_focus_release">الكاميرا: التركيز باللمس يعود تلقائيًا بعد 5 ثوانٍ</string>
     <string name="scan_lab_camera_sharp_preview">الكاميرا: معاينة أوضح (حتى 1080p)</string>
     <string name="scan_lab_camera_outline_on_view">الكاميرا: ارسم حدود الصفحة حيث تظهر الصفحة في المعاينة</string>
+    <string name="scan_lab_sharp_trim">مسح احترافي: تقويم الصفحة بعيّنات أحد (bicubic)</string>
 </resources>

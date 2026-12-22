@@ -1,5 +1,15 @@
 # Scanner: handover
 
+## Pro Scan pages straightened with bicubic sampling (text sharpness, 2026-12-22)
+
+The owner asked to review the sharpness of text from live capture. The camera's default photo is about 8 MP, so an A4 page is about 2,000 to 2,400 px tall in it, and the Pro Scan trim (`BorderGeometry.trimSize`) magnifies it to 3000 px on its long side. `geometry::file_trim` sampled that bilinearly, which softens a stroke's edge by the magnification; the finish (#1041, #1052) then draws the soft edge as grey fringe. The engine already had a better sampler for the same job, `warp.rs` (Catmull-Rom where magnified, a grid of samples where shrunk), used by `rectify`. `geometry::file_trim_sharp` straightens the trim with it (`warp::rectify_corners`, same page boundary; output pixels sampled at their centres), on up to four threads.
+
+Measured on the host on a drawn A4 page of 8 to 12 pt text (Liberation Sans and DejaVu Serif, drawn at 3x and averaged down), photographed at 2000, 2300 and 2600 px tall (area average, Gaussian blur 0.7 px, noise 2.5, JPEG 95), magnified to 3000 px, then the finish curve with its sharpening: grey fringe pixels (lightness 41 to 214) per ink pixel 0.429 / 0.375 / 0.329 bilinear against 0.378 / 0.335 / 0.297 bicubic (the drawn page: 0.141); PSNR of the magnified page against the drawn one +0.7 to +0.8 dB. Time for a 2742 × 3000 trim from an 8 MP photo on the host: 164 ms bilinear, 233 ms bicubic (4 threads, with the photo's copy). No file size change.
+
+Testing option `sharpTrim` (key `sharp_trim`, on; Scanner testing › "Pro Scan: straighten the page with sharper sampling (bicubic)"); off is `file_trim` as before. Render recipe adds `|trim-sharp-v1`, so cached masters are made again. Log: `pro_master_stages` gains `sharp_trim`. Rust tests `the_sharp_trim_copies_a_frontal_page_and_refuses_what_file_trim_refuses`, `the_sharp_trim_keeps_magnified_strokes_steeper` (squared error and grey pixels below bilinear's); JVM test `ScanLabTest.theProScanTrimIsStraightenedSharpUnlessSwitchedOff`. Not yet seen on a phone.
+
+Measured too, not changed: the Pro Scan master (also the PDF's page image) is saved by `jpeg::encode_saved_page` at quality 60 for pages over 2 MP. On the finished drawn page: quality 60 560 KB, mean error on ink and edges 21.9 levels; 70 653 KB, 17.6; 75 712 KB, 15.6; 80 798 KB, 13.3; 85 903 KB, 11.0. A higher quality is the owner's choice of size against crispness.
+
 ## Camera live capture: focus before the shot, outline on the page (#1212, 2026-12-22)
 
 The owner asked to improve the camera's live capture. A code reading of `CameraActivity` found six gaps; each fix has its own switch under Scanner testing › Camera, all on.

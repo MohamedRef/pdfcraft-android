@@ -96,6 +96,8 @@ internal data class ScanLab(
     val cameraSharpPreview: Boolean = true,
     /** The live outline is drawn where the preview shows the page, through the preview's crop (#1212). Off: drawn over the whole camera picture squeezed into the view, as before. */
     val cameraOutlineOnView: Boolean = true,
+    /** The Pro Scan page is straightened with bicubic sampling where magnified (to 3000 px), so text edges stay steeper. Off: bilinear, as before. */
+    val sharpTrim: Boolean = true,
     /** In Book, tapping Auto after rotation finds the split in the displayed orientation. */
     val bookTurnAuto: Boolean = true,
     /** Select the closest matching book handle and allow it to slide along the photo edge. */
@@ -134,6 +136,7 @@ internal data class ScanLab(
         "import_grid_first" to importGridFirst, "camera_frames_off_ui" to cameraFramesOffUi,
         "camera_steady_shot" to cameraSteadyShot, "camera_focus_release" to cameraFocusRelease,
         "camera_sharp_preview" to cameraSharpPreview, "camera_outline_on_view" to cameraOutlineOnView,
+        "sharp_trim" to sharpTrim,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -170,6 +173,7 @@ internal data class ScanLab(
         "import_grid_first" to importGridFirst, "camera_frames_off_ui" to cameraFramesOffUi,
         "camera_steady_shot" to cameraSteadyShot, "camera_focus_release" to cameraFocusRelease,
         "camera_sharp_preview" to cameraSharpPreview, "camera_outline_on_view" to cameraOutlineOnView,
+        "sharp_trim" to sharpTrim,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -231,6 +235,7 @@ internal data class ScanLab(
                 cameraFocusRelease = on("camera_focus_release", default.cameraFocusRelease),
                 cameraSharpPreview = on("camera_sharp_preview", default.cameraSharpPreview),
                 cameraOutlineOnView = on("camera_outline_on_view", default.cameraOutlineOnView),
+                sharpTrim = on("sharp_trim", default.sharpTrim),
             )
         }
     }

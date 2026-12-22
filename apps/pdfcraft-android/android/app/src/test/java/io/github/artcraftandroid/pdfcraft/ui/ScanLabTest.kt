@@ -335,4 +335,12 @@ class ScanLabTest {
             assertFalse(off.first.json().getBoolean(off.second))
         }
     }
+
+    @Test
+    fun theProScanTrimIsStraightenedSharpUnlessSwitchedOff() {
+        assertTrue(ScanLab().sharpTrim)
+        val off = ScanLab(sharpTrim = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("sharp_trim"))
+    }
 }
