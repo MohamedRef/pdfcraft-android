@@ -129,6 +129,7 @@ class ReadAloud(
     /** Read in [locale] from now on (remembered), going on from where the voice is. */
     fun chooseLanguage(locale: Locale) {
         language = locale
+        voices.clear()
         tts.language = locale
         prefs(prefsCtx).edit().putString("lang", locale.toLanguageTag()).apply()
         if (playing) speakCurrent()
@@ -147,6 +148,34 @@ class ReadAloud(
     private var offset = 0
     private var base = 0
     private var ready = false
+
+    /** The utterances of the paragraph being spoken, by id, with where each starts in it (#1208). */
+    private var spoken: Map<String, Int> = emptyMap()
+    private var lastSpoken = ""
+
+    /** The voice language for each script met so far, for the chosen language (#1208). */
+    private val voices = HashMap<String?, Locale>()
+
+    /**
+     * The voice that reads text in [script] (#1208): the chosen language when it is written that
+     * way, else the phone's language, else the script's usual language, whichever has a voice
+     * installed; the chosen language when none does.
+     */
+    private fun voiceFor(script: String?): Locale = voices.getOrPut(script) {
+        val phone = Locale.getDefault()
+        val picked = VoiceScripts.candidates(script, language.language, phone.language).firstNotNullOfOrNull { code ->
+            val locale = when (code) {
+                language.language -> language
+                phone.language -> phone
+                else -> Locale.forLanguageTag(code)
+            }
+            locale.takeIf { runCatching { tts.isLanguageAvailable(it) >= TextToSpeech.LANG_AVAILABLE }.getOrDefault(false) }
+        } ?: language
+        if (script != null && Diag.enabled()) {
+            Diag.event(DiagArea.Text, "read_aloud_voice", "script" to script, "chosen" to language.toLanguageTag(), "voice" to picked.toLanguageTag())
+        }
+        picked
+    }
 
     private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
         scope.launch {
@@ -205,15 +234,15 @@ class ReadAloud(
 
             override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
                 scope.launch {
-                    if (utteranceId != utteranceFor()) return@launch
-                    offset = base + start
-                    markWord(base + start, base + end)
+                    val from = spoken[utteranceId] ?: return@launch
+                    offset = from + start
+                    markWord(from + start, from + end)
                 }
             }
 
             override fun onDone(utteranceId: String?) {
                 scope.launch {
-                    if (!playing || utteranceId != utteranceFor()) return@launch
+                    if (!playing || utteranceId != lastSpoken) return@launch
                     index++
                     offset = 0
                     if (index < blocks.size) speakCurrent() else nextPage()
@@ -222,7 +251,7 @@ class ReadAloud(
         })
     }
 
-    private fun utteranceFor() = "p$page-$index-$base"
+    private fun utteranceFor(start: Int) = "p$page-$index-$base-$start"
 
     private suspend fun loadPage(p: Int) {
         page = p
@@ -276,7 +305,18 @@ class ReadAloud(
             wordRects = emptyList()
             follow(rects)
         }
-        tts.speak(block.text.substring(base), TextToSpeech.QUEUE_FLUSH, null, utteranceFor())
+        // #1208: each run of sentences in one script is read by a voice for that script; the
+        // language set before each request goes with it, so the queued runs keep their voices
+        val runs = VoiceScripts.runs(block.text, base).ifEmpty { listOf(VoiceScripts.Run(base, block.text.length, null)) }
+        val ids = LinkedHashMap<String, Int>()
+        for (r in runs) ids[utteranceFor(r.start)] = r.start
+        spoken = ids
+        lastSpoken = utteranceFor(runs.last().start)
+        runs.forEachIndexed { k, r ->
+            val voice = voiceFor(r.script)
+            tts.language = voice
+            tts.speak(block.text.substring(r.start, r.end), if (k == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, utteranceFor(r.start))
+        }
     }
 
     /** The word the voice is on, from characters [start] to [end] of the paragraph. */

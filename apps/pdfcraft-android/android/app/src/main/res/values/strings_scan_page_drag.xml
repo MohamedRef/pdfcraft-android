@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The scanner page editor's page follows the finger when swiping (#1208) -->
+<resources>
+    <string name="scan_lab_page_drag">Page follows the finger when swiping between pages</string>
+</resources>

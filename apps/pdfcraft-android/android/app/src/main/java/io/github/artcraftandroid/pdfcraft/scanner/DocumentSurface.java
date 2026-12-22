@@ -1085,7 +1085,7 @@ final class DocumentSurface {
   }
 
   void more() {
-    String[] ops = {a.getString(R.string.scan_caption_save_pdf), a.getString(R.string.scan_caption_import_files_alt), a.getString(R.string.scan_caption_rename), a.getString(R.string.scan_caption_delete_document)};
+    String[] ops = {a.getString(R.string.scan_caption_save_pdf), a.getString(R.string.scan_caption_import_images_from_gallery), a.getString(R.string.scan_caption_import_files_alt), a.getString(R.string.scan_caption_rename), a.getString(R.string.scan_caption_delete_document)};
     new AlertDialog.Builder(a)
         .setItems(
             ops,
@@ -1095,12 +1095,15 @@ final class DocumentSurface {
                   if (!pages.isEmpty()) a.savePdf(a.doc);
                   break;
                 case 1:
-                  a.pickImages(a.doc);
+                  a.pickPhotos(a.doc);
                   break;
                 case 2:
-                  rename();
+                  a.pickImages(a.doc);
                   break;
                 case 3:
+                  rename();
+                  break;
+                case 4:
                   a.confirm(
                       a.getString(R.string.scan_caption_delete_this_document_and_its_pages),
                       () -> {

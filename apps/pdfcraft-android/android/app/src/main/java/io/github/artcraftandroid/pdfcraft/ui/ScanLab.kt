@@ -66,6 +66,8 @@ internal data class ScanLab(
     val screenMotion: Boolean = true,
     /** Photos opens the phone's photo picker or gallery (#1073). Off: the file manager, as before. */
     val galleryPicker: Boolean = true,
+    /** The page editor's page follows the finger while swiping and the next one slides in (#1208). Off: the page changes at once when the swipe ends. Forward follows the layout direction either way. */
+    val pageDrag: Boolean = true,
     /** Remove Shadows makes paper white from 90 % of its level where the page was lit, 75 % in a deep shadow (#1114). Off: 75 % all over, as before. */
     val shadowsSoftWhite: Boolean = true,
     /** Reduce isolated colour noise only in strongly lifted shadow pixels. */
@@ -103,7 +105,7 @@ internal data class ScanLab(
         "markup_watermark" to markupWatermark,
         "grid_move" to gridMove,
         "screen_motion" to screenMotion,
-        "gallery_picker" to galleryPicker,
+        "gallery_picker" to galleryPicker, "page_drag" to pageDrag,
         "shadows_soft_white" to shadowsSoftWhite,
         "shadows_speckles" to shadowsSpeckles,
         "finger_print_guard" to fingerPrintGuard,
@@ -134,7 +136,7 @@ internal data class ScanLab(
         "markup_watermark" to markupWatermark,
         "grid_move" to gridMove,
         "screen_motion" to screenMotion,
-        "gallery_picker" to galleryPicker,
+        "gallery_picker" to galleryPicker, "page_drag" to pageDrag,
         "shadows_soft_white" to shadowsSoftWhite,
         "shadows_speckles" to shadowsSpeckles,
         "finger_print_guard" to fingerPrintGuard,
@@ -186,6 +188,7 @@ internal data class ScanLab(
                 gridMove = on("grid_move", default.gridMove),
                 screenMotion = on("screen_motion", default.screenMotion),
                 galleryPicker = on("gallery_picker", default.galleryPicker),
+                pageDrag = on("page_drag", default.pageDrag),
                 shadowsSoftWhite = on("shadows_soft_white", default.shadowsSoftWhite),
                 shadowsSpeckles = on("shadows_speckles", default.shadowsSpeckles),
                 fingerPrintGuard = on("finger_print_guard", default.fingerPrintGuard),

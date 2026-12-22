@@ -415,26 +415,21 @@ final class EditorSurface {
       }
       photo.setImageBitmap(first);
     } else if (previous != null) photo.setImageDrawable(previous);
+    PageSwipe.enter(photo, a.pageEnter);
+    a.pageEnter = 0;
     renderProgress = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
     renderProgress.setIndeterminate(true);
     stage.addView(renderProgress, new FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM));
     if ((screen == EDIT || batchFilterNavigation()) && pages.size() > 1) {
       final boolean filtering = screen == FILTER;
-      android.view.GestureDetector gestures = new android.view.GestureDetector(a,
-          new android.view.GestureDetector.SimpleOnGestureListener() {
-            @Override public boolean onDown(MotionEvent event) { return true; }
-            @Override public boolean onFling(MotionEvent start, MotionEvent end, float vx, float vy) {
-              if (start == null || end == null) return false;
-              float dx = end.getX() - start.getX();
-              float dy = end.getY() - start.getY();
-              if (Math.abs(dx) < dp(48) || Math.abs(dx) < 1.4f * Math.abs(dy)) return false;
-              int to = index + (dx < 0 ? 1 : -1);
-              if (filtering) jumpFilter(to);
-              else jump(to);
-              return true;
-            }
-          });
-      photo.setOnTouchListener((view, event) -> gestures.onTouchEvent(event));
+      // #1208: the page follows the finger and forward follows the layout direction (right in Arabic)
+      final boolean follow = PageSwipes.follows(a);
+      final ImageView swiped = photo;
+      photo.setOnTouchListener(new PageSwipe(photo, index, pages.size(), follow, side -> a.pageEnter = side, to -> {
+        PageSwipes.logMoved(index, to, swiped.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL, follow);
+        if (filtering) jumpFilter(to);
+        else jump(to);
+      }));
     }
     if (screen != ADJUST) {
       LinearLayout cmp = line(0x00000000);
@@ -703,6 +698,7 @@ final class EditorSurface {
 
   void leave() {
     a.batch = null;
+    NeighbourPreviews.clear();
     if (a.embeddedScan() && !a.extractAfterScan
         && a.getIntent().getBooleanExtra(ScanActivity.EXTRA_INSERT, false)) {
       a.openScannedPdf();
@@ -837,6 +833,21 @@ final class EditorSurface {
     boolean multiPage = pages.size() > 1;
     final boolean needsFirstImage = dst.getDrawable() == null;
     final ProgressBar progress = renderProgress;
+    // #1208: the page view keeps the pages either side made, so a swipe shows them at once
+    final boolean keepNeighbours = screen == EDIT && pages.size() > 1;
+    final String recipe = keepNeighbours ? ProScanFinishOption.recipe(a) : null;
+    final String keptKey = keepNeighbours ? NeighbourPreviews.key(page, previewPixels, recipe) : null;
+    Bitmap kept = keptKey == null || held ? null : NeighbourPreviews.get(keptKey);
+    if (kept != null) {
+      dst.setImageBitmap(kept);
+      progress.setVisibility(View.GONE);
+      makeNeighbours(id, previewPixels, recipe);
+      if (filterThumbnails != null) {
+        a.worker.execute(filterThumbnails);
+        filterThumbnails = null;
+      }
+      return;
+    }
     progress.setVisibility(View.VISIBLE);
     a.worker.execute(
         () -> {
@@ -862,6 +873,10 @@ final class EditorSurface {
                   if (generation.get() == id && !held && a.editor == this && !a.isDestroyed()) {
                     dst.setImageBitmap(result);
                     progress.setVisibility(View.GONE);
+                    if (keptKey != null) {
+                      NeighbourPreviews.put(keptKey, result);
+                      makeNeighbours(id, previewPixels, recipe);
+                    }
                   } else result.recycle();
                 });
           } catch (Exception e) {
@@ -878,6 +893,50 @@ final class EditorSurface {
       a.worker.execute(filterThumbnails);
       filterThumbnails = null;
     }
+  }
+
+  /**
+   * Makes the previews of the pages either side of this one, after its own, while it stays on
+   * screen (#1208). A Pro Scan page whose master is not made yet is left to the page queue: making
+   * it here would race the background work for the same page.
+   */
+  private void makeNeighbours(int id, int previewPixels, String recipe) {
+    for (int n : new int[] {index + 1, index - 1}) {
+      if (n < 0 || n >= pages.size()) continue;
+      Store.Page q = copyLook(pages.get(n));
+      String key = NeighbourPreviews.key(q, previewPixels, recipe);
+      if (NeighbourPreviews.has(key)) continue;
+      a.worker.execute(() -> {
+        if (generation.get() != id || a.editor != this || a.isDestroyed()) return;
+        try {
+          if (q.filter == 3 && !ProScanPageCache.ready(a.store, q)) return;
+          Bitmap made = Images.render(a.store, q, previewPixels);
+          if (generation.get() == id) NeighbourPreviews.put(key, made);
+          else made.recycle();
+        } catch (Exception | LinkageError | OutOfMemoryError skipped) {
+          // only a head start: the page is made as before when it is opened
+        }
+      });
+    }
+  }
+
+  /** The fields of [p] a page preview is made from, apart from the editor's live page. */
+  private static Store.Page copyLook(Store.Page p) {
+    Store.Page c = new Store.Page();
+    c.id = p.id;
+    c.doc = p.doc;
+    c.file = p.file;
+    c.curvedCrop = p.curvedCrop;
+    c.batchRender = p.batchRender;
+    c.turns = p.turns;
+    c.filter = p.filter;
+    c.corners = p.corners;
+    c.brightness = p.brightness;
+    c.contrast = p.contrast;
+    c.sharpness = p.sharpness;
+    c.lookOptions = p.lookOptions;
+    c.ink = p.ink;
+    return c;
   }
 
   private Bitmap draftPreview(Store.Page current) {
