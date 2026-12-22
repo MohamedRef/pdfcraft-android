@@ -743,6 +743,17 @@ Owner report on 2026.12.9 (2026120092): the Scanner tab's Photos button opened t
 
 Testing option `galleryPicker` (key `gallery_picker`, on; Scanner testing › "Photos opens the photo gallery, not the file manager"); off, Photos opens the file manager as before. Log: `import_picker` (`picker` = `photo_picker`, `action_pick` or `documents`; `request` = the request code). JVM test: `ScanLabTest.photosOpenTheGalleryUnlessSwitchedOff`. Checked on an Android 14 emulator: Photos opened `PhotoPickerActivity`, two photos picked came back and were copied into the scan byte for byte. Not yet seen on a phone.
 
+## Add pages from Photos, and swiping pages in the editor (#1208, 2026-12-22)
+
+Found in a code review on main `224eaa7`; nothing here has run on a phone or an emulator (owner rule 2026-12-15: host tests and CI only).
+
+- **Add pages from Photos.** A document's Add menu (the grid's + and the editor's Add) is now Scan with camera / Import images from gallery / Import images or PDF, and More has Import images from gallery beside Import files. The gallery entry calls `ScanActivity.pickPhotos`, the same `pick(…, "image/*")` the Scanner tab's Photos uses, so it opens the Photo Picker (many at once) under the existing `galleryPicker` option and logs `import_picker`. The files entry still opens the file manager for pictures and PDFs.
+- **Forward follows the layout direction.** The editor's swipe used to map a left swipe to the next page always; in Arabic a right swipe now goes forward, as the ‹ › buttons and screen moves already do (`PageSwipe.step`).
+- **The page follows the finger.** `PageSwipe` replaces the fling-only `GestureDetector`: the page moves with a sideways drag (a third as far toward a side with no page), goes on past a third of the width or on a quick swipe of at least 24 dp, slides off, and the next page slides in from the other side (`ScanActivity.pageEnter`); a short swipe springs back. Works on Edit and on Batch Edit's Enhance step.
+- **Neighbour pages made ahead.** On Edit, once a page's preview is shown, the previews of the pages either side are made on the worker at the same size (`NeighbourPreviews`, three kept, keyed by everything a preview is made from, cleared when the editor closes), so a swipe shows the next page at once. A Pro Scan page whose master isn't made yet is skipped and left to the page queue.
+
+Testing option `pageDrag` (key `page_drag`, on; Scanner testing › "Page follows the finger when swiping between pages"); off, the page changes at once when the swipe ends (direction rule still applies). Log: `editor_page_swipe` (`from`, `to`, `rtl`, `follow`). JVM test: `PageSwipeTest`. Not verified: feel and memory on a phone, and that a preview made ahead matches the one made on opening (same call, same size, so it should).
+
 ## The scanner runs only its own code and names (2026-12-10)
 
 - **Removed:** the optional imported scanner data pack and everything that ran it (its networks'
