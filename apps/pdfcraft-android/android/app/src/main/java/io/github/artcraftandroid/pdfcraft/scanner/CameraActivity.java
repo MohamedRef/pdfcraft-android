@@ -427,6 +427,7 @@ public final class CameraActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();
+        framesOffUi=CameraFrames.offUi(this);
         resumed=true;
         if(portableDocumentPreview())ScanRust.previewModelReady(this);
         if(preview!=null&&preview.isAvailable())open();
@@ -1126,17 +1127,6 @@ public final class CameraActivity extends Activity {
         return true;
     }
 
-    private Bitmap trackingFrame() {
-        return trackingFrame(960);
-    }
-
-    private Bitmap trackingFrame(int maxSide) {
-        int w=preview.getWidth(), h=preview.getHeight();
-        if (w<2 || h<2) return null;
-        float scale=Math.min(1f,(float)maxSide/Math.max(w,h));
-        return preview.getBitmap(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
-    }
-
     private int sensorRotation() {
         Integer sensor=info==null?null:info.get(CameraCharacteristics.SENSOR_ORIENTATION);
         return sensor==null?90:sensor;
@@ -1147,19 +1137,62 @@ public final class CameraActivity extends Activity {
                 && scene!=CaptureScenes.BOOK && session!=null;
     }
 
+    /** #1207: failed frame copies in a row, on [io]; at [CameraFrames.MAX_FAILURES] the TextureView copy is used again. */
+    private volatile int frameCopyFailures;
+    private boolean framesOffUi;
+    private volatile int frameCopyError;
+    private boolean framesLogged;
+
+    /**
+     * Runs [work] on [io] with a preview frame of at most [maxSide] pixels, the size the view shows
+     * it at, scaled. With the testing option on, the frame is copied from the camera's output on
+     * [io] (#1207); otherwise, or after repeated failures, the TextureView is copied here on the UI
+     * thread, as before. [none] runs on [io] when the copy fails. False when nothing was asked for.
+     */
+    private boolean onFrame(int maxSide, java.util.function.Consumer<Bitmap> work, Runnable none) {
+        int w=preview.getWidth(), h=preview.getHeight();
+        if (w<2 || h<2) return false;
+        float scale=Math.min(1f,(float)maxSide/Math.max(w,h));
+        int fw=Math.max(1,Math.round(w*scale)), fh=Math.max(1,Math.round(h*scale));
+        Surface target=surface;
+        boolean offUi=framesOffUi && target!=null && frameCopyFailures<CameraFrames.MAX_FAILURES;
+        if (!framesLogged) {
+            framesLogged=true;
+            CameraFrames.route(offUi,frameCopyFailures,frameCopyError);
+        }
+        if (offUi) {
+            return io.post(() -> CameraFrames.copy(target,fw,fh,io,(frame,result) -> {
+                if (frame==null) {
+                    frameCopyError=result;
+                    if (++frameCopyFailures>=CameraFrames.MAX_FAILURES) CameraFrames.route(false,frameCopyFailures,result);
+                    none.run();
+                } else {
+                    frameCopyFailures=0;
+                    work.accept(frame);
+                }
+                return kotlin.Unit.INSTANCE;
+            }));
+        }
+        Bitmap frame=preview.getBitmap(fw,fh);
+        if (frame==null) return false;
+        if (!io.post(() -> work.accept(frame))) {
+            frame.recycle();
+            return false;
+        }
+        return true;
+    }
+
     private void scheduleOutline() {
         if (outlinePending || previewSize==null) return;
         if (portableDocumentPreview()) {
             schedulePortableOutline();
             return;
         }
-        Bitmap texture=trackingFrame();
-        if (texture==null) return;
         int logicalW=preview.getWidth(), logicalH=preview.getHeight();
         Object tracker=outlineSession;
         long cameraGeneration=generation;
         outlinePending=true;
-        if (!io.post(() -> {
+        if (!onFrame(960, texture -> {
             float[] detected=null;
             try {
                 detected=PageCorners.preview(this,texture,false);
@@ -1172,25 +1205,21 @@ public final class CameraActivity extends Activity {
                 if (!activeOutlineSession(tracker,cameraGeneration)) return;
                 handleOutline(quad,logicalW,logicalH);
             });
-        })) {
-            texture.recycle();
+        }, () -> ui.post(() -> outlinePending=false))) {
             outlinePending=false;
         }
     }
 
     private void schedulePortableOutline() {
         long frameTime=SystemClock.uptimeMillis();
-        // The largest public preview inference input is 350 pixels. Downsample once at readback.
-        Bitmap frame=trackingFrame(350);
-        long readAt=SystemClock.uptimeMillis();
-        if (frame==null) return;
         int w=preview.getWidth(), h=preview.getHeight();
         long cameraGeneration=generation;
         Object tracker=outlineSession;
         PartialPage page=portablePage;
-        latestPortableFrame=frameTime;
         outlinePending=true;
-        if (!io.post(()->{
+        // The largest public preview inference input is 350 pixels. Downsample once at readback.
+        if (!onFrame(350, frame -> {
+            long readAt=SystemClock.uptimeMillis();
             long startedAt=SystemClock.uptimeMillis(), featureAt=startedAt;
             boolean blank=false;
             PageCorners.PreviewEstimate estimate=null;
@@ -1233,10 +1262,11 @@ public final class CameraActivity extends Activity {
                     if (!handedOff) frame.recycle();
                 }
             });
-        })) {
+        }, () -> ui.post(() -> outlinePending=false))) {
             outlinePending=false;
-            frame.recycle();
+            return;
         }
+        latestPortableFrame=frameTime;
     }
 
     private boolean refinePortableOutline(Bitmap frame,int w,int h,long frameTime,Object tracker,long cameraGeneration) {

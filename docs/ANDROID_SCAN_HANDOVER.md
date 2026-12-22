@@ -32,6 +32,36 @@ by its bytes, the start crop and look, the option). Read from the code and teste
 on the host only: not run on a phone or emulator, and the edge finder's cuts on
 digital pages were not measured.
 
+## The camera's outline frames are read off the screen thread (#1207, part 4)
+
+The live outline copied the camera preview (`TextureView.getBitmap`, a GPU readback) on the UI thread every 160 ms at up to 960 px (350 px on the portable route), holding up drawing while the person aimed. `CameraActivity.onFrame` now asks for the frame on the camera's `io` worker with `PixelCopy` from the camera's preview output surface (`CameraFrames.copy`) and runs the outline there as before; the result reaches the UI as before. The copy is the same picture (the buffer turned upright by its transform and scaled into the same size, without the view's matrix, like `getBitmap`). After three failed copies in a row the camera goes back to the UI-thread copy. Book mode's 224 px frames and the live filter's 360 px frames still use the UI-thread copy.
+
+Testing option: "Camera: read the live outline's frames off the screen thread" (`camera_frames_off_ui`, on; off: as before). Log: `camera_frames` (off_ui, failures, error) once per camera screen and when it falls back. JVM test: `ScanLabTest`. Not run on a phone: whether the copied frame matches the preview on every camera (orientation, crop) is unchecked, and the time saved on the UI thread is not measured.
+
+## Several imported pages open the grid first (#1207, part 3)
+
+An import of several pages kept the person on the import screen until every page's edges and upright turn were found, then opened the grid. Now, from the live import screen, a fresh import of two or more pages (Photos, Share, Import files, Add pages) stores the pages as soon as their files are copied and opens the grid (`GridFirst.applies`, `SceneOutput.defer`). A photo is stored as the whole photo with the mark `,edges_pending` after its corners (`GridFirst.PENDING`): every reader of the corners sees a whole-photo crop, and the mark survives the scanner being closed. `ScanActivity.findPendingEdges` then finds each page's edges and upright turn on `worker`, page 1 first, with one 1120 px read as in part 2, and `Store.foundEdges` writes them only while the page still has the pending corners, so a crop set in between is kept. The tile switches to the cut-out page with its look (`DocumentSurface.pageFound`) and the page is made and counted in "Processing pages n/N"; a pending page gets no master. A page whose edges can't be found is stored as the whole photo flagged for a check, as before.
+
+While a page is pending, opening it, Batch Edit and Rotate left say "Finding this page's edges…" instead (a fraction of a second a page). Save PDF, Share and the other jobs run on the same `worker`, so they start after the pending pages are found. The grid queues pending pages whenever it opens, so pages left pending by a closed scanner are found the next time the scan opens. A PDF page taken as it is (#1206) is stored with its own crop at once. One page still has its edges found first and opens Enhance or Crop.
+
+Testing option: "Several imported pages: open the grid at once and find their edges after" (`import_grid_first`, on; off: the grid opens when every page is found, as before). Log: `import_grid_first` (pages, pending, ms from the import's start to the grid), `page_edges_found` (page, pages, ms, turned, failed) and `edges_all_found` (pages, ms). JVM test: `GridFirstTest`. Not run on a phone or emulator. Not handled: the page editor's swipe to a neighbouring page can show a page still pending as the whole photo; scan sync (#1069) running in the seconds before the edges are found would copy whole photos, and copies the scan again once it changes.
+
+## Every import shows its pages, and a photo is read once (#1207, part 2)
+
+Only Photos and Share had the live import screen (`PhotoImport`: each picture as it is read, a count, Cancel). Import files from Home, the camera's Import, and Add pages or Insert page in a document still showed the modal "Adding pages" dialog with nothing to watch and no way out. They now use the same screen (`ScanFlowFacts.quickImport`); pages going into a document show "Adding pages" as its title, and Cancel there goes back to that document instead of closing the scanner. Camera scenes, retakes and inserting into a PDF from the viewer keep their flow. After the screen, several pages open the grid and one sure page opens Enhance, as for Photos.
+
+Each imported photo was decoded twice: at 350 px for the edge finder and again at 1120 px for the upright check, after all pages' edges. `SceneOutput.prepare` now reads the 1120 px copy once, makes the edge finder's 350 px copy from it by halving steps (`ImportReads.shrink`, a 2 x 2 average each step, as a decoder's scaling does) and runs the upright check on the same copy right after that page's edges (`SceneOutput.turns`). The edge finder's input is therefore a little different from before (resampled instead of decoded at 350 px); its outlines were not compared on photos.
+
+Testing options: "Every import shows its pages as they are read, with Cancel" (`import_screen_all`, on; off: Photos and Share only, as before) and "Imported photos: read each photo once for its edges and upright check" (`import_read_once`, on; off: two reads, as before). Log: `import_screen` (route, files) and `import_reads` (pages, read_once, ms). JVM tests: `ScanFlowFactsTest`, `ImportReadsTest`, `ScanLabTest`. Not run on a phone or emulator.
+
+## Grid tiles show their look at once (#1207, part 1)
+
+A code review (2026-12-22) found the grid's Magic Pro tiles waiting for the full-size master, 2 to 3 s a page one after another, so a 20-page import showed the plain straightened photo on most tiles for half a minute. The tile's quick picture now has the page's look: `Images.lookDraft` decodes the photo only as large as the cut-out page needs (`draftDecodeLimit`: about 512 px of page, at most four times that, never the whole photo), straightens it, gives it its look through the camera card's quick route (`ScanFilters.captureCard`, Pro Scan's network on the small copy), then its turn and markup. The made page still replaces it when ready, and the spinner and "Processing pages n/N" still count made pages only. Quick pictures stay in a small memory cache (`ScanActivity.draftTiles`), so scrolling back shows them at once.
+
+Scrolling no longer repeats work: a tile bound again keeps its picture view instead of a new blank one, a token's quick picture is queued once (`draftsQueued`), and a queued quick picture whose tile has scrolled away (`visibleTiles`, kept by the grid's recycler listener) is skipped and queued again only when the tile is drawn again.
+
+Testing option: Scanner testing, "Document grid: show each page with its look at once, from a small copy" (`grid_look_draft`, on; off shows the straightened photo, as before). Log: `tile_draft` gains `look` (true when the quick picture had the look). JVM tests: `ScanTileTest` (`draftDecodeLimit`, a missing photo), `ScanLabTest`. Not measured on a phone; the small Pro Scan copy's time is not yet in a log beyond `tile_draft ms`.
+
 ## Scan links, the sync folder and Undo after a delete (2026-12-17)
 
 Three fixes from a code review. None changes how a page looks.

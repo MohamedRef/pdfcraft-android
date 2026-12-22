@@ -78,6 +78,16 @@ internal data class ScanLab(
     val gridRemake: Boolean = true,
     /** Pages of a PDF imported into the scanner come in as they are: no crop, no turn, Original look (#1206). Off: each page goes through the photo path (edges, upright, default look), as before. */
     val pdfPagesAsIs: Boolean = true,
+    /** The document grid shows each page's look at once, made from a small copy, until the full page is made (#1207). Off: the straightened photo without its look, as before. */
+    val gridLookDraft: Boolean = true,
+    /** Every import shows its pages as they are read, with a count and Cancel: Import files, the camera's Import, Add pages (#1207). Off: only Photos and Share, the others a "Adding pages" dialog, as before. */
+    val importScreenAll: Boolean = true,
+    /** An imported photo is read once for its edges and its upright check (#1207). Off: read twice, as before. */
+    val importReadOnce: Boolean = true,
+    /** Several imported pages open the grid as soon as they are copied, and each page's edges are found after, page 1 first (#1207). Off: the grid opens once every page's edges are found, as before. */
+    val importGridFirst: Boolean = true,
+    /** The camera's live outline reads its frames from the camera's output on its own worker, not by copying the preview on the screen thread (#1207). Off: the preview copied on the screen thread, as before. */
+    val cameraFramesOffUi: Boolean = true,
     /** In Book, tapping Auto after rotation finds the split in the displayed orientation. */
     val bookTurnAuto: Boolean = true,
     /** Select the closest matching book handle and allow it to slide along the photo edge. */
@@ -111,6 +121,9 @@ internal data class ScanLab(
         "finger_print_guard" to fingerPrintGuard,
         "grid_remake" to gridRemake,
         "pdf_pages_as_is" to pdfPagesAsIs,
+        "grid_look_draft" to gridLookDraft,
+        "import_screen_all" to importScreenAll, "import_read_once" to importReadOnce,
+        "import_grid_first" to importGridFirst, "camera_frames_off_ui" to cameraFramesOffUi,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -142,6 +155,9 @@ internal data class ScanLab(
         "finger_print_guard" to fingerPrintGuard,
         "grid_remake" to gridRemake,
         "pdf_pages_as_is" to pdfPagesAsIs,
+        "grid_look_draft" to gridLookDraft,
+        "import_screen_all" to importScreenAll, "import_read_once" to importReadOnce,
+        "import_grid_first" to importGridFirst, "camera_frames_off_ui" to cameraFramesOffUi,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -194,6 +210,11 @@ internal data class ScanLab(
                 fingerPrintGuard = on("finger_print_guard", default.fingerPrintGuard),
                 gridRemake = on("grid_remake", default.gridRemake),
                 pdfPagesAsIs = on("pdf_pages_as_is", default.pdfPagesAsIs),
+                gridLookDraft = on("grid_look_draft", default.gridLookDraft),
+                importScreenAll = on("import_screen_all", default.importScreenAll),
+                importReadOnce = on("import_read_once", default.importReadOnce),
+                importGridFirst = on("import_grid_first", default.importGridFirst),
+                cameraFramesOffUi = on("camera_frames_off_ui", default.cameraFramesOffUi),
             )
         }
     }

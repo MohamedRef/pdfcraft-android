@@ -3,4 +3,10 @@
     <string name="scan_lab_grid_move">En la cuadrícula, vuelve a mantener pulsada la página seleccionada para arrastrarla</string>
     <string name="scan_grid_page_moved">Se movió la página a la posición %1$d</string>
     <string name="scan_lab_grid_remake">Regenerar las imágenes antiguas al abrir la cuadrícula del documento</string>
+    <string name="scan_lab_grid_look_draft">Cuadrícula del documento: mostrar cada página con su aspecto al instante, desde una copia pequeña</string>
+    <string name="scan_lab_import_screen_all">Cada importación muestra sus páginas mientras se leen, con Cancelar</string>
+    <string name="scan_lab_import_read_once">Fotos importadas: leer cada foto una sola vez para sus bordes y su orientación</string>
+    <string name="scan_lab_import_grid_first">Varias páginas importadas: abrir la cuadrícula al instante y buscar sus bordes después</string>
+    <string name="scan_finding_page_edges">Buscando los bordes de esta página…</string>
+    <string name="scan_lab_camera_frames_off_ui">Cámara: leer los fotogramas del contorno en vivo fuera del hilo de la pantalla</string>
 </resources>

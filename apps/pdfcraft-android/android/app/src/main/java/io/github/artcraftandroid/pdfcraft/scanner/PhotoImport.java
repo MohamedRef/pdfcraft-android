@@ -31,7 +31,15 @@ final class PhotoImport {
   private boolean cancelled;
   private volatile boolean saving;
 
+  /** The document the pages go into (Add pages, Insert page), or 0 for a new one (#1207). */
+  private final long into;
+
   PhotoImport(ScanActivity activity, int count) {
+    this(activity, count, 0);
+  }
+
+  PhotoImport(ScanActivity activity, int count, long into) {
+    this.into = into;
     priorOrientation = activity.getRequestedOrientation();
     photos = new Bitmap[count];
     pageCount = count;
@@ -101,7 +109,7 @@ final class PhotoImport {
     LinearLayout panel = a.col();
     panel.setBackgroundColor(a.theme.surface);
     LinearLayout head = a.row(panel);
-    TextView title = a.text(a.getString(R.string.scan_share_label), 20, a.theme.ink, true);
+    TextView title = a.text(a.getString(into != 0 ? R.string.scan_caption_adding_pages : R.string.scan_share_label), 20, a.theme.ink, true);
     title.setGravity(Gravity.CENTER_VERTICAL);
     title.setPaddingRelative(a.dp(16), 0, 0, 0);
     head.addView(title, new LinearLayout.LayoutParams(0, a.dp(56), 1));
@@ -123,11 +131,22 @@ final class PhotoImport {
     a.setContentView(panel);
   }
 
-  // Back and the button cancel only before the worker claims the transaction.
+  // Back and the button cancel only before the worker claims the transaction. Pages being added
+  // to a document go back to that document (#1207); a new scan closes the scanner, as before.
   synchronized void cancel() {
     if (a != null && !saving && !cancelled) {
       cancelled = true;
-      a.finish();
+      if (into == 0) {
+        a.finish();
+        return;
+      }
+      ScanActivity back = a;
+      back.importing = null;
+      back.busy = false;
+      back.setRequestedOrientation(priorOrientation);
+      detach(back);
+      back.doc = into;
+      back.draw();
     }
   }
 
