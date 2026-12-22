@@ -11,6 +11,8 @@ final class SceneOutput {
   final ArrayList<String> files = new ArrayList<>(),
       crops = new ArrayList<>(),
       originals = new ArrayList<>();
+  /** Each file's upright turn when it was found with the edges from the same read (#1207), else -1. */
+  final ArrayList<Integer> turns = new ArrayList<>();
   final int mode;
   final ArrayList<String> reviewed, books;
   final boolean landscape, gallery;
@@ -38,10 +40,27 @@ final class SceneOutput {
     prepare(store, inputs, preferred, stage, Collections.emptySet());
   }
 
-  /** [asIs]: pages of an imported PDF, kept whole without looking for edges (#1206). */
   void prepare(Store store, List<String> inputs, int preferred, PhotoImport stage, Set<String> asIs) throws IOException {
+    prepare(store, inputs, preferred, stage, asIs, null);
+  }
+
+  /** The upright check of a page whose edges were just found, given the photo read once at 1120 px (#1207). */
+  interface Upright {
+    int turn(File file, String crop, Bitmap photo);
+  }
+
+  /**
+   * [asIs]: pages of an imported PDF, kept whole without looking for edges (#1206). [upright], when
+   * given, is asked for each single or batch page whose edges are found here, with the same 1120 px
+   * read the edge finder's 350 px copy is made from, so a photo is decoded once, not twice (#1207).
+   */
+  void prepare(Store store, List<String> inputs, int preferred, PhotoImport stage, Set<String> asIs,
+               Upright upright) throws IOException {
     if (stage != null) stage.pages(inputs.size());
     List<Bitmap> cards = new ArrayList<>();
+    Bitmap photo = null;
+    int readOnce = 0;
+    long started = android.os.SystemClock.uptimeMillis();
     try {
       for (int i = 0; i < inputs.size(); i++) {
         String input = inputs.get(i);
@@ -63,12 +82,17 @@ final class SceneOutput {
           crop = PdfImportFacts.startCrop(true, crop);
         } else if (mode != CaptureScenes.BOOK && crop.isEmpty()) {
           if (stage != null) stage.step(R.string.scan_photo_edges, i, inputs.size());
-          Bitmap small = Images.readPage(file, 350);
+          boolean once = upright != null && (mode == CaptureScenes.SINGLE || mode == CaptureScenes.BATCH);
+          if (once) {
+            photo = Images.readPage(file, ImportReads.UPRIGHT_SIDE);
+            readOnce++;
+          }
+          Bitmap small = once ? ImportReads.shrink(photo, ImportReads.EDGE_SIDE) : Images.readPage(file, ImportReads.EDGE_SIDE);
           try {
             if (stage != null) stage.preview(i, small);
             crop = Images.guessCrop(store.context, file, small, gallery || ((mode == CaptureScenes.SINGLE || mode == CaptureScenes.BATCH) && CameraCaptureDiagnostics.modelBounds(store.context)), !gallery, frame);
           } finally {
-            small.recycle();
+            if (small != photo) small.recycle();
           }
         }
         if (mode == CaptureScenes.BOOK) {
@@ -114,11 +138,35 @@ final class SceneOutput {
             crop = CertificateBounds.check(crop, source.displayWidth, source.displayHeight);
           }
           files.add(input);
-          crops.add(frame == null ? crop : frame.finish(store.context, file, crop));
+          String finished = frame == null ? crop : frame.finish(store.context, file, crop);
+          crops.add(finished);
+          if (photo != null && !kept) {
+            if (stage != null) stage.step(R.string.scan_photo_align, i, inputs.size());
+            turns.add(upright.turn(file, finished, photo));
+          } else turns.add(-1);
+        }
+        if (photo != null) {
+          photo.recycle();
+          photo = null;
         }
       }
     } finally {
       for (Bitmap b : cards) b.recycle();
+      if (photo != null) photo.recycle();
+    }
+    if (upright != null) ImportReads.logged(inputs.size(), readOnce, android.os.SystemClock.uptimeMillis() - started);
+  }
+
+  /**
+   * #1207: the pages go in as they are, to have their edges found after the grid opens: each
+   * photo with the pending whole-photo crop, a PDF page taken as it is with its own crop.
+   */
+  void defer(List<String> inputs, Set<String> asIs) {
+    for (String input : inputs) {
+      boolean kept = asIs.contains(input);
+      files.add(input);
+      crops.add(kept ? PdfImportFacts.startCrop(true, "") : GridFirst.PENDING);
+      turns.add(kept ? -1 : 0);
     }
   }
 
@@ -154,6 +202,7 @@ final class SceneOutput {
       if (book && profile != null) BookLeafProfile.attach(target, profile);
       files.add(name);
       crops.add(book ? CaptureScenes.BOOK_LEAF : CaptureScenes.PRESERVE_SOURCE);
+      turns.add(-1);
       ok = true;
     } finally {
       if (!ok) target.delete();

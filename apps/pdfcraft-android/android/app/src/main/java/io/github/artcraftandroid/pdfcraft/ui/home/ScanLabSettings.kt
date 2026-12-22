@@ -120,6 +120,10 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_grid_remake, o.gridRemake) { lab.update(o.copy(gridRemake = it)) }
     // grid tiles show the page's look from a small copy until the full page is made (#1207)
     Sw(R.string.scan_lab_grid_look_draft, o.gridLookDraft) { lab.update(o.copy(gridLookDraft = it)) }
+    // every import shows the live import screen with Cancel; each photo read once (#1207)
+    Sw(R.string.scan_lab_import_screen_all, o.importScreenAll) { lab.update(o.copy(importScreenAll = it)) }
+    Sw(R.string.scan_lab_import_read_once, o.importReadOnce) { lab.update(o.copy(importReadOnce = it)) }
+    Sw(R.string.scan_lab_import_grid_first, o.importGridFirst) { lab.update(o.copy(importGridFirst = it)) }
     Sw(R.string.scan_lab_screen_motion, o.screenMotion) { lab.update(o.copy(screenMotion = it)) }
     // Photos opens the photo picker or a gallery app, not the file manager (#1073)
     Sw(R.string.scan_lab_gallery_picker, o.galleryPicker) { lab.update(o.copy(galleryPicker = it)) }
@@ -129,6 +133,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     SettingsHeader(stringResource(R.string.scan_lab_group_camera))
     Sw(R.string.scan_lab_capture_card, o.captureCard) { lab.update(o.copy(captureCard = it)) }
     Sw(R.string.scan_lab_model_camera_bounds, o.modelCameraBounds) { lab.update(o.copy(modelCameraBounds = it)) }
+    // the live outline's frames copied off the screen thread (#1207)
+    Sw(R.string.scan_lab_camera_frames_off_ui, o.cameraFramesOffUi) { lab.update(o.copy(cameraFramesOffUi = it)) }
     // a PDF's page edited again in the scanner from the viewer (#513, #877)
     Sw(R.string.scan_lab_edit_viewer, o.editFromViewer) { lab.update(o.copy(editFromViewer = it)) }
 

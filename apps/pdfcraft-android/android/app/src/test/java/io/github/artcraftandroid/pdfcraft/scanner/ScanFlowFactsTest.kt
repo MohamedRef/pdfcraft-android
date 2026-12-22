@@ -33,6 +33,23 @@ class ScanFlowFactsTest {
     }
 
     @Test
+    fun everyPlainImportUsesTheImportScreenUnlessSwitchedOff() {
+        // #1207: Import files, the camera's Import and Add pages too
+        for (action in listOf(null, ScanActivity.ACTION_FILES, ScanActivity.ACTION_CAMERA, ScanActivity.ACTION_EDIT_DRAFT, ScanActivity.ACTION_PHOTOS)) {
+            assertTrue(ScanFlowFacts.quickImport(action, true, false, false, true, true))
+            assertTrue(ScanFlowFacts.quickImport(action, true, true, false, true, true))
+            // camera scenes and retakes, inserting into a PDF, and the main switch keep their flow
+            assertFalse(ScanFlowFacts.quickImport(action, false, false, false, true, true))
+            assertFalse(ScanFlowFacts.quickImport(action, true, false, true, true, true))
+            assertFalse(ScanFlowFacts.quickImport(action, true, false, false, false, true))
+        }
+        // off: Photos and Share into a new scan only, as before
+        assertTrue(ScanFlowFacts.quickImport(ScanActivity.ACTION_PHOTOS, true, false, false, true, false))
+        assertFalse(ScanFlowFacts.quickImport(ScanActivity.ACTION_PHOTOS, true, true, false, true, false))
+        assertFalse(ScanFlowFacts.quickImport(ScanActivity.ACTION_FILES, true, false, false, true, false))
+    }
+
+    @Test
     fun aSingleDetectedPageOpensEnhanceAndAnUncertainPageKeepsCrop() {
         val crop = "0.1,0.1,0.9,0.1,0.9,0.9,0.1,0.9"
         assertTrue(ScanFlowFacts.enhanceFirst(true, 1, crop))

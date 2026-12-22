@@ -207,6 +207,12 @@ final class DocumentSurface {
     synchronized (a.tilesInFlight) {
       stillMaking = !a.tilesInFlight.isEmpty();
     }
+    // #1207: pages imported grid-first whose edges are still to be found, also after a restart
+    for (Store.Page p : pages)
+      if (GridFirst.pending(p.corners)) {
+        a.findPendingEdges(a.doc);
+        break;
+      }
     if (multi && (a.makeAllTiles || stillMaking)) {
       a.makeAllTiles = false;
       list.post(this::makeEveryPage);
@@ -379,7 +385,8 @@ final class DocumentSurface {
    */
   private void queueDraft(Store.Page p, String token, int previewPixels, long started) {
     if (!draftsQueued.add(token)) return;
-    boolean look = ScanTileFacts.lookDrafts(a);
+    // a page whose edges are not found yet shows the photo alone until they are (#1207)
+    boolean look = ScanTileFacts.lookDrafts(a) && !GridFirst.pending(p.corners);
     a.drafts.execute(() -> {
       Bitmap draft = null;
       boolean withLook = look;
@@ -439,8 +446,41 @@ final class DocumentSurface {
     return shown;
   }
 
+  /**
+   * #1207: a page whose edges are still being found is not opened, turned or batch edited yet;
+   * the person is told it takes a moment. True when one of [chosen] is such a page.
+   */
+  private boolean waitForEdges(List<Store.Page> chosen) {
+    for (Store.Page p : chosen)
+      if (GridFirst.pending(p.corners)) {
+        Toast.makeText(a, a.getString(R.string.scan_finding_page_edges), Toast.LENGTH_SHORT).show();
+        a.findPendingEdges(a.doc);
+        return true;
+      }
+    return false;
+  }
+
+  /**
+   * #1207: a page's edges were found after the grid opened. Its tile shows the cut-out page (a new
+   * token, so a new quick picture) and the page is made like the others, counted in the progress line.
+   */
+  void pageFound(Store.Page found) {
+    int at = -1;
+    for (int i = 0; i < pages.size(); i++) if (pages.get(i).id == found.id) at = i;
+    if (at < 0 || list == null) return;
+    pages.set(at, found);
+    if (list.getAdapter() instanceof BaseAdapter) ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
+    if (!multi || tokens == null || tokens.length != pages.size() || list.getWidth() == 0) return;
+    int previewPixels = previewPixels(list, true);
+    tokens[at] = token(found, previewPixels);
+    makeTile(found, tokens[at], previewPixels, gridStarted);
+    showProgress();
+  }
+
   /** Makes one page's tile on the tile worker, once per token, and puts it in the cache. */
   private void makeTile(Store.Page p, String token, int previewPixels, long started) {
+    // #1207: a page whose edges are not found yet is made once they are (pageFound)
+    if (GridFirst.pending(p.corners)) return;
     if (a.tiles.get(token) != null || failed(token)) return;
     synchronized (a.tilesInFlight) {
       if (!a.tilesInFlight.add(token)) return;
@@ -1024,6 +1064,7 @@ final class DocumentSurface {
   }
 
   private void rotateLeftPicked(List<Store.Page> chosen) {
+    if (waitForEdges(chosen)) return;
     PageHistory.together(() -> {
       for (Store.Page p : chosen) {
         p.turns = (p.turns + 3) % 4;
@@ -1039,7 +1080,7 @@ final class DocumentSurface {
   /** Batch Edit on just the selected pages: their crop, then one filter for them all. */
   void batchPicked() {
     List<Store.Page> chosen = pickedPages();
-    if (chosen.isEmpty()) return;
+    if (chosen.isEmpty() || waitForEdges(chosen)) return;
     a.picking = false;
     a.picked.clear();
     if (chosen.size() == 1) {
@@ -1104,7 +1145,7 @@ final class DocumentSurface {
   }
 
   void batchEdit() {
-    if (pages.size() < 2) return;
+    if (pages.size() < 2 || waitForEdges(pages)) return;
     a.active = pages.get(0).id;
     a.batch = BatchEditSession.start(a.store, a.doc);
     a.nextEditor = EditorSurface.CROP;
@@ -1112,6 +1153,7 @@ final class DocumentSurface {
   }
 
   void open(int index) {
+    if (waitForEdges(java.util.Collections.singletonList(pages.get(index)))) return;
     a.active = pages.get(index).id;
     a.nextEditor = ScanFlowFacts.needsReview(pages.get(index).corners) ? EditorSurface.CROP : EditorSurface.EDIT;
     a.draw();

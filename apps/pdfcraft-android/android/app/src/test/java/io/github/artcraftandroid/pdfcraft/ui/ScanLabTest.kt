@@ -289,4 +289,34 @@ class ScanLabTest {
         assertEquals(off, ScanLab.decode(off.encode()))
         assertFalse(off.json().getBoolean("grid_look_draft"))
     }
+
+    @Test
+    fun theImportScreenAndOneReadAreOnUnlessSwitchedOff() {
+        // #1207: on by default; text saved before the options existed reads as on
+        assertTrue(ScanLab().importScreenAll)
+        assertTrue(ScanLab().importReadOnce)
+        assertTrue(ScanLab.decode("keep=1;grid_look_draft=0").importScreenAll)
+        val off = ScanLab(importScreenAll = false, importReadOnce = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("import_screen_all"))
+        assertFalse(off.json().getBoolean("import_read_once"))
+    }
+
+    @Test
+    fun severalImportedPagesOpenTheGridFirstUnlessSwitchedOff() {
+        assertTrue(ScanLab().importGridFirst)
+        assertTrue(ScanLab.decode("keep=1;import_read_once=0").importGridFirst)
+        val off = ScanLab(importGridFirst = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("import_grid_first"))
+    }
+
+    @Test
+    fun cameraFramesAreReadOffTheScreenThreadUnlessSwitchedOff() {
+        assertTrue(ScanLab().cameraFramesOffUi)
+        assertTrue(ScanLab.decode("keep=1;import_grid_first=0").cameraFramesOffUi)
+        val off = ScanLab(cameraFramesOffUi = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("camera_frames_off_ui"))
+    }
 }
