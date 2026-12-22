@@ -86,8 +86,20 @@ internal data class ScanLab(
     val importReadOnce: Boolean = true,
     /** Several imported pages open the grid as soon as they are copied, and each page's edges are found after, page 1 first (#1207). Off: the grid opens once every page's edges are found, as before. */
     val importGridFirst: Boolean = true,
-    /** The camera's live outline reads its frames from the camera's output on its own worker, not by copying the preview on the screen thread (#1207). Off: the preview copied on the screen thread, as before. */
+    /** The camera's preview frames (the live outline, and since #1212 Book mode and the live filter) are read from the camera's output on its own worker, not by copying the preview on the screen thread (#1207). Off: the preview copied on the screen thread, as before. */
     val cameraFramesOffUi: Boolean = true,
+    /** The camera's shot waits for focus (and, with Flash Auto, the flash metering), keeps a tapped focus and asks for optical stabilisation (#1212). Off: the shot is taken at once, as before. */
+    val cameraSteadyShot: Boolean = true,
+    /** A tapped focus goes back to continuous autofocus after five seconds (#1212). Off: it stays until the camera reopens, as before. */
+    val cameraFocusRelease: Boolean = true,
+    /** The viewfinder streams at up to 1080p-class instead of about 1.2 MP (#1212). Off: about 1.2 MP, as before. */
+    val cameraSharpPreview: Boolean = true,
+    /** The live outline is drawn where the preview shows the page, through the preview's crop (#1212). Off: drawn over the whole camera picture squeezed into the view, as before. */
+    val cameraOutlineOnView: Boolean = true,
+    /** The Pro Scan page is straightened with bicubic sampling where magnified (to 3000 px), so text edges stay steeper. Off: bilinear, as before. */
+    val sharpTrim: Boolean = true,
+    /** The Pro Scan master, which is also the PDF's page image, is saved at JPEG quality 75 instead of 60 (70 at 2 MP or less). Off: 60, as before. */
+    val masterQuality75: Boolean = true,
     /** In Book, tapping Auto after rotation finds the split in the displayed orientation. */
     val bookTurnAuto: Boolean = true,
     /** Select the closest matching book handle and allow it to slide along the photo edge. */
@@ -124,6 +136,9 @@ internal data class ScanLab(
         "grid_look_draft" to gridLookDraft,
         "import_screen_all" to importScreenAll, "import_read_once" to importReadOnce,
         "import_grid_first" to importGridFirst, "camera_frames_off_ui" to cameraFramesOffUi,
+        "camera_steady_shot" to cameraSteadyShot, "camera_focus_release" to cameraFocusRelease,
+        "camera_sharp_preview" to cameraSharpPreview, "camera_outline_on_view" to cameraOutlineOnView,
+        "sharp_trim" to sharpTrim, "master_q75" to masterQuality75,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -158,6 +173,9 @@ internal data class ScanLab(
         "grid_look_draft" to gridLookDraft,
         "import_screen_all" to importScreenAll, "import_read_once" to importReadOnce,
         "import_grid_first" to importGridFirst, "camera_frames_off_ui" to cameraFramesOffUi,
+        "camera_steady_shot" to cameraSteadyShot, "camera_focus_release" to cameraFocusRelease,
+        "camera_sharp_preview" to cameraSharpPreview, "camera_outline_on_view" to cameraOutlineOnView,
+        "sharp_trim" to sharpTrim, "master_q75" to masterQuality75,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -215,6 +233,12 @@ internal data class ScanLab(
                 importReadOnce = on("import_read_once", default.importReadOnce),
                 importGridFirst = on("import_grid_first", default.importGridFirst),
                 cameraFramesOffUi = on("camera_frames_off_ui", default.cameraFramesOffUi),
+                cameraSteadyShot = on("camera_steady_shot", default.cameraSteadyShot),
+                cameraFocusRelease = on("camera_focus_release", default.cameraFocusRelease),
+                cameraSharpPreview = on("camera_sharp_preview", default.cameraSharpPreview),
+                cameraOutlineOnView = on("camera_outline_on_view", default.cameraOutlineOnView),
+                sharpTrim = on("sharp_trim", default.sharpTrim),
+                masterQuality75 = on("master_q75", default.masterQuality75),
             )
         }
     }

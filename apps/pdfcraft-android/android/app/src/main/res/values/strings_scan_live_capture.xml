@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The scanner camera's live capture (#1212) -->
+<resources>
+    <string name="scan_lab_camera_steady_shot">Camera: wait for focus before the shot, and steady the lens</string>
+    <string name="scan_lab_camera_focus_release">Camera: a tapped focus goes back to automatic after 5 seconds</string>
+    <string name="scan_lab_camera_sharp_preview">Camera: sharper viewfinder (up to 1080p)</string>
+    <string name="scan_lab_camera_outline_on_view">Camera: draw the page outline where the preview shows the page</string>
+    <string name="scan_lab_sharp_trim">Pro Scan: straighten the page with sharper sampling (bicubic)</string>
+    <string name="scan_lab_master_q75">Pro Scan: save pages at JPEG quality 75 instead of 60</string>
+</resources>

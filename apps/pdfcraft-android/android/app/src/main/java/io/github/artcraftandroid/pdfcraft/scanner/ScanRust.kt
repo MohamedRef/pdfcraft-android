@@ -330,8 +330,8 @@ internal object ScanRust {
         transform(bitmap) { rgb -> io.github.artcraftandroid.pdfcraft.core.scanAdjustRgb(rgb, brightness, contrast, detail, packed, quantizeOnly) }
     }
 
-    @JvmStatic fun encodeTrimJpeg(bitmap: Bitmap, geometry: IntArray): ByteArray =
-        io.github.artcraftandroid.pdfcraft.core.scanEncodeTrimJpeg(rgbPixels(bitmap), bitmap.width.toUInt(), bitmap.height.toUInt(), geometry.toList())
+    @JvmStatic fun encodeTrimJpeg(bitmap: Bitmap, geometry: IntArray, sharp: Boolean): ByteArray =
+        io.github.artcraftandroid.pdfcraft.core.scanEncodeTrimJpeg(rgbPixels(bitmap), bitmap.width.toUInt(), bitmap.height.toUInt(), geometry.toList(), sharp)
 
     @JvmStatic fun encodePageJpeg(bitmap: Bitmap, quality: Int, saved: Boolean): ByteArray =
         io.github.artcraftandroid.pdfcraft.core.scanEncodePageJpeg(rgbPixels(bitmap), bitmap.width.toUInt(), bitmap.height.toUInt(), quality.toUByte(), saved)

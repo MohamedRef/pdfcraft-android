@@ -92,6 +92,9 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_pro_scan_finish, o.proScanCrisp) { lab.update(o.copy(proScanCrisp = it)) }
     // Pro Scan's finish sharpens text edges first (#1052)
     Sw(R.string.scan_lab_pro_scan_sharp, o.proScanSharp) { lab.update(o.copy(proScanSharp = it)) }
+    // the Pro Scan page straightened bicubic where magnified (text sharpness)
+    Sw(R.string.scan_lab_sharp_trim, o.sharpTrim) { lab.update(o.copy(sharpTrim = it)) }
+    Sw(R.string.scan_lab_master_q75, o.masterQuality75) { lab.update(o.copy(masterQuality75 = it)) }
     // Shadowed paper loses its colour noise in the portable Pro Scan (#1054)
     Sw(R.string.scan_lab_pro_scan_shadow_grey, o.proScanShadowGrey) { lab.update(o.copy(proScanShadowGrey = it)) }
     // Pro Scan's light step: printed grey fills stay grey, and a flash's glare is taken away (#1112)
@@ -135,6 +138,11 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_model_camera_bounds, o.modelCameraBounds) { lab.update(o.copy(modelCameraBounds = it)) }
     // the live outline's frames copied off the screen thread (#1207)
     Sw(R.string.scan_lab_camera_frames_off_ui, o.cameraFramesOffUi) { lab.update(o.copy(cameraFramesOffUi = it)) }
+    // the shot waits for focus, a tapped focus lets go, a sharper viewfinder, the outline on the page (#1212)
+    Sw(R.string.scan_lab_camera_steady_shot, o.cameraSteadyShot) { lab.update(o.copy(cameraSteadyShot = it)) }
+    Sw(R.string.scan_lab_camera_focus_release, o.cameraFocusRelease) { lab.update(o.copy(cameraFocusRelease = it)) }
+    Sw(R.string.scan_lab_camera_sharp_preview, o.cameraSharpPreview) { lab.update(o.copy(cameraSharpPreview = it)) }
+    Sw(R.string.scan_lab_camera_outline_on_view, o.cameraOutlineOnView) { lab.update(o.copy(cameraOutlineOnView = it)) }
     // a PDF's page edited again in the scanner from the viewer (#513, #877)
     Sw(R.string.scan_lab_edit_viewer, o.editFromViewer) { lab.update(o.copy(editFromViewer = it)) }
 

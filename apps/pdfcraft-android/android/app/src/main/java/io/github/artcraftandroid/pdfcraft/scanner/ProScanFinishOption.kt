@@ -31,6 +31,16 @@ internal object ProScanFinishOption {
     fun flashGlare(context: Context): Boolean =
         ScanLab.decode(context.getSharedPreferences("app", Context.MODE_PRIVATE).getString("scanLab", null)).proScanGlare
 
+    /** Whether the Pro Scan trim is straightened with bicubic sampling instead of bilinear (text sharpness, after #1212). */
+    @JvmStatic
+    fun sharpTrim(context: Context): Boolean =
+        ScanLab.decode(context.getSharedPreferences("app", Context.MODE_PRIVATE).getString("scanLab", null)).sharpTrim
+
+    /** The Pro Scan master's JPEG quality over 2 MP (it is the PDF's page image): 75 with "Pro Scan: save pages at quality 75" on, 60 off. */
+    @JvmStatic
+    fun masterQuality(context: Context): Int =
+        if (ScanLab.decode(context.getSharedPreferences("app", Context.MODE_PRIVATE).getString("scanLab", null)).masterQuality75) 75 else 60
+
     /** Part of every rendered result's cache key, so turning any option over remakes the pages. */
     @JvmStatic
     fun recipe(context: Context): String = FingerPrintGuard.recipe(BookScanFacts.options(context)) + RemoveShadowsOption.recipe(context) + when {
@@ -38,7 +48,8 @@ internal object ProScanFinishOption {
         sharpen(context) -> "|pro-scan-finish-v1|pro-scan-sharp-v1"
         else -> "|pro-scan-finish-v1"
     } + (if (shadowGrey(context)) "|pro-scan-shadow-grey-v1" else "") +
-        (if (printedFills(context)) "" else "|pro-scan-fills-off") + (if (flashGlare(context)) "" else "|pro-scan-glare-off")
+        (if (printedFills(context)) "" else "|pro-scan-fills-off") + (if (flashGlare(context)) "" else "|pro-scan-glare-off") +
+        (if (sharpTrim(context)) "|trim-sharp-v1" else "") + (if (masterQuality(context) != 60) "|master-q${masterQuality(context)}" else "")
 
     @JvmStatic
     fun applied(ms: Long, width: Int, height: Int, sharpenRadius: Int) =

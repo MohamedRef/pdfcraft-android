@@ -66,6 +66,25 @@ pub fn rectify_with_threads(photo: &Photo, quad: &Quad, out_w: u32, out_h: u32, 
     Ok(resample(photo, &Plane(to_photo), out_w, out_h, threads))
 }
 
+/// The page whose corners are `corners` (photo points, pixel edges at integers, in the order of
+/// the output's top left, top right, bottom right, bottom left), straightened to `out_w` ×
+/// `out_h` with [`rectify`]'s sampling: bicubic where the page is magnified, a grid of samples
+/// where it is shrunk. Unlike [`rectify`], the corners are taken in the order given. `None` when
+/// they have no projective solution or the size is out of range.
+pub fn rectify_corners(photo: &Photo, corners: [[f64; 2]; 4], out_w: u32, out_h: u32) -> Option<Rgb> {
+    let (pw, ph) = (photo.width as usize, photo.height as usize);
+    if pw == 0 || ph == 0 || pw.checked_mul(ph).and_then(|n| n.checked_mul(3)) != Some(photo.rgb.len()) {
+        return None;
+    }
+    if out_w == 0 || out_h == 0 || f64::from(out_w) * f64::from(out_h) > MAX_OUTPUT_PIXELS {
+        return None;
+    }
+    let (ow, oh) = (f64::from(out_w), f64::from(out_h));
+    let to_photo = Homography::from_points([[0.0, 0.0], [ow, 0.0], [ow, oh], [0.0, oh]], corners)?;
+    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(MAX_THREADS);
+    Some(resample(photo, &Plane(to_photo), out_w, out_h, threads))
+}
+
 /// Where each point of the output page is in the photo.
 pub(crate) trait ToPhoto: Sync {
     /// The photo point for an output point (pixel edges at integers), or `None` for no point.

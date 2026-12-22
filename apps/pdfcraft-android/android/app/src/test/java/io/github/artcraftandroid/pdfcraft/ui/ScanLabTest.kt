@@ -319,4 +319,32 @@ class ScanLabTest {
         assertEquals(off, ScanLab.decode(off.encode()))
         assertFalse(off.json().getBoolean("camera_frames_off_ui"))
     }
+
+    @Test
+    fun theCamerasLiveCaptureFixesAreOnUnlessSwitchedOff() {
+        val on = ScanLab()
+        assertTrue(on.cameraSteadyShot && on.cameraFocusRelease && on.cameraSharpPreview && on.cameraOutlineOnView)
+        assertEquals(on, ScanLab.decode("camera_frames_off_ui=1"))
+        for (off in listOf(
+            ScanLab(cameraSteadyShot = false) to "camera_steady_shot",
+            ScanLab(cameraFocusRelease = false) to "camera_focus_release",
+            ScanLab(cameraSharpPreview = false) to "camera_sharp_preview",
+            ScanLab(cameraOutlineOnView = false) to "camera_outline_on_view",
+        )) {
+            assertEquals(off.first, ScanLab.decode(off.first.encode()))
+            assertFalse(off.first.json().getBoolean(off.second))
+        }
+    }
+
+    @Test
+    fun theProScanTrimIsStraightenedSharpUnlessSwitchedOff() {
+        assertTrue(ScanLab().sharpTrim)
+        val off = ScanLab(sharpTrim = false)
+        assertEquals(off, ScanLab.decode(off.encode()))
+        assertFalse(off.json().getBoolean("sharp_trim"))
+        assertTrue(ScanLab().masterQuality75)
+        val low = ScanLab(masterQuality75 = false)
+        assertEquals(low, ScanLab.decode(low.encode()))
+        assertFalse(low.json().getBoolean("master_q75"))
+    }
 }
