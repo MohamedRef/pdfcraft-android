@@ -20,9 +20,9 @@ internal object ScanTileFacts {
     fun made(ms: Long, filter: Int) = Diag.event(DiagArea.Scan, "tile_made", "ms" to ms, "filter" to filter)
 
     @JvmStatic
-    fun masterStages(trimMs: Long, decodeMs: Long, lookMs: Long, saveMs: Long, totalMs: Long, width: Int, height: Int, sharpTrim: Boolean) =
+    fun masterStages(trimMs: Long, decodeMs: Long, lookMs: Long, saveMs: Long, totalMs: Long, width: Int, height: Int, sharpTrim: Boolean, quality: Int) =
         Diag.event(DiagArea.Scan, "pro_master_stages", "trim_ms" to trimMs, "decode_ms" to decodeMs, "look_ms" to lookMs,
-            "save_ms" to saveMs, "total_ms" to totalMs, "width" to width, "height" to height, "sharp_trim" to sharpTrim)
+            "save_ms" to saveMs, "total_ms" to totalMs, "width" to width, "height" to height, "sharp_trim" to sharpTrim, "jpeg_quality" to quality)
 
     @JvmStatic
     fun importedToGrid(pages: Int) = Diag.event(DiagArea.Scan, "import_opened_grid", "pages" to pages)

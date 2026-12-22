@@ -94,6 +94,7 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_pro_scan_sharp, o.proScanSharp) { lab.update(o.copy(proScanSharp = it)) }
     // the Pro Scan page straightened bicubic where magnified (text sharpness)
     Sw(R.string.scan_lab_sharp_trim, o.sharpTrim) { lab.update(o.copy(sharpTrim = it)) }
+    Sw(R.string.scan_lab_master_q75, o.masterQuality75) { lab.update(o.copy(masterQuality75 = it)) }
     // Shadowed paper loses its colour noise in the portable Pro Scan (#1054)
     Sw(R.string.scan_lab_pro_scan_shadow_grey, o.proScanShadowGrey) { lab.update(o.copy(proScanShadowGrey = it)) }
     // Pro Scan's light step: printed grey fills stay grey, and a flash's glare is taken away (#1112)

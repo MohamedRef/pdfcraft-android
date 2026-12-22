@@ -342,5 +342,9 @@ class ScanLabTest {
         val off = ScanLab(sharpTrim = false)
         assertEquals(off, ScanLab.decode(off.encode()))
         assertFalse(off.json().getBoolean("sharp_trim"))
+        assertTrue(ScanLab().masterQuality75)
+        val low = ScanLab(masterQuality75 = false)
+        assertEquals(low, ScanLab.decode(low.encode()))
+        assertFalse(low.json().getBoolean("master_q75"))
     }
 }

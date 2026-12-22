@@ -135,7 +135,7 @@ final class ProScanPageCache {
                 if (!wanted.isFile()) {
                     if (!trim.isFile() && flattened(page)) writeFlatTrim(store, page, trim);
                     float[] corners = Images.corners(page.corners == null ? Store.FULL : page.corners);
-                    if (prepare(corners, PageJpeg.describe(source), trim, pro, enhanced, page.lookOptions, ProScanFinishOption.sharpTrim(store.context)))
+                    if (prepare(corners, PageJpeg.describe(source), trim, pro, enhanced, page.lookOptions, ProScanFinishOption.sharpTrim(store.context), ProScanFinishOption.masterQuality(store.context)))
                         ProMasterFacts.record(store.context, source, corners, trim, pro);
                     prune(keyDir, trim, pro);
                 }
@@ -161,7 +161,7 @@ final class ProScanPageCache {
         if (!result.isFile()) {
             if (preset == 3 && strength == 100) {
                 File master = new File(directory, key + "-3-100-0-0-100.jpg");
-                if (prepare(corners, PageJpeg.describe(context, source), trim, master, true, ProScanOptions.DEFAULT, ProScanFinishOption.sharpTrim(context)))
+                if (prepare(corners, PageJpeg.describe(context, source), trim, master, true, ProScanOptions.DEFAULT, ProScanFinishOption.sharpTrim(context), ProScanFinishOption.masterQuality(context)))
                     ProMasterFacts.record(context, source, corners, trim, master);
                 if (!master.equals(result)) {
                     Bitmap decoded = decodeMaster(master);
@@ -230,7 +230,7 @@ final class ProScanPageCache {
 
     /** Makes the trimmed page and, when `enhanced`, its look; true when a new look was saved. */
     private static boolean prepare(float[] corners, PageJpeg header,
-                                File trim, File pro, boolean enhanced, int lookOptions, boolean sharpTrim) throws IOException {
+                                File trim, File pro, boolean enhanced, int lookOptions, boolean sharpTrim, int largeQuality) throws IOException {
         long started = android.os.SystemClock.uptimeMillis(), trimMs = 0;
         if (!trim.isFile()) {
             File temp = File.createTempFile("encode-", ".jpg", trim.getParentFile());
@@ -260,11 +260,13 @@ final class ProScanPageCache {
             output = ScanFilters.apply(decoded, 3, 0, 0, Store.NEUTRAL_DETAIL, null, lookOptions);
             long pixels = (long) output.getWidth() * output.getHeight();
             long saveStart = android.os.SystemClock.uptimeMillis();
-            save(pro, output, pixels <= 2_000_000L ? 70 : 60);
+            // the master is the PDF's page image too: quality 75 with masterQuality on (text sharpness)
+            int quality = pixels <= 2_000_000L ? Math.max(70, largeQuality) : largeQuality;
+            save(pro, output, quality);
             long end = android.os.SystemClock.uptimeMillis();
             // #828: where a page's 2-3 s go on the phone, measured before anything is made faster.
             ScanTileFacts.masterStages(trimMs, lookStart - decodeStart, saveStart - lookStart, end - saveStart,
-                end - started, output.getWidth(), output.getHeight(), sharpTrim);
+                end - started, output.getWidth(), output.getHeight(), sharpTrim, quality);
             return true;
         } finally {
             if (output != decoded) output.recycle();

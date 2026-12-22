@@ -98,6 +98,8 @@ internal data class ScanLab(
     val cameraOutlineOnView: Boolean = true,
     /** The Pro Scan page is straightened with bicubic sampling where magnified (to 3000 px), so text edges stay steeper. Off: bilinear, as before. */
     val sharpTrim: Boolean = true,
+    /** The Pro Scan master, which is also the PDF's page image, is saved at JPEG quality 75 instead of 60 (70 at 2 MP or less). Off: 60, as before. */
+    val masterQuality75: Boolean = true,
     /** In Book, tapping Auto after rotation finds the split in the displayed orientation. */
     val bookTurnAuto: Boolean = true,
     /** Select the closest matching book handle and allow it to slide along the photo edge. */
@@ -136,7 +138,7 @@ internal data class ScanLab(
         "import_grid_first" to importGridFirst, "camera_frames_off_ui" to cameraFramesOffUi,
         "camera_steady_shot" to cameraSteadyShot, "camera_focus_release" to cameraFocusRelease,
         "camera_sharp_preview" to cameraSharpPreview, "camera_outline_on_view" to cameraOutlineOnView,
-        "sharp_trim" to sharpTrim,
+        "sharp_trim" to sharpTrim, "master_q75" to masterQuality75,
     )
 
     /** The options as JSON, for a kept scan. */
@@ -173,7 +175,7 @@ internal data class ScanLab(
         "import_grid_first" to importGridFirst, "camera_frames_off_ui" to cameraFramesOffUi,
         "camera_steady_shot" to cameraSteadyShot, "camera_focus_release" to cameraFocusRelease,
         "camera_sharp_preview" to cameraSharpPreview, "camera_outline_on_view" to cameraOutlineOnView,
-        "sharp_trim" to sharpTrim,
+        "sharp_trim" to sharpTrim, "master_q75" to masterQuality75,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
     companion object {
@@ -236,6 +238,7 @@ internal data class ScanLab(
                 cameraSharpPreview = on("camera_sharp_preview", default.cameraSharpPreview),
                 cameraOutlineOnView = on("camera_outline_on_view", default.cameraOutlineOnView),
                 sharpTrim = on("sharp_trim", default.sharpTrim),
+                masterQuality75 = on("master_q75", default.masterQuality75),
             )
         }
     }
