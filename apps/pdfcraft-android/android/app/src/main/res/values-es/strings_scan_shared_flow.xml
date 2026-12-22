@@ -8,4 +8,8 @@
     <string name="scan_photo_saving">Guardando escaneo…</string>
     <string name="scan_preview_failed">Vista previa no disponible</string>
     <string name="scan_photo_position">%1$d/%2$d</string>
+    <!-- A PDF imported into the scanner (#1206) -->
+    <string name="scan_lab_pdf_pages_as_is">PDF importados: mantener cada página tal como está (sin recorte, sin giro, aspecto Original)</string>
+    <string name="scan_photo_pdf_page">Leyendo página del PDF · %1$d/%2$d</string>
+    <string name="scan_pdf_locked">Este PDF está protegido con contraseña. Ábrelo en PdfCraft, desbloquéalo y vuelve a importarlo.</string>
 </resources>
