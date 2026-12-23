@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_recover_title">مسح لم يكتمل</string>
+    <plurals name="scan_recover_message">
+        <item quantity="zero">لا توجد صفحات غير محفوظة من آخر جلسة للكاميرا.</item>
+        <item quantity="one">صفحة واحدة من آخر جلسة للكاميرا لم تُحفظ.</item>
+        <item quantity="two">صفحتان من آخر جلسة للكاميرا لم تُحفظا.</item>
+        <item quantity="few">%1$d صفحات من آخر جلسة للكاميرا لم تُحفظ.</item>
+        <item quantity="many">%1$d صفحة من آخر جلسة للكاميرا لم تُحفظ.</item>
+        <item quantity="other">%1$d صفحة من آخر جلسة للكاميرا لم تُحفظ.</item>
+    </plurals>
+    <string name="scan_recover_yes">استرجاع</string>
+    <string name="scan_recover_delete">حذف</string>
+    <string name="scan_recover_later">لاحقًا</string>
+    <string name="scan_lab_batch_recovery">الكاميرا: عرض الصفحات التي لم تُحفظ</string>
+</resources>

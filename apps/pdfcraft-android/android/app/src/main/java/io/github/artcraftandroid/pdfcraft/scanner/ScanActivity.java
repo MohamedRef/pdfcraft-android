@@ -157,8 +157,10 @@ public final class ScanActivity extends Activity {
       return;
     }
     draw();
+    // the screen was made again while the unfinished scan was being offered
+    if (b != null && b.getBoolean("offeringBatch") && !offerUnfinishedBatch()) launchCamera(0);
     if (b == null) {
-      if (ACTION_CAMERA.equals(action)) launchCamera(0);
+      if (ACTION_CAMERA.equals(action)) { if (!offerUnfinishedBatch()) launchCamera(0); }
       else if (ACTION_PHOTOS.equals(action)) pick(0, "image/*");
       else if (ACTION_FILES.equals(action)) pickImages(0);
       else if (Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action))
@@ -192,6 +194,7 @@ public final class ScanActivity extends Activity {
     b.putLong("active", active);
     b.putLong("receivingDoc", receivingDoc);
     b.putString("capture", cameraFile);
+    b.putBoolean("offeringBatch", offeringBatch);
     b.putLong("replacePage", replacePage);
     b.putLong("insertAfter", insertAfter);
     b.putIntArray("replacementLook",replacementLook);
@@ -493,12 +496,54 @@ public final class ScanActivity extends Activity {
         });
   }
 
+  /** The offer below is on screen. */
+  private boolean offeringBatch;
+
+  /** Pages an earlier camera session never handed over (#1221): recover them, delete them, or scan on. False when there are none. */
+  private boolean offerUnfinishedBatch() {
+    offeringBatch = false;
+    if (getIntent().getBooleanExtra(EXTRA_INSERT, false)) return false;
+    CameraBatch found = CameraBatch.waiting(this);
+    CameraBatch.Contents contents = found == null ? null : found.read();
+    if (contents == null) return false;
+    int count = contents.getPages().size();
+    offeringBatch = true;
+    new AlertDialog.Builder(this)
+        .setTitle(R.string.scan_recover_title)
+        .setMessage(getResources().getQuantityString(R.plurals.scan_recover_message, count, count))
+        .setPositiveButton(R.string.scan_recover_yes, (d, w) -> {
+          offeringBatch = false;
+          CameraBatch.answered("recover", count);
+          ArrayList<Uri> photos = new ArrayList<>();
+          for (CameraBatch.Page page : contents.getPages()) photos.add(Uri.fromFile(page.getPhoto()));
+          receivingDoc = 0;
+          extractAfterScan = contents.getExtractText();
+          importImages(photos, 0, true, CameraBatch.result(found, contents));
+        })
+        .setNegativeButton(R.string.scan_recover_delete, (d, w) -> {
+          CameraBatch.answered("delete", count);
+          found.discarded();
+          launchCamera(0);
+        })
+        .setNeutralButton(R.string.scan_recover_later, (d, w) -> {
+          CameraBatch.answered("later", count);
+          launchCamera(0);
+        })
+        .setOnCancelListener(d -> {
+          CameraBatch.answered("later", count);
+          launchCamera(0);
+        })
+        .show();
+    return true;
+  }
+
   void launchCamera(long dest) {
     replacePage = 0;
     openCamera(dest);
   }
 
   void openCamera(long dest) {
+    offeringBatch = false;
     receivingDoc = dest;
     cameraFile = "capture-" + UUID.randomUUID() + ".jpg";
     Uri u = TransferProvider.uri(cameraFile);
@@ -780,6 +825,8 @@ public final class ScanActivity extends Activity {
     importing = stage;
     final int preferred = ScanPreferences.enhanceMode(this);
     final SceneOutput scene = new SceneOutput(capture);
+    // the camera's photos and their record go once the pages are saved; a failed import keeps them (#1221)
+    final CameraBatch record = CameraBatch.of(this, capture);
     final int defaultMode = scene.pageFilter(this, preferred);
     final boolean saveGallery = capture != null && !capture.getBooleanExtra("fromStoredPage",false) && !capture.getBooleanExtra("fromGallery",false) && ScanPreferences.gallery(this);
     long replace = replacePage;
@@ -891,6 +938,7 @@ public final class ScanActivity extends Activity {
             if (old != null) new File(store.photos, old.file).delete();
             return new long[] {used, first, files.size()};
           } finally {
+            if (committed && record != null) record.saved();
             if (!committed) {
               LinkedHashSet<String> created = new LinkedHashSet<>(inputs);
               created.addAll(files);
@@ -902,7 +950,7 @@ public final class ScanActivity extends Activity {
               else if ("file".equals(u.getScheme()) && u.getPath() != null) {
                 try {
                   File local = new File(u.getPath()).getCanonicalFile();
-                  if (new File(getCacheDir(), "capture").getCanonicalFile().equals(local.getParentFile()))
+                  if ((record == null || committed) && new File(getCacheDir(), "capture").getCanonicalFile().equals(local.getParentFile()))
                     local.delete();
                 } catch (IOException e) {
                   android.util.Log.w("PdfCraftScan", "Could not locate temporary capture", e);

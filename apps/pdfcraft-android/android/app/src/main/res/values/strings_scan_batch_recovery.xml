@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_recover_title">Unfinished scan</string>
+    <plurals name="scan_recover_message">
+        <item quantity="one">%1$d page from your last camera session was not saved.</item>
+        <item quantity="other">%1$d pages from your last camera session were not saved.</item>
+    </plurals>
+    <string name="scan_recover_yes">Recover</string>
+    <string name="scan_recover_delete">Delete</string>
+    <string name="scan_recover_later">Later</string>
+    <string name="scan_lab_batch_recovery">Camera: offer pages that were not saved</string>
+</resources>

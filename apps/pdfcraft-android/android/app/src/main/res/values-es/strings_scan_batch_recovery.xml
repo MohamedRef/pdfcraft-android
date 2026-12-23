@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_recover_title">Escaneo sin terminar</string>
+    <plurals name="scan_recover_message">
+        <item quantity="one">%1$d página de tu última sesión de cámara no se guardó.</item>
+        <item quantity="many">%1$d páginas de tu última sesión de cámara no se guardaron.</item>
+        <item quantity="other">%1$d páginas de tu última sesión de cámara no se guardaron.</item>
+    </plurals>
+    <string name="scan_recover_yes">Recuperar</string>
+    <string name="scan_recover_delete">Eliminar</string>
+    <string name="scan_recover_later">Más tarde</string>
+    <string name="scan_lab_batch_recovery">Cámara: ofrecer las páginas que no se guardaron</string>
+</resources>
