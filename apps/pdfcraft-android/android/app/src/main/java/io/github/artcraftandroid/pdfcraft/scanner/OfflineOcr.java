@@ -8,62 +8,107 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
-final class OfflineOcr {
-  private OfflineOcr() {}
+final class OfflineOcr implements AutoCloseable {
+  /** Both bundled languages at once: about as fast as one, and each word is read as what it is (#1220). */
+  static final String ARABIC_AND_ENGLISH = "ara+eng";
+  private static final String[] BUNDLED = {"eng", "ara"};
+
+  final String language;
+  private final TessBaseAPI engine = new TessBaseAPI();
+
+  /** Opens the chosen language's model, to read one page or several. */
+  OfflineOcr(Context context) throws IOException {
+    language = ScanPreferences.ocrLanguage(context);
+    File modelHome = prepareModels(context.getApplicationContext());
+    if (!engine.init(modelHome.getAbsolutePath(), language)) {
+      engine.recycle();
+      throw new IOException("Unable to open local OCR model " + language);
+    }
+  }
+
+  @Override
+  public void close() {
+    engine.recycle();
+  }
 
   static org.json.JSONObject recognize(Context context, Bitmap bitmap) throws Exception {
-    String language = ScanPreferences.ocrLanguage(context);
-    File modelHome = prepareEnglishModel(context.getApplicationContext());
-    TessBaseAPI engine = new TessBaseAPI();
+    try (OfflineOcr reader = new OfflineOcr(context)) {
+      return reader.read(bitmap);
+    }
+  }
+
+  private static org.json.JSONArray box(int[] bounds, Bitmap bitmap) throws org.json.JSONException {
+    org.json.JSONArray box = new org.json.JSONArray();
+    for (int i = 0; i < 4; i++)
+      box.put(Math.max(0, Math.min(1,
+          bounds[i] / (double) ((i % 2 == 0) ? bitmap.getWidth() : bitmap.getHeight()))));
+    return box;
+  }
+
+  org.json.JSONObject read(Bitmap bitmap) throws Exception {
+    engine.setImage(bitmap);
     try {
-      if (!engine.init(modelHome.getAbsolutePath(), language))
-        throw new IOException("Unable to open local OCR model " + language);
-      engine.setImage(bitmap);
       String full = engine.getUTF8Text();
       org.json.JSONArray lines = new org.json.JSONArray();
       com.googlecode.tesseract.android.ResultIterator iterator = engine.getResultIterator();
       if (iterator != null)
         try {
           int level = TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE;
+          int word = TessBaseAPI.PageIteratorLevel.RIL_WORD;
           iterator.begin();
-          do {
+          boolean more = true;
+          while (more) {
+            // the line first: moving on by words ends at the next line's first one
             String text = iterator.getUTF8Text(level);
             int[] bounds = iterator.getBoundingBox(level);
+            double confidence = iterator.confidence(level);
+            java.util.List<String> words = new java.util.ArrayList<>();
+            java.util.List<org.json.JSONArray> boxes = new java.util.ArrayList<>();
+            do {
+              String one = iterator.getUTF8Text(word);
+              int[] at = iterator.getBoundingBox(word);
+              if (one != null && !one.trim().isEmpty() && at != null && at.length == 4) {
+                words.add(ScanTextLayer.clean(one).trim());
+                boxes.add(box(at, bitmap));
+              }
+              more = iterator.next(word);
+            } while (more && !iterator.isAtBeginningOf(level));
             if (text == null || text.trim().isEmpty() || bounds == null || bounds.length != 4)
               continue;
-            org.json.JSONArray box = new org.json.JSONArray();
-            for (int i = 0; i < 4; i++)
-              box.put(
-                  Math.max(
-                      0,
-                      Math.min(
-                          1,
-                          bounds[i]
-                              / (double) ((i % 2 == 0) ? bitmap.getWidth() : bitmap.getHeight()))));
+            text = ScanTextLayer.clean(text).trim();
             lines.put(
                 new org.json.JSONObject()
-                    .put("text", text.trim())
-                    .put("box", box)
-                    .put("confidence", (double) iterator.confidence(level)));
-          } while (iterator.next(level));
+                    .put("text", text)
+                    .put("box", box(bounds, bitmap))
+                    .put("confidence", confidence)
+                    .putOpt("words", ScanTextLayer.words(text, words, boxes)));
+          }
         } finally {
           iterator.delete();
         }
       return new org.json.JSONObject()
-          .put("text", full == null ? "" : full.trim())
+          .put("text", full == null ? "" : ScanTextLayer.clean(full).trim())
           .put("language", language)
           .put("pageWidth", bitmap.getWidth())
           .put("pageHeight", bitmap.getHeight())
           .put("lines", lines);
     } finally {
-      engine.recycle();
+      engine.clear();
     }
+  }
+
+  /** What [language] is called on screen: "Arabic and English" for the pair, else the language's own entry. */
+  static String label(Context context, String language) {
+    if (language.equals(ARABIC_AND_ENGLISH)) return context.getString(io.github.artcraftandroid.pdfcraft.R.string.scan_ocr_arabic_english);
+    if (language.equals("ara")) return context.getString(io.github.artcraftandroid.pdfcraft.R.string.scan_ocr_arabic);
+    if (language.equals("eng")) return context.getString(io.github.artcraftandroid.pdfcraft.R.string.scan_ocr_english);
+    return language;
   }
 
   static String[] languages(Context context) {
     File dir = new File(context.getNoBackupFilesDir(), "ocr-eng-v1/tessdata");
     java.util.TreeSet<String> names = new java.util.TreeSet<>();
-    names.add("eng");
+    java.util.Collections.addAll(names, BUNDLED);
     File[] list = dir.listFiles();
     if (list != null)
       for (File f : list) {
@@ -71,7 +116,9 @@ final class OfflineOcr {
         if (name.matches("[A-Za-z0-9_]{2,40}\\.traineddata"))
           names.add(name.substring(0, name.length() - 12));
       }
-    return names.toArray(new String[0]);
+    java.util.ArrayList<String> all = new java.util.ArrayList<>(names);
+    all.add(0, ARABIC_AND_ENGLISH);
+    return all.toArray(new String[0]);
   }
 
   static String install(Context context, android.net.Uri uri) throws IOException {
@@ -89,7 +136,7 @@ final class OfflineOcr {
     }
     if (name == null || !name.matches("[A-Za-z0-9_]{2,40}\\.traineddata"))
       throw new IOException("Choose a language-code.traineddata model.");
-    File dir = new File(prepareEnglishModel(context), "tessdata");
+    File dir = new File(prepareModels(context), "tessdata");
     String language = name.substring(0, name.length() - 12);
     File destination = new File(dir, name);
     if (destination.exists()) throw new IOException("This language model is already available.");
@@ -120,31 +167,30 @@ final class OfflineOcr {
     }
   }
 
-  private static synchronized File prepareEnglishModel(Context context) throws IOException {
+  /** The bundled models on disk, where the engine can open them, beside any the person added. */
+  private static synchronized File prepareModels(Context context) throws IOException {
     File home = new File(context.getNoBackupFilesDir(), "ocr-eng-v1");
     File data = new File(home, "tessdata");
-    File model = new File(data, "eng.traineddata");
-    if (model.isFile() && model.length() > 0) return home;
-    if (!data.mkdirs() && !data.isDirectory()) {
+    if (!data.isDirectory() && !data.mkdirs() && !data.isDirectory())
       throw new IOException("Cannot create the OCR model directory.");
-    }
-    File pending = File.createTempFile("eng-", ".tmp", data);
-    try {
-      try (InputStream input = context.getAssets().open("eng.traineddata");
-          FileOutputStream output = new FileOutputStream(pending)) {
-        byte[] buffer = new byte[65536];
-        int count;
-        while ((count = input.read(buffer)) != -1) {
-          output.write(buffer, 0, count);
+    for (String language : BUNDLED) {
+      File model = new File(data, language + ".traineddata");
+      if (model.isFile() && model.length() > 0) continue;
+      File pending = File.createTempFile(language + "-", ".tmp", data);
+      try {
+        try (InputStream input = context.getAssets().open(language + ".traineddata");
+            FileOutputStream output = new FileOutputStream(pending)) {
+          byte[] buffer = new byte[65536];
+          int count;
+          while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+          output.getFD().sync();
         }
-        output.getFD().sync();
+        if (pending.length() == 0 || !pending.renameTo(model))
+          throw new IOException("Cannot install the offline OCR model " + language + ".");
+      } finally {
+        if (pending.exists()) pending.delete();
       }
-      if (pending.length() == 0 || !pending.renameTo(model)) {
-        throw new IOException("Cannot install the offline English OCR model.");
-      }
-      return home;
-    } finally {
-      if (pending.exists()) pending.delete();
     }
+    return home;
   }
 }

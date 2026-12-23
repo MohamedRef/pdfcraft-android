@@ -55,7 +55,7 @@ What keeps the build the same wherever it runs:
   srclib. **Replace the AAR only with the script's output**, never with a downloaded one.
 - **No AGP extras that differ**: no VCS info, no dependency metadata block, no baseline profile.
 - **Models are data in the repository** (`assets/models/` with their licence files,
-  `app/src/main/assets/eng.traineddata`): the build downloads only source and tools.
+  `app/src/main/assets/eng.traineddata`, `ara.traineddata` and `ocr-text-layer.ttf`): the build downloads only source and tools.
 - **JDK 21**, as CI (`temurin 21`) and F-Droid's Debian trixie build server (`default-jdk`).
 
 The recipe also deletes the Maven Central mirror that `settings.gradle.kts` adds only on GitHub

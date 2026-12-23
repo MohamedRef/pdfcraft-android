@@ -51,8 +51,11 @@ final class ScanSettingsSurface {
     option(R.string.scan_caption_adjust_after_each_scan, ScanPreferences.reviewEach(a),
         v -> ScanPreferences.option(a, "batch_review", v));
     option(R.string.scan_caption_save_scans_to_gallery_after_scanning, ScanPreferences.gallery(a), a::setGalleryEnabled);
+    if (ScanTextLayer.offered(a))
+      option(R.string.scan_searchable_pdf, ScanPreferences.searchablePdf(a),
+          v -> ScanPreferences.option(a, "searchable_pdf", v));
     TextView language = a.text(a.getString(R.string.scan_caption_language_setting,
-        ScanPreferences.ocrLanguage(a)), 16, a.theme.ink, false);
+        OfflineOcr.label(a, ScanPreferences.ocrLanguage(a))), 16, a.theme.ink, false);
     language.setGravity(Gravity.CENTER_VERTICAL);
     language.setOnClickListener(v -> a.chooseOcrLanguage());
     content.addView(language, new LinearLayout.LayoutParams(-1, a.dp(60)));

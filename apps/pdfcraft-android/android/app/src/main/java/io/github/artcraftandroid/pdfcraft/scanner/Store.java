@@ -352,6 +352,13 @@ final class Store extends SQLiteOpenHelper {
   }
 
   /** As above; with [only], Apply to All reaches just those pages (Batch Edit on a selection). */
+  /** Keep [p]'s recognized text, read while a PDF was made of it (#1220), unless the page changed meanwhile. Not an edit: no Undo step. */
+  void text(Page p) {
+    getWritableDatabase().execSQL(
+        "UPDATE pages SET ocr=?,ocr_layout=? WHERE id=? AND file=? AND turns=? AND filter=? AND corners=? AND ink=?",
+        new Object[] {p.ocr, p.ocrLayout, p.id, p.file, p.turns, p.filter, p.corners, p.ink});
+  }
+
   void edit(Page p, boolean applyToAll, int relativeTurns, long[] only) {
     String scope = "";
     if (only != null) {

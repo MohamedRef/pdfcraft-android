@@ -427,6 +427,17 @@ public final class ScanActivity extends Activity {
     job(label, null, task, done);
   }
 
+  /** The box of the job that is running, to say how far it is. */
+  private ProgressDialog jobProgress;
+
+  /** From a running job: say that page [page] of [pages] is being read for its text (#1220). */
+  void readingPage(int page, int pages) {
+    handler.post(() -> {
+      if (jobProgress != null && jobProgress.isShowing())
+        jobProgress.setMessage(getString(R.string.scan_searchable_pdf_reading, page, pages));
+    });
+  }
+
   private <T> void job(String label, Bitmap capturePreview, Job<T> task, Done<T> done) {
     if (busy) return;
     busy = true;
@@ -442,6 +453,7 @@ public final class ScanActivity extends Activity {
       progress.setMessage(label);
       progress.setCancelable(false);
       progress.show();
+      jobProgress = progress;
     } else {
       progress = null;
       FrameLayout stage = new FrameLayout(this);
@@ -1106,7 +1118,7 @@ public final class ScanActivity extends Activity {
       File temp = File.createTempFile("preparing-", ".pdf", dir);
       try {
         try (OutputStream stream = new BufferedOutputStream(new FileOutputStream(temp))) {
-          Images.pdf(store, pages, stream);
+          Images.pdf(store, pages, stream, this::readingPage);
         }
         java.nio.file.Files.move(temp.toPath(), pdf.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
             java.nio.file.StandardCopyOption.REPLACE_EXISTING);
@@ -1220,7 +1232,7 @@ public final class ScanActivity extends Activity {
 
   void chooseOcrLanguage() {
     String[] installed=OfflineOcr.languages(this);
-    String[] labels=Arrays.copyOf(installed,installed.length+1);labels[installed.length]=ScanActivity.this.getString(R.string.scan_caption_import_local_language_model);
+    String[] labels=new String[installed.length+1];for(int i=0;i<installed.length;i++)labels[i]=OfflineOcr.label(this,installed[i]);labels[installed.length]=ScanActivity.this.getString(R.string.scan_caption_import_local_language_model);
     new AlertDialog.Builder(this).setTitle(ScanActivity.this.getString(R.string.scan_caption_ocr_language)).setItems(labels,(dialog,index)->{
       if(index<installed.length){ScanPreferences.ocrLanguage(this,installed[index]);draw();}
       else startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),OCR_MODEL);
