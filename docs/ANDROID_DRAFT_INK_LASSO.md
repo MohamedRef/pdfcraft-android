@@ -21,7 +21,7 @@ Undo and Redo now share one ordered local edit history across newly drawn stroke
 
 `InkLassoTest` checks containment and crossing, invalid/incomplete inputs, rigid group clamps, disjoint bounds and a 4,000-point input decimated to a bounded lasso. Existing pressure, eraser and ink appearance regressions must still pass on the **exact PR head**.
 
-This is **not** full parity with desktop ink editing: selecting already-saved PDF Ink annotations, resize, rotation, nested groups, per-stroke handles and copy/paste remain separate future work. Native saved-ink editability requires engine-level edit and Undo contract review. Physical Samsung S Pen hover/button/palm, Cancel/back, scrolling, device rotation, accessibility and save/reopen checks are not covered by JVM tests. No APK is published for this PR.
+This is **not** full parity with desktop ink editing: selecting already-saved PDF Ink annotations, resize, rotation, nested groups, per-stroke handles remain separate future work. Native saved-ink editability requires engine-level edit and Undo contract review. Physical Samsung S Pen hover/button/palm, Cancel/back, scrolling, device rotation, accessibility and save/reopen checks are not covered by JVM tests. No APK is published for this PR.
 
 ## Erasing drafts and the lasso's buttons (0.0.33-beta log)
 
@@ -44,3 +44,10 @@ This is **not** full parity with desktop ink editing: selecting already-saved PD
 - On release, the selected drafts are replaced by turned and scaled copies whose pen width is scaled the same (so shrunk handwriting is not drawn bolder), as one Undo step that puts the old ones back; they stay selected. Saved comments are turned and scaled by the engine in one undo step ("Resize comments" / "Turn comments": `comments_edit_many` `transform`, `pdfcraft_annot::transform_annotation`): drawings, lines, connected lines and polygons turn and scale with their width; rectangles, ovals, text boxes and stamps are scaled but left out of a turn, with "Rectangles, ovals, text boxes and stamps are resized, not turned."
 - Log: `lasso_transform` (`handle`, `scale`, `angle` in whole degrees, `drafts`, `saved`, `not_turned`, and `side` for a turn: `above`, `right`, `left` or `below`, #709).
 - Tests: annot `a_drawing_turns_and_scales_about_an_anchor_with_its_width` (a quarter turn at twice the size and back, a pressure drawing's widths per point kept, a rectangle scaled but refused a turn, a line turned about its middle, nonsense refused); Android Rust `lasso_turns_and_resizes_many_comments_as_one_undo_step` (view coordinates, one undo, a refused turn changing nothing); JVM `InkLassoTransformTest` (handle places and hits, the turn handle beside or below the box where above is hidden and taken there (#709), proportional scale and its bounds, turn angle and snapping, the same turning direction as the engine, a draft's copy with its width scaled and the original left for Undo). Not checked on a phone: the handles' size under a finger and the S Pen, a turn's preview cost on a big selection, the turn handle's new places (#709).
+
+## Copy, duplicate and paste (#1218)
+
+- The selection's bar has **Copy** and **Duplicate**. Copy keeps the selection in memory (never on the system clipboard): drafts as stroke copies, saved comments as the engine's XFDF (`comments_copy`). A lasso tap on an empty spot then offers **Paste here**, on any page of any open document.
+- The copy's middle goes where the tap was, moved as little as needed to stay on the page. A duplicate lands 14 pt right and down. Pasted drafts stay selected, to drag into place; pasted saved comments are not selected.
+- Drafts are pasted as one Undo step and saved comments as another (`comments_paste` with `at`), so undoing a mixed selection takes two.
+- Log: `lasso_clip` (`action`, `drafts`, `saved`, `other_page`). Tests: `InkClipTest` (placing, page edges, copies independent of the originals). Not checked on a phone.
