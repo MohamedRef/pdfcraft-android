@@ -128,8 +128,10 @@ fun BoxScope.PresentationLayer(viewer: ViewerState, trail: LaserTrail, ink: Temp
                     }
                     if (!change.pressed) {
                         val moved = change.position - down.position
-                        val swipe = if (laser) presentationSwipe(moved.x, moved.y, change.uptimeMillis - down.uptimeMillis, size.width.toFloat()) else 0
-                        if (!laser) presentationTap(change.position.x, size.width.toFloat()).takeIf { it != 0 }?.let {
+                        // taps and swipes are to a side: in a right-to-left file the next page is on the left (#1219)
+                        val side = if (viewer.rightToLeft) -1 else 1
+                        val swipe = side * if (laser) presentationSwipe(moved.x, moved.y, change.uptimeMillis - down.uptimeMillis, size.width.toFloat()) else 0
+                        if (!laser) (side * presentationTap(change.position.x, size.width.toFloat())).takeIf { it != 0 }?.let {
                             viewer.turnPage(it)
                             onGesture(if (it > 0) PresentGesture.TapNext else PresentGesture.TapPrevious)
                         } else if (swipe != 0) {

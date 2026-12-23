@@ -96,6 +96,8 @@ fun fitEachShown(choice: Boolean?, madeScan: Boolean, spread: Float): Boolean =
  * centred in a slot one viewport wide.
  * Horizontal: the spreads follow each other left to right with [gap] between them, scaled
  * together so the tallest fits the height less the paddings and [margin] above and below.
+ * With [rightToLeft] (#1219) all of it is mirrored: the first page of a pair is on the right,
+ * and the next spread is to the left.
  */
 class DocLayout(
     val pages: List<PageSize>,
@@ -108,7 +110,13 @@ class DocLayout(
     val padBottom: Float,
     val spread: Spread = Spread.Single,
     val fitEach: Boolean = false,
+    val rightToLeft: Boolean = false,
 ) {
+    /** One page a row looks the same both ways. */
+    private val mirrored = rightToLeft && !(mode == PageMode.Continuous && spread == Spread.Single)
+
+    /** The pages laid out left to right; [rects] is what is shown. */
+    private val ordered: List<LRect>
     val rects: List<LRect>
     val width: Float
     val height: Float
@@ -197,8 +205,15 @@ class DocLayout(
                 height = viewH
             }
         }
-        rects = out
+        ordered = out
+        rects = if (mirrored) out.map { LRect(width - it.right, it.top, width - it.left, it.bottom) } else out
     }
+
+    /** Shown column [x] as a column of [ordered], and back. */
+    private fun along(x: Float): Float = if (mirrored) width - x else x
+
+    /** The slot (single page) spread [g] is in, counted from the left. */
+    fun slotOf(g: Int): Int = if (mirrored) groups.lastIndex - g else g
 
     /** The spread page [i] is in. */
     fun groupOf(i: Int): Int = if (groupOf.isEmpty()) 0 else groupOf[i.coerceIn(0, groupOf.lastIndex)]
@@ -209,6 +224,8 @@ class DocLayout(
     /** The pages that overlap layout rows [top]..[bottom] (and columns [left]..[right]). */
     fun visible(left: Float, top: Float, right: Float, bottom: Float): IntRange {
         if (rects.isEmpty()) return IntRange.EMPTY
+        val from = if (mirrored) along(right) else left
+        val to = if (mirrored) along(left) else right
         return when (mode) {
             PageMode.Continuous -> {
                 val first = firstRowAtOrBelow(top)
@@ -217,14 +234,14 @@ class DocLayout(
                 groups[first].first..groups[last].last
             }
             PageMode.Horizontal -> {
-                val first = firstRowAtOrBelow(left)
+                val first = firstRowAtOrBelow(from)
                 var last = first
-                while (last + 1 < groups.size && rowTop[last + 1] <= right) last++
+                while (last + 1 < groups.size && rowTop[last + 1] <= to) last++
                 groups[first].first..groups[last].last
             }
             PageMode.SinglePage -> {
-                val first = (left / viewW).toInt().coerceIn(0, groups.lastIndex)
-                val last = (right / viewW).toInt().coerceIn(0, groups.lastIndex)
+                val first = (from / viewW).toInt().coerceIn(0, groups.lastIndex)
+                val last = (to / viewW).toInt().coerceIn(0, groups.lastIndex)
                 groups[first].first..groups[last].last
             }
         }
@@ -247,16 +264,19 @@ class DocLayout(
         return range.firstOrNull { rects[it].contains(x, y) }
     }
 
-    /** The page of spread [g] nearest layout column [x] (the first on a tie). */
+    /** The page of spread [g] nearest column [x] of [ordered] (the first on a tie). */
     private fun nearestIn(g: Int, x: Float): Int {
         val r = groups[g]
         if (r.first == r.last) return r.first
-        return r.minBy { i -> val p = rects[i]; if (x < p.left) p.left - x else if (x > p.right) x - p.right else 0f }
+        fun away(i: Int): Float { val p = ordered[i]; return if (x < p.left) p.left - x else if (x > p.right) x - p.right else 0f }
+        // the middle of the gap is a tie, whatever rounding makes of it
+        return if (away(r.first) <= away(r.last) + 0.5f) r.first else r.last
     }
 
-    /** The page nearest layout point ([x], [y]): the one under it, else the closest. */
-    fun nearestPage(x: Float, y: Float): Int {
+    /** The page nearest layout point ([shownX], [y]): the one under it, else the closest. */
+    fun nearestPage(shownX: Float, y: Float): Int {
         if (rects.isEmpty()) return 0
+        val x = along(shownX)
         return when (mode) {
             PageMode.Continuous -> {
                 val g = firstRowAtOrBelow(y)

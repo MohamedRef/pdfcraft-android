@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sheet_right_to_left">الصفحات من اليمين لليسار</string>
+    <string name="zoom_box_right_to_left">الكتابة من اليمين لليسار</string>
+</resources>

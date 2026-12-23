@@ -735,7 +735,9 @@ fun BoxScope.HorizontalScrubber(doc: OpenDocument, visible: Boolean, bottom: Dp,
             val track = with(density) { maxWidth.toPx() }
             val pillW = with(density) { 48.dp.toPx() }
             val n = (doc.pageCount - 1).coerceAtLeast(1)
-            val x = if (dragging) dragX else v.currentPage.toFloat() / n * (track - pillW)
+            // the first page is at the end reading starts from (#1219)
+            fun pageAlong(share: Float) = if (v.rightToLeft) 1f - share else share
+            val x = if (dragging) dragX else pageAlong(v.currentPage.toFloat() / n) * (track - pillW)
             val shown = pageLabelOf(doc, v.currentPage)
             val pageOf = if (shown != null) stringResource(R.string.viewer_page_label_of, shown, v.currentPage + 1, doc.pageCount) else stringResource(R.string.viewer_page_of, v.currentPage + 1, doc.pageCount)
             Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(2.dp).background(c.divider))
@@ -754,7 +756,7 @@ fun BoxScope.HorizontalScrubber(doc: OpenDocument, visible: Boolean, bottom: Dp,
                         ) { change, d ->
                             change.consume()
                             dragX = (dragX + d.x).coerceIn(0f, track - pillW)
-                            val page = (dragX / (track - pillW).coerceAtLeast(1f) * n).roundToInt()
+                            val page = (pageAlong(dragX / (track - pillW).coerceAtLeast(1f)) * n).roundToInt()
                             if (page != v.currentPage) v.goToPage(page)
                             onDrag()
                         }

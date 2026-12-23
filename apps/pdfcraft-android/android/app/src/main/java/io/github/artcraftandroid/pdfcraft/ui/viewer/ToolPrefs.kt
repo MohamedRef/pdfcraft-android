@@ -360,6 +360,15 @@ class ToolPrefs(context: Context) {
         prefs.edit().putBoolean("ink.stylusOnly", on).apply()
     }
 
+    /** Which way the zoom writing box runs, or null to go by the document and the app's language (#1219). */
+    var zoomBoxRightToLeft: Boolean? = if (prefs.contains("ink.zoomBox.rtl")) prefs.getBoolean("ink.zoomBox.rtl", false) else null
+        private set
+
+    fun chooseZoomBoxRightToLeft(on: Boolean) {
+        zoomBoxRightToLeft = on
+        prefs.edit().putBoolean("ink.zoomBox.rtl", on).apply()
+    }
+
     /** Writing hand (#156): mirrors the default quick rail side, the zoom buttons and the palm guard. */
     var leftHanded by mutableStateOf(prefs.getBoolean("hand.left", false))
         private set

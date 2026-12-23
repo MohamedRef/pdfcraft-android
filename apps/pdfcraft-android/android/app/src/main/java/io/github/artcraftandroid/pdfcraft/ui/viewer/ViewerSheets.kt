@@ -275,6 +275,12 @@ fun ViewSettingsSheet(vm: AppViewModel, doc: OpenDocument) {
         SheetRow(LucideIcons.Columns2, stringResource(R.string.sheet_two_pages_auto), { vm.settings.chooseSpreadAuto(!vm.settings.spreadAuto) }) {
             PdfSwitch(vm.settings.spreadAuto, { vm.settings.chooseSpreadAuto(it) })
         }
+        // an Arabic book: the next page is on the left (#1219); one page a row reads down either way
+        if (!vm.settings.readingMode && (doc.viewer.mode != PageMode.Continuous || doc.viewer.spread != Spread.Single)) {
+            SheetRow(LucideIcons.ArrowLeftRight, stringResource(R.string.sheet_right_to_left), { vm.settings.setRightToLeft(doc, !doc.viewer.rightToLeft) }) {
+                PdfSwitch(doc.viewer.rightToLeft, { vm.settings.setRightToLeft(doc, it) })
+            }
+        }
         // other readers open the file the same way (its initial view)
         if (canEditDocument(doc) && !vm.settings.readingMode && vm.settings.layoutHasInitialView(doc)) {
             SheetRow(LucideIcons.Save, stringResource(R.string.sheet_layout_initial_view), { ctl.sheet = ViewerSheet.None; vm.settings.saveLayoutAsInitialView(doc) })

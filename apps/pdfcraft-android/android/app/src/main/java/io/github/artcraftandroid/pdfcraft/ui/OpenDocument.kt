@@ -50,6 +50,8 @@ class OpenDocument(
 
     val viewer = ViewerState(info.pages.map { PageSize(it.width, it.height) })
     val controller = ViewerController()
+    /** Its page direction was looked for already (#1219). */
+    internal var directionFound = false
     /** Keep the screen on only while this document is the active reader. */
     var keepAwake by mutableStateOf(false)
     val search = SearchState(engine, id, scope)

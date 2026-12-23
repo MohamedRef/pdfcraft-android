@@ -469,10 +469,11 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     var padSize by remember(doc) { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
     var overlayTarget by remember(doc) { mutableStateOf(0) }
     val padHeightPx = with(density) { ZOOM_PAD_HEIGHT.toPx() }
+    val appRightToLeft = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     if (doc.controller.zoomBoxOn && doc.controller.zoomBox == null && padSize.width > 0f) {
         doc.viewer.screenToPage(Offset(layerSize.width / 2f, layerSize.height / 4f), nearest = true)?.let { at ->
             doc.viewer.pages.getOrNull(at.page)?.let { pg ->
-                doc.controller.zoomBox = ZoomBox.start(at.page, pg.width, pg.height, at.y, padSize)
+                doc.controller.zoomBox = ZoomBox.start(at.page, pg.width, pg.height, at.y, padSize, prefs.zoomBoxRightToLeft ?: (doc.viewer.rightToLeft || appRightToLeft))
             }
         }
     }
