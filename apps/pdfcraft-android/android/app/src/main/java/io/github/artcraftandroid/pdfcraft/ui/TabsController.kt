@@ -154,6 +154,12 @@ class TabsController internal constructor(private val vm: AppViewModel) {
         tab.tool = ViewerTool.None
     }
 
+    /** [doc], behind the front document, couldn't be prepared: its tab stays, to open again when chosen. */
+    internal fun parkFailed(doc: OpenDocument) {
+        if (splitWith === doc) splitWith = null
+        tabs.firstOrNull { it.doc === doc }?.doc = null
+    }
+
     // ---- what the tab strip, the keyboard and Home do -------------------------------------------
 
     /** Show [tab]'s document in front, keeping the current one open in its tab. */
