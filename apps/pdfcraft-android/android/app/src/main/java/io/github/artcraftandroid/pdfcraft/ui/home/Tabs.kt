@@ -62,6 +62,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -299,10 +300,16 @@ fun SearchTab(vm: AppViewModel) {
             }
             return@Column
         }
+        // the same words inside the documents and saved scans (#1230); null until looked for
+        var inside by remember { mutableStateOf<List<io.github.artcraftandroid.pdfcraft.engine.SearchHit>?>(null) }
+        LaunchedEffect(query, vm.study.libraryIndexing, vm.study.indexingName == null, vm.home.localFiles) {
+            kotlinx.coroutines.delay(300)
+            inside = vm.study.searchInside(query)
+        }
         // a search left in place for a moment counts as one made
         LaunchedEffect(query) {
             kotlinx.coroutines.delay(2000)
-            if (vm.home.searchFiles(query).isNotEmpty()) vm.settings.addRecentSearch(query)
+            if (vm.home.searchFiles(query).isNotEmpty() || !inside.isNullOrEmpty()) vm.settings.addRecentSearch(query)
         }
         val results = vm.home.searchFiles(query).let { list ->
             when (sort) {
@@ -329,11 +336,21 @@ fun SearchTab(vm: AppViewModel) {
                 }
             }
         }
-        if (results.isEmpty()) {
-            // nothing by name: the same words, inside the documents (#539)
-            EmptyState(LucideIcons.FileSearch, stringResource(R.string.home_no_results), stringResource(R.string.home_no_results_body), stringResource(R.string.home_search_inside_library)) { vm.home.searchInLibrary(query) }
-        } else {
-            LazyColumn(Modifier.weight(1f)) { items(results, key = { it.key }) { r -> FileListRow(vm, r, showFolder = true) } }
+        LazyColumn(Modifier.weight(1f)) {
+            items(results, key = { it.key }) { r -> FileListRow(vm, r, showFolder = true) }
+            if (results.isEmpty() && inside?.isEmpty() == true) item(key = "none") {
+                EmptyState(LucideIcons.FileSearch, stringResource(R.string.home_no_results), stringResource(R.string.home_no_results_body))
+            }
+            item(key = "inside") {
+                Text(
+                    stringResource(R.string.home_search_inside), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp).semantics { heading() },
+                )
+                if (!vm.study.libraryIndexing) IndexSwitch(vm)
+                IndexingLine(vm)
+            }
+            items(inside.orEmpty(), key = { "in|${it.uri}|${it.page}|${it.kind}|${it.start}|${it.snippet.hashCode()}" }) { hit -> HitRow(vm, hit, query) }
+            item(key = "end") { Spacer(Modifier.height(24.dp)) }
         }
     }
 }

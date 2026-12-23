@@ -70,6 +70,33 @@ public final class ScanArchive {
     public long getUpdatedMillis() { return document.updated; }
   }
 
+  /** One page's recognized text ("" when none was read), for search (#1230). */
+  public static final class PageText {
+    private final long document;
+    private final String title;
+    private final int index;
+    private final String text;
+
+    public PageText(long document, String title, int index, String text) {
+      this.document = document;
+      this.title = title;
+      this.index = index;
+      this.text = text;
+    }
+
+    public long getDocument() { return document; }
+    public String getTitle() { return title; }
+    public int getIndex() { return index; }
+    public String getText() { return text; }
+  }
+
+  /** Every saved scan's pages with their recognized text, the newest scan first. Call off the UI thread. */
+  public static List<PageText> texts(Context context) {
+    try (Store store = new Store(context.getApplicationContext())) {
+      return store.texts();
+    }
+  }
+
   /** Call off the UI thread. Existing installations use the same database and page order. */
   public static List<Entry> entries(Context context) {
     try (Store store = new Store(context.getApplicationContext())) {

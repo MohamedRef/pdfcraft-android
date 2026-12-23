@@ -91,9 +91,7 @@ fun LibraryTab(vm: AppViewModel) {
     val data = vm.study.libraryData
     var current by remember { mutableStateOf<String?>(null) }
     var smart by remember { mutableStateOf<Smart?>(null) }
-    // a search by name that found nothing can hand its words over (#539)
-    var query by remember { mutableStateOf(vm.home.libraryQuery.orEmpty().take(100)) }
-    LaunchedEffect(Unit) { vm.home.libraryQuery = null }
+    var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<SearchHit>?>(null) }
     var menu by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf<Pair<String?, String>?>(null) }
@@ -132,9 +130,7 @@ fun LibraryTab(vm: AppViewModel) {
             }
         }
         PdfField(query, { query = it.take(100) }, stringResource(R.string.library_search_hint), Modifier.padding(horizontal = 16.dp))
-        vm.study.indexingName?.let {
-            Text(stringResource(R.string.library_indexing, it.removeSuffix(".pdf")), color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        IndexingLine(vm)
         val shown = results
         LazyColumn(Modifier.weight(1f).padding(top = 8.dp)) {
             if (shown != null) {
@@ -220,8 +216,15 @@ fun LibraryTab(vm: AppViewModel) {
     itemSheet?.let { uri -> data.item(uri)?.let { LibraryItemSheet(vm, it) { itemSheet = null } } ?: run { itemSheet = null } }
 }
 
+/** The file being indexed now, while one is. */
 @Composable
-private fun IndexSwitch(vm: AppViewModel) {
+internal fun IndexingLine(vm: AppViewModel) {
+    val name = vm.study.indexingName ?: return
+    Text(stringResource(R.string.library_indexing, name.removeSuffix(".pdf")), color = pdfColors.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+internal fun IndexSwitch(vm: AppViewModel) {
     val c = pdfColors
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth().clickable(role = Role.Switch) { vm.study.updateLibraryIndexing(!vm.study.libraryIndexing) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -273,9 +276,12 @@ private fun ItemRow(vm: AppViewModel, item: LibraryItem, onMenu: () -> Unit) {
 }
 
 @Composable
-private fun HitRow(vm: AppViewModel, hit: SearchHit, query: String) {
+internal fun HitRow(vm: AppViewModel, hit: SearchHit, query: String) {
     val c = pdfColors
-    val where = when (hit.kind) {
+    val scan = io.github.artcraftandroid.pdfcraft.ui.scanIdOf(hit.uri) != null
+    val where = if (scan) {
+        if (hit.kind == HitKind.Name) stringResource(R.string.library_hit_scan) else stringResource(R.string.library_hit_scan_page, hit.page + 1)
+    } else when (hit.kind) {
         HitKind.Name -> stringResource(R.string.library_hit_name)
         HitKind.Text -> stringResource(R.string.library_hit_page, hit.page + 1)
         HitKind.Comment -> stringResource(R.string.library_hit_comment, hit.page + 1)

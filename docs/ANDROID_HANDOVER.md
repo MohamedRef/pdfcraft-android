@@ -15,6 +15,13 @@
 - Find and Replace and redaction must stay on `find_opts`: they change what they match. While the Replace row is open the find bar searches exactly too (`SearchState.exact`).
 - Both page search keys (#812) are folded, so a page is never skipped for a query the freer search would find. Host tests only, not tried on a phone.
 
+## Search inside every file and scan (#1230, 2026-12-23)
+
+- The Search tab lists files by name, then what is inside: saved scans (title and recognized text, always) and, with Search inside documents on, every PDF of this device, Recent and Library (`indexTargets`, each once). There is one index, Library's (`LibraryIndex`), and one switch; nothing else builds a second one.
+- Each document has a `.json` (text as written) and a `.key` (signature, folded text). A search reads the keys and opens the JSON only of documents with the words. Raise `KEY_VERSION` when `SearchFold` changes: keys are made again from the JSON, without reading the PDFs. A key without JSON is a locked, damaged or over 300 MB file, not tried again until it changes. Indexing stops at 500 MB in all.
+- A scanned PDF without a text layer, and a scan whose text was never recognized, are found by name only: nothing runs text recognition in the background.
+- A scan hit opens the scanner at its page (`ScanActivity.EXTRA_PAGE_INDEX`). Host tests only, not tried on a phone; the time of a first pass over a full phone is unknown (`library_index` in the log has it).
+
 ## 3D first-frame scripts (2026-12-17)
 
 - Preserve the original parser and preflight. Only a syntax failure permits the two legacy forms in `crates/js/src/scene3d_legacy.rs`. Recheck translated input and never repeat a script after execution starts. This applies only to 3D view setup.

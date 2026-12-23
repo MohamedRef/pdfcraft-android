@@ -19,6 +19,10 @@ Testing option `sharpTrim` (key `sharp_trim`, on; Scanner testing › "Pro Scan:
 
 **The Pro Scan master is saved at quality 75.** The master is also the PDF's page image (`PdfScanDocument.Raster.master` takes it unchanged), and it was saved by `jpeg::encode_saved_page` at quality 60 over 2 MP (70 at or under). On the finished drawn page: quality 60 560 KB, mean error on ink and edges 21.9 levels; 70 653 KB, 17.6; 75 712 KB, 15.6; 80 798 KB, 13.3; 85 903 KB, 11.0. It is now 75 at any size (+27 % bytes on that page, edge error −29 %), the quality the other looks' PDF pages already use. Testing option `masterQuality75` (key `master_q75`, on; "Pro Scan: save pages at JPEG quality 75 instead of 60"); off is 60/70 as before. Render recipe adds `|master-q75`. Log: `pro_master_stages` gains `jpeg_quality`. Chosen 2026-12-22 as easy to change later; the owner can still pick another quality.
 
+## Saved scans in Search (#1230, 2026-12-23)
+
+The Search tab finds saved scans by title and by the text recognized in their pages (`ScanArchive.texts`, read from the database on each search, no index), and opens the editor at the page found (`ACTION_EDIT_DRAFT` with `EXTRA_PAGE_INDEX`; Back goes to the scan's pages). Only text already kept with a page is found: Extract Text or a searchable PDF save puts it there. How a scan is made does not change, so there is no testing option.
+
 ## Camera pages survive a crash or a swiped-away app (#1221, 2026-12-23)
 
 Pages taken in a camera batch lived in `cache/capture` and the activity's saved state until Done. A crash left them unreachable, swiping the app away deleted them, and nothing removed orphans.
