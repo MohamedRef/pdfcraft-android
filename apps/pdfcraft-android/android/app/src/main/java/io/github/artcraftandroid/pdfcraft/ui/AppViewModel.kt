@@ -636,18 +636,25 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         }
     }
 
-    /** Finish away from the serial command dispatcher, after the first canvas submission.
-     * Identity checks protect close, replacement and late native results. */
+    /**
+     * Finish away from the serial command dispatcher, after the first canvas submission. It goes
+     * on while [doc] is open in any tab: leaving it for another tab, Home or another file must not
+     * leave it in its reading stage for good. A document closed meanwhile is dropped.
+     */
     private fun completeReadingOpen(eng: Engine, doc: OpenDocument, requestId: Long, startedAt: Long) {
         viewModelScope.launch {
             try {
                 doc.images.awaitFirstCanvas()
-                if (document !== doc || !isCurrentOpenRequest(requestId)) return@launch
+                if (!isOpen(doc)) return@launch
                 val complete = eng.completeOpen(doc.id)
-                if (document !== doc || !isCurrentOpenRequest(requestId)) return@launch
+                if (!isOpen(doc)) return@launch
                 complete.timings.forEach { io.github.artcraftandroid.pdfcraft.engine.OpenTiming.duration(it.stage, it.durationMs.toLong()) }
                 io.github.artcraftandroid.pdfcraft.engine.OpenTiming.milestone("native_ready", startedAt, pages = complete.document.pages.size)
                 doc.update(complete.document)
+                Diag.event(DiagArea.Open, "reading_open_completed", "doc" to doc.diagNumber, "front" to (document === doc), "newer_open" to !isCurrentOpenRequest(requestId))
+                // links, fields and signatures load for the document in front only
+                androidx.compose.runtime.snapshotFlow { document === doc || !isOpen(doc) }.first { it }
+                if (document !== doc) return@launch
                 loadLinks(eng, doc)
                 io.github.artcraftandroid.pdfcraft.engine.OpenTiming.milestone("overlays_ready", startedAt, pages = doc.pageCount)
                 Diagnostics.memory("overlays_ready")
@@ -656,26 +663,43 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                         io.github.artcraftandroid.pdfcraft.engine.OpenTiming.count("native_repairs", it.toLong())
                     }
                 }
+                if (document !== doc) return@launch
                 if (doc.info.signed) signing.announceSignatures(doc)
-                home.startPendingTool(doc)
+                // a tool chosen for a newer file is that file's, not this one's
+                if (isCurrentOpenRequest(requestId)) home.startPendingTool(doc)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (document === doc && isCurrentOpenRequest(requestId)) {
-                    fail(e.userMessage)
-                    closeQuietly(eng, doc)
-                    document = null
-                    settings.readingMode = false
-                    tabs.closed(doc)
-                }
+                if (doc.info.preparing) openMutex.withLock { preparationFailed(eng, doc, e) }
+                else if (document === doc) fail(e.userMessage)
             }
+        }
+    }
+
+    /** Whether [doc] is open: in front, or kept in another tab. */
+    private fun isOpen(doc: OpenDocument): Boolean = document === doc || tabs.tabs.any { it.doc === doc }
+
+    /** [doc] can't be prepared: it closes, and a tab behind the front one stays to open it again. */
+    private suspend fun preparationFailed(eng: Engine, doc: OpenDocument, e: Exception) {
+        if (!isOpen(doc)) return
+        val front = document === doc
+        Diag.event(DiagArea.Open, "reading_open_failed", "doc" to doc.diagNumber, "front" to front, "error" to e.javaClass.simpleName)
+        if (front) {
+            fail(e.userMessage)
+            closeQuietly(eng, doc)
+            document = null
+            settings.readingMode = false
+            tabs.closed(doc)
+        } else {
+            tabs.parkFailed(doc)
+            closeQuietly(eng, doc)
         }
     }
 
     override fun onCleared() {
         noteTaking.stopLecture()
         noteTaking.closeLecturePlayback()
-        document?.takeIf { it.info.preparing }?.let { doc ->
+        (tabs.tabs.mapNotNull { it.doc } + listOfNotNull(document)).distinct().filter { it.info.preparing }.forEach { doc ->
             runCatching { engine?.session?.close(doc.id, true) }
             doc.images.close()
         }
