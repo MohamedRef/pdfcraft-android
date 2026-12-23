@@ -396,6 +396,12 @@ androidComponents {
             files.from(map.keys)
             targets.set(map.mapKeys { (k, _) -> k.name })
         }
+        val releaseNotes = tasks.register<PdfcraftAssets>("releaseNotes$name") {
+            // the version history on the Updates page: every release's notes, and dates.txt, their list
+            val notes = File(cargoWorkspaceDir, "docs/releases").listFiles { f -> f.extension == "md" || f.name == "dates.txt" }.orEmpty().sortedBy { it.name }
+            files.from(notes)
+            targets.set(notes.associate { it.name to "release-notes/${it.name}" })
+        }
         val icons = tasks.register<LucideIconsTask>("lucideIcons$name") {
             iconsDir.set(File(assetsDir, "icons"))
         }
@@ -409,6 +415,7 @@ androidComponents {
         variant.sources.java?.addGeneratedSourceDirectory(bindgen, UniffiBindgen::outputDir)
         variant.sources.res?.addGeneratedSourceDirectory(res, PdfcraftAssets::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(licences, PdfcraftAssets::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(releaseNotes, PdfcraftAssets::outputDir)
     }
 }
 

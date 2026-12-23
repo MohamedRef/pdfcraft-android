@@ -20,7 +20,7 @@ For pull requests and signing requirements, follow `.github/ANDROID_SIGNING.md` 
 
 ## Release notes (owner requirement)
 
-Every public release must clearly describe new features, fixes, improvements and known/unverified behavior. Use categorized generated PR notes (`.github/release.yml`) and supplement them with concise user-facing behavior and validation limits. Do not claim a measured speed-up, full feature parity or device success unless evidenced. Include actual `versionName (versionCode)` and source/CI links. Keep published APKs immutable; correct notes without silently replacing an existing build.
+Every public release must clearly describe new features, fixes, improvements and known/unverified behavior. Use categorized generated PR notes (`.github/release.yml`) and supplement them with concise user-facing behavior and validation limits. Do not claim a measured speed-up, full feature parity or device success unless evidenced. Include actual `versionName (versionCode)` and source/CI links. Keep published APKs immutable; correct notes without silently replacing an existing build. Each release PR also adds its version and day as the first line of `docs/releases/dates.txt`, which the app's version history lists.
 
 ## Document scanner (owner requirement)
 

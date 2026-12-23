@@ -32,4 +32,14 @@
     <string name="settings_language">Idioma</string>
     <string name="settings_language_phone">Idioma del teléfono</string>
     <string name="settings_language_body">El texto propio de la app. Los documentos conservan su propio idioma.</string>
+    <string name="settings_history_summary">Qué cambió en cada versión</string>
+    <string name="history_title">Historial de versiones</string>
+    <string name="history_installed">Instalada</string>
+    <string name="history_show_all">Mostrar todas las versiones (%1$d)</string>
+    <string name="history_all_on_github">Todas las versiones en GitHub</string>
+    <string name="history_release_page">Página de la versión</string>
+    <string name="history_source">Código fuente</string>
+    <string name="history_code_changes">Cambios en el código</string>
+    <string name="history_open">Expandida</string>
+    <string name="history_closed">Contraída</string>
 </resources>

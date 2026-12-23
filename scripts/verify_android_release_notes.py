@@ -28,6 +28,17 @@ def validate(notes: str, version: str, build: str) -> list[str]:
     return problems
 
 
+def validate_dates(dates: str, version: str) -> list[str]:
+    """docs/releases/dates.txt lists the app's version history: this version must be its first line."""
+    rows = [line.strip() for line in dates.splitlines() if line.strip() and not line.startswith("#")]
+    problems = [f"dates.txt: '{row}' is not 'version YYYY-MM-DD'" for row in rows if not re.fullmatch(r"\S+ \d{4}-\d\d-\d\d", row)]
+    names = [row.split()[0] for row in rows]
+    if names[:1] != [version]:
+        problems.append(f"dates.txt: add '{version} YYYY-MM-DD' (the release day) as the first version, for the app's version history")
+    problems += [f"dates.txt: {name} is listed twice" for name in sorted({n for n in names if names.count(n) > 1})]
+    return problems
+
+
 def main() -> int:
     if len(sys.argv) not in (1, 3):
         print("usage: verify_android_release_notes.py [notes-file manifest-build]", file=sys.stderr)
@@ -46,6 +57,8 @@ def main() -> int:
         print(f"missing release notes: {path}", file=sys.stderr)
         return 1
     errors = validate(path.read_text(encoding="utf-8"), version, build)
+    dates = Path("docs/releases/dates.txt")
+    errors += validate_dates(dates.read_text(encoding="utf-8") if dates.is_file() else "", version)
     for error in errors:
         print(f"release notes: {error}", file=sys.stderr)
     if not errors:

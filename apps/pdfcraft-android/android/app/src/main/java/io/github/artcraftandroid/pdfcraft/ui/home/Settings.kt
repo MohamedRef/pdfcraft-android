@@ -106,7 +106,7 @@ internal fun settingsStack(page: SettingsPage): List<SettingsPage> = when (page)
 }
 
 /** PdfCraft for Android's own repository: its help, its issues and its source. */
-private const val APP_REPO = "https://github.com/MohamedRef/pdfcraft-android"
+internal const val APP_REPO = "https://github.com/MohamedRef/pdfcraft-android"
 
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
@@ -197,7 +197,7 @@ private fun SettingsPageBody(vm: AppViewModel, page: SettingsPage, open: (Settin
                 SettingsPage.Scan -> ScanPage(vm)
                 SettingsPage.Library -> LibraryPage(vm)
                 SettingsPage.Backup -> BackupPage(vm)
-                SettingsPage.Updates -> UpdatesPage()
+                SettingsPage.Updates -> UpdatesPage(vm)
                 SettingsPage.Diagnostics -> DiagnosticsPage(vm, open)
                 SettingsPage.ScanTesting -> ScanLabSettings(vm)
                 SettingsPage.PenLab -> PenLabSettings(vm)
@@ -318,7 +318,7 @@ internal fun <T> SettingsChoice(title: String, values: List<Pair<T, String>>, se
 
 /** Asks before a link opens the browser, the same way everywhere in Settings (#463). */
 @Composable
-private fun rememberLeaving(): (String) -> Unit {
+internal fun rememberLeaving(): (String) -> Unit {
     val uri = LocalUriHandler.current
     var leaving by remember { mutableStateOf<String?>(null) }
     leaving?.let { url ->
@@ -405,9 +405,9 @@ private fun RootPage(vm: AppViewModel, open: (SettingsPage) -> Unit) {
         else -> stringResource(R.string.backup_folder_is, backupName ?: "")
     }
     SettingsRow(stringResource(R.string.backup_section), { open(SettingsPage.Backup) }, backupSummary, LucideIcons.FileArchive, chevron = true)
-    if (UpdaterState.enabled(context)) {
-        SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, stringResource(R.string.settings_updates_summary), LucideIcons.CircleFadingArrowUp, chevron = true)
-    }
+    // a store's install is updated by the store: the page then holds only the version history
+    val updatesSummary = if (UpdaterState.enabled(context)) R.string.settings_updates_summary else R.string.settings_history_summary
+    SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, stringResource(updatesSummary), LucideIcons.CircleFadingArrowUp, chevron = true)
 
     SettingsHeader(stringResource(R.string.settings_group_support))
     SettingsRow(
@@ -531,9 +531,18 @@ private fun BackupPage(vm: AppViewModel) = Group {
     SettingsNote(stringResource(R.string.backup_body))
 }
 
-/** Checking, downloading and the automatic check, together (#447). */
+/** Checking, downloading and the automatic check, together (#447), then what changed in each version. */
 @Composable
-private fun UpdatesPage() = Group {
+private fun UpdatesPage(vm: AppViewModel) = Group {
+    if (UpdaterState.enabled(LocalContext.current)) {
+        UpdateChecks()
+        SheetDivider(vertical = 8.dp)
+    }
+    VersionHistory(vm.home.appVersion)
+}
+
+@Composable
+private fun UpdateChecks() {
     val context = LocalContext.current
     var autoCheck by remember { mutableStateOf(UpdaterState.autoCheckOn(context)) }
     SettingsSwitch(stringResource(R.string.updater_auto_check), autoCheck, { autoCheck = it; UpdaterState.setAutoCheck(context, it) }, stringResource(R.string.updater_auto_check_body))
@@ -583,7 +592,7 @@ private fun HelpPage(vm: AppViewModel) = Group {
 }
 
 @Composable
-private fun LinkOut() = Icon(LucideIcons.ExternalLink, null, tint = pdfColors.icon, modifier = Modifier.padding(start = 8.dp).size(18.dp))
+internal fun LinkOut() = Icon(LucideIcons.ExternalLink, null, tint = pdfColors.icon, modifier = Modifier.padding(start = 8.dp).size(18.dp))
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -611,7 +620,7 @@ private fun AboutPage(vm: AppViewModel, open: (SettingsPage) -> Unit) = Group {
         Text(copyLabel, color = c.accent, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
     }
     SheetDivider()
-    if (UpdaterState.enabled(context)) SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, icon = LucideIcons.CircleFadingArrowUp, chevron = true)
+    SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, icon = LucideIcons.CircleFadingArrowUp, chevron = true)
     // Settings > About > Diagnostics, the path the owner shares logs with
     SettingsRow(
         stringResource(R.string.home_section_diagnostics), { open(SettingsPage.Diagnostics) },

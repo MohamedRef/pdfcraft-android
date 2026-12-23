@@ -26,9 +26,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,11 +51,51 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-internal data class UpdateNoteSection(val title: String, val entries: List<String>)
+internal const val KNOWN_LIMITS = "Known limits"
+
+internal data class UpdateNoteSection(val title: String, val entries: List<UpdateNote>)
+
+/** One change as plain text, with the parts of it that link to GitHub. */
+internal data class UpdateNote(val text: String, val links: List<UpdateNoteLink> = emptyList()) {
+    fun annotated(linkColor: Color, onLink: (String) -> Unit): AnnotatedString = buildAnnotatedString {
+        append(text)
+        for (link in links) {
+            addLink(LinkAnnotation.Clickable(link.url, TextLinkStyles(SpanStyle(color = linkColor))) { onLink(link.url) }, link.start, link.end)
+        }
+    }
+}
+
+internal data class UpdateNoteLink(val start: Int, val end: Int, val url: String)
+
+private const val MAX_NOTE = 800
+private val NOTE_LINK = Regex("""\[([^]]+)]\(([^)]*)\)|(?<![\w/&])#(\d{1,6})\b""")
+
+/**
+ * A note's Markdown as text and links: `[label](url)`, and a bare `#123`, which is one of the app's
+ * issues or pull requests (GitHub sends an issue address on to the pull request). Only GitHub
+ * addresses stay links; the label of any other shows as text.
+ */
+internal fun updateNote(markdown: String): UpdateNote {
+    val source = markdown.replace("**", "").replace("`", "").trim()
+    val text = StringBuilder()
+    val links = mutableListOf<UpdateNoteLink>()
+    var from = 0
+    for (m in NOTE_LINK.findAll(source)) {
+        text.append(source, from, m.range.first)
+        from = m.range.last + 1
+        val number = m.groupValues[3]
+        val label = if (number.isEmpty()) m.groupValues[1] else m.value
+        val url = if (number.isEmpty()) m.groupValues[2] else "$APP_REPO/issues/$number"
+        if (url.startsWith("https://github.com/")) links += UpdateNoteLink(text.length, text.length + label.length, url)
+        text.append(label)
+    }
+    text.append(source, from, source.length)
+    return UpdateNote(text.toString().take(MAX_NOTE), links.filter { it.end <= MAX_NOTE })
+}
 
 /** A bounded, user-friendly view of the authored release notes, not GitHub's auto-generated PR appendix. */
 internal fun updateNoteSections(markdown: String): List<UpdateNoteSection> {
-    val groups = linkedMapOf<String, MutableList<String>>()
+    val groups = linkedMapOf<String, MutableList<UpdateNote>>()
     var current: String? = null
     for (line in markdown.lineSequence()) {
         val heading = line.trim()
@@ -57,9 +103,9 @@ internal fun updateNoteSections(markdown: String): List<UpdateNoteSection> {
             val title = heading.removePrefix("## ").trim()
             current = when (title.lowercase(java.util.Locale.ROOT)) {
                 "new features", "features" -> "New features"
-                "fixes", "bug fixes" -> "Fixes"
+                "fixes", "bug fixes", "fixes and improvements" -> "Fixes"
                 "improvements" -> "Improvements"
-                "known limits and testing", "known limitations", "known issues" -> "Known limits"
+                "known limits and testing", "known limitations", "known issues", "important known issues and validation limits" -> KNOWN_LIMITS
                 else -> null
             }
             if (current != null) groups.getOrPut(current) { mutableListOf() }
@@ -68,11 +114,8 @@ internal fun updateNoteSections(markdown: String): List<UpdateNoteSection> {
         val section = current ?: continue
         val content = line.trim()
         if (content.startsWith("- ") && groups.getValue(section).size < 25) {
-            val plain = content.removePrefix("- ")
-                .replace(Regex("""\[([^]]+)]\([^)]*\)"""), "$1")
-                .replace("**", "").replace("`", "")
-                .trim().take(800)
-            if (plain.isNotBlank()) groups.getValue(section).add(plain)
+            val note = updateNote(content.removePrefix("- "))
+            if (note.text.isNotBlank()) groups.getValue(section).add(note)
         }
     }
     return groups.map { UpdateNoteSection(it.key, it.value) }.filter { it.entries.isNotEmpty() }
@@ -93,8 +136,7 @@ internal fun UpdatePanel(showTitle: Boolean = true) {
     var cachedBytes by UpdaterState::cachedBytes
     var verifiedApk by UpdaterState::verifiedApk
     var downloadJob by UpdaterState::downloadJob
-    var showAllNotes by remember(candidate) { mutableStateOf(false) }
-    var showKnownLimits by remember(candidate) { mutableStateOf(false) }
+    val leave = rememberLeaving()
 
     if (showTitle) Text(stringResource(R.string.updater_title), color = colors.accent, fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp))
@@ -128,33 +170,12 @@ internal fun UpdatePanel(showTitle: Boolean = true) {
             if (sections.isNotEmpty()) {
                 Text(stringResource(R.string.updater_whats_new), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                     color = colors.text, modifier = Modifier.padding(top = 6.dp))
-                for (section in sections) {
-                    if (section.title == "Known limits" && !showKnownLimits) continue
-                    Text(stringResource(updaterSectionTitle(section.title)), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.accent)
-                    val visible = if (showAllNotes || section.title == "Known limits") section.entries else section.entries.take(3)
-                    for (item in visible) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("•", color = colors.accent, fontSize = 14.sp)
-                            Text(item, color = colors.text, fontSize = 13.sp,
-                                modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-                if (sections.any { it.title != "Known limits" && it.entries.size > 3 }) {
-                    TextButton(onClick = { showAllNotes = !showAllNotes }) {
-                        Text(stringResource(if (showAllNotes) R.string.updater_show_less else R.string.updater_show_all), color = colors.accent)
-                    }
-                }
-                if (sections.any { it.title == "Known limits" }) {
-                    TextButton(onClick = { showKnownLimits = !showKnownLimits }) {
-                        Text(stringResource(if (showKnownLimits) R.string.updater_hide_limits else R.string.updater_read_limits), color = colors.accent)
-                    }
-                }
+                ReleaseNotes(sections, update.version, leave)
             } else if (update.notes.isNotBlank()) {
                 Text(update.notes.take(1000), color = colors.textSecondary, fontSize = 13.sp)
             }
             TextButton(onClick = {
-                uriHandler.openUri("https://github.com/MohamedRef/pdfcraft-android/releases/tag/v${update.version}")
+                uriHandler.openUri("$APP_REPO/releases/tag/v${update.version}")
             }) {
                 Text(stringResource(R.string.updater_release_details), color = colors.accent)
             }
@@ -246,11 +267,11 @@ internal fun UpdatePanel(showTitle: Boolean = true) {
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
 }
 
-private fun updaterSectionTitle(name: String): Int = when (name) {
+internal fun updaterSectionTitle(name: String): Int = when (name) {
     "New features" -> R.string.updater_features
     "Fixes" -> R.string.updater_fixes
     "Improvements" -> R.string.updater_improvements
-    "Known limits" -> R.string.updater_limits
+    KNOWN_LIMITS -> R.string.updater_limits
     else -> R.string.updater_whats_new
 }
 
