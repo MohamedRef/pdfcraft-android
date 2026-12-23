@@ -225,10 +225,13 @@ class SharingController internal constructor(private val vm: AppViewModel) {
             io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "present_key", "doc" to doc.diagNumber, "key" to keyCode, "shift" to shift)
             when (keyCode) {
                 android.view.KeyEvent.KEYCODE_ESCAPE -> stopPresenting(doc)
-                android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_PAGE_DOWN,
+                // left and right are sides: the next page of a right-to-left file is on the left (#1219)
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> v.turnPage(if (v.rightToLeft) -1 else 1)
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT -> v.turnPage(if (v.rightToLeft) 1 else -1)
+                android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_PAGE_DOWN,
                 android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_N -> v.turnPage(1)
                 android.view.KeyEvent.KEYCODE_SPACE -> v.turnPage(if (shift) -1 else 1)
-                android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_PAGE_UP,
+                android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_PAGE_UP,
                 android.view.KeyEvent.KEYCODE_P -> v.turnPage(-1)
                 else -> return false
             }

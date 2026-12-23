@@ -52,6 +52,22 @@ class ZoomBoxTest {
     }
 
     @Test
+    fun arabicRunsFromTheRightMarginToTheLeft() {
+        val start = ZoomBox.start(page = 0, pageWidth = 600f, pageHeight = 800f, atY = 100f, pad = pad, rightToLeft = true)
+        // a mirror image of the left-to-right box
+        assertEquals(600f - box.x, start.x + start.width, 0.01f)
+        assertTrue(start.inAdvanceZone(start.x + start.width * 0.1f))
+        assertFalse(start.inAdvanceZone(start.x + start.width * 0.9f))
+        var b = start.advanced(600f, 800f, 2)
+        assertEquals(start.x - 120f, b.x, 0.01f)
+        assertEquals(start.y, b.y, 0f)
+        b = b.advanced(600f, 800f, 2).advanced(600f, 800f, 2)
+        assertEquals(start.x, b.x, 0.01f)
+        assertEquals(start.y + start.height * 0.9f, b.y, 0.01f)
+        assertEquals(box.lineStart, start.turned(600f).lineStart, 0.01f)
+    }
+
+    @Test
     fun draggingKeepsTheBoxOnItsPage() {
         val moved = box.movedBy(-1000f, 5000f, 600f, 800f)
         assertEquals(0f, moved.x, 0f)

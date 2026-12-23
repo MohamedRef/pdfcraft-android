@@ -284,7 +284,7 @@ internal fun ZoomWritingPad(
                     drawInkTail(tail, Color(s.appearance.argb), inkTailOpacity(s), width * m, s.appearance.style == InkStyle.Highlighter, InkLook(ctl.nightMode, s.appearance.onDark))
                 }
                 // The advance zone: lifting the pen here moves the box on.
-                drawRect(Color(0xFF2E7DFF).copy(alpha = 0.07f), Offset(size.width * 0.8f, 0f), androidx.compose.ui.geometry.Size(size.width * 0.2f, size.height))
+                drawRect(Color(0xFF2E7DFF).copy(alpha = 0.07f), Offset(if (zb.rightToLeft) 0f else size.width * 0.8f, 0f), androidx.compose.ui.geometry.Size(size.width * 0.2f, size.height))
             }
         }
         Row(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
@@ -294,6 +294,14 @@ internal fun ZoomWritingPad(
                 val next = zb.nextLine(page.width, page.height, doc.viewer.pages.size)
                 ctl.zoomBox = next
                 if (next.page != zb.page) doc.viewer.goToPage(next.page, next.y)
+            })
+            // which way the line runs (#1219)
+            SubTool(LucideIcons.ArrowLeftRight, stringResource(R.string.zoom_box_right_to_left), ctl.zoomBox?.rightToLeft == true, {
+                val zb = ctl.zoomBox ?: return@SubTool
+                val page = doc.viewer.pages.getOrNull(zb.page) ?: return@SubTool
+                ctl.zoomBox = zb.turned(page.width)
+                prefs.chooseZoomBoxRightToLeft(!zb.rightToLeft)
+                PenDiag.zoomBoxTurned(!zb.rightToLeft)
             })
             SubTool(LucideIcons.X, stringResource(R.string.common_done), false, { ctl.zoomBoxOn = false })
         }

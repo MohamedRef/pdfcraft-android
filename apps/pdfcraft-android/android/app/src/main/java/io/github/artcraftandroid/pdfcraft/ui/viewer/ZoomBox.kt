@@ -5,9 +5,10 @@ import androidx.compose.ui.geometry.Size
 
 /**
  * The zoom writing box (#130): a rectangle on [page] (page points, top-left origin) shown
- * magnified in a docked pad. [lineStart] is where a new line begins on this page.
+ * magnified in a docked pad. [lineStart] is where a new line begins on this page. With
+ * [rightToLeft] (#1219) it moves along the line to the left, as Arabic is written.
  */
-internal data class ZoomBox(val page: Int, val x: Float, val y: Float, val width: Float, val height: Float, val lineStart: Float) {
+internal data class ZoomBox(val page: Int, val x: Float, val y: Float, val width: Float, val height: Float, val lineStart: Float, val rightToLeft: Boolean = false) {
     /** Pad pixels per page point for a pad of [pad] size. */
     fun magnification(pad: Size): Float = if (width > 0f) pad.width / width else 1f
 
@@ -23,11 +24,18 @@ internal data class ZoomBox(val page: Int, val x: Float, val y: Float, val width
         return Offset(-x * m, -y * m)
     }
 
-    /** Whether a lift at page x [px] is in the right-hand advance zone (the last 20 % of the box). */
-    fun inAdvanceZone(px: Float): Boolean = px >= x + width * 0.8f
+    /** Whether a lift at page x [px] is in the advance zone: the last 20 % of the box along the line. */
+    fun inAdvanceZone(px: Float): Boolean = if (rightToLeft) px <= x + width * 0.2f else px >= x + width * 0.8f
 
-    /** Moved along the line by 60 % of its width; past the page's right margin, to the next line. */
+    /** The same box, writing the other way. */
+    fun turned(pageWidth: Float): ZoomBox = copy(rightToLeft = !rightToLeft, lineStart = lineStart(pageWidth, width, !rightToLeft))
+
+    /** Moved along the line by 60 % of its width; past the page's margin at the line's end, to the next line. */
     fun advanced(pageWidth: Float, pageHeight: Float, pageCount: Int): ZoomBox {
+        if (rightToLeft) {
+            val left = x - width * 0.6f
+            return if (left >= margin(pageWidth) - 0.5f) copy(x = left) else nextLine(pageWidth, pageHeight, pageCount)
+        }
         val nx = x + width * 0.6f
         return if (nx + width <= pageWidth - margin(pageWidth) + 0.5f) copy(x = nx) else nextLine(pageWidth, pageHeight, pageCount)
     }
@@ -70,12 +78,16 @@ internal data class ZoomBox(val page: Int, val x: Float, val y: Float, val width
 
         private fun margin(extent: Float) = extent * 0.06f
 
-        /** A box a third of the page wide, shaped like the pad, starting at the left margin at [atY]. */
-        fun start(page: Int, pageWidth: Float, pageHeight: Float, atY: Float, pad: Size): ZoomBox {
+        /** Where a line begins: at the left margin, or with the box against the right one. */
+        private fun lineStart(pageWidth: Float, width: Float, rightToLeft: Boolean) =
+            if (rightToLeft) pageWidth - margin(pageWidth) - width else margin(pageWidth)
+
+        /** A box a third of the page wide, shaped like the pad, at the start of a line at [atY]. */
+        fun start(page: Int, pageWidth: Float, pageHeight: Float, atY: Float, pad: Size, rightToLeft: Boolean = false): ZoomBox {
             val w = pageWidth / 3f
             val h = if (pad.width > 0f) w * pad.height / pad.width else w / 3f
-            val left = margin(pageWidth)
-            return ZoomBox(page, left, atY.coerceIn(0f, (pageHeight - h).coerceAtLeast(0f)), w, h, left)
+            val left = lineStart(pageWidth, w, rightToLeft)
+            return ZoomBox(page, left, atY.coerceIn(0f, (pageHeight - h).coerceAtLeast(0f)), w, h, left, rightToLeft)
         }
     }
 }

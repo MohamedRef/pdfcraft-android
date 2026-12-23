@@ -204,7 +204,7 @@ fun PageCanvas(
                                 }
                             }
                             // a row of pages: an up-and-down wheel moves along it
-                            state.mode == PageMode.Horizontal && d.x == 0f -> state.scrollBy(-d.y * WHEEL_STEP, 0f)
+                            state.mode == PageMode.Horizontal && d.x == 0f -> state.scrollBy((if (state.rightToLeft) d.y else -d.y) * WHEEL_STEP, 0f)
                             else -> state.scrollBy(-d.x * WHEEL_STEP, -d.y * WHEEL_STEP)
                         }
                         change.consume()

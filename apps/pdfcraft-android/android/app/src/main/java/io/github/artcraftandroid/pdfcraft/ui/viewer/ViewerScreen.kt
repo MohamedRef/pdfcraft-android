@@ -213,6 +213,10 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
     LaunchedEffect(doc, doc.info.preparing) {
         if (!doc.info.preparing) vm.settings.applySavedReadingColors(doc)
     }
+    // the way the file's pages follow each other (#1219), also once the engine has all of it
+    LaunchedEffect(doc, doc.info.preparing) {
+        if (!doc.info.preparing) vm.settings.findDirection(doc)
+    }
 
     LaunchedEffect(doc) {
         snapshotFlow { doc.viewer.viewW }.collect { w ->
@@ -376,7 +380,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                                 if (!vm.sharing.readAloudAt(doc, at, slop)) ctl.toggleBars()
                             }
                             doc.viewer.mode == PageMode.SinglePage && doc.viewer.zoom <= 1.01f && edgeTap(p.x, doc.viewer.viewW) != 0 -> {
-                                doc.viewer.turnPage(edgeTap(p.x, doc.viewer.viewW))
+                                doc.viewer.turnPage(edgeTap(p.x, doc.viewer.viewW) * if (doc.viewer.rightToLeft) -1 else 1)
                                 ctl.barsVisible = false
                             }
                             // a page of a saved scan shows alone, with Edit (#513)

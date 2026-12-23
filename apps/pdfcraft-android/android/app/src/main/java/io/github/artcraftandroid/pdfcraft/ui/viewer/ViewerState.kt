@@ -32,6 +32,28 @@ class ViewerState(pages: List<PageSize>) {
     var spread by mutableStateOf(Spread.Single)
         private set
 
+    /** What the file asks for, or its text suggests: its pages follow each other right to left (#1219). */
+    var fileRightToLeft by mutableStateOf(false)
+        private set
+
+    /** The reader's choice of page direction for this document, or null to go by the file. */
+    var directionChoice by mutableStateOf<Boolean?>(null)
+        private set
+
+    /** Pages follow each other right to left, as an Arabic book's do. */
+    val rightToLeft: Boolean get() = directionChoice ?: fileRightToLeft
+
+    /** Change the page direction by [choice] or by what the file says ([file]), staying on the same page. */
+    fun chooseDirection(choice: Boolean? = directionChoice, file: Boolean = fileRightToLeft) {
+        val before = rightToLeft
+        val page = currentPage
+        directionChoice = choice
+        fileRightToLeft = file
+        if (rightToLeft == before || viewW == 0f) return
+        // rows stay where they are down the page; pages in a row or by themselves move
+        if (mode == PageMode.Continuous) clamp() else goToPage(page)
+    }
+
     /**
      * Fit every page to the width in the continuous view (#524): the reader's choice for this
      * document, or null to decide from the pages ([fitEachShown]).
@@ -80,8 +102,8 @@ class ViewerState(pages: List<PageSize>) {
         get() {
             val c = cachedLayout
             val fit = mode == PageMode.Continuous && fitEach
-            if (c != null && c.pages === pages && c.mode == mode && c.spread == spread && c.fitEach == fit && c.viewW == viewW && c.viewH == viewH && c.padTop == padTop && c.padBottom == padBottom) return c
-            return DocLayout(pages, mode, viewW, viewH, gap, margin, padTop, padBottom, spread, fit).also { cachedLayout = it }
+            if (c != null && c.pages === pages && c.mode == mode && c.spread == spread && c.rightToLeft == rightToLeft && c.fitEach == fit && c.viewW == viewW && c.viewH == viewH && c.padTop == padTop && c.padBottom == padBottom) return c
+            return DocLayout(pages, mode, viewW, viewH, gap, margin, padTop, padBottom, spread, fit, rightToLeft).also { cachedLayout = it }
         }
 
     /** Continuous pages zoom out past fit-width; single-page mode rests on one page filling the width. */
@@ -106,8 +128,8 @@ class ViewerState(pages: List<PageSize>) {
                     l.nearestPage((scrollX + viewW / 2f) / zoom, y)
                 }
                 PageMode.SinglePage -> l.nearestPage((scrollX + viewW / 2f) / zoom, 0f)
-                // the page under the left third, as the eye reads along the row
-                PageMode.Horizontal -> l.nearestPage((scrollX + viewW * 0.33f) / zoom, (scrollY + viewH / 2f) / zoom)
+                // the page under the third where the eye starts along the row
+                PageMode.Horizontal -> l.nearestPage((scrollX + viewW * (if (rightToLeft) 0.67f else 0.33f)) / zoom, (scrollY + viewH / 2f) / zoom)
             }
         }
 
@@ -128,6 +150,8 @@ class ViewerState(pages: List<PageSize>) {
         } else 0.5f
         viewW = w
         viewH = h
+        // a right-to-left row starts at its right end (#1219)
+        if (first && rightToLeft && mode != PageMode.Continuous) goToPage(0)
         if (!first && layout.rects.isNotEmpty()) {
             val r = layout.rects[anchorPage]
             when (mode) {
@@ -135,7 +159,7 @@ class ViewerState(pages: List<PageSize>) {
                     scrollY = (r.top + within * r.height) * zoom
                     scrollX = (r.left + acrossMiddle * r.width) * zoom - w / 2f
                 }
-                PageMode.SinglePage -> { zoom = 1f; scrollX = layout.groupOf(anchorPage) * viewW; scrollY = 0f }
+                PageMode.SinglePage -> { zoom = 1f; scrollX = layout.slotOf(layout.groupOf(anchorPage)) * viewW; scrollY = 0f }
                 // the pages are sized to the height: a new size starts the page again from its left
                 PageMode.Horizontal -> { zoom = 1f; goToPage(anchorPage) }
             }
@@ -257,12 +281,13 @@ class ViewerState(pages: List<PageSize>) {
             }
             PageMode.SinglePage -> {
                 zoom = 1f
-                scrollX = l.groupOf(i) * viewW
+                scrollX = l.slotOf(l.groupOf(i)) * viewW
                 scrollY = 0f
             }
             PageMode.Horizontal -> {
-                // the spread's first page at the left, a margin in
-                scrollX = (l.rects[l.groups[l.groupOf(i)].first].left - margin) * zoom
+                // the spread's first page where reading starts: at the left, a margin in, or at the right
+                val first = l.rects[l.groups[l.groupOf(i)].first]
+                scrollX = if (rightToLeft) (first.right + margin) * zoom - viewW else (first.left - margin) * zoom
             }
         }
         clamp()

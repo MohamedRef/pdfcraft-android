@@ -18,14 +18,19 @@ fun shownSpread(chosen: Spread, auto: Boolean, widthDp: Int, heightDp: Int): Spr
 /**
  * How a document's pages are laid out: the page mode and the spread, or automatic two pages, and
  * whether the continuous view fits every page to the width ([fitEach]: null decides from the
- * pages, #524). Remembered for each document (#152), as text such as "Continuous:TwoUp" or
- * "Continuous:Single:FitEach".
+ * pages, #524), and whether they follow each other right to left ([rightToLeft]: null goes by the
+ * file, #1219). Remembered for each document (#152), as text such as "Continuous:TwoUp" or
+ * "Continuous:Single:FitEach" or "SinglePage:TwoUp:RightToLeft".
  */
-data class ViewLayout(val mode: PageMode, val spread: Spread, val autoSpread: Boolean = false, val fitEach: Boolean? = null) {
+data class ViewLayout(val mode: PageMode, val spread: Spread, val autoSpread: Boolean = false, val fitEach: Boolean? = null, val rightToLeft: Boolean? = null) {
     fun encode(): String = "${mode.name}:${if (autoSpread) AUTO else spread.name}" + when (fitEach) {
         null -> ""
         true -> ":$FIT_EACH"
         false -> ":$ONE_SCALE"
+    } + when (rightToLeft) {
+        null -> ""
+        true -> ":$RIGHT_TO_LEFT"
+        false -> ":$LEFT_TO_RIGHT"
     }
 
     /**
@@ -54,21 +59,27 @@ data class ViewLayout(val mode: PageMode, val spread: Spread, val autoSpread: Bo
         private const val AUTO = "Auto"
         private const val FIT_EACH = "FitEach"
         private const val ONE_SCALE = "OneScale"
+        private const val RIGHT_TO_LEFT = "RightToLeft"
+        private const val LEFT_TO_RIGHT = "LeftToRight"
 
         /** A remembered layout, or null when there is none or it can't be read. */
         fun decode(s: String?): ViewLayout? {
-            val parts = s?.split(':')?.takeIf { it.size == 2 || it.size == 3 } ?: return null
+            val parts = s?.split(':')?.takeIf { it.size in 2..4 } ?: return null
             val mode = PageMode.entries.firstOrNull { it.name == parts[0] } ?: return null
-            // layouts remembered before #524 have no third part: decided from the pages
-            val fit = when (parts.getOrNull(2)) {
-                null -> null
-                FIT_EACH -> true
-                ONE_SCALE -> false
+            // layouts remembered before #524 have no third part: decided from the pages; before #1219
+            // none for the direction: decided from the file
+            var fit: Boolean? = null
+            var rtl: Boolean? = null
+            for (part in parts.drop(2)) when (part) {
+                FIT_EACH -> fit = true
+                ONE_SCALE -> fit = false
+                RIGHT_TO_LEFT -> rtl = true
+                LEFT_TO_RIGHT -> rtl = false
                 else -> return null
             }
-            if (parts[1] == AUTO) return ViewLayout(mode, Spread.Single, autoSpread = true, fitEach = fit)
+            if (parts[1] == AUTO) return ViewLayout(mode, Spread.Single, autoSpread = true, fitEach = fit, rightToLeft = rtl)
             val spread = Spread.entries.firstOrNull { it.name == parts[1] } ?: return null
-            return ViewLayout(mode, spread, fitEach = fit)
+            return ViewLayout(mode, spread, fitEach = fit, rightToLeft = rtl)
         }
 
         /** The layout a file's initial view asks for, or null when it leaves it to the reader. */

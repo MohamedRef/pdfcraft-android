@@ -12,7 +12,11 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.artcraftandroid.pdfcraft.ui.viewer.DIRECTION_SAMPLE_CHARS
 import io.github.artcraftandroid.pdfcraft.ui.viewer.ViewLayout
+import io.github.artcraftandroid.pdfcraft.ui.viewer.directionSamplePages
+import io.github.artcraftandroid.pdfcraft.ui.viewer.mostlyRightToLeft
+import io.github.artcraftandroid.pdfcraft.ui.viewer.rightToLeftLanguage
 import io.github.artcraftandroid.pdfcraft.engine.UserBookmark
 import io.github.artcraftandroid.pdfcraft.engine.UserBookmarks
 import io.github.artcraftandroid.pdfcraft.ui.viewer.ToolPrefs
@@ -166,6 +170,7 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
         // where the layout a file opened in came from: remembered for it, its initial view, or the app's (#152)
         if (l.mode != doc.viewer.mode) doc.viewer.switchMode(l.mode)
         doc.viewer.chooseFitEach(l.fitEach)
+        doc.viewer.chooseDirection(l.rightToLeft)
         // fit_each: whether each page fills the width in the continuous view, chosen or by itself, and
         // width_spread: the narrowest page over the widest, so the log shows how often it's needed (#524)
         io.github.artcraftandroid.pdfcraft.engine.Diag.event(
@@ -185,7 +190,44 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
 
     /** How [doc] is laid out now, to remember for it (the layout it had before presenting, if presenting). */
     internal fun currentLayout(doc: OpenDocument) =
-        ViewLayout(doc.controller.modeBeforePresenting ?: doc.viewer.mode, spreadPref, spreadAuto, doc.viewer.fitEachChoice)
+        ViewLayout(doc.controller.modeBeforePresenting ?: doc.viewer.mode, spreadPref, spreadAuto, doc.viewer.fitEachChoice, doc.viewer.directionChoice)
+
+    /**
+     * Which way [doc]'s pages follow each other when the reader has not said (#1219): right to left
+     * when the file asks for it or names a right-to-left language, else when the text of a few of
+     * its pages is mostly right to left (most Arabic PDFs say neither).
+     */
+    internal suspend fun findDirection(doc: OpenDocument) {
+        val eng = vm.engine ?: return
+        if (doc.viewer.directionChoice != null || doc.directionFound) return
+        doc.directionFound = true
+        val view = runCatching { eng.tool("doc_initial_view", mapOf("doc" to doc.id.toLong())).optJSONObject("initial_view") }.getOrNull()
+        var from = "file"
+        var rtl = view?.optString("binding") == "right" || rightToLeftLanguage(view?.optString("language"))
+        if (!rtl) {
+            from = "text"
+            val pages = directionSamplePages(doc.pageCount)
+            val text = StringBuilder()
+            for (p in pages) {
+                val reply = runCatching { eng.tool("text_extract", mapOf("doc" to doc.id.toLong(), "pages" to listOf(p + 1))) }.getOrNull() ?: continue
+                text.append(reply.optJSONArray("pages")?.optJSONObject(0)?.optString("text").orEmpty().take(DIRECTION_SAMPLE_CHARS))
+            }
+            rtl = mostlyRightToLeft(text)
+        }
+        io.github.artcraftandroid.pdfcraft.engine.Diag.event(
+            io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "page_direction", "doc" to doc.diagNumber, "right_to_left" to rtl, "from" to from,
+        )
+        if (doc.viewer.directionChoice == null) doc.viewer.chooseDirection(file = rtl)
+    }
+
+    /** Pages of [doc] follow each other right to left ([on]) or left to right (#1219). Remembered for the document. */
+    fun setRightToLeft(doc: OpenDocument, on: Boolean) {
+        readingMode = false
+        doc.viewer.chooseDirection(choice = on)
+        io.github.artcraftandroid.pdfcraft.engine.Diag.event(
+            io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "page_direction", "doc" to doc.diagNumber, "right_to_left" to on, "from" to "reader",
+        )
+    }
 
     /**
      * Fit every page of [doc] to the width in the continuous view, or keep them to one scale

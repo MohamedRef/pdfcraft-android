@@ -106,6 +106,9 @@ internal object PenDiag {
     fun zoomBoxAdvance(newLine: Boolean, newPage: Boolean) =
         Diag.event(DiagArea.Ink, "zoom_box_advance", "new_line" to newLine, "new_page" to newPage)
 
+    /** The zoom box was turned to write right to left, or back (#1219). */
+    fun zoomBoxTurned(rightToLeft: Boolean) = Diag.event(DiagArea.Ink, "zoom_box_turned", "right_to_left" to rightToLeft)
+
     /** The zoom box's sharp render (#130): time, size and whether it came back. */
     fun zoomBoxRender(ms: Long, scale: Float, w: Int, h: Int, ok: Boolean) =
         Diag.event(DiagArea.Ink, "zoom_box_render", "ms" to ms, "scale" to scale, "px" to w.toLong() * h, "ok" to ok)
