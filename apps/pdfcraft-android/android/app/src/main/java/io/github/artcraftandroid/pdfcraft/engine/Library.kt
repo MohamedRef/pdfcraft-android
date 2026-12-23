@@ -2,7 +2,6 @@ package io.github.artcraftandroid.pdfcraft.engine
 
 import java.io.File
 import java.security.MessageDigest
-import java.text.Normalizer
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -276,7 +275,7 @@ data class IndexedDoc(
 
 /**
  * The library's full-text index: one JSON file per document in a private folder, searched by a
- * plain scan of folded (lower-case, accent-free) text. Bounded by [maxChars] per document so a
+ * plain scan of folded text ([SearchFold]). Bounded by [maxChars] per document so a
  * huge PDF cannot fill the phone.
  */
 class LibraryIndex(private val dir: File, private val maxChars: Int = 4_000_000) {
@@ -311,7 +310,7 @@ class LibraryIndex(private val dir: File, private val maxChars: Int = 4_000_000)
 
     /** Hits for [query] in the documents of [uris] (all indexed ones when null), at most [limit]. */
     fun search(query: String, uris: Collection<String>?, limit: Int = 200): List<SearchHit> {
-        val q = fold(query.trim())
+        val q = SearchFold.query(query)
         if (q.length < 2) return emptyList()
         val files = uris?.map(::fileFor) ?: dir.listFiles { f -> f.extension == "json" }?.toList().orEmpty()
         val hits = ArrayList<SearchHit>()
@@ -324,16 +323,6 @@ class LibraryIndex(private val dir: File, private val maxChars: Int = 4_000_000)
     }
 
     companion object {
-        /** Lower case without accents, keeping each character's position (one char in, one out). */
-        fun fold(s: String): String {
-            val sb = StringBuilder(s.length)
-            for (ch in s) {
-                val d = Normalizer.normalize(ch.toString(), Normalizer.Form.NFD)
-                sb.append((d.firstOrNull { Character.getType(it) != Character.NON_SPACING_MARK.toInt() } ?: ch).lowercaseChar())
-            }
-            return sb.toString()
-        }
-
         fun snippet(text: String, at: Int, length: Int, room: Int = 60): Triple<String, Int, Int> {
             val from = (at - room).coerceAtLeast(0).let { s -> text.lastIndexOf(' ', s).takeIf { it in (s - 15)..s }?.plus(1) ?: s }
             val to = (at + length + room).coerceAtMost(text.length).let { e -> text.indexOf(' ', e).takeIf { it in e..(e + 15) } ?: e }
@@ -345,23 +334,26 @@ class LibraryIndex(private val dir: File, private val maxChars: Int = 4_000_000)
         /** Hits for folded query [q] in [doc]: one per page (its first match), then outline and comments. */
         fun searchDoc(doc: IndexedDoc, q: String, limit: Int): List<SearchHit> {
             val out = ArrayList<SearchHit>()
-            if (fold(doc.name).contains(q)) out += SearchHit(doc.uri, doc.name, 0, HitKind.Name, doc.name, fold(doc.name).indexOf(q), q.length)
+            SearchFold.of(doc.name).find(q)?.let { out += SearchHit(doc.uri, doc.name, 0, HitKind.Name, doc.name, it.start, it.end - it.start) }
             for ((p, title) in doc.outline) {
                 if (out.size >= limit) return out
-                val i = fold(title).indexOf(q)
-                if (i >= 0) out += SearchHit(doc.uri, doc.name, p, HitKind.Outline, title, i, q.length)
+                SearchFold.of(title).find(q)?.let { out += SearchHit(doc.uri, doc.name, p, HitKind.Outline, title, it.start, it.end - it.start) }
             }
             for ((p, text, _) in doc.comments) {
                 if (out.size >= limit) return out
-                val i = fold(text).indexOf(q)
-                if (i >= 0) { val (s, a, l) = snippet(text, i, q.length); out += SearchHit(doc.uri, doc.name, p, HitKind.Comment, s, a, l) }
+                hit(doc, p, HitKind.Comment, text, q)?.let { out += it }
             }
             for ((p, text) in doc.pages.withIndex()) {
                 if (out.size >= limit) return out
-                val i = fold(text).indexOf(q)
-                if (i >= 0) { val (s, a, l) = snippet(text, i, q.length); out += SearchHit(doc.uri, doc.name, p, HitKind.Text, s, a, l) }
+                hit(doc, p, HitKind.Text, text, q)?.let { out += it }
             }
             return out
+        }
+
+        private fun hit(doc: IndexedDoc, page: Int, kind: HitKind, text: String, q: String): SearchHit? {
+            val m = SearchFold.of(text).find(q) ?: return null
+            val (s, at, length) = snippet(text, m.start, m.end - m.start)
+            return SearchHit(doc.uri, doc.name, page, kind, s, at, length)
         }
 
         private fun sha(s: String): String = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(16).joinToString("") { "%02x".format(it) }

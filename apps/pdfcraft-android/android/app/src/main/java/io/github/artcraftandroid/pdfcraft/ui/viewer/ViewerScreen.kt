@@ -587,6 +587,12 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                         var replaceOpen by remember(doc) { mutableStateOf(false) }
                         var replacement by remember(doc) { mutableStateOf("") }
                         var replacing by remember(doc) { mutableStateOf(false) }
+                        // Replace changes the letters as typed, so while it is open only those are hits (#1228)
+                        LaunchedEffect(doc, replaceOpen) {
+                            if (search.exact == replaceOpen) return@LaunchedEffect
+                            search.exact = replaceOpen
+                            if (io.github.artcraftandroid.pdfcraft.engine.SearchFold.variesInArabic(search.query)) runSearch(vm, doc, search.query)
+                        }
                         Column {
                         SearchBar(
                             query = query,

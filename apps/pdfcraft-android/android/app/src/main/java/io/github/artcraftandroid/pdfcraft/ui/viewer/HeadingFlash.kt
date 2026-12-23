@@ -24,7 +24,7 @@ fun AppViewModel.goToHeading(doc: OpenDocument, page: Int, title: String?, top: 
         val rects = runCatching {
             withContext(eng.documentText) {
                 for (q in queries) {
-                    val hits = eng.session.findInPage(doc.id, page.toUInt(), q, false, false)
+                    val hits = eng.session.findInPage(doc.id, page.toUInt(), q, false, false, false)
                     if (hits.isNotEmpty()) return@withContext hits.map { it.rects.toFloatArray() }
                 }
                 emptyList()

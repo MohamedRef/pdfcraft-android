@@ -9,6 +9,12 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Search in Arabic (#1228, 2026-12-23)
+
+- Find reads Arabic as one spelling: marks and tatweel are passed over, the forms of alef, yeh, heh and waw are one letter each, presentation forms are their letters and Arabic digits are digits. Engine: `crates/render/src/text/arabic.rs` through `PageText::find_plain_arabic`. Everything in the app outside an open document (Library index, file names, the marked words in a results list) uses `SearchFold.kt`, which must keep the same rules; `SearchFoldTest` and `the_find_bar_reads_arabic_however_it_is_written` hold the same pairs.
+- Find and Replace and redaction must stay on `find_opts`: they change what they match. While the Replace row is open the find bar searches exactly too (`SearchState.exact`).
+- Both page search keys (#812) are folded, so a page is never skipped for a query the freer search would find. Host tests only, not tried on a phone.
+
 ## 3D first-frame scripts (2026-12-17)
 
 - Preserve the original parser and preflight. Only a syntax failure permits the two legacy forms in `crates/js/src/scene3d_legacy.rs`. Recheck translated input and never repeat a script after execution starts. This applies only to 3D view setup.

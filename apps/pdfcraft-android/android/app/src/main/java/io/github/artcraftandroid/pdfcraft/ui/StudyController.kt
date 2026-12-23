@@ -450,12 +450,15 @@ class StudyController internal constructor(private val vm: AppViewModel) {
 
     /** Library search results for the query, off the main thread. */
     suspend fun searchLibrary(query: String, uris: Collection<String>?): List<io.github.artcraftandroid.pdfcraft.engine.SearchHit> = withContext(Dispatchers.IO) {
-        val q = io.github.artcraftandroid.pdfcraft.engine.LibraryIndex.fold(query.trim())
+        val q = io.github.artcraftandroid.pdfcraft.engine.SearchFold.query(query)
         val data = library.load()
         val scope = uris?.toSet()
         // names of every library file (indexed or not), then the index
-        val names = data.items.filter { (scope == null || it.uri in scope) && q.length >= 2 && io.github.artcraftandroid.pdfcraft.engine.LibraryIndex.fold(it.name).contains(q) }
-            .map { io.github.artcraftandroid.pdfcraft.engine.SearchHit(it.uri, it.name, -1, io.github.artcraftandroid.pdfcraft.engine.HitKind.Name, it.name, io.github.artcraftandroid.pdfcraft.engine.LibraryIndex.fold(it.name).indexOf(q), q.length) }
+        val names = if (q.length < 2) emptyList() else data.items.filter { scope == null || it.uri in scope }.mapNotNull { item ->
+            io.github.artcraftandroid.pdfcraft.engine.SearchFold.of(item.name).find(q)?.let { m ->
+                io.github.artcraftandroid.pdfcraft.engine.SearchHit(item.uri, item.name, -1, io.github.artcraftandroid.pdfcraft.engine.HitKind.Name, item.name, m.start, m.end - m.start)
+            }
+        }
         val started = System.nanoTime()
         val inside = if (libraryIndexing) libraryIndex.search(query, scope ?: data.items.map { it.uri }) else emptyList()
         (names + inside.filter { it.kind != io.github.artcraftandroid.pdfcraft.engine.HitKind.Name }).also { hits ->

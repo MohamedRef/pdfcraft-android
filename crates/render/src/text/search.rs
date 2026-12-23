@@ -11,6 +11,7 @@
 //! hit in any reading counts; where hits from different readings overlap, the one that starts
 //! first is kept (the longer on a tie). A soft hyphen needs no second reading: it draws nothing,
 //! and a line that ends in one always runs on.
+use super::arabic::plain_letters;
 use super::device::ligature_letters;
 use super::{PageText, fold_case};
 use std::ops::Range;
@@ -37,15 +38,21 @@ fn breaks_before(page: &PageText, i: usize) -> bool {
     i.checked_sub(1).and_then(|previous| page.line_of.get(previous)).zip(page.line_of.get(i)).is_some_and(|(a, b)| a != b)
 }
 
-pub(super) fn find(page: &PageText, query: &str, sensitive: bool, whole_words: bool, limit: usize) -> Vec<Range<usize>> {
+/// `plain_arabic` (Android adaptation #1228) reads Arabic as [`plain_letters`] writes it.
+pub(super) fn find(page: &PageText, query: &str, sensitive: bool, whole_words: bool, plain_arabic: bool, limit: usize) -> Vec<Range<usize>> {
     if limit == 0 {
         return Vec::new();
     }
-    let fold = |s: &str| if sensitive { ligature_letters(s.to_owned()) } else { fold_case(&ligature_letters(s.to_owned())) };
-    let query: String = fold(query).chars().filter(|&c| !is_invisible(c)).collect();
+    let fold = |s: &str| {
+        let s = if sensitive { ligature_letters(s.to_owned()) } else { fold_case(&ligature_letters(s.to_owned())) };
+        if plain_arabic { plain_letters(s) } else { s }
+    };
+    let typed = query;
+    let query: String = fold(typed).chars().filter(|&c| !is_invisible(c)).collect();
     let needle: Vec<char> = query.split_whitespace().collect::<Vec<_>>().join(" ").chars().collect();
     if needle.is_empty() {
-        return Vec::new();
+        // Arabic marks alone: the reader is looking for the marks themselves
+        return if plain_arabic { find(page, typed, sensitive, whole_words, false, limit) } else { Vec::new() };
     }
     let texts: Vec<String> = page.glyphs.iter().map(|g| fold(&g.text)).collect();
     let divided: Vec<bool> = (0..texts.len()).map(|i| divides(page, &texts, i)).collect();
@@ -88,18 +95,20 @@ pub(super) fn find(page: &PageText, query: &str, sensitive: bool, whole_words: b
 /// Every reading [`find`] searches is the folded glyph texts in order, less some of those
 /// characters, plus spaces; so the characters of any hit, less spaces and hyphens, are a run of
 /// this key. A page whose key does not contain [`query_key`] of the query has no hit, with either
-/// case option (folding commutes with leaving those characters out) and either word option.
+/// case option (folding commutes with leaving those characters out) and either word option. The key also
+/// has its Arabic letters plain (#1228), for a search that reads them so; a search that does not
+/// finds a part of what that one finds, so the same key serves both.
 pub(super) fn page_key(page: &PageText) -> String {
     let mut key = String::new();
     for g in &page.glyphs {
-        key.extend(fold_case(&ligature_letters(g.text.clone())).chars().filter(|&c| !skipped_in_key(c)));
+        key.extend(plain_letters(fold_case(&ligature_letters(g.text.clone()))).chars().filter(|&c| !skipped_in_key(c)));
     }
     key
 }
 
 /// Android adaptation (#812): the query's search key, made as [`page_key`] makes a page's.
 pub(super) fn query_key(query: &str) -> String {
-    fold_case(&ligature_letters(query.to_owned())).chars().filter(|&c| !skipped_in_key(c)).collect()
+    plain_letters(fold_case(&ligature_letters(query.to_owned()))).chars().filter(|&c| !skipped_in_key(c)).collect()
 }
 
 fn skipped_in_key(c: char) -> bool {

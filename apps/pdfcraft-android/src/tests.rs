@@ -350,7 +350,7 @@ fn selects_words_and_reads_their_text() {
     let s = MobileSession::new();
     let doc = s.open(text_pdf("Hello brave world\nSecond line here"), None).unwrap().id;
     assert!(s.glyph_count(doc, 0).unwrap() > 20);
-    let hits = s.find_in_page(doc, 0, "brave".into(), false, false).unwrap();
+    let hits = s.find_in_page(doc, 0, "brave".into(), false, false, false).unwrap();
     assert_eq!(hits.len(), 1);
     let hit = &hits[0];
     assert_eq!(s.text_of(doc, hit.range).unwrap(), "brave");
@@ -377,14 +377,14 @@ fn selects_words_and_reads_their_text() {
 fn search_options_and_fresh_text_after_an_edit() {
     let s = MobileSession::new();
     let doc = s.open(text_pdf("Cat cat CAT category"), None).unwrap().id;
-    assert_eq!(s.find_in_page(doc, 0, "cat".into(), false, false).unwrap().len(), 4);
-    assert_eq!(s.find_in_page(doc, 0, "cat".into(), true, false).unwrap().len(), 2);
-    assert_eq!(s.find_in_page(doc, 0, "cat".into(), false, true).unwrap().len(), 3);
-    assert!(s.find_in_page(doc, 0, "  ".into(), false, false).unwrap().is_empty());
-    let before = s.find_in_page(doc, 0, "Cat".into(), true, false).unwrap()[0].rects.clone();
+    assert_eq!(s.find_in_page(doc, 0, "cat".into(), false, false, false).unwrap().len(), 4);
+    assert_eq!(s.find_in_page(doc, 0, "cat".into(), true, false, false).unwrap().len(), 2);
+    assert_eq!(s.find_in_page(doc, 0, "cat".into(), false, true, false).unwrap().len(), 3);
+    assert!(s.find_in_page(doc, 0, "  ".into(), false, false, false).unwrap().is_empty());
+    let before = s.find_in_page(doc, 0, "Cat".into(), true, false, false).unwrap()[0].rects.clone();
     // turning the page changes where the text is: the cache follows the document's version
     s.execute("page_rotate".into(), format!(r#"{{"doc": {doc}, "degrees": 90}}"#)).unwrap();
-    let after = s.find_in_page(doc, 0, "Cat".into(), true, false).unwrap()[0].rects.clone();
+    let after = s.find_in_page(doc, 0, "Cat".into(), true, false, false).unwrap()[0].rects.clone();
     assert_ne!(before, after);
 }
 
@@ -1240,7 +1240,7 @@ fn renders_and_text_do_not_wait_for_a_running_tool() {
         let s = s.clone();
         std::thread::spawn(move || {
             let page = s.render_page(doc, 0, 1.0, None).map(|p| p.rgba);
-            let hits = s.find_in_page(doc, 0, "brave".into(), false, false).map(|h| h.len());
+            let hits = s.find_in_page(doc, 0, "brave".into(), false, false, false).map(|h| h.len());
             (page, hits)
         })
     };
@@ -1282,11 +1282,11 @@ fn text_layers_stay_bounded() {
     s.glyph_count(doc, 0).unwrap();
     let kept = |s: &MobileSession| s.texts().get(&doc).map_or(0, |t| t.pages.len());
     for page in 0..pages {
-        s.find_in_page(doc, page, "words".into(), false, false).unwrap();
+        s.find_in_page(doc, page, "words".into(), false, false, false).unwrap();
         s.page_plain_text(doc, page).unwrap();
     }
     assert_eq!(kept(&s), 1, "search and word counts keep nothing new");
-    assert!(!s.find_in_page(doc, 0, "words".into(), false, false).unwrap().is_empty());
+    assert!(!s.find_in_page(doc, 0, "words".into(), false, false, false).unwrap().is_empty());
     for page in 0..pages {
         s.glyph_count(doc, page).unwrap();
     }
@@ -1717,32 +1717,37 @@ fn searching_pages_at_once_finds_what_page_by_page_search_finds() {
     let s = MobileSession::new();
     let doc = s.open(path.clone(), None).unwrap().id;
     let queries =
-        ["fox", "FOX", "the", "example", "exam-ple", "Mitarbeiterinnen", "istanbul", "irmak", "σοφια", "cat", "nothing", "zebra", "o", "  "];
+        ["2", "٢", "fox", "FOX", "the", "example", "exam-ple", "Mitarbeiterinnen", "istanbul", "irmak", "σοφια", "cat", "nothing", "zebra", "o", "  "];
     for round in 0..2 {
         for q in queries {
             for (case, whole) in [(false, false), (true, false), (false, true), (true, true)] {
                 // the reference: a fresh session, one page at a time, nothing kept between pages
                 let fresh = MobileSession::new();
                 let fdoc = fresh.open(path.clone(), None).unwrap().id;
-                let want: Vec<_> = order.iter().flat_map(|&p| fresh.find_in_page(fdoc, p, q.into(), case, whole).unwrap()).collect();
-                let got = s.find_in_pages(doc, order.clone(), q.into(), case, whole);
+                let want: Vec<_> = order.iter().flat_map(|&p| fresh.find_in_page(fdoc, p, q.into(), case, whole, false).unwrap()).collect();
+                let got = s.find_in_pages(doc, order.clone(), q.into(), case, whole, false);
                 let key = |h: &SearchHit| (h.range.page, h.range.start, h.range.end, h.rects.clone(), h.context.clone());
                 assert_eq!(
                     got.iter().map(key).collect::<Vec<_>>(),
                     want.iter().map(key).collect::<Vec<_>>(),
                     "round {round} {q:?} case={case} whole={whole}"
                 );
-                let single: Vec<_> = order.iter().flat_map(|&p| s.find_in_page(doc, p, q.into(), case, whole).unwrap()).collect();
+                let single: Vec<_> = order.iter().flat_map(|&p| s.find_in_page(doc, p, q.into(), case, whole, false).unwrap()).collect();
                 assert_eq!(single.iter().map(key).collect::<Vec<_>>(), want.iter().map(key).collect::<Vec<_>>());
             }
         }
         // every page's key is kept after the first round
         assert_eq!(s.texts().get(&doc).map_or(0, |t| t.keys.len()), pages as usize);
     }
-    assert!(!s.find_in_pages(doc, order.clone(), "fox".into(), false, false).is_empty());
+    assert!(!s.find_in_pages(doc, order.clone(), "fox".into(), false, false, false).is_empty());
+    // #1228: Arabic digits find the page's digits, but not where only the letters as typed will do
+    let count = |q: &str, exact: bool| s.find_in_pages(doc, order.clone(), q.into(), false, false, exact).len();
+    assert_eq!(count("١٢", false), count("12", false));
+    assert!(count("12", true) > 0 && count("12", true) == count("12", false));
+    assert_eq!(count("١٢", true), 0);
     // an edit makes a new version: its keys start again
     s.execute("page_rotate".into(), format!(r#"{{"doc": {doc}, "degrees": 90}}"#)).unwrap();
-    assert!(!s.find_in_pages(doc, vec![0], "Page".into(), false, false).is_empty());
-    assert!(s.find_in_pages(doc, vec![], "fox".into(), false, false).is_empty());
-    assert!(s.find_in_pages(doc, vec![pages + 3], "fox".into(), false, false).is_empty(), "a page out of range gives no hits");
+    assert!(!s.find_in_pages(doc, vec![0], "Page".into(), false, false, false).is_empty());
+    assert!(s.find_in_pages(doc, vec![], "fox".into(), false, false, false).is_empty());
+    assert!(s.find_in_pages(doc, vec![pages + 3], "fox".into(), false, false, false).is_empty(), "a page out of range gives no hits");
 }
