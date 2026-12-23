@@ -93,7 +93,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let t = Instant::now();
             let mut hits = 0usize;
             for page in 0..pages {
-                hits += s.find_in_page(doc, page, "fox".into(), false, false)?.len();
+                hits += s.find_in_page(doc, page, "fox".into(), false, false, false)?.len();
             }
             println!("pages={pages} hits={hits} search_ms={} rss_before_mib={before} rss_after_mib={}", ms(t), rss_mib());
             // a long press on page 0 while nothing else runs
@@ -111,7 +111,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut first_hit = None;
                 let mut hits = 0usize;
                 for batch in order.chunks(SEARCH_BATCH) {
-                    let found = s.find_in_pages(doc, batch.to_vec(), word.into(), false, false);
+                    let found = s.find_in_pages(doc, batch.to_vec(), word.into(), false, false, false);
                     if first_hit.is_none() && !found.is_empty() {
                         first_hit = Some(ms(t));
                     }
