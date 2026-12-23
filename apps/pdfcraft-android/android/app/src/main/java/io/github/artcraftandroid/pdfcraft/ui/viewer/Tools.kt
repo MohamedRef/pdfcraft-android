@@ -114,6 +114,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.material3.minimumInteractiveComponentSize
 
+/** A lasso that stays within this of where it started is a tap (#1218). */
+private const val PASTE_TAP_DP = 8f
+
 @Composable
 internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     // counted per stroke in the diagnostics log: a recomposition per pen move would be costly (#128)
@@ -151,8 +154,10 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     var transformAngle by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     // which side of the box the turn handle was taken on (#709), for the log
     var transformSide by remember { mutableStateOf(LassoTurnSide.Above) }
+    // an empty spot the lasso tapped with something copied (#1218): Paste is offered there
+    var pasteAt by remember(doc) { mutableStateOf<PagePoint?>(null) }
     fun endTransform() { transformHandle = null; transformScale = 1f; transformAngle = 0f }
-    fun clearSelection() { selected.clear(); savedSelected.clear(); lassoPage = null; lassoPoints.clear(); moving = false; moveAnchor = null; moveOffset = Offset.Zero; endTransform() }
+    fun clearSelection() { selected.clear(); savedSelected.clear(); lassoPage = null; lassoPoints.clear(); moving = false; moveAnchor = null; moveOffset = Offset.Zero; pasteAt = null; endTransform() }
     /** Every selected outline in page points: draft stroke points and saved comments' rectangles. */
     fun selectionPaths(): List<List<Offset>> = selected.map { it.points.toList() } + savedSelected.mapNotNull { lassoRectOutline(it.rect) }
     // Worked out once per selection, not on every frame of a drag (#85): the points do not change
@@ -759,6 +764,64 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         PenDiag.lassoTransform(handle.name.lowercase(), scale, angle, draftCount, savedCount, notTurned, side)
     }
 
+    /** The lasso's selection as a clip (#1218); null when a saved comment can't be copied. */
+    suspend fun clipOf(page: Int, drafts: List<InkStroke>, saved: List<io.github.artcraftandroid.pdfcraft.core.CommentInfo>): InkClip? {
+        val copies = copiedDrafts(drafts, page)
+        val savedPaths = saved.mapNotNull { lassoRectOutline(it.rect) }
+        val bounds = inkLassoBounds(copies.map { it.points.toList() } + savedPaths) ?: return null
+        val savedBounds = inkLassoBounds(savedPaths)
+        val xfdf = if (saved.isEmpty()) null else try {
+            val eng = vm.engine ?: return null
+            eng.tool("comments_copy", mapOf("doc" to doc.id, "comments" to saved.map { listOf(page + 1, it.index.toInt() + 1) })).optString("xfdf").ifEmpty { return null }
+        } catch (e: MobileException) {
+            vm.fail(e.userMessage)
+            return null
+        }
+        return InkClip(copies, xfdf, bounds, savedBounds?.let { Offset((it.left + it.right) / 2f, (it.top + it.bottom) / 2f) }, saved.size)
+    }
+
+    /** Puts [clip] on [page] with its middle at [at]: the drafts are one Undo step, the saved comments another. */
+    fun placeClip(clip: InkClip, page: Int, at: Offset) {
+        val size = doc.viewer.pages.getOrNull(page) ?: return
+        clearSelection()
+        val by = inkPasteOffset(clip.bounds, at, size.width, size.height)
+        if (clip.strokes.isNotEmpty()) {
+            val added = copiedDrafts(clip.strokes, page, by)
+            val edit = DraftInkEdit.Added(added)
+            applyDraftInkEdit(strokes, edit, forward = true)
+            edits.add(edit)
+            undone.clear()
+            steps.drafted()
+            // selected, so they can be dragged into place at once
+            if (clip.xfdf == null) {
+                lassoPage = page
+                selected.addAll(added)
+            }
+        }
+        val center = clip.savedCenter
+        if (clip.xfdf != null && center != null) {
+            documentEdit("comments_paste", mapOf("page" to page + 1, "xfdf" to clip.xfdf, "at" to listOf((center.x + by.x).toDouble(), (center.y + by.y).toDouble())))
+        }
+    }
+
+    fun copySelection(duplicate: Boolean) {
+        val page = lassoPage ?: return
+        val picked = selected.toList()
+        val saved = savedSelected.toList()
+        vm.viewModelScope.launch {
+            val clip = clipOf(page, picked, saved) ?: return@launch
+            PenDiag.lassoClip(if (duplicate) "duplicate" else "copy", picked.size, saved.size)
+            if (duplicate) {
+                // the document may have been left while the engine copied
+                if (vm.document === doc && doc.controller.lassoMode) placeClip(clip, page, clip.center + Offset(INK_DUPLICATE_STEP_PT, INK_DUPLICATE_STEP_PT))
+            } else {
+                vm.commenting.inkClip = clip
+                clearSelection()
+                vm.tell(text(R.string.ink_lasso_copied))
+            }
+        }
+    }
+
     fun finishLasso(p: Offset) {
         val page = lassoPage ?: return
         moveLasso(p)
@@ -796,6 +859,12 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             io.github.artcraftandroid.pdfcraft.engine.DiagArea.Ink, "lasso_select",
             "points" to loop.size, "drafts" to strokes.size, "saved_comments" to doc.comments.size,
         ) { selectInLoop(page, loop) }
+        // a tap on an empty spot offers Paste there (#1218)
+        val tapped = loop.firstOrNull()
+        if (vm.commenting.inkClip != null && selected.isEmpty() && savedSelected.isEmpty() && tapped != null) {
+            val reach = PASTE_TAP_DP * density.density / (doc.viewer.pixelsPerPoint(page).takeIf { it > 0f } ?: 1f)
+            if (loop.all { (it - tapped).getDistance() <= reach }) pasteAt = PagePoint(page, tapped.x, tapped.y)
+        }
         if (io.github.artcraftandroid.pdfcraft.engine.Diag.enabled()) {
             io.github.artcraftandroid.pdfcraft.engine.Diag.event(
                 io.github.artcraftandroid.pdfcraft.engine.DiagArea.Ink, "lasso_selected",
@@ -1459,6 +1528,10 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                         savedEdit(selPage, mapOf("delete" to true)) { null }
                         clearSelection()
                     })
+                    if (doc.info.allowsAnnotation) {
+                        SubTool(LucideIcons.Copy, stringResource(R.string.ink_lasso_copy), false, { copySelection(duplicate = false) })
+                        SubTool(LucideIcons.CopyPlus, stringResource(R.string.ink_lasso_duplicate), false, { copySelection(duplicate = true) })
+                    }
                     // link the selected handwriting to a page or web address (#159)
                     if (doc.info.allowsAnnotation) SubTool(LucideIcons.Link, stringResource(R.string.ink_lasso_link), false, {
                         doc.commitTool?.invoke()
@@ -1473,6 +1546,25 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                         })
                     }
                 }
+            }
+        }
+        val spot = pasteAt
+        val clip = vm.commenting.inkClip
+        if (doc.controller.lassoMode && spot != null && clip != null && doc.info.allowsAnnotation) {
+            val anchor = doc.viewer.pageToScreen(spot.page, spot.x, spot.y)
+            DisposableEffect(Unit) { onDispose { lassoMenuBounds = null } }
+            Row(
+                Modifier
+                    .offset { androidx.compose.ui.unit.IntOffset(anchor.x.toInt().coerceAtLeast(0), anchor.y.toInt().coerceAtLeast(0)) }
+                    .onGloballyPositioned { lassoMenuBounds = it.boundsInParent() }
+                    .background(pdfColors.menu, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SubTool(LucideIcons.ClipboardPaste, stringResource(R.string.ink_lasso_paste), false, {
+                    PenDiag.lassoClip("paste", clip.strokes.size, clip.savedCount, otherPage = clip.strokes.firstOrNull()?.page != spot.page)
+                    placeClip(clip, spot.page, Offset(spot.x, spot.y))
+                })
             }
         }
         if (doc.controller.zoomBoxOn) {

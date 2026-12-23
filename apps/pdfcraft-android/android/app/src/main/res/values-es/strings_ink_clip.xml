@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ink_lasso_copy">Copiar</string>
+    <string name="ink_lasso_duplicate">Duplicar</string>
+    <string name="ink_lasso_paste">Pegar aquí</string>
+    <string name="ink_lasso_copied">Copiado. Con el lazo, toca un espacio vacío en cualquier página para pegar.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ink_lasso_copy">نسخ</string>
+    <string name="ink_lasso_duplicate">تكرار</string>
+    <string name="ink_lasso_paste">لصق هنا</string>
+    <string name="ink_lasso_copied">تم النسخ. بأداة التحديد الحر، المس مكانًا فارغًا في أي صفحة للصق.</string>
+</resources>
