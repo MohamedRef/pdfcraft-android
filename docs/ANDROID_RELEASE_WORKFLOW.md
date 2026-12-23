@@ -11,6 +11,8 @@ The signing job uses the original PKCS12 keystore, checks the Android applicatio
 
 The release title is `PdfCraft <versionName> (<manifestVersionCode>)`. Owner-reviewed `docs/releases/<versionName>.md` contains headings for New features, Fixes, Improvements, Known limits and testing, and Installing. `scripts/verify_android_release_notes.py` fails CI on missing/incorrect version headings or missing sections. The publishing job appends source commit, CI run and checksum, followed by a separate generated **Merged pull requests** appendix. The actual in-app What's New parser keeps only the curated user-facing categories.
 
+`docs/releases/dates.txt` lists every published release, newest first, as `version YYYY-MM-DD`. The release PR adds its version as the first line with the release day; the same script fails CI without it. The build copies the notes and this list into the app, where Settings > App updates > Version history shows them offline, each with links to its release page, source and code changes on GitHub. In a bullet, `[label](https://github.com/...)` and a bare `#123` become links in the app.
+
 ## Publishing policy
 
 A normal push to `main` runs tests only. The existing exact one-time release-commit title and manual workflow-dispatch gates govern the signing and publishing jobs. The publisher leaves an existing tag/release immutable and never silently overwrites a distributed APK. Old release tags are never rewritten. Next-version numbering, signer, and corresponding owner-approved batch must be decided before the next release.

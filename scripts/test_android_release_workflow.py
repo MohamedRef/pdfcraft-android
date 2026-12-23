@@ -36,6 +36,21 @@ class ReleaseNotesTests(unittest.TestCase):
         src = pathlib.Path("docs/releases/0.0.14-beta.md").read_text()
         self.assertTrue(notes.validate(src + "\n## Merged pull requests\n- PR #8\n", "0.0.14-beta", "14012"))
 
+    def test_every_listed_release_has_notes_and_this_version_is_first(self):
+        import re
+        props = pathlib.Path("apps/pdfcraft-android/android/gradle.properties").read_text()
+        version = re.search(r"^pdfcraft\.version=(.+)$", props, re.MULTILINE).group(1)
+        dates = pathlib.Path("docs/releases/dates.txt").read_text()
+        self.assertEqual([], notes.validate_dates(dates, version))
+        for line in dates.splitlines():
+            if line and not line.startswith("#"):
+                self.assertTrue(pathlib.Path(f"docs/releases/{line.split()[0]}.md").is_file(), line)
+
+    def test_a_missing_repeated_or_undated_version_fails(self):
+        self.assertTrue(notes.validate_dates("2026.12.1 2026-12-01\n", "2026.12.2"))
+        self.assertTrue(notes.validate_dates("2026.12.1 2026-12-01\n2026.12.1 2026-12-01\n", "2026.12.1"))
+        self.assertTrue(notes.validate_dates("2026.12.1 soon\n", "2026.12.1"))
+
 
 class DownloadsTableTests(unittest.TestCase):
     """The Downloads table every release's notes open with, laid out like RustDesk's pages."""

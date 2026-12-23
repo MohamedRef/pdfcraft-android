@@ -33,4 +33,14 @@
     <string name="settings_language">اللغة</string>
     <string name="settings_language_phone">لغة الهاتف</string>
     <string name="settings_language_body">نصوص التطبيق نفسه. المستندات تبقى بلغتها.</string>
+    <string name="settings_history_summary">ما تغيّر في كل إصدار</string>
+    <string name="history_title">سجل الإصدارات</string>
+    <string name="history_installed">المثبّت</string>
+    <string name="history_show_all">عرض كل الإصدارات (%1$d)</string>
+    <string name="history_all_on_github">كل الإصدارات على GitHub</string>
+    <string name="history_release_page">صفحة الإصدار</string>
+    <string name="history_source">الشيفرة المصدرية</string>
+    <string name="history_code_changes">تغييرات الشيفرة</string>
+    <string name="history_open">موسّع</string>
+    <string name="history_closed">مطوي</string>
 </resources>
