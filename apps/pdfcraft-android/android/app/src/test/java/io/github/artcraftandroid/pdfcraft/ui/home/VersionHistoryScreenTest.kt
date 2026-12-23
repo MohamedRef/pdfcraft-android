@@ -43,13 +43,20 @@ class VersionHistoryScreenTest {
 
     private fun text(id: Int) = rule.activity.getString(id)
 
+    private fun asset(name: String) = rule.activity.assets.open("release-notes/$name").bufferedReader().use { it.readText() }
+
     private fun openOlderRelease(config: String) {
         rule.setContent {
             PdfcraftTheme(ThemeChoice.Light) {
                 Column(Modifier.fillMaxSize().background(pdfColors.surface).verticalScroll(rememberScrollState())) { VersionHistory("2026.12.16") }
             }
         }
-        rule.waitUntilAtLeastOneExists(hasText("2026.12.13 (2026120132)"), 10_000)
+        rule.waitUntilAtLeastOneExists(hasText(text(R.string.history_title)), 10_000)
+        // the newest release is open with its notes from the first frame: late ones would move the rows during a tap
+        val releases = parseReleaseDates(asset("dates.txt"))
+        rule.onNodeWithText(updateNoteSections(asset("${releases.first().version}.md")).first().entries.first().text).assertExists()
+        // the whole list, so that this release is in it however many follow
+        rule.onNodeWithText(rule.activity.getString(R.string.history_show_all, releases.size)).performScrollTo().performClick()
         rule.onNodeWithText("2026.12.13 (2026120132)").performScrollTo().performClick()
         rule.waitUntilAtLeastOneExists(hasText("Two storage providers", substring = true), 10_000)
         if (System.getProperty("pdfcraft.screenshots") == "true") {

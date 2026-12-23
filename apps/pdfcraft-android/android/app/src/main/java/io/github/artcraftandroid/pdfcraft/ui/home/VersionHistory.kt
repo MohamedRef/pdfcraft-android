@@ -96,7 +96,13 @@ private const val FIRST_SHOWN = 8
 internal fun VersionHistory(installedVersion: String) {
     val context = LocalContext.current
     val leave = rememberLeaving()
-    val releases by produceState(emptyList<PastRelease>()) { value = BundledNotes.releases(context) }
+    // the newest release starts open, so its notes come with the list: arriving after it, they would
+    // push the rows down under a finger already on one
+    val loaded by produceState<Pair<List<PastRelease>, List<UpdateNoteSection>>?>(null) {
+        val all = BundledNotes.releases(context)
+        value = all to (all.firstOrNull()?.let { BundledNotes.notes(context, it.version) } ?: emptyList())
+    }
+    val (releases, newestNotes) = loaded ?: return
     if (releases.isEmpty()) return
     val abi = remember { runCatching { releaseAbi(installedVersionCode(context)) }.getOrNull() ?: ReleaseAbi.ARM64 }
     var showAll by rememberSaveable { mutableStateOf(false) }
@@ -109,7 +115,7 @@ internal fun VersionHistory(installedVersion: String) {
     shown.forEachIndexed { i, release ->
         ReleaseRow(
             release, release.label(abi), installed = release.version == installedVersion, open = release.version == open,
-            first = i == 0, last = i == shown.lastIndex, leave = leave,
+            first = i == 0, last = i == shown.lastIndex, readyNotes = newestNotes.takeIf { i == 0 }, leave = leave,
         ) { openVersion = if (release.version == open) "" else release.version }
     }
     if (!showAll && releases.size > FIRST_SHOWN) {
@@ -121,7 +127,7 @@ internal fun VersionHistory(installedVersion: String) {
 @Composable
 private fun ReleaseRow(
     release: PastRelease, label: String, installed: Boolean, open: Boolean, first: Boolean, last: Boolean,
-    leave: (String) -> Unit, onToggle: () -> Unit,
+    readyNotes: List<UpdateNoteSection>?, leave: (String) -> Unit, onToggle: () -> Unit,
 ) {
     val c = pdfColors
     val context = LocalContext.current
@@ -161,7 +167,7 @@ private fun ReleaseRow(
             Icon(if (open) LucideIcons.ChevronUp else LucideIcons.ChevronDown, null, tint = c.icon, modifier = Modifier.padding(start = 8.dp).size(20.dp))
         }
         if (open) {
-            val sections by produceState<List<UpdateNoteSection>?>(null, release.version) { value = BundledNotes.notes(context, release.version) }
+            val sections by produceState(readyNotes, release.version) { if (readyNotes == null) value = BundledNotes.notes(context, release.version) }
             Column(
                 Modifier.fillMaxWidth().padding(start = 48.dp, end = 20.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
