@@ -565,3 +565,22 @@ fn lent_descriptor_refuses_what_is_not_a_regular_file() {
     assert!(matches!(session.begin_open_lent(-1, "/tmp/x.pdf".into(), None, 0, true, false), Err(MobileError::Open(_))));
     assert!(matches!(session.begin_open_lent(dir.as_raw_fd(), "relative.pdf".into(), None, 0, true, false), Err(MobileError::Open(_))));
 }
+
+/// A book still being prepared in another tab must not stop the tools of the document in front.
+#[test]
+fn progressive_preparation_refuses_only_its_own_documents_tools() {
+    let path = file(&fixture("", "", "", &[]));
+    let session = MobileSession::new();
+    let ready = session.begin_open(path.clone(), None, 0, false).unwrap().document.id;
+    session.complete_open(ready).unwrap();
+    let book = session.begin_open(path, None, 0, false).unwrap().document.id;
+    let run = |tool: &str, args: Value| session.execute(tool.into(), args.to_string());
+    assert!(run("doc_info", json!({ "doc": ready })).is_ok());
+    assert!(run("page_rotate", json!({ "doc": ready, "pages": [1], "degrees": 90 })).is_ok());
+    assert!(run("doc_info", json!({ "doc": book })).is_err());
+    // a tool that also reads the book, or names no document, still waits for it
+    assert!(run("doc_info", json!({ "doc": ready, "other": book })).is_err());
+    assert!(run("doc_create", json!({})).is_err());
+    session.complete_open(book).unwrap();
+    assert!(run("doc_info", json!({ "doc": book })).is_ok());
+}

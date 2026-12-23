@@ -112,6 +112,7 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     // a PDF imported into the scanner keeps its pages as they are (#1206)
     Sw(R.string.scan_lab_pdf_pages_as_is, o.pdfPagesAsIs) { lab.update(o.copy(pdfPagesAsIs = it)) }
     // a page's own title (#1043)
+    Sw(R.string.scan_lab_text_layer, o.textLayer) { lab.update(o.copy(textLayer = it)) }
     Sw(R.string.scan_lab_page_title, o.pageTitle) { lab.update(o.copy(pageTitle = it)) }
     // the page editor's tools in tabs (#1043)
     Sw(R.string.scan_lab_editor_tabs, o.editorTabs) { lab.update(o.copy(editorTabs = it)) }

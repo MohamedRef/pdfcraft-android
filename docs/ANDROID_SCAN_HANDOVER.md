@@ -1,5 +1,14 @@
 # Scanner: handover
 
+## Arabic text recognition and searchable PDFs (#1220, 2026-12-23)
+
+- **Arabic is bundled.** `assets/ara.traineddata` (tessdata_fast, 1.4 MB, Apache-2.0) sits beside the English model, and **Arabic and English** (`ara+eng`) reads both at once. On one drawn page of both languages (host, Tesseract 5.5.4), English alone lost the Arabic, Arabic alone lost the English, and the pair read every word, in 0.28 s against 0.24 s. The pair is the default when the phone or the app is set to Arabic, until a language is chosen in Scan settings.
+- **Searchable PDF** (Scan settings, off): each page not read yet is read while the PDF is made ("Reading text: page 3 of 12"), and its text is kept with the page, so the next save is quick. Pages already read with Extract Text bring their text along even with it off. A page that can't be read is saved without text.
+- **The layer** (`ScanTextLayer`): one invisible run (`3 Tr`) per word, stretched to its box; a line corrected by hand, or read before this change, is one run over its line. The font is Tesseract's empty `pdf.ttf` (`assets/ocr-text-layer.ttf`, 572 bytes), whose codes are UTF-16 units. Arabic is written in the order it is seen: of three ways tried, it is the one the app's own search, pdftotext, MuPDF and PDFium all find.
+- Testing option `textLayer` (key `text_layer`, on): off hides the setting and writes no text. Log: `text_layer_read` (page, time, language, counts, error) and `text_layer_saved` (pages, with text, read now). The text is made when a PDF is saved, not when a page is captured, so a kept scan's page file has nothing new.
+
+JVM tests: `ScanTextLayerTest`. Not run on a phone: recognition of real Arabic photos, and how long a page takes there, are unchecked.
+
 ## Pro Scan pages straightened with bicubic sampling (text sharpness, 2026-12-22)
 
 The owner asked to review the sharpness of text from live capture. The camera's default photo is about 8 MP, so an A4 page is about 2,000 to 2,400 px tall in it, and the Pro Scan trim (`BorderGeometry.trimSize`) magnifies it to 3000 px on its long side. `geometry::file_trim` sampled that bilinearly, which softens a stroke's edge by the magnification; the finish (#1041, #1052) then draws the soft edge as grey fringe. The engine already had a better sampler for the same job, `warp.rs` (Catmull-Rom where magnified, a grid of samples where shrunk), used by `rectify`. `geometry::file_trim_sharp` straightens the trim with it (`warp::rectify_corners`, same page boundary; output pixels sampled at their centres), on up to four threads.

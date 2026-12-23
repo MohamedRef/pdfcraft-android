@@ -541,6 +541,9 @@ class CommentsController internal constructor(private val vm: AppViewModel) {
     var copiedComments by mutableStateOf<Map<Int, String>>(emptyMap())
         private set
 
+    /** What Draw's lasso copied last (#1218), for any page of any open document. */
+    internal var inkClip by mutableStateOf<io.github.artcraftandroid.pdfcraft.ui.viewer.InkClip?>(null)
+
     /** Copy [list] (comments, not replies) with their replies, page by page. */
     fun copyComments(doc: OpenDocument, list: List<io.github.artcraftandroid.pdfcraft.core.CommentInfo>) {
         val eng = vm.engine ?: return

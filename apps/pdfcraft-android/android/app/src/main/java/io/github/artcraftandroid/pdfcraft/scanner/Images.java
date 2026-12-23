@@ -403,6 +403,10 @@ final class Images {
   }
 
   static void pdf(Store store, List<Store.Page> pages, OutputStream stream) throws IOException {
-    PdfScanDocument.write(store, pages, stream, PdfScanDocument.Size.ORIGINAL);
+    pdf(store, pages, stream, null);
+  }
+
+  static void pdf(Store store, List<Store.Page> pages, OutputStream stream, PdfScanDocument.Reading reading) throws IOException {
+    PdfScanDocument.write(store, pages, stream, PdfScanDocument.Size.ORIGINAL, reading);
   }
 }
