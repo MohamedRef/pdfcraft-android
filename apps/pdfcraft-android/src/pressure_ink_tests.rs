@@ -364,3 +364,22 @@ fn kotlin_fixture_keeps_its_render_after_reopen() {
     assert_eq!(before.rgba, s.render_page(again, 0, 3.0, None).unwrap().rgba);
     let _ = std::fs::remove_file(out);
 }
+
+/// The lasso's Paste (#1218): handwriting pasted on a page keeps the widths it was written with.
+#[test]
+fn pasted_pressure_ink_keeps_its_widths() {
+    let s = MobileSession::new();
+    let doc = s.open(blank_letter(), None).unwrap().id;
+    pressure_stroke(&s, doc, 1.0).unwrap();
+    let copied: Value = serde_json::from_str(&s.execute("comments_copy".into(), json!({"doc": doc, "comments": [[1, 1]]}).to_string()).unwrap()).unwrap();
+    let before = s.render_page(doc, 0, 1.0, None).unwrap();
+    let rect = s.comments(doc).unwrap()[0].rect.clone();
+    let middle = [f64::from(rect[0] + rect[2]) / 2.0, f64::from(rect[1] + rect[3]) / 2.0];
+    let at = [middle[0], middle[1] + 200.0];
+    s.execute("comments_paste".into(), json!({"doc": doc, "page": 1, "xfdf": copied["xfdf"], "at": at}).to_string()).unwrap();
+    let after = s.render_page(doc, 0, 1.0, None).unwrap();
+    let rows = |img: &super::RenderedImage, x: usize| (Y + 150..Y + 250).filter(|&y| pixel(img, x, y) != [255, 255, 255, 255]).count();
+    for x in [110, 200, 290] {
+        assert!(rows(&after, x).abs_diff(thickness(&before, x)) <= 1, "at {x}: {} against {}", rows(&after, x), thickness(&before, x));
+    }
+}

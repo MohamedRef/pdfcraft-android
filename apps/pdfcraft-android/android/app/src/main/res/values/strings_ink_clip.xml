@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ink_lasso_copy">Copy</string>
+    <string name="ink_lasso_duplicate">Duplicate</string>
+    <string name="ink_lasso_paste">Paste here</string>
+    <string name="ink_lasso_copied">Copied. With the lasso, tap an empty spot on any page to paste.</string>
+</resources>

@@ -826,7 +826,7 @@ impl MobileSession {
     /// [`Self::call`] with `watch` told how far a long tool is and able to stop it (#634).
     fn call_watched(&self, name: &str, args: &Value, watch: Option<pdfcraft_automation::JobWatch>) -> Result<Value, MobileError> {
         self.with_auto(name, |auto| {
-            if name != "doc_close" && name != "doc_list" && auto.session().docs().iter().any(Document::preparing) {
+            if name != "doc_close" && name != "doc_list" && auto.session().docs().iter().any(|d| d.preparing() && may_touch(args, d.id.0)) {
                 return Err(MobileError::Command("Document preparation is still running".into()));
             }
             // Set on every call, so a watch left behind by a tool that panicked never watches the next one.
@@ -1851,6 +1851,12 @@ fn open_error(e: ToolError) -> MobileError {
     } else {
         MobileError::Open(message)
     }
+}
+
+/// Whether a tool called with `args` may use document `doc`: it names it, or names no document at
+/// all. A document still being prepared refuses its own tools, never another open document's.
+fn may_touch(args: &Value, doc: u64) -> bool {
+    args.get("doc").and_then(Value::as_u64).is_none() || ["doc", "to_doc", "other", "from"].iter().any(|key| args.get(*key).and_then(Value::as_u64) == Some(doc))
 }
 
 fn document_info(d: &Document) -> DocumentInfo {

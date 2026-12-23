@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_ocr_arabic_english">Árabe e inglés</string>
+    <string name="scan_ocr_arabic">Árabe</string>
+    <string name="scan_ocr_english">Inglés</string>
+    <string name="scan_searchable_pdf">PDF con texto buscable (lee el texto de cada página)</string>
+    <string name="scan_searchable_pdf_reading">Leyendo el texto: página %1$d de %2$d</string>
+    <string name="scan_lab_text_layer">Incluir el texto reconocido en los PDF guardados</string>
+</resources>
