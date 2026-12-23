@@ -10,6 +10,7 @@ import io.github.artcraftandroid.pdfcraft.core.SearchHit
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 import io.github.artcraftandroid.pdfcraft.engine.Engine
+import io.github.artcraftandroid.pdfcraft.engine.SearchFold
 import io.github.artcraftandroid.pdfcraft.ui.DisplayText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -28,6 +29,12 @@ class SearchState(private val engine: Engine, private val doc: ULong, private va
         private set
     var caseSensitive by mutableStateOf(false)
     var wholeWords by mutableStateOf(false)
+
+    /**
+     * Only the letters as typed match, not Arabic written another way (#1228): on while Replace is
+     * open, which changes exactly what it is asked to, so what shows is what it would change.
+     */
+    var exact by mutableStateOf(false)
 
     /** Hits in reading order. */
     val hits = mutableStateListOf<SearchHit>()
@@ -61,6 +68,7 @@ class SearchState(private val engine: Engine, private val doc: ULong, private va
         running = true
         val case = caseSensitive
         val whole = wholeWords
+        val asTyped = exact
         job = scope.launch {
             var announced = false
             // #87 #88: one summary line per search, also when a new search or clear() stops it
@@ -76,7 +84,7 @@ class SearchState(private val engine: Engine, private val doc: ULong, private va
                     if (!isActive) return@launch
                     val found = runCatching {
                         withContext(engine.documentText) {
-                            engine.session.findInPages(doc, batch.map { it.toUInt() }, text, case, whole)
+                            engine.session.findInPages(doc, batch.map { it.toUInt() }, text, case, whole, asTyped)
                         }
                     }.getOrDefault(emptyList())
                     for (pageHits in found.groupBy { it.range.page.toInt() }.values) {
@@ -101,7 +109,7 @@ class SearchState(private val engine: Engine, private val doc: ULong, private va
                 if (Diag.enabled()) {
                     Diag.event(
                         DiagArea.Text, "search", "pages" to pageCount, "searched" to pagesRead, "hits" to hitCount,
-                        "ms" to android.os.SystemClock.elapsedRealtime() - started, "first_hit_ms" to firstHitMs, "finished" to finished,
+                        "ms" to android.os.SystemClock.elapsedRealtime() - started, "first_hit_ms" to firstHitMs, "finished" to finished, "exact" to asTyped,
                     )
                 }
             }
@@ -189,19 +197,12 @@ internal fun insertionPoint(hits: List<SearchHit>, page: Int): Int {
 internal fun searchRowOf(rows: List<SearchRow>, current: Int): Int =
     rows.indexOfFirst { it is SearchRow.Hit && it.index == current }.coerceAtLeast(0)
 
-/** Where [query] occurs in [line], ignoring case, as start..end-exclusive pairs (#810). */
+/** Where [query] occurs in [line], as the search reads them ([SearchFold]), as start..end-exclusive pairs (#810). */
 internal fun matchRanges(line: String, query: String): List<IntRange> {
-    val q = query.trim()
+    val q = SearchFold.query(query)
     if (q.isEmpty()) return emptyList()
-    val out = ArrayList<IntRange>()
-    var at = 0
-    while (at < line.length) {
-        val i = line.indexOf(q, at, ignoreCase = true)
-        if (i < 0) break
-        out += i until i + q.length
-        at = i + q.length
-    }
-    return out
+    val folded = SearchFold.of(line)
+    return generateSequence(folded.find(q)) { folded.find(q, it.next) }.map { it.start until it.end }.toList()
 }
 
 /** A hit's colour on the page, and in the results list (#810); the hit on screen is [SearchCurrentFill]. */

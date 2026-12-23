@@ -533,8 +533,8 @@ internal fun eachFileOnce(rows: List<io.github.artcraftandroid.pdfcraft.ui.home.
  * same address or resolved file is listed once, and [eachFileOnce] applies (#712).
  */
 internal fun filesMatching(rows: List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow>, query: String, unreachable: Set<String>): List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow> {
-    val q = query.trim().lowercase()
-    val matching = eachFileOnce(rows.filter { q in it.name.lowercase() }, unreachable).distinctBy { it.key }
+    val q = io.github.artcraftandroid.pdfcraft.engine.SearchFold.query(query)
+    val matching = eachFileOnce(rows.filter { io.github.artcraftandroid.pdfcraft.engine.SearchFold.contains(it.name, q) }, unreachable).distinctBy { it.key }
     // The system Downloads picker may know a primary Download entry only by a MediaStore
     // number (#712). Keep that fallback narrow: cloud documents and other folders can be
     // unrelated files with exactly the same name and length.

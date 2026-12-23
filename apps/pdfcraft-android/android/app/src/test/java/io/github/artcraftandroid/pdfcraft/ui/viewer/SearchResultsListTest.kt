@@ -27,6 +27,7 @@ class SearchResultsListTest {
     fun marksEveryOccurrenceIgnoringCase() {
         assertEquals(listOf(0 until 4, 9 until 13), matchRanges("Tool box tool", " tool "))
         assertEquals(listOf(4 until 8), matchRanges("the أداة كتب", "أداة"))
+        assertEquals(listOf(0 until 6, 7 until 11), matchRanges("كِتَاب كتاب", "كتاب"))
     }
 
     @Test

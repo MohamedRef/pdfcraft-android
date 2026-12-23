@@ -40,6 +40,7 @@ impl TextFilter {
     }
 }
 
+mod arabic;
 mod search;
 
 /// Whether `(x, y)` lies in or on the convex quadrilateral `quad`, whichever way it winds. A
@@ -165,7 +166,15 @@ impl PageText {
 
     /// Search with Acrobat's find options, returning at most `limit` glyph ranges.
     pub fn find_opts_limited(&self, needle: &str, case_sensitive: bool, whole_words: bool, limit: usize) -> Vec<std::ops::Range<usize>> {
-        search::find(self, needle, case_sensitive, whole_words, limit)
+        search::find(self, needle, case_sensitive, whole_words, false, limit)
+    }
+
+    /// Android adaptation (#1228): [`Self::find_opts`] for the find bar, where Arabic matches
+    /// however it is written: vowel marks and tatweel are passed over, the forms of alef, yeh, heh
+    /// and waw are one letter each, a presentation form is its letters and Arabic digits are digits.
+    /// Finds every match [`Self::find_opts`] finds, and more only in Arabic script.
+    pub fn find_plain_arabic(&self, needle: &str, case_sensitive: bool, whole_words: bool) -> Vec<std::ops::Range<usize>> {
+        search::find(self, needle, case_sensitive, whole_words, true, usize::MAX)
     }
 
     /// Android adaptation (#812): this page's search key. A page can have a hit for a query only

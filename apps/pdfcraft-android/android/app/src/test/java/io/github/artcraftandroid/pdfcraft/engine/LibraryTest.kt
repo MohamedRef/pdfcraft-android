@@ -63,7 +63,7 @@ class LibraryTest {
         val text = hits.single { it.kind == HitKind.Text }
         assertEquals("content://doc23", text.uri)
         assertEquals(36, text.page)
-        assertEquals("krebs cycle", LibraryIndex.fold(text.snippet.substring(text.start, text.start + text.length)))
+        assertEquals("krebs cycle", SearchFold.query(text.snippet.substring(text.start, text.start + text.length)))
         // comments are found and named as comments
         val comments = index.search("krebs table", null)
         assertEquals(50, comments.size)
@@ -71,10 +71,17 @@ class LibraryTest {
         assertEquals(1, index.get("content://doc7")!!.unresolvedComments)
     }
 
+    // #1228: the index is searched as a reader spells, and the snippet marks the words as written
     @Test
-    fun foldingIgnoresCaseAndAccentsAndKeepsPositions() {
-        assertEquals("cafe creme", LibraryIndex.fold("Café Crème"))
-        assertEquals("Café Crème".length, LibraryIndex.fold("Café Crème").length)
+    fun findsArabicInsideDocumentsHoweverItIsWritten() = withDir { dir ->
+        val index = LibraryIndex(File(dir, "index"))
+        index.put(IndexedDoc("content://a", "مُذَكِّرة.pdf", "1", listOf("صفحة", "قرأ أحمدُ كِتَابًا\nجديدًا"), outline = listOf(1 to "الفَصْل الأوّل")))
+        val text = index.search("احمد كتابا جديدا", null).single()
+        assertEquals(HitKind.Text, text.kind)
+        assertEquals(1, text.page)
+        assertEquals("أحمدُ كِتَابًا جديدًا", text.snippet.substring(text.start, text.start + text.length))
+        assertEquals(HitKind.Name, index.search("مذكره", null).single().kind)
+        assertEquals(HitKind.Outline, index.search("الفصل الاول", null).single().kind)
     }
 
     @Test

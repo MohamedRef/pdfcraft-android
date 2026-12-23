@@ -1730,8 +1730,9 @@ impl MobileSession {
     }
 
     /// Where `query` occurs on page `page`. The app searches page by page so it can show hits as
-    /// they come and stop when the reader moves on.
-    pub fn find_in_page(&self, doc: u64, page: u32, query: String, case_sensitive: bool, whole_words: bool) -> Result<Vec<SearchHit>, MobileError> {
+    /// they come and stop when the reader moves on. Arabic matches however it is written (#1228)
+    /// unless `exact`, which Replace asks for: it changes only the letters as they are typed.
+    pub fn find_in_page(&self, doc: u64, page: u32, query: String, case_sensitive: bool, whole_words: bool, exact: bool) -> Result<Vec<SearchHit>, MobileError> {
         if query.trim().is_empty() {
             return Ok(Vec::new());
         }
@@ -1740,8 +1741,8 @@ impl MobileSession {
             return Ok(Vec::new());
         }
         let text = self.page_text(doc, page, false)?;
-        Ok(text
-            .find_opts(&query, case_sensitive, whole_words)
+        let found = if exact { text.find_opts(&query, case_sensitive, whole_words) } else { text.find_plain_arabic(&query, case_sensitive, whole_words) };
+        Ok(found
             .into_iter()
             .map(|r| {
                 let context = text.line_at(r.start).map(|(s, e)| text.text_of(s..e.saturating_add(1))).unwrap_or_default();
@@ -1754,12 +1755,12 @@ impl MobileSession {
     /// of `pages`. A page whose text cannot be read gives no hits, as the app treats a failed
     /// [`Self::find_in_page`]. The app passes a few pages at a time so it can show hits as they come
     /// and stop between calls.
-    pub fn find_in_pages(&self, doc: u64, pages: Vec<u32>, query: String, case_sensitive: bool, whole_words: bool) -> Vec<SearchHit> {
+    pub fn find_in_pages(&self, doc: u64, pages: Vec<u32>, query: String, case_sensitive: bool, whole_words: bool, exact: bool) -> Vec<SearchHit> {
         if query.trim().is_empty() || pages.is_empty() {
             return Vec::new();
         }
         let one = |page: u32| {
-            catch_panic("find", || self.find_in_page(doc, page, query.clone(), case_sensitive, whole_words)).unwrap_or_else(|e| {
+            catch_panic("find", || self.find_in_page(doc, page, query.clone(), case_sensitive, whole_words, exact)).unwrap_or_else(|e| {
                 log::warn!("search skipped page {}: {e}", page.saturating_add(1));
                 Vec::new()
             })

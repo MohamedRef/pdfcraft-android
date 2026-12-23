@@ -4322,6 +4322,7 @@ fn a_page_with_a_hit_has_the_querys_search_key() {
     let pieces = [
         "a", "b", "e", "f", "i", "o", "s", "t", "x", "A", "E", "I", "S", "İ", "ı", "Σ", "σ", "ς", "-", "\u{2010}", "\u{AD}", "\u{200B}", "\u{200D}",
         "\u{FEFF}", "\u{FB01}", "\u{FB03}", "\u{FB06}", "检", "知", "の", "1", ".", " ", "\u{A0}", "\u{FE0F}", "ab", "fi",
+        "أ", "ا", "ى", "ي", "ة", "ه", "\u{64E}", "\u{640}", "\u{FEFB}", "\u{FEB3}", "٣", "3",
     ];
     let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
     let mut next = |n: usize| {
@@ -4377,6 +4378,12 @@ fn a_page_with_a_hit_has_the_querys_search_key() {
                 if !page.find_opts(&query, sensitive, whole).is_empty() {
                     found += 1;
                     assert!(key.contains(&query_key), "{query:?} found in {:?} but key {key:?} lacks {query_key:?}", page.plain_text());
+                    // a mark drawn on its own can hold a word's divided halves apart, so pages with one are left out
+                    let marked = source.iter().any(|c| matches!(c, '\u{640}' | '\u{64E}'));
+                    assert!(marked || whole || !page.find_plain_arabic(&query, sensitive, whole).is_empty(), "{query:?} is lost in {:?}", page.plain_text());
+                }
+                if !page.find_plain_arabic(&query, sensitive, whole).is_empty() {
+                    assert!(key.contains(&query_key), "{query:?} found in {:?} but key {key:?} lacks {query_key:?}", page.plain_text());
                 }
             }
         }
@@ -4404,4 +4411,59 @@ fn search_keys_leave_out_spaces_hyphens_and_invisible_characters() {
     assert_eq!(search_query_key("EX-A FI\u{200B}"), "exafi");
     assert!(!page.find_opts("exafi", false, false).is_empty());
     assert!(page.search_key().contains(&search_query_key("exafi")));
+}
+
+/// Android adaptation (#1228): the find bar reads Arabic as one spelling however it is written,
+/// in the page and in the query; [`PageText::find_opts`] still wants the letters as they are.
+#[test]
+fn the_find_bar_reads_arabic_however_it_is_written() {
+    // one glyph a character, set from right to left, a space before each word
+    let page = |text: &str| {
+        let (mut glyphs, mut space_before, mut x, mut space) = (Vec::new(), Vec::new(), 500.0f32, false);
+        for c in text.chars() {
+            if c == ' ' {
+                space = true;
+                continue;
+            }
+            glyphs.push(em_box(&c.to_string(), x - 6.0, 0.0, x, 10.0));
+            space_before.push(std::mem::take(&mut space));
+            x -= 6.0;
+        }
+        PageText { line_of: vec![0; glyphs.len()], glyphs, space_before, truncated: false }
+    };
+    for (text, query) in [
+        ("قرأ كِتَابًا جديدا", "كتابا"),
+        ("كتـــاب", "كتاب"),
+        ("كتاب", "كِتـاب"),
+        ("الإسلام وأحمد وآدم", "احمد"),
+        ("الإسلام وأحمد وآدم", "الاسلام"),
+        ("الإسلام وأحمد وآدم", "ادم"),
+        ("مستشفى المدينة", "مستشفي المدينه"),
+        ("مستشفي المدينه", "مستشفى المدينة"),
+        ("مسؤول شئون", "مسوول شيون"),
+        ("\u{FEB3}\u{FEFC}\u{FEE1}", "سلام"),
+        ("سلام", "\u{FEB3}\u{FEFC}\u{FEE1}"),
+        ("\u{FDF2}", "الله"),
+        ("سنة ٢٠٢٦", "2026"),
+        ("سنة 2026", "٢٠٢٦"),
+        ("سال ۲۰۲۶", "2026"),
+        ("کتاب", "كتاب"),
+    ] {
+        let page = page(text);
+        assert_eq!(page.find_plain_arabic(query, false, false).len(), 1, "{query} in {text}");
+        assert!(page.search_key().contains(&search_query_key(query)), "the key of {text} has {query}");
+        assert!(page.find_opts(query, false, false).is_empty(), "exact: {query} in {text}");
+        assert_eq!(page.find_opts(text, false, false).len(), 1);
+    }
+    // a hit runs from its first letter to its last, over the marks between them
+    assert_eq!(page("قرأ كِتَاب").find_plain_arabic("كتاب", false, false), vec![3..9]);
+    // different letters stay different, a whole word is still bounded, and a mark alone is searched as typed
+    assert!(page("كتاب").find_plain_arabic("كتيب", false, false).is_empty());
+    assert!(page("وَكِتَاب").find_plain_arabic("كتاب", false, true).is_empty());
+    assert_eq!(page("وَكِتَاب").find_plain_arabic("كتاب", false, false).len(), 1);
+    assert_eq!(page("كِتَاب").find_plain_arabic("\u{650}", false, false), vec![1..2]);
+    assert_eq!(page("هذا كِتَابٌ").find_plain_arabic("كتاب", false, true).len(), 1);
+    // nothing changes outside Arabic
+    assert_eq!(page("Café 7").find_plain_arabic("café", false, false), page("Café 7").find_opts("café", false, false));
+    assert!(page("Café").find_plain_arabic("cafe", false, false).is_empty());
 }
