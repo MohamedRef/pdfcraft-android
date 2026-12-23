@@ -274,55 +274,93 @@ data class IndexedDoc(
 }
 
 /**
- * The library's full-text index: one JSON file per document in a private folder, searched by a
- * plain scan of folded text ([SearchFold]). Bounded by [maxChars] per document so a
- * huge PDF cannot fill the phone.
+ * The full-text index of the person's PDFs (the library's, Recent's and this device's, #1230): two
+ * files per document in a private folder. The JSON one holds its text as written; the key one its
+ * signature and folded text ([SearchFold]), all a search reads of a document without the words.
+ * Bounded by [maxChars] per document so a huge PDF cannot fill the phone.
  */
 class LibraryIndex(private val dir: File, private val maxChars: Int = 4_000_000) {
     private fun fileFor(uri: String) = File(dir, sha(uri) + ".json")
+    private fun keyFor(uri: String) = File(dir, sha(uri) + ".key")
 
-    fun has(uri: String, signature: String): Boolean = runCatching { JSONObject(fileFor(uri).readText()).optString("sig") == signature }.getOrDefault(false)
+    /** Whether the file with this [signature] needs no more reading: it is indexed, or was [skip]ped. */
+    fun has(uri: String, signature: String): Boolean {
+        val key = keyFor(uri)
+        if (runCatching { key.bufferedReader().use { it.readLine() } }.getOrNull() == head(signature)) return true
+        // indexed before there were key files, or with other folding rules: only the key is missing
+        val doc = get(uri)?.takeIf { it.signature == signature } ?: return false
+        return runCatching { write(key, keyText(doc)) }.isSuccess
+    }
 
     fun get(uri: String): IndexedDoc? = runCatching { IndexedDoc.fromJson(JSONObject(fileFor(uri).readText())) }.getOrNull()
 
-    fun put(doc: IndexedDoc) {
+    /** Index [doc]; returns how many bytes that took. */
+    fun put(doc: IndexedDoc): Long {
         dir.mkdirs()
         var left = maxChars
         val pages = doc.pages.map { p -> val t = p.take(left.coerceAtLeast(0)); left -= t.length; t }
-        val text = doc.copy(pages = pages).toJson().toString()
-        val f = fileFor(doc.uri)
+        val kept = doc.copy(pages = pages)
+        write(fileFor(doc.uri), kept.toJson().toString())
+        write(keyFor(doc.uri), keyText(kept))
+        return fileFor(doc.uri).length() + keyFor(doc.uri).length()
+    }
+
+    /** Remember that the file with this [signature] can't be indexed (locked, damaged, too large), so it isn't tried again until it changes. */
+    fun skip(uri: String, signature: String) {
+        dir.mkdirs()
+        fileFor(uri).delete()
+        write(keyFor(uri), head(signature))
+    }
+
+    private fun write(f: File, text: String) {
         val tmp = File(dir, f.name + ".tmp")
         tmp.writeText(text)
         if (!tmp.renameTo(f)) { f.writeText(text); tmp.delete() }
     }
 
-    fun remove(uri: String) { fileFor(uri).delete() }
+    private fun head(signature: String) = "$KEY_VERSION $signature"
+
+    private fun keyText(doc: IndexedDoc): String = buildString {
+        append(head(doc.signature))
+        for (t in listOf(doc.name) + doc.outline.map { it.second } + doc.comments.map { it.second } + doc.pages) append('\n').append(SearchFold.of(t).text)
+    }
+
+    fun remove(uri: String) { fileFor(uri).delete(); keyFor(uri).delete() }
 
     /** Remove every index file but those of [keep]. */
     fun retain(keep: Set<String>) {
-        val names = keep.map { sha(it) + ".json" }.toSet()
-        dir.listFiles()?.forEach { if (it.name !in names) it.delete() }
+        val names = keep.map { sha(it) }.toSet()
+        dir.listFiles()?.forEach { if (it.name.substringBefore('.') !in names) it.delete() }
     }
 
     fun wipe() { dir.deleteRecursively() }
 
     fun sizeBytes(): Long = dir.listFiles()?.sumOf { it.length() } ?: 0
 
-    /** Hits for [query] in the documents of [uris] (all indexed ones when null), at most [limit]. */
-    fun search(query: String, uris: Collection<String>?, limit: Int = 200): List<SearchHit> {
+    /**
+     * Hits for [query] in the documents of [uris], in that order (all indexed ones when null), at
+     * most [perDoc] in each and [limit] in all. It ends early once [active] says no.
+     */
+    fun search(query: String, uris: Collection<String>?, limit: Int = 200, perDoc: Int = limit, active: () -> Boolean = { true }): List<SearchHit> {
         val q = SearchFold.query(query)
         if (q.length < 2) return emptyList()
         val files = uris?.map(::fileFor) ?: dir.listFiles { f -> f.extension == "json" }?.toList().orEmpty()
         val hits = ArrayList<SearchHit>()
         for (f in files) {
+            if (hits.size >= limit || !active()) break
+            // most documents don't have the words: their key says so without reading the rest
+            val key = runCatching { File(dir, f.nameWithoutExtension + ".key").readText() }.getOrNull()
+            if (key != null && key.startsWith("$KEY_VERSION ") && key.indexOf(q, key.indexOf('\n').takeIf { it >= 0 } ?: key.length) < 0) continue
             val doc = runCatching { IndexedDoc.fromJson(JSONObject(f.readText())) }.getOrNull() ?: continue
-            hits += searchDoc(doc, q, limit - hits.size)
-            if (hits.size >= limit) break
+            hits += searchDoc(doc, q, minOf(perDoc, limit - hits.size))
         }
         return hits
     }
 
     companion object {
+        /** The first word of a key file; a new one makes every key again, for when [SearchFold] changes. */
+        private const val KEY_VERSION = "1"
+
         fun snippet(text: String, at: Int, length: Int, room: Int = 60): Triple<String, Int, Int> {
             val from = (at - room).coerceAtLeast(0).let { s -> text.lastIndexOf(' ', s).takeIf { it in (s - 15)..s }?.plus(1) ?: s }
             val to = (at + length + room).coerceAtMost(text.length).let { e -> text.indexOf(' ', e).takeIf { it in e..(e + 15) } ?: e }
@@ -331,7 +369,7 @@ class LibraryIndex(private val dir: File, private val maxChars: Int = 4_000_000)
             return Triple(prefix + raw + if (to < text.length) "…" else "", prefix.length + at - from, length)
         }
 
-        /** Hits for folded query [q] in [doc]: one per page (its first match), then outline and comments. */
+        /** Hits for folded query [q] in [doc]: its name, outline and comments, then one per page (its first match). */
         fun searchDoc(doc: IndexedDoc, q: String, limit: Int): List<SearchHit> {
             val out = ArrayList<SearchHit>()
             SearchFold.of(doc.name).find(q)?.let { out += SearchHit(doc.uri, doc.name, 0, HitKind.Name, doc.name, it.start, it.end - it.start) }
@@ -341,19 +379,20 @@ class LibraryIndex(private val dir: File, private val maxChars: Int = 4_000_000)
             }
             for ((p, text, _) in doc.comments) {
                 if (out.size >= limit) return out
-                hit(doc, p, HitKind.Comment, text, q)?.let { out += it }
+                hit(doc.uri, doc.name, p, HitKind.Comment, text, q)?.let { out += it }
             }
             for ((p, text) in doc.pages.withIndex()) {
                 if (out.size >= limit) return out
-                hit(doc, p, HitKind.Text, text, q)?.let { out += it }
+                hit(doc.uri, doc.name, p, HitKind.Text, text, q)?.let { out += it }
             }
             return out
         }
 
-        private fun hit(doc: IndexedDoc, page: Int, kind: HitKind, text: String, q: String): SearchHit? {
+        /** The first match of the folded [q] in [text], with the words around it. */
+        fun hit(uri: String, name: String, page: Int, kind: HitKind, text: String, q: String): SearchHit? {
             val m = SearchFold.of(text).find(q) ?: return null
             val (s, at, length) = snippet(text, m.start, m.end - m.start)
-            return SearchHit(doc.uri, doc.name, page, kind, s, at, length)
+            return SearchHit(uri, name, page, kind, s, at, length)
         }
 
         private fun sha(s: String): String = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(16).joinToString("") { "%02x".format(it) }

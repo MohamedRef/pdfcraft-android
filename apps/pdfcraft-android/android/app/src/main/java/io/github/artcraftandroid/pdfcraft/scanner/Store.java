@@ -186,6 +186,26 @@ final class Store extends SQLiteOpenHelper {
     return out;
   }
 
+  /** Every page's recognized text, scan by scan (the newest first) in page order (#1230). */
+  List<ScanArchive.PageText> texts() {
+    ArrayList<ScanArchive.PageText> out = new ArrayList<>();
+    try (Cursor c =
+        getReadableDatabase()
+            .rawQuery(
+                "SELECT d.id,d.title,p.ocr FROM docs d JOIN pages p ON p.doc=d.id"
+                    + " ORDER BY d.updated DESC,d.id DESC,p.ord,p.id",
+                null)) {
+      long doc = 0;
+      int index = 0;
+      while (c.moveToNext()) {
+        index = c.getLong(0) == doc ? index + 1 : 0;
+        doc = c.getLong(0);
+        out.add(new ScanArchive.PageText(doc, c.getString(1), index, c.getString(2)));
+      }
+    }
+    return out;
+  }
+
   String title(long id) {
     try (Cursor c =
         getReadableDatabase()

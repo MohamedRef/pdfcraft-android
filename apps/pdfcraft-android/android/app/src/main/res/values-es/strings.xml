@@ -135,7 +135,7 @@
     <string name="home_category_convert">Convertir</string>
     <string name="home_tool_split">Dividir PDF</string>
     <string name="home_search_your_files">Buscar en tus archivos</string>
-    <string name="home_search_empty_body">Encuentra PDF en este dispositivo por nombre.</string>
+    <string name="home_search_empty_body">Encuentra PDF y escaneos por su nombre o por las palabras que contienen.</string>
     <string name="home_recent_searches">Búsquedas recientes</string>
     <string name="home_remove_search">Quitar %1$s</string>
     <plurals name="home_search_results">
@@ -1861,12 +1861,14 @@
     <string name="library_delete_collection">Eliminar colección</string>
     <string name="library_delete_collection_body">Se eliminan la colección y las colecciones que contiene. Los archivos no se eliminan.</string>
     <string name="library_index_switch">Buscar dentro de los documentos</string>
-    <string name="library_index_body">Indexa el texto, los marcadores y los comentarios de los archivos de la biblioteca mientras no hay ningún documento abierto, y no con la batería por debajo del 20% cuando no se está cargando. Se queda en este dispositivo.</string>
+    <string name="library_index_body">Indexa el texto, los marcadores y los comentarios de los PDF de este dispositivo, de Recientes y de la biblioteca mientras no hay ningún documento abierto, y no con la batería por debajo del 20% cuando no se está cargando. Se queda en este dispositivo.</string>
     <string name="library_wipe_index">Eliminar índice de búsqueda</string>
     <string name="library_index_wiped">Índice de búsqueda eliminado</string>
     <string name="library_unavailable">No disponible: el archivo se movió o se quitó el acceso</string>
     <string name="library_hit_name">Nombre</string>
     <string name="library_hit_page">Página %1$d</string>
+    <string name="library_hit_scan">Escaneo</string>
+    <string name="library_hit_scan_page">Escaneo, página %1$d</string>
     <string name="library_hit_comment">Comentario, página %1$d</string>
     <string name="library_hit_bookmark">Marcador, página %1$d</string>
     <string name="library_label">Etiqueta de color</string>

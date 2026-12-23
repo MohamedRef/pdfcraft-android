@@ -24,6 +24,8 @@ public final class ScanActivity extends Activity {
   public static final String ACTION_LIBRARY = "pdfcraft.scan.LIBRARY";
   public static final String ACTION_EDIT_DRAFT = "pdfcraft.scan.EDIT_DRAFT";
   public static final String EXTRA_DOCUMENT_ID = "pdfcraft.scan.DOCUMENT_ID";
+  /** With ACTION_EDIT_DRAFT: the page (from 0) to open at; without it the scan's pages show (#1230). */
+  public static final String EXTRA_PAGE_INDEX = "pdfcraft.scan.PAGE_INDEX";
   public static final String ACTION_SETTINGS = "pdfcraft.scan.SETTINGS";
   public static final String ACTION_FILES = "pdfcraft.scan.FILES";
   public static final String ACTION_CAMERA = "pdfcraft.scan.CAMERA";
@@ -140,6 +142,11 @@ public final class ScanActivity extends Activity {
       if (doc == 0 || store.title(doc).isEmpty()) {
         finish();
         return;
+      }
+      int at = getIntent().getIntExtra(EXTRA_PAGE_INDEX, -1);
+      if (at >= 0) {
+        List<Store.Page> pages = store.pages(doc);
+        if (at < pages.size()) active = pages.get(at).id;
       }
     }
     if (doc == 0 && !embeddedScan() && !ACTION_SETTINGS.equals(action)) {

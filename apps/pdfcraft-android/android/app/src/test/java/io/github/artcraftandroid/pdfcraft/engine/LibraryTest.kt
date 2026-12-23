@@ -97,6 +97,49 @@ class LibraryTest {
         assertEquals(0, index.sizeBytes())
     }
 
+    // #1230: with a phone full of PDFs, a search reads whole only the documents that have the words
+    @Test
+    fun aSearchReadsOnlyTheKeysOfDocumentsWithoutTheWords() = withDir { dir ->
+        val folder = File(dir, "index")
+        val index = LibraryIndex(folder)
+        for (k in 0 until 6) index.put(IndexedDoc("content://$k", "Doc $k.pdf", "s", List(5) { if (k % 2 == 0) "the Krebs\ncycle" else "nothing" }))
+        // a document without the words is not opened: its text could even be damaged
+        folder.listFiles { f -> f.extension == "json" }!!.filter { "nothing" in it.readText() }.forEach { it.writeText("{") }
+        val hits = index.search("krebs cycle", listOf("content://4", "content://1", "content://0"), perDoc = 2)
+        assertEquals(listOf("content://4", "content://4", "content://0", "content://0"), hits.map { it.uri })
+        assertEquals(listOf(0, 1, 0, 1), hits.map { it.page })
+        assertTrue(index.search("krebs", null, active = { false }).isEmpty())
+        // words are not found across two pages, nor in a signature
+        assertTrue(index.search("cycle the", null).isEmpty())
+    }
+
+    @Test
+    fun anIndexFromBeforeKeyFilesIsKept() = withDir { dir ->
+        val folder = File(dir, "index")
+        val index = LibraryIndex(folder)
+        index.put(IndexedDoc("content://a", "A.pdf", "10:1", listOf("Krebs")))
+        folder.listFiles { f -> f.extension == "key" }!!.single().delete()
+        assertEquals(1, index.search("krebs", null).size)
+        assertTrue(!index.has("content://a", "10:2"))
+        assertTrue(index.has("content://a", "10:1"))
+        assertEquals(1, folder.listFiles { f -> f.extension == "key" }!!.size)
+    }
+
+    @Test
+    fun aFileThatCannotBeIndexedWaitsUntilItChanges() = withDir { dir ->
+        val index = LibraryIndex(File(dir, "index"))
+        index.put(IndexedDoc("content://a", "A.pdf", "10:1", listOf("Krebs")))
+        index.skip("content://a", "11:2")
+        assertTrue(index.has("content://a", "11:2"))
+        assertTrue(!index.has("content://a", "12:3"))
+        assertTrue(index.search("krebs", null).isEmpty())
+        assertTrue(index.search("krebs", listOf("content://a")).isEmpty())
+        index.retain(setOf("content://a"))
+        assertTrue(index.has("content://a", "11:2"))
+        index.remove("content://a")
+        assertTrue(!index.has("content://a", "11:2"))
+    }
+
     // #912: a renamed file keeps its collections, tags and category
     @Test
     fun aRenamedFileKeepsItsPlaceInTheLibrary() = withDir { dir ->

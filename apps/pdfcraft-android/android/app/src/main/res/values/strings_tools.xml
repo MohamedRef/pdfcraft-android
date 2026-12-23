@@ -8,7 +8,7 @@
     <string name="home_search_tools">Search tools</string>
     <string name="home_no_tools">No tool found</string>
     <string name="home_no_tools_body">Try another word, or look under All.</string>
-    <string name="home_search_inside_library">Search inside your library</string>
+    <string name="home_search_inside">Inside documents and scans</string>
     <string name="toolbar_label_bates">Bates</string>
     <string name="toolbar_label_marks">Marks</string>
     <string name="toolbar_label_split">Split</string>

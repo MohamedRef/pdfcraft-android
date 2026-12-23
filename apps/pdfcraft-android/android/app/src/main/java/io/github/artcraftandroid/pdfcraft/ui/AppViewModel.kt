@@ -1892,6 +1892,16 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         intents.trySend(intent)
     }
 
+    /** Open saved scan [id] in the scanner, at [page] (from 0) when there is one (#1230). */
+    internal fun openScan(id: Long, page: Int?) {
+        val scanner = io.github.artcraftandroid.pdfcraft.scanner.ScanActivity::class.java
+        val intent = Intent(getApplication<Application>(), scanner)
+            .setAction(io.github.artcraftandroid.pdfcraft.scanner.ScanActivity.ACTION_EDIT_DRAFT)
+            .putExtra(io.github.artcraftandroid.pdfcraft.scanner.ScanActivity.EXTRA_DOCUMENT_ID, id)
+        if (page != null) intent.putExtra(io.github.artcraftandroid.pdfcraft.scanner.ScanActivity.EXTRA_PAGE_INDEX, page)
+        intents.trySend(intent)
+    }
+
     internal fun openScanLibrary() {
         if (document != null) tabs.openAnother()
         home.showScanner()
@@ -2379,6 +2389,9 @@ enum class DigestFormat(@androidx.annotation.StringRes val label: Int) {
 
 /** Files past this size are not copied for the library index. */
 internal const val MAX_INDEX_BYTES = 300L * 1024 * 1024
+
+/** Indexing stops once the search index takes this much of the phone (#1230). */
+internal const val MAX_INDEX_TOTAL_BYTES = 500L * 1024 * 1024
 
 /** A flashcard being written: its deck (document URI), page, sides, and its id when editing one. */
 /** A document offered for Study once (#560): a study tool ([reason]) was used on it and it had no category. */

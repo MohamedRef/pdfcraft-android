@@ -47,14 +47,6 @@ class HomeController internal constructor(private val vm: AppViewModel) {
             ?: io.github.artcraftandroid.pdfcraft.ui.home.HomeTab.Home
     }
 
-    /** Words a search by name found nothing for, handed to Library's search inside documents (#539). */
-    var libraryQuery by mutableStateOf<String?>(null)
-
-    /** Search inside the library for [words]: Library opens with them in its search box (#539). */
-    fun searchInLibrary(words: String) {
-        libraryQuery = words.trim()
-        homeTab = io.github.artcraftandroid.pdfcraft.ui.home.HomeTab.Library
-    }
     var settingsOpen by mutableStateOf(false)
 
     /** The Settings page to open on (#447). */
@@ -116,6 +108,9 @@ class HomeController internal constructor(private val vm: AppViewModel) {
         internal set
     var hasFileAccess by mutableStateOf(io.github.artcraftandroid.pdfcraft.engine.LocalFiles.hasAccess(app))
         internal set
+    /** The phone's PDFs have been looked for since the app started, so one not in [localFiles] is gone. */
+    internal var localListed = false
+        private set
     private var lastScan = 0L
     private var scanNumber = 0
     private var listedWithBroadAccess = io.github.artcraftandroid.pdfcraft.engine.AllFilesAccess.granted()
@@ -134,7 +129,11 @@ class HomeController internal constructor(private val vm: AppViewModel) {
             scanning = true
             try {
                 val files = withContext(Dispatchers.IO) { io.github.artcraftandroid.pdfcraft.engine.LocalFiles.scan(app) }
-                if (scan == scanNumber) localFiles = files
+                if (scan == scanNumber) {
+                    localFiles = files
+                    localListed = true
+                    vm.study.indexLibrary()
+                }
             } finally {
                 if (scan == scanNumber) scanning = false
             }
@@ -229,6 +228,9 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     /** Files whose names contain [query]: the phone's and Recent's, each file once. */
     fun searchFiles(query: String): List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow> =
         filesMatching(localRows() + recentRows(), query, recentUnreachable)
+
+    /** Every file of the phone and Recent, each once. */
+    internal fun allFiles(): List<FileRow> = searchFiles("")
 
     internal fun locationOf(uri: String): String = runCatching { vm.files.displayLocation(Uri.parse(uri)) }.getOrDefault(text(R.string.files_location_this_device))
 

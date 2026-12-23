@@ -307,7 +307,7 @@ class StudyController internal constructor(private val vm: AppViewModel) {
     fun updateLibraryIndexing(on: Boolean) {
         libraryIndexing = on
         vm.settings.appPrefs.edit().putBoolean("libraryIndex", on).apply()
-        if (on) indexLibrary() else indexJob?.cancel()
+        if (on) { vm.home.scanLocal(); indexLibrary() } else indexJob?.cancel()
     }
 
     /** Settings: delete the search index (the library itself stays). */
@@ -327,92 +327,118 @@ class StudyController internal constructor(private val vm: AppViewModel) {
         return bm.isCharging || level !in 0 until 20
     }
 
+    /** Every PDF the index covers (#1230): this device's, Recent's and the library's. */
+    private suspend fun targets(): List<IndexTarget> {
+        val items = withContext(Dispatchers.IO) { library.load().items }
+        return indexTargets(items, vm.home.allFiles())
+    }
+
+    /** Asked to index again while indexing: the files may have changed since that pass listed them. */
+    private var indexAgain = false
+
     /**
-     * Index the library's documents that changed since they were indexed: their text, outline and
-     * comments, one document at a time on the engine's queue, only while no document is open (so
-     * reading is never slowed) and the battery allows it. Each document is read from a private
-     * copy that is deleted afterwards.
+     * Index the PDFs that changed since they were indexed: their text, outline and comments, one
+     * document at a time on the engine's queue, only while no document is open (so reading is
+     * never slowed) and the battery allows it. Each document is read from a private copy that is
+     * deleted afterwards. One that can't be read is not tried again until it changes.
      */
     fun indexLibrary() {
-        if (!libraryIndexing || indexJob?.isActive == true || vm.document != null) return
+        if (!libraryIndexing || vm.document != null) return
+        if (indexJob?.isActive == true) { indexAgain = true; return }
         val eng = vm.engine ?: return
         indexJob = vm.viewModelScope.launch {
-            val started = System.nanoTime()
-            var indexed = 0; var unchanged = 0; var tooLarge = 0; var unreadable = 0
-            var stopped = "done"
-            try {
-                val items = withContext(Dispatchers.IO) { library.load().items }
-                for (item in items) {
-                    if (vm.document != null || vm.opening) { stopped = "document_open"; break }
-                    if (!batteryAllowsIndexing()) { stopped = "battery"; break }
-                    val uri = Uri.parse(item.uri)
-                    val signature = withContext(Dispatchers.IO) {
-                        val size = runCatching { vm.files.size(uri) }.getOrNull() ?: return@withContext null
-                        "$size:${runCatching { vm.files.lastModified(uri) }.getOrNull() ?: 0}"
-                    } ?: continue
-                    if (withContext(Dispatchers.IO) { libraryIndex.has(item.uri, signature) }) { unchanged++; continue }
-                    indexingName = item.name
-                    val copy = File(app.cacheDir, "index-${System.nanoTime()}.pdf")
-                    var big = false
-                    try {
-                        val ok = withContext(Dispatchers.IO) {
-                            runCatching {
-                                app.contentResolver.openInputStream(uri)?.use { input ->
-                                    copy.outputStream().use { out ->
-                                        val buf = ByteArray(64 * 1024)
-                                        var total = 0L
-                                        while (true) {
-                                            val n = input.read(buf)
-                                            if (n < 0) break
-                                            total += n
-                                            // very large files are left out of the index
-                                            if (total > MAX_INDEX_BYTES) { big = true; return@runCatching false }
-                                            out.write(buf, 0, n)
-                                        }
-                                    }
-                                    true
-                                } ?: false
-                            }.getOrDefault(false)
-                        }
-                        if (!ok) { if (big) tooLarge++ else unreadable++; continue }
-                        if (vm.document != null) continue
-                        val docStart = System.nanoTime()
-                        val id = runCatching { eng.tool("doc_open", mapOf("path" to copy.absolutePath)).optLong("doc") }.getOrNull()
-                        if (id == null) { unreadable++; continue }
-                        try {
-                            val text = runCatching { eng.tool("text_extract", mapOf("doc" to id)) }.getOrNull()
-                            val pages = text?.optJSONArray("pages")?.let { a -> (0 until a.length()).map { a.optJSONObject(it)?.optString("text").orEmpty() } } ?: emptyList()
-                            val outline = runCatching { eng.tool("bookmark_list", mapOf("doc" to id)) }.getOrNull()?.let(::flattenOutline) ?: emptyList()
-                            val comments = runCatching { eng.tool("comment_list", mapOf("doc" to id)) }.getOrNull()?.let(::flattenComments) ?: emptyList()
-                            withContext(Dispatchers.IO) {
-                                libraryIndex.put(io.github.artcraftandroid.pdfcraft.engine.IndexedDoc(item.uri, item.name, signature, pages, outline, comments))
-                            }
-                            indexed++
-                            Diag.event(
-                                DiagArea.Study, "library_index_doc", "ms" to (System.nanoTime() - docStart) / 1_000_000,
-                                "bytes" to copy.length(), "pages" to pages.size, "chars" to pages.sumOf { it.length },
-                                "bookmarks" to outline.size, "comments" to comments.size,
-                            )
-                        } finally {
-                            runCatching { eng.tool("doc_close", mapOf("doc" to id, "discard_changes" to true)) }
-                        }
-                    } finally {
-                        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { copy.delete() }
-                    }
-                }
-                withContext(Dispatchers.IO) { libraryIndex.retain(library.load().items.map { it.uri }.toSet()) }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                stopped = "cancelled"
-                throw e
-            } finally {
-                Diag.event(
-                    DiagArea.Study, "library_index", "ms" to (System.nanoTime() - started) / 1_000_000, "stopped" to stopped,
-                    "indexed" to indexed, "unchanged" to unchanged, "too_large" to tooLarge, "unreadable" to unreadable,
-                )
-                indexingName = null
-                refreshLibrary()
-            }
+            do {
+                indexAgain = false
+                val done = indexPass(eng)
+            } while (done && indexAgain)
         }
+    }
+
+    /** One pass over [targets]; true when it reached the end. */
+    private suspend fun indexPass(eng: io.github.artcraftandroid.pdfcraft.engine.Engine): Boolean {
+        val started = System.nanoTime()
+        var indexed = 0; var unchanged = 0; var tooLarge = 0; var unreadable = 0
+        var stopped = "done"
+        try {
+            val items = targets()
+            var room = MAX_INDEX_TOTAL_BYTES - withContext(Dispatchers.IO) { libraryIndex.sizeBytes() }
+            for (item in items) {
+                if (vm.document != null || vm.opening) { stopped = "document_open"; break }
+                if (!batteryAllowsIndexing()) { stopped = "battery"; break }
+                val uri = Uri.parse(item.uri)
+                val signature = withContext(Dispatchers.IO) {
+                    val size = runCatching { vm.files.size(uri) }.getOrNull() ?: return@withContext null
+                    "$size:${runCatching { vm.files.lastModified(uri) }.getOrNull() ?: 0}"
+                } ?: continue
+                if (withContext(Dispatchers.IO) { libraryIndex.has(item.uri, signature) }) { unchanged++; continue }
+                if (room <= 0) { stopped = "full"; break }
+                indexingName = item.name
+                val copy = File(app.cacheDir, "index-${System.nanoTime()}.pdf")
+                var big = false
+                try {
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching {
+                            app.contentResolver.openInputStream(uri)?.use { input ->
+                                copy.outputStream().use { out ->
+                                    val buf = ByteArray(64 * 1024)
+                                    var total = 0L
+                                    while (true) {
+                                        val n = input.read(buf)
+                                        if (n < 0) break
+                                        total += n
+                                        // very large files are left out of the index
+                                        if (total > MAX_INDEX_BYTES) { big = true; return@runCatching false }
+                                        out.write(buf, 0, n)
+                                    }
+                                }
+                                true
+                            } ?: false
+                        }.getOrDefault(false)
+                    }
+                    if (!ok) {
+                        // a file that couldn't be copied may be readable next time; its size won't change
+                        if (big) { tooLarge++; withContext(Dispatchers.IO) { libraryIndex.skip(item.uri, signature) } } else unreadable++
+                        continue
+                    }
+                    if (vm.document != null) continue
+                    val docStart = System.nanoTime()
+                    val id = runCatching { eng.tool("doc_open", mapOf("path" to copy.absolutePath)).optLong("doc") }.getOrNull()
+                    if (id == null) { unreadable++; withContext(Dispatchers.IO) { libraryIndex.skip(item.uri, signature) }; continue }
+                    try {
+                        val text = runCatching { eng.tool("text_extract", mapOf("doc" to id)) }.getOrNull()
+                        val pages = text?.optJSONArray("pages")?.let { a -> (0 until a.length()).map { a.optJSONObject(it)?.optString("text").orEmpty() } } ?: emptyList()
+                        val outline = runCatching { eng.tool("bookmark_list", mapOf("doc" to id)) }.getOrNull()?.let(::flattenOutline) ?: emptyList()
+                        val comments = runCatching { eng.tool("comment_list", mapOf("doc" to id)) }.getOrNull()?.let(::flattenComments) ?: emptyList()
+                        withContext(Dispatchers.IO) {
+                            room -= libraryIndex.put(io.github.artcraftandroid.pdfcraft.engine.IndexedDoc(item.uri, item.name, signature, pages, outline, comments))
+                        }
+                        indexed++
+                        Diag.event(
+                            DiagArea.Study, "library_index_doc", "ms" to (System.nanoTime() - docStart) / 1_000_000,
+                            "bytes" to copy.length(), "pages" to pages.size, "chars" to pages.sumOf { it.length },
+                            "bookmarks" to outline.size, "comments" to comments.size,
+                        )
+                    } finally {
+                        runCatching { eng.tool("doc_close", mapOf("doc" to id, "discard_changes" to true)) }
+                    }
+                } finally {
+                    withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { copy.delete() }
+                }
+            }
+            // before the phone's files are listed, a file that isn't among them may still be there
+            if (vm.home.localListed) { val keep = targets().map { it.uri }.toSet(); withContext(Dispatchers.IO) { libraryIndex.retain(keep) } }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            stopped = "cancelled"
+            throw e
+        } finally {
+            Diag.event(
+                DiagArea.Study, "library_index", "ms" to (System.nanoTime() - started) / 1_000_000, "stopped" to stopped,
+                "indexed" to indexed, "unchanged" to unchanged, "too_large" to tooLarge, "unreadable" to unreadable,
+            )
+            indexingName = null
+            refreshLibrary()
+        }
+        return stopped == "done"
     }
 
     private fun flattenOutline(o: org.json.JSONObject): List<Pair<Int, String>> {
@@ -469,10 +495,37 @@ class StudyController internal constructor(private val vm: AppViewModel) {
         }
     }
 
+    /**
+     * Search's results inside documents (#1230), off the main thread: the recognized text and the
+     * titles of saved scans, then every indexed PDF, the newest file first, a few hits in each.
+     */
+    suspend fun searchInside(query: String): List<io.github.artcraftandroid.pdfcraft.engine.SearchHit> {
+        val q = io.github.artcraftandroid.pdfcraft.engine.SearchFold.query(query)
+        if (q.length < 2) return emptyList()
+        val files = if (libraryIndexing) targets() else emptyList()
+        return withContext(Dispatchers.IO) {
+            val started = System.nanoTime()
+            val scans = runCatching { io.github.artcraftandroid.pdfcraft.scanner.ScanArchive.texts(app) }.getOrDefault(emptyList())
+            val inScans = scanHits(scans, q)
+            val job = coroutineContext[kotlinx.coroutines.Job]
+            // the files whose name has the words are listed above these
+            val inFiles = libraryIndex.search(query, files.map { it.uri }, perDoc = INSIDE_PER_FILE + 1) { job?.isActive != false }
+                .filter { it.kind != io.github.artcraftandroid.pdfcraft.engine.HitKind.Name }
+                .groupBy { it.uri }.values.flatMap { it.take(INSIDE_PER_FILE) }
+            if (job?.isActive != false) Diag.event(
+                DiagArea.Study, "inside_search", "ms" to (System.nanoTime() - started) / 1_000_000, "query_chars" to q.length,
+                "files" to files.size, "indexing" to libraryIndexing, "hits" to inFiles.size, "scan_pages" to scans.size,
+                "scan_pages_read" to scans.count { it.text.isNotBlank() }, "scan_hits" to inScans.size,
+            )
+            inScans + inFiles
+        }
+    }
+
     /** After opening, go to this page and search this text (a library search hit). */
     var pendingSearch: Pair<Int, String>? = null
 
     fun openHit(hit: io.github.artcraftandroid.pdfcraft.engine.SearchHit, query: String) {
+        scanIdOf(hit.uri)?.let { return vm.openScan(it, hit.page.takeIf { p -> p >= 0 }) }
         pendingSearch = if (hit.page >= 0 && hit.kind == io.github.artcraftandroid.pdfcraft.engine.HitKind.Text) hit.page to query.trim() else null
         if (hit.page >= 0 && hit.kind != io.github.artcraftandroid.pdfcraft.engine.HitKind.Text) pendingSearch = hit.page to ""
         vm.open(Uri.parse(hit.uri))
@@ -980,3 +1033,6 @@ class StudyController internal constructor(private val vm: AppViewModel) {
         }
     }
 }
+
+/** How many places Search shows inside one file; opening one finds the rest. */
+private const val INSIDE_PER_FILE = 3

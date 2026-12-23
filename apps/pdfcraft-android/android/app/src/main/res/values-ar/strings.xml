@@ -151,7 +151,7 @@
     <string name="home_category_edit">تحرير</string>
     <string name="home_category_convert">تحويل</string>
     <string name="home_search_your_files">ابحث في ملفاتك</string>
-    <string name="home_search_empty_body">ابحث عن ملفات PDF على هذا الجهاز بالاسم.</string>
+    <string name="home_search_empty_body">ابحث عن ملفات PDF والمسح بالاسم أو بالكلام اللي جواها.</string>
     <string name="home_recent_searches">عمليات البحث الأخيرة</string>
     <string name="home_remove_search">إزالة %1$s</string>
     <plurals name="home_search_results">
@@ -1713,12 +1713,14 @@
     <string name="library_delete_collection">حذف المجموعة</string>
     <string name="library_delete_collection_body">المجموعة والمجموعات اللي جواها هتتحذف. الملفات نفسها مش هتتحذف.</string>
     <string name="library_index_switch">البحث داخل المستندات</string>
-    <string name="library_index_body">بيعمل فهرس بحث لنصوص وعلامات وتعليقات ملفات المكتبة، ملف ملف والمستندات مقفولة، ومش تحت 20% بطارية إلا وهو بيشحن. بيفضل على الجهاز ده بس.</string>
+    <string name="library_index_body">بيعمل فهرس بحث لنصوص وعلامات وتعليقات ملفات PDF اللي على الجهاز وفي الأخيرة وفي المكتبة، ملف ملف والمستندات مقفولة، ومش تحت 20% بطارية إلا وهو بيشحن. بيفضل على الجهاز ده بس.</string>
     <string name="library_wipe_index">حذف فهرس البحث</string>
     <string name="library_index_wiped">تم حذف فهرس البحث</string>
     <string name="library_unavailable">غير متاح: الملف اتنقل أو الصلاحية اتشالت</string>
     <string name="library_hit_name">الاسم</string>
     <string name="library_hit_page">صفحة %1$d</string>
+    <string name="library_hit_scan">مسح</string>
+    <string name="library_hit_scan_page">مسح، صفحة %1$d</string>
     <string name="library_hit_comment">تعليق، صفحة %1$d</string>
     <string name="library_hit_bookmark">علامة، صفحة %1$d</string>
     <string name="library_label">لون التصنيف</string>

@@ -7,7 +7,7 @@
     <string name="home_search_tools">Buscar herramientas</string>
     <string name="home_no_tools">No se encontró ninguna herramienta</string>
     <string name="home_no_tools_body">Prueba otra palabra o busca en Todas.</string>
-    <string name="home_search_inside_library">Buscar en tu biblioteca</string>
+    <string name="home_search_inside">Dentro de documentos y escaneos</string>
     <string name="toolbar_label_bates">Bates</string>
     <string name="toolbar_label_marks">Marcas</string>
     <string name="toolbar_label_split">Dividir</string>
