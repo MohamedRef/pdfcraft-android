@@ -171,7 +171,14 @@ public final class CameraActivity extends Activity {
             if(savedCorners!=null)reviewedCorners.addAll(savedCorners);
             if(savedBooks!=null)bookShapes.addAll(savedBooks);
             ArrayList<String> old=state.getStringArrayList("pages");
-            if(old!=null)for(String path:old)if(new File(path).isFile())pages.add(path);
+            // a photo that is gone takes its trim and book shape with it, or the next page would get them
+            if(old!=null)for(int i=0,kept=0;i<old.size();i++){
+                if(new File(old.get(i)).isFile()){pages.add(old.get(i));kept++;continue;}
+                if(kept<reviewedCorners.size())reviewedCorners.remove(kept);
+                if(kept<bookShapes.size())bookShapes.remove(kept);
+            }
+            String recorded=state.getString("batchRecord");
+            if(recorded!=null)record=CameraBatch.open(new File(getCacheDir(),"capture"),recorded);
             idCard=state.getBoolean("idCard");extractText=state.getBoolean("extractText");highQuality=state.getBoolean("hd",true);batch=state.getBoolean("batch");grid=state.getBoolean("grid");illumination=state.getInt("flash");
         }
         ioThread=new HandlerThread("pdfcraft-camera-io");ioThread.start();io=new Handler(ioThread.getLooper());
@@ -456,7 +463,7 @@ public final class CameraActivity extends Activity {
         if(preview!=null&&preview.isAvailable())open();
     }
     @Override protected void onPause(){resumed=false;ui.removeCallbacks(outlineLoop);closeCamera();super.onPause();}
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putStringArrayList("pages",new ArrayList<>(pages));b.putBoolean("idCard",idCard);b.putBoolean("extractText",extractText);b.putBoolean("hd",highQuality);b.putBoolean("batch",batch);b.putBoolean("grid",grid);b.putInt("flash",illumination);b.putFloat("zoom",zoom);b.putInt("scene",scene);b.putString("cardLayout",layout);b.putStringArrayList("reviewedCorners",new ArrayList<>(reviewedCorners));b.putStringArrayList("bookShapes",new ArrayList<>(bookShapes));}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putStringArrayList("pages",new ArrayList<>(pages));b.putBoolean("idCard",idCard);b.putBoolean("extractText",extractText);b.putBoolean("hd",highQuality);b.putBoolean("batch",batch);b.putBoolean("grid",grid);b.putInt("flash",illumination);b.putFloat("zoom",zoom);b.putInt("scene",scene);b.putString("cardLayout",layout);b.putStringArrayList("reviewedCorners",new ArrayList<>(reviewedCorners));b.putStringArrayList("bookShapes",new ArrayList<>(bookShapes));if(record!=null)b.putString("batchRecord",record.getName());}
     @Override protected void onDestroy() {
         if (preview != null) preview.setSurfaceTextureListener(null);
         ui.removeCallbacks(expireGuide);
@@ -468,10 +475,25 @@ public final class CameraActivity extends Activity {
         if (liveThread != null) liveThread.quitSafely();
         if (previewModelThread != null) previewModelThread.quitSafely();
         if (bookThread != null) bookThread.quitSafely();
-        if (isFinishing() && !delivered && !saving) discard();
+        // Swiping the app away also ends here: a recorded batch waits for the next scan (#1221).
+        // Closing the camera on purpose has discarded it by now.
+        if (isFinishing() && !delivered && !saving && record == null) discard();
+        if (record != null) record.close();
         super.onDestroy();
     }
-    private void discard(){for(String p:pages)new File(p).delete();pages.clear();}
+    private void discard(){if(record!=null){record.discarded();record=null;}for(String p:pages)new File(p).delete();pages.clear();reviewedCorners.clear();bookShapes.clear();}
+    /** The pages taken so far, kept on disk until they are in a scan (#1221); null with the option off or for a single page. */
+    private CameraBatch record;
+    private void recordBatch(){
+        if(record==null){
+            if(!batch||getIntent().getBooleanExtra("replacePage",false)||!CameraBatch.offered(this))return;
+            record=CameraBatch.open(new File(getCacheDir(),"capture"),null);
+        }
+        ArrayList<CameraBatch.Page> taken=new ArrayList<>();
+        for(int i=0;i<pages.size();i++)taken.add(new CameraBatch.Page(new File(pages.get(i)),reviewedCorners.get(i),bookShapes.get(i)));
+        CameraBatch target=record;CameraBatch.Contents contents=new CameraBatch.Contents(scene,layout,extractText,taken);
+        io.post(()->target.write(contents));
+    }
     @Override public void onBackPressed(){
         if(saving)return;
         if(pages.isEmpty()){super.onBackPressed();return;}
@@ -1117,7 +1139,7 @@ public final class CameraActivity extends Activity {
     private void acceptCapture(File file,String crop,String book) {
         if(standardScan())CameraCaptureDiagnostics.captured(this,showCaptureCard,liveFilter,captureLook()[0],crop,batch,modelCameraBounds);
         autoShutter.reset(SystemClock.uptimeMillis());
-        taking=false;pages.add(file.getAbsolutePath());reviewedCorners.add(crop);bookShapes.add(book);refreshControls();
+        taking=false;pages.add(file.getAbsolutePath());reviewedCorners.add(crop);bookShapes.add(book);recordBatch();refreshControls();
         if(idCard&&pages.size()==2){complete();return;}
         if(batch)status.setText(CameraActivity.this.getString(R.string.scan_caption_captured_count, pages.size()));else complete();
     }
@@ -1132,9 +1154,11 @@ public final class CameraActivity extends Activity {
             }catch(Exception e){ui.post(()->{saving=false;error(CameraActivity.this.getString(R.string.scan_caption_could_not_save_to_the_document_tap_done_to_retry));});return;}
             ui.post(()->{
                 if(isDestroyed())return;
-                new File(files.remove(0)).delete();
+                // with a record, the importer clears the photos once they are in the scan
+                String first=files.remove(0);if(record==null)new File(first).delete();
                 Intent result=new Intent();result.putStringArrayListExtra(EXTRA_BATCH_PATHS,files);result.putExtra(EXTRA_EXTRACT_TEXT,extractText);result.putExtra(CaptureScenes.EXTRA_MODE,scene);result.putExtra("cardLayout",layout);result.putStringArrayListExtra(CaptureScenes.EXTRA_CORNERS,new ArrayList<>(reviewedCorners));result.putStringArrayListExtra(CaptureScenes.EXTRA_BOOK,new ArrayList<>(bookShapes));
                 result.putExtra("modifyBatch",modifyBatch);
+                if(record!=null)result.putExtra(CameraBatch.EXTRA_RECORD,record.getName());
                 if (scene == CaptureScenes.SINGLE && singleReview != null && TransferProvider.AUTH.equals(destination.getAuthority()))
                     reviewHandoff.put(destination, singleReview);
                 delivered=true;saving=false;setResult(RESULT_OK,result);finish();

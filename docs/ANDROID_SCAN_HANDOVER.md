@@ -19,6 +19,19 @@ Testing option `sharpTrim` (key `sharp_trim`, on; Scanner testing › "Pro Scan:
 
 **The Pro Scan master is saved at quality 75.** The master is also the PDF's page image (`PdfScanDocument.Raster.master` takes it unchanged), and it was saved by `jpeg::encode_saved_page` at quality 60 over 2 MP (70 at or under). On the finished drawn page: quality 60 560 KB, mean error on ink and edges 21.9 levels; 70 653 KB, 17.6; 75 712 KB, 15.6; 80 798 KB, 13.3; 85 903 KB, 11.0. It is now 75 at any size (+27 % bytes on that page, edge error −29 %), the quality the other looks' PDF pages already use. Testing option `masterQuality75` (key `master_q75`, on; "Pro Scan: save pages at JPEG quality 75 instead of 60"); off is 60/70 as before. Render recipe adds `|master-q75`. Log: `pro_master_stages` gains `jpeg_quality`. Chosen 2026-12-22 as easy to change later; the owner can still pick another quality.
 
+## Camera pages survive a crash or a swiped-away app (#1221, 2026-12-23)
+
+Pages taken in a camera batch lived in `cache/capture` and the activity's saved state until Done. A crash left them unreachable, swiping the app away deleted them, and nothing removed orphans.
+
+- `CameraBatch` keeps a record beside the photos (`batch-<id>.json`: scene, card layout, and each page's photo, trim and book shape together), written after every page. It goes when the pages are committed to a scan or discarded in the camera. A failed import now keeps the photos too.
+- The next time **Scan** opens the camera, an unfinished batch is offered: **Recover** (the same import as Done, into a new scan), **Delete** or **Later**. Not offered when scanning into an open PDF.
+- Photos no record names are removed once they are a day old.
+- After the activity is restored, a missing photo takes its own trim and book shape with it; before, the next pages got the wrong ones.
+
+Testing option `batchRecovery` (key `batch_recovery`, on; Scanner testing › Camera). Log: `camera_batch_found`, `camera_batch_answer`, `camera_batch_discarded`, `camera_batch_orphans`, `camera_batch_unwritten`. A kept scan's page file has nothing new: the pages come in through the ordinary import.
+
+JVM tests: `CameraBatchTest`. The crash, the swipe and the offer itself were not run on a phone.
+
 ## Camera live capture: focus before the shot, outline on the page (#1212, 2026-12-22)
 
 The owner asked to improve the camera's live capture. A code reading of `CameraActivity` found six gaps; each fix has its own switch under Scanner testing › Camera, all on.

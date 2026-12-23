@@ -90,6 +90,8 @@ internal data class ScanLab(
     val importGridFirst: Boolean = true,
     /** The camera's preview frames (the live outline, and since #1212 Book mode and the live filter) are read from the camera's output on its own worker, not by copying the preview on the screen thread (#1207). Off: the preview copied on the screen thread, as before. */
     val cameraFramesOffUi: Boolean = true,
+    /** Offer pages an earlier camera session never saved (#1221). */
+    val batchRecovery: Boolean = true,
     /** The camera's shot waits for focus (and, with Flash Auto, the flash metering), keeps a tapped focus and asks for optical stabilisation (#1212). Off: the shot is taken at once, as before. */
     val cameraSteadyShot: Boolean = true,
     /** A tapped focus goes back to continuous autofocus after five seconds (#1212). Off: it stays until the camera reopens, as before. */
@@ -138,7 +140,7 @@ internal data class ScanLab(
         "grid_look_draft" to gridLookDraft,
         "import_screen_all" to importScreenAll, "import_read_once" to importReadOnce,
         "import_grid_first" to importGridFirst, "camera_frames_off_ui" to cameraFramesOffUi,
-        "camera_steady_shot" to cameraSteadyShot, "camera_focus_release" to cameraFocusRelease,
+        "batch_recovery" to batchRecovery, "camera_steady_shot" to cameraSteadyShot, "camera_focus_release" to cameraFocusRelease,
         "camera_sharp_preview" to cameraSharpPreview, "camera_outline_on_view" to cameraOutlineOnView,
         "sharp_trim" to sharpTrim, "master_q75" to masterQuality75,
     )
@@ -175,7 +177,7 @@ internal data class ScanLab(
         "grid_look_draft" to gridLookDraft,
         "import_screen_all" to importScreenAll, "import_read_once" to importReadOnce,
         "import_grid_first" to importGridFirst, "camera_frames_off_ui" to cameraFramesOffUi,
-        "camera_steady_shot" to cameraSteadyShot, "camera_focus_release" to cameraFocusRelease,
+        "batch_recovery" to batchRecovery, "camera_steady_shot" to cameraSteadyShot, "camera_focus_release" to cameraFocusRelease,
         "camera_sharp_preview" to cameraSharpPreview, "camera_outline_on_view" to cameraOutlineOnView,
         "sharp_trim" to sharpTrim, "master_q75" to masterQuality75,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
@@ -236,6 +238,7 @@ internal data class ScanLab(
                 importReadOnce = on("import_read_once", default.importReadOnce),
                 importGridFirst = on("import_grid_first", default.importGridFirst),
                 cameraFramesOffUi = on("camera_frames_off_ui", default.cameraFramesOffUi),
+                batchRecovery = on("batch_recovery", default.batchRecovery),
                 cameraSteadyShot = on("camera_steady_shot", default.cameraSteadyShot),
                 cameraFocusRelease = on("camera_focus_release", default.cameraFocusRelease),
                 cameraSharpPreview = on("camera_sharp_preview", default.cameraSharpPreview),
