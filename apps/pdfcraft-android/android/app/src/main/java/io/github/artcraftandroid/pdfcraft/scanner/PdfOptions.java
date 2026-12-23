@@ -36,7 +36,8 @@ final class PdfOptions {
               activity.store,
               separate ? Collections.singletonList(pages.get(i)) : pages,
               out,
-              size);
+              size,
+              separate ? null : activity::readingPage);
         }
         pack.bytes += file.length();
       }

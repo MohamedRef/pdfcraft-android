@@ -56,6 +56,8 @@ internal data class ScanLab(
     val proScanGlare: Boolean = true,
     /** The page editor offers Page Title (#1043): a page's own title, on its tile and as the PDF's bookmark. Off: hidden; titles already set stay. */
     val pageTitle: Boolean = true,
+    /** Offer Searchable PDFs, and put text already read into saved PDFs (#1220). */
+    val textLayer: Boolean = true,
     /** The page editor's tools in tabs Images / Markup / Page (#1043). Off: every tool in one row, as before. */
     val editorTabs: Boolean = true,
     /** The page editor offers Edit Text (#1043): a recognized line changed on the page itself. Off: hidden, and lines change only as text. */
@@ -122,7 +124,7 @@ internal data class ScanLab(
         "pro_scan_sharp" to proScanSharp,
         "pro_scan_shadow_grey" to proScanShadowGrey,
         "pro_scan_fills" to proScanFills, "pro_scan_glare" to proScanGlare,
-        "page_title" to pageTitle,
+        "page_title" to pageTitle, "text_layer" to textLayer,
         "editor_tabs" to editorTabs, "edit_text" to editText,
         "markup_watermark" to markupWatermark,
         "grid_move" to gridMove,
@@ -159,7 +161,7 @@ internal data class ScanLab(
         "pro_scan_sharp" to proScanSharp,
         "pro_scan_shadow_grey" to proScanShadowGrey,
         "pro_scan_fills" to proScanFills, "pro_scan_glare" to proScanGlare,
-        "page_title" to pageTitle,
+        "page_title" to pageTitle, "text_layer" to textLayer,
         "editor_tabs" to editorTabs, "edit_text" to editText,
         "markup_watermark" to markupWatermark,
         "grid_move" to gridMove,
@@ -217,6 +219,7 @@ internal data class ScanLab(
                 proScanFills = on("pro_scan_fills", default.proScanFills),
                 proScanGlare = on("pro_scan_glare", default.proScanGlare),
                 pageTitle = on("page_title", default.pageTitle),
+                textLayer = on("text_layer", default.textLayer),
                 editorTabs = on("editor_tabs", default.editorTabs),
                 editText = on("edit_text", default.editText),
                 gridMove = on("grid_move", default.gridMove),
