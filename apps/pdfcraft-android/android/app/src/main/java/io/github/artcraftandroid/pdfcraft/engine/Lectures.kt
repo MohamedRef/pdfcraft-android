@@ -36,7 +36,7 @@ data class Lecture(val id: String, val started: Long, val durationMs: Long, val 
  */
 class Lectures(val dir: File) {
     private val lock = Any()
-    private val index = File(dir, "index.json")
+    private val index = SafeFile(File(dir, "index.json"))
 
     fun list(uri: String): List<Lecture> = synchronized(lock) {
         val a = read().optJSONArray(uri) ?: return@synchronized emptyList()
@@ -69,13 +69,11 @@ class Lectures(val dir: File) {
         if (validId(id)) File(dir, "$id.m4a").delete()
     }
 
-    private fun read(): JSONObject = runCatching { JSONObject(index.readText()) }.getOrElse { JSONObject() }
+    private fun read(): JSONObject = index.read(::JSONObject) ?: JSONObject()
 
     private fun write(o: JSONObject) {
         dir.mkdirs()
-        val tmp = File(dir, "index.json.tmp")
-        tmp.writeText(o.toString())
-        if (!tmp.renameTo(index)) { index.writeText(o.toString()); tmp.delete() }
+        index.write(o.toString())
     }
 
     companion object {

@@ -94,8 +94,9 @@ class StudyClock(private val idleMs: Long = IDLE_MS) {
 }
 
 /** The study statistics of every document, in a JSON file in the app's private files. */
-class StudyStats(private val file: File, private val zone: () -> ZoneId = { ZoneId.systemDefault() }) {
+class StudyStats(file: File, private val zone: () -> ZoneId = { ZoneId.systemDefault() }) {
     private val lock = Any()
+    private val store = SafeFile(file)
 
     fun all(): List<DocStudy> = synchronized(lock) { read().values.sortedByDescending { it.lastStudied } }
 
@@ -138,7 +139,7 @@ class StudyStats(private val file: File, private val zone: () -> ZoneId = { Zone
         (6 downTo 0).map { back -> val d = today.minusDays(back.toLong()).toEpochDay(); docs.sumOf { it.days[d] ?: 0 } }
     }
 
-    fun clear() = synchronized(lock) { file.delete() }
+    fun clear() = synchronized(lock) { store.delete() }
 
     fun remove(uri: String) = synchronized(lock) { write(read().apply { remove(uri) }) }
 
@@ -161,18 +162,13 @@ class StudyStats(private val file: File, private val zone: () -> ZoneId = { Zone
     }
 
     private fun read(): MutableMap<String, DocStudy> {
-        val arr = runCatching { JSONArray(file.readText()) }.getOrElse { return LinkedHashMap() }
+        val arr = store.read(::JSONArray) ?: return LinkedHashMap()
         val out = LinkedHashMap<String, DocStudy>()
         for (i in 0 until arr.length()) arr.optJSONObject(i)?.let(DocStudy::fromJson)?.let { out[it.uri] = it }
         return out
     }
 
-    private fun write(all: Map<String, DocStudy>) {
-        val text = JSONArray().apply { all.values.forEach { put(it.toJson()) } }.toString()
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(file)) { file.writeText(text); tmp.delete() }
-    }
+    private fun write(all: Map<String, DocStudy>) = store.write(JSONArray().apply { all.values.forEach { put(it.toJson()) } }.toString())
 
     companion object {
         const val MAX_DOCS = 200

@@ -33,8 +33,9 @@ data class RecentFile(
  * The recent documents, newest first, kept in a JSON file in the app's private files (at most
  * [MAX] of them). Reads and writes are small and synchronous; callers stay off the main thread.
  */
-class RecentFiles(private val file: File) {
+class RecentFiles(file: File) {
     private val lock = Any()
+    private val store = SafeFile(file)
 
     fun list(): List<RecentFile> = synchronized(lock) { read() }
 
@@ -67,12 +68,11 @@ class RecentFiles(private val file: File) {
 
     fun remove(uris: Set<String>) = synchronized(lock) { write(read().filter { it.uri !in uris }) }
 
-    fun clear() = synchronized(lock) { write(emptyList()) }
+    fun clear() = synchronized(lock) { store.delete() }
 
     private fun read(): List<RecentFile> {
-        if (!file.isFile) return emptyList()
-        return runCatching {
-            val a = JSONArray(file.readText())
+        return store.read { text ->
+            val a = JSONArray(text)
             (0 until a.length()).mapNotNull { i ->
                 val o = a.optJSONObject(i) ?: return@mapNotNull null
                 RecentFile(
@@ -91,7 +91,7 @@ class RecentFiles(private val file: File) {
                     panel = o.optString("panel").ifEmpty { null },
                 )
             }
-        }.getOrDefault(emptyList())
+        } ?: emptyList()
     }
 
     private fun write(list: List<RecentFile>) {
@@ -104,12 +104,7 @@ class RecentFiles(private val file: File) {
                     .apply { r.layout?.let { put("layout", it) }; r.panel?.let { put("panel", it) } },
             )
         }
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(a.toString())
-        if (!tmp.renameTo(file)) {
-            file.delete()
-            tmp.renameTo(file)
-        }
+        store.write(a.toString())
     }
 
     companion object {

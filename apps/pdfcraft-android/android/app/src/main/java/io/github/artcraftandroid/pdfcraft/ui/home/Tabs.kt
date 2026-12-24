@@ -140,7 +140,10 @@ private fun OnThisDevice(vm: AppViewModel) {
                 }
             }
         }
-        val rows = vm.home.localRows().let { if (sort == 1) it.sortedBy { r -> r.name.lowercase() } else it }
+        // sorted and grouped once for each change of the files or the order, not on every redraw
+        val all = vm.home.localRows()
+        val rows = remember(all, sort) { if (sort == 1) all.sortedBy { r -> r.name.lowercase() } else all }
+        val groups = remember(rows) { rows.groupBy { it.location } }
         // what PdfCraft saved itself shows before any folder is added
         if (!vm.home.hasFileAccess && rows.isEmpty()) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -155,7 +158,6 @@ private fun OnThisDevice(vm: AppViewModel) {
             return@Column
         }
         LazyColumn(Modifier.weight(1f)) {
-            val groups = rows.groupBy { it.location }
             for ((folder, list) in groups) {
                 item(key = "h-$folder") {
                     val internalStorage = stringResource(R.string.home_internal_storage)
@@ -300,6 +302,11 @@ fun SearchTab(vm: AppViewModel) {
             }
             return@Column
         }
+        // files by name, found off the main thread; the last ones stay until the next are ready
+        var found by remember { mutableStateOf<List<FileRow>?>(null) }
+        LaunchedEffect(query, sort, vm.home.localRows(), vm.recentList, vm.home.recentPlaces, vm.home.recentUnreachable) {
+            found = vm.home.searchRows(query, sort)
+        }
         // the same words inside the documents and saved scans (#1230); null until looked for
         var inside by remember { mutableStateOf<List<io.github.artcraftandroid.pdfcraft.engine.SearchHit>?>(null) }
         LaunchedEffect(query, vm.study.libraryIndexing, vm.study.indexingName == null, vm.home.localFiles) {
@@ -309,20 +316,11 @@ fun SearchTab(vm: AppViewModel) {
         // a search left in place for a moment counts as one made
         LaunchedEffect(query) {
             kotlinx.coroutines.delay(2000)
-            if (vm.home.searchFiles(query).isNotEmpty() || !inside.isNullOrEmpty()) vm.settings.addRecentSearch(query)
+            if (!found.isNullOrEmpty() || !inside.isNullOrEmpty()) vm.settings.addRecentSearch(query)
         }
-        val results = vm.home.searchFiles(query).let { list ->
-            when (sort) {
-                1 -> list.sortedBy { it.name.lowercase() }
-                2 -> list.sortedByDescending { it.name.lowercase() }
-                3 -> list.sortedBy { it.date }
-                4 -> list.sortedByDescending { it.date }
-                // most relevant: names starting with the search first, then the newest
-                else -> list.sortedWith(compareBy<FileRow> { !it.name.lowercase().startsWith(query.trim().lowercase()) }.thenByDescending { it.date })
-            }
-        }
+        val results = found.orEmpty()
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(pluralStringResource(R.plurals.home_search_results, results.size, results.size), color = c.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text(if (found == null) "" else pluralStringResource(R.plurals.home_search_results, results.size, results.size), color = c.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
             Box {
                 Row(Modifier.clickable { menu = true }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(sorts[sort]), color = c.label, fontSize = 15.sp)
@@ -338,7 +336,7 @@ fun SearchTab(vm: AppViewModel) {
         }
         LazyColumn(Modifier.weight(1f)) {
             items(results, key = { it.key }) { r -> FileListRow(vm, r, showFolder = true) }
-            if (results.isEmpty() && inside?.isEmpty() == true) item(key = "none") {
+            if (found?.isEmpty() == true && inside?.isEmpty() == true) item(key = "none") {
                 EmptyState(LucideIcons.FileSearch, stringResource(R.string.home_no_results), stringResource(R.string.home_no_results_body))
             }
             item(key = "inside") {

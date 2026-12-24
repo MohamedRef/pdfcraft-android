@@ -146,8 +146,9 @@ data class LibraryData(
 }
 
 /** The library, kept in a JSON file in the app's private files. Small synchronous I/O: callers stay off the main thread. */
-class Library(private val file: File) {
+class Library(file: File) {
     private val lock = Any()
+    private val store = SafeFile(file)
 
     fun load(): LibraryData = synchronized(lock) { read() }
 
@@ -223,14 +224,9 @@ class Library(private val file: File) {
         d.copy(categories = d.categories.toMutableList().apply { add(to, removeAt(from)) })
     }
 
-    private fun read(): LibraryData = runCatching { LibraryData.fromJson(JSONObject(file.readText())) }.getOrElse { LibraryData() }
+    private fun read(): LibraryData = store.read { LibraryData.fromJson(JSONObject(it)) } ?: LibraryData()
 
-    private fun write(d: LibraryData) {
-        val text = d.toJson().toString()
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(file)) { file.writeText(text); tmp.delete() }
-    }
+    private fun write(d: LibraryData) = store.write(d.toJson().toString())
 
     companion object {
         fun newId(): String = java.util.UUID.randomUUID().toString().take(12)
@@ -346,18 +342,69 @@ class LibraryIndex(private val dir: File, private val maxChars: Int = 4_000_000)
         if (q.length < 2) return emptyList()
         val files = uris?.map(::fileFor) ?: dir.listFiles { f -> f.extension == "json" }?.toList().orEmpty()
         val hits = ArrayList<SearchHit>()
+        val words = KeyWords(q)
         for (f in files) {
             if (hits.size >= limit || !active()) break
             // most documents don't have the words: their key says so without reading the rest
-            val key = runCatching { File(dir, f.nameWithoutExtension + ".key").readText() }.getOrNull()
-            if (key != null && key.startsWith("$KEY_VERSION ") && key.indexOf(q, key.indexOf('\n').takeIf { it >= 0 } ?: key.length) < 0) continue
+            if (runCatching { words.missingFrom(File(dir, f.nameWithoutExtension + ".key")) }.getOrDefault(false)) continue
             val doc = runCatching { IndexedDoc.fromJson(JSONObject(f.readText())) }.getOrNull() ?: continue
             hits += searchDoc(doc, q, minOf(perDoc, limit - hits.size))
         }
         return hits
     }
 
+    /**
+     * The folded query as key files hold it. A search goes through every key, so they are read a
+     * piece at a time into one buffer and compared as bytes: making text of each took most of the
+     * time and as much memory as the longest document. In UTF-8 equal bytes are equal letters.
+     */
+    private class KeyWords(q: String) {
+        private val word = q.toByteArray()
+        private val version = "$KEY_VERSION ".toByteArray()
+        private val buffer = ByteArray(maxOf(64 * 1024, word.size * 2))
+        /** How far the word can move on when its end is over each byte (Horspool). */
+        private val skip = IntArray(256) { word.size }.also { for (i in 0 until word.size - 1) it[word[i].toInt() and 0xFF] = word.size - 1 - i }
+
+        /** Whether [key] is a key of today's rules without the words, so its document needs no reading. */
+        fun missingFrom(key: File): Boolean = key.inputStream().use { missingFrom(it) }
+
+        private fun missingFrom(input: java.io.InputStream): Boolean {
+            var held = 0
+            var first = true
+            var inText = false
+            while (true) {
+                val n = input.read(buffer, held, buffer.size - held)
+                if (n < 0) return !first
+                held += n
+                if (first) {
+                    if (held < version.size) continue
+                    if (version.indices.any { buffer[it] != version[it] }) return false
+                    first = false
+                }
+                var at = 0
+                if (!inText) {
+                    // the first line is the file's signature, not its text
+                    while (at < held && buffer[at] != NEW_LINE) at++
+                    if (at == held) { held = 0; continue }
+                    inText = true
+                }
+                while (at + word.size <= held) {
+                    var i = word.size - 1
+                    while (i >= 0 && buffer[at + i] == word[i]) i--
+                    if (i < 0) return false
+                    at += skip[buffer[at + word.size - 1].toInt() and 0xFF]
+                }
+                // a match may start in what is left
+                val from = minOf(at, held)
+                buffer.copyInto(buffer, 0, from, held)
+                held -= from
+            }
+        }
+    }
+
     companion object {
+        private const val NEW_LINE = '\n'.code.toByte()
+
         /** The first word of a key file; a new one makes every key again, for when [SearchFold] changes. */
         private const val KEY_VERSION = "1"
 

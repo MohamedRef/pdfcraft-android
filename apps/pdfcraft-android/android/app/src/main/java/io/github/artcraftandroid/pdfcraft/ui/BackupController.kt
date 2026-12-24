@@ -174,11 +174,7 @@ class BackupController internal constructor(private val vm: AppViewModel) {
     /** Library, flashcards, notebooks and study statistics as one JSON file beside the backups. */
     private fun writeAppData(folder: BackupFolder) {
         val filesDir = app.filesDir
-        val out = org.json.JSONObject().put("app", "PdfCraft").put("version", 1).put("time", System.currentTimeMillis())
-        for ((key, name) in listOf("library" to "library.json", "flashcards" to "flashcards.json", "notebooks" to "notebooks.json", "study" to "study.json")) {
-            val f = File(filesDir, name)
-            if (f.isFile) runCatching { org.json.JSONObject(f.readText()) }.getOrNull()?.let { out.put(key, it) }
-        }
+        val out = appDataBackup(filesDir, System.currentTimeMillis())
         val tmp = File(backupDir(), "app-data.json")
         tmp.writeText(out.toString(1))
         try {
@@ -252,4 +248,18 @@ class BackupController internal constructor(private val vm: AppViewModel) {
             }
         }
     }
+}
+
+/** What `app-data.json` in a backup folder holds: the app's own files that are there, each as it is kept (an object or a list). */
+internal fun appDataBackup(filesDir: File, time: Long): org.json.JSONObject {
+    val out = org.json.JSONObject().put("app", "PdfCraft").put("version", 1).put("time", time)
+    for (key in listOf("library", "flashcards", "notebooks", "study")) {
+        val kept = io.github.artcraftandroid.pdfcraft.engine.SafeFile(File(filesDir, "$key.json")).read { text ->
+            // flashcards and study statistics are lists, which a JSONObject can't be read from
+            org.json.JSONTokener(text).nextValue().takeIf { it is org.json.JSONObject || it is org.json.JSONArray }
+                ?: throw org.json.JSONException("not an object or a list")
+        }
+        if (kept != null) out.put(key, kept)
+    }
+    return out
 }

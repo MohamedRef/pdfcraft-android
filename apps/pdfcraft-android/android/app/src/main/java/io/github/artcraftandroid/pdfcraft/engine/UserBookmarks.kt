@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.text
 import java.io.File
+import java.util.concurrent.Executor
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -13,14 +14,15 @@ data class UserBookmark(val name: String, val page: Int)
 /**
  * The reader's own bookmarks, per document (keyed by where it was opened from), kept on the
  * device as the reference keeps them, not in the PDF. Reads come from memory; writes go to a
- * small JSON file.
+ * small JSON file, on [disk], which runs them one after another in the order given.
  */
-class UserBookmarks(private val file: File) {
+class UserBookmarks(file: File, private val disk: Executor = Executor { it.run() }) {
     private val lock = Any()
+    private val store = SafeFile(file)
     private val byDoc = mutableStateMapOf<String, List<UserBookmark>>()
 
     init {
-        val o = runCatching { if (file.isFile) JSONObject(file.readText()) else null }.getOrNull()
+        val o = store.read(::JSONObject)
         // one malformed document entry is skipped; the other documents' bookmarks still load (#125)
         for (key in o?.keys()?.asSequence().orEmpty()) {
             val a = o?.optJSONArray(key) ?: continue
@@ -82,13 +84,7 @@ class UserBookmarks(private val file: File) {
             if (list.isEmpty()) continue
             o.put(k, JSONArray().apply { list.forEach { put(JSONObject().put("name", it.name).put("page", it.page)) } })
         }
-        runCatching {
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(o.toString())
-            if (!tmp.renameTo(file)) {
-                file.delete()
-                tmp.renameTo(file)
-            }
-        }
+        val text = o.toString()
+        disk.execute { runCatching { store.write(text) }.onFailure { Diag.failure(DiagArea.App, "bookmarks_write", it) } }
     }
 }

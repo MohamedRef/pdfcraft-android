@@ -2,6 +2,7 @@ package io.github.artcraftandroid.pdfcraft.ui
 
 import android.app.Application
 import android.net.Uri
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -215,10 +216,13 @@ class HomeController internal constructor(private val vm: AppViewModel) {
         if (starSort == 1) l.sortedBy { it.name.lowercase() } else l.sortedByDescending { it.date }
     }
 
-    fun localRows(): List<FileRow> {
+    /** The phone's PDFs as rows. Several screens ask on every redraw, so they are made again only when the files or Recent change. */
+    fun localRows(): List<FileRow> = madeLocalRows
+
+    private val madeLocalRows by derivedStateOf {
         val stars = DeviceStars(vm.recentList, recentPlaces)
         if (stars.needsNames) for (file in localFiles) stars.count(file.uri.toString(), file.name, file.size)
-        return localFiles.map { f ->
+        localFiles.map { f ->
             val key = f.uri.toString()
             val via = stars.sources(key, f.path, f.name, f.size)
             FileRow(key, f.name, f.path ?: key, f.folder, f.modified, f.size, via.isNotEmpty(), via) { vm.open(f.uri) }
@@ -228,6 +232,16 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     /** Files whose names contain [query]: the phone's and Recent's, each file once. */
     fun searchFiles(query: String): List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow> =
         filesMatching(localRows() + recentRows(), query, recentUnreachable)
+
+    /** The Search tab's files for [query] in the order [sort] names, worked out off the main thread: every letter typed asks again. */
+    internal suspend fun searchRows(query: String, sort: Int): List<FileRow> = withContext(Dispatchers.Default) {
+        val started = System.nanoTime()
+        sortedMatches(searchFiles(query), query, sort).also {
+            val ms = (System.nanoTime() - started) / 1_000_000
+            // one for every letter: only the slow ones are worth a line
+            if (ms >= 50) Diag.event(DiagArea.Home, "name_search", "ms" to ms, "files" to localFiles.size, "hits" to it.size, "query_chars" to query.length)
+        }
+    }
 
     /** Every file of the phone and Recent, each once. */
     internal fun allFiles(): List<FileRow> = searchFiles("")
@@ -528,6 +542,19 @@ internal fun eachFileOnce(rows: List<io.github.artcraftandroid.pdfcraft.ui.home.
     if (unreachable.isEmpty()) return rows
     val listed = rows.filter { it.key !in unreachable }.mapTo(HashSet()) { it.name }
     return rows.filter { it.key !in unreachable || it.name !in listed }
+}
+
+/** The files found for [query] in the Search tab's order [sort]: 1 and 2 by name, 3 and 4 by date, else the most relevant first. */
+internal fun sortedMatches(found: List<FileRow>, query: String, sort: Int): List<FileRow> = when (sort) {
+    1 -> found.sortedBy { it.name.lowercase() }
+    2 -> found.sortedByDescending { it.name.lowercase() }
+    3 -> found.sortedBy { it.date }
+    4 -> found.sortedByDescending { it.date }
+    else -> {
+        // names starting with the search first, then the newest
+        val start = query.trim().lowercase()
+        found.sortedWith(compareBy<FileRow> { !it.name.lowercase().startsWith(start) }.thenByDescending { it.date })
+    }
 }
 
 /**

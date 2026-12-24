@@ -30,7 +30,7 @@ data class DigitalId(
  */
 class DigitalIds(dir: File) {
     private val root = File(dir, "digital-ids").apply { mkdirs() }
-    private val index = File(root, "ids.json")
+    private val index = SafeFile(File(root, "ids.json"))
     private val lock = Any()
 
     var all by mutableStateOf(load())
@@ -52,9 +52,8 @@ class DigitalIds(dir: File) {
         save()
     }
 
-    private fun load(): List<DigitalId> = runCatching {
-        if (!index.isFile) return@runCatching emptyList()
-        val a = JSONArray(index.readText())
+    private fun load(): List<DigitalId> = index.read { text ->
+        val a = JSONArray(text)
         (0 until a.length()).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             val file = File(root, o.optString("file"))
@@ -64,7 +63,7 @@ class DigitalIds(dir: File) {
                 o.optLong("validFrom"), o.optLong("validTo"), o.optBoolean("selfSigned"), o.optString("sha256"),
             )
         }
-    }.getOrDefault(emptyList())
+    } ?: emptyList()
 
     private fun save() {
         val a = JSONArray()
@@ -74,7 +73,7 @@ class DigitalIds(dir: File) {
                     .put("validFrom", id.validFrom).put("validTo", id.validTo).put("selfSigned", id.selfSigned).put("sha256", id.sha256),
             )
         }
-        writeAtomically(index, a.toString())
+        runCatching { index.write(a.toString()) }.onFailure { Diag.failure(DiagArea.App, "digital_ids_write", it) }
     }
 }
 
@@ -106,14 +105,3 @@ class TrustedCertificates(dir: File) {
 
 /** A certificate fingerprint (hex, any spacing) as a file name. */
 private fun fileKey(sha256: String) = sha256.filter { it.isLetterOrDigit() }.lowercase().ifEmpty { "id" }
-
-private fun writeAtomically(file: File, text: String) {
-    runCatching {
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(file)) {
-            file.delete()
-            tmp.renameTo(file)
-        }
-    }
-}

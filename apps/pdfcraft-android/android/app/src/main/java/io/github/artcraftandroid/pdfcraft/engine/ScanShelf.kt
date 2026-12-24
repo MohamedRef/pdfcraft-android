@@ -175,15 +175,14 @@ object ScanSync {
 }
 
 /** The scanner shelf's file in the app's own storage. */
-class ScanShelfStore(private val file: File) {
-    @Synchronized fun load(): ScanShelfData =
-        runCatching { ScanShelfData.fromJson(JSONObject(file.readText())) }.getOrDefault(ScanShelfData())
+class ScanShelfStore(file: File) {
+    private val store = SafeFile(file)
+
+    @Synchronized fun load(): ScanShelfData = store.read { ScanShelfData.fromJson(JSONObject(it)) } ?: ScanShelfData()
 
     @Synchronized fun update(f: (ScanShelfData) -> ScanShelfData): ScanShelfData {
         val next = f(load())
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(next.toJson().toString())
-        if (!tmp.renameTo(file)) { file.writeText(next.toJson().toString()); tmp.delete() }
+        store.write(next.toJson().toString())
         return next
     }
 }
