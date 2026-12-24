@@ -140,6 +140,27 @@ class LibraryTest {
         assertTrue(!index.has("content://a", "11:2"))
     }
 
+    // keys are searched as bytes, a piece at a time: the words are found wherever the pieces are cut
+    @Test
+    fun wordsAreFoundAnywhereInALongDocument() = withDir { dir ->
+        val index = LibraryIndex(File(dir, "index"))
+        val filler = "قلم abc ".repeat(20_000)
+        val bytes = 64 * 1024
+        for (word in listOf("كتاب", "zebra", "قق")) {
+            var start = 0
+            var size = 0
+            while (size < bytes - 60) size += filler[start++].toString().toByteArray().size
+            for (at in listOf(0, filler.length) + (start..start + 40)) {
+                val text = filler.substring(0, at) + word + filler.substring(at)
+                index.put(IndexedDoc("u", "n", "s", listOf(text)))
+                assertEquals("$word at $at", 1, index.search(word, listOf("u")).size)
+            }
+            index.put(IndexedDoc("u", "n", word, listOf(filler)))
+            // neither in the text nor found in the signature
+            assertEquals(0, index.search(word, listOf("u")).size)
+        }
+    }
+
     // #912: a renamed file keeps its collections, tags and category
     @Test
     fun aRenamedFileKeepsItsPlaceInTheLibrary() = withDir { dir ->

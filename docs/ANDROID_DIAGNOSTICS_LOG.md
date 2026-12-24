@@ -354,3 +354,8 @@ No image data or coordinates are logged.
 Both `fast_still_edges` and `shadows_speckles` appear in the testing options and the kept options. Both default to false. The `still_corner_model` event and its kept record include the selected `fast_still_edges` preference. The preference only acts when both still adjustment and the second finder are enabled. Read `extra_views` for the actual work.
 
 A full-size `remove_shadows` event includes `shadows_speckles` and `speckles_reduced`, the number of pixels changed by the optional colour pass. When both keeping and this option are enabled, each non-preview render with the shorter side at least 600 px also writes `shadows-…/page-01.json` with the image size, options and count. That folder contains metadata only. The pass never writes a second copy of the image.
+
+## Damaged private files and slow name searches
+
+- `app` area, `private_file_unreadable` (#1235): `file` (one of the app's own names, such as `flashcards.json`) could not be read; `copy_used` tells whether its copy was used instead. `false` means that neither could be read, and the file was set aside as `.damaged` at the next change.
+- `home` area, `name_search` (#1236): a Search tab search by file name that took 50 ms or more, off the UI thread, with the number of files, hits and letters.

@@ -28,8 +28,9 @@ sealed interface NotebookPage {
  * template: a small JSON map from the document's URI, in the app's private files. Small
  * synchronous reads and writes; callers stay off the main thread.
  */
-class Notebooks(private val file: File) {
+class Notebooks(file: File) {
     private val lock = Any()
+    private val store = SafeFile(file)
 
     fun get(uri: String): NotebookPage? = synchronized(lock) { NotebookPage.fromJson(read().optJSONObject(uri)) }
 
@@ -43,13 +44,9 @@ class Notebooks(private val file: File) {
 
     fun remove(uri: String) = synchronized(lock) { write(read().apply { remove(uri) }) }
 
-    private fun read(): JSONObject = runCatching { JSONObject(file.readText()) }.getOrElse { JSONObject() }
+    private fun read(): JSONObject = store.read(::JSONObject) ?: JSONObject()
 
-    private fun write(o: JSONObject) {
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(o.toString())
-        if (!tmp.renameTo(file)) { file.writeText(o.toString()); tmp.delete() }
-    }
+    private fun write(o: JSONObject) = store.write(o.toString())
 
     companion object { const val MAX = 500 }
 }

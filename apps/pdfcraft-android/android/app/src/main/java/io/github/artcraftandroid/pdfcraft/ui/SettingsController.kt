@@ -71,7 +71,7 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
     /** Whether All files access is granted, so originals lent read-only are saved to directly (#491). */
     var allFilesAccess by mutableStateOf(io.github.artcraftandroid.pdfcraft.engine.AllFilesAccess.granted())
         internal set
-    internal val bookmarkStore = UserBookmarks(File(app.filesDir, "bookmarks.json"))
+    internal val bookmarkStore = UserBookmarks(File(app.filesDir, "bookmarks.json"), java.util.concurrent.Executors.newSingleThreadExecutor())
 
     /** The Search tab's last searches, newest first (kept on the phone, as the reference keeps them). */
     var recentSearches by mutableStateOf(appPrefs.getString("recentSearches", null)?.split('\n')?.filter { it.isNotBlank() } ?: emptyList())

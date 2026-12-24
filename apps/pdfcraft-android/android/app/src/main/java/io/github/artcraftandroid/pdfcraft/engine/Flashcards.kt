@@ -123,8 +123,9 @@ fun Fsrs.review(card: Flashcard, rating: Rating, now: Long): Flashcard {
 const val DAY_MS = 86_400_000L
 
 /** All flashcards, in one JSON file in the app's private files. */
-class Flashcards(private val file: File) {
+class Flashcards(file: File) {
     private val lock = Any()
+    private val store = SafeFile(file)
 
     fun all(): List<Flashcard> = synchronized(lock) { read() }
 
@@ -144,19 +145,14 @@ class Flashcards(private val file: File) {
 
     fun delete(id: String) = synchronized(lock) { write(read().filter { it.id != id }) }
 
-    fun clear() = synchronized(lock) { file.delete() }
+    fun clear() = synchronized(lock) { store.delete() }
 
     private fun read(): List<Flashcard> {
-        val arr = runCatching { JSONArray(file.readText()) }.getOrElse { return emptyList() }
+        val arr = store.read(::JSONArray) ?: return emptyList()
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(Flashcard::fromJson) }
     }
 
-    private fun write(cards: List<Flashcard>) {
-        val text = JSONArray().apply { cards.forEach { put(it.toJson()) } }.toString()
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(file)) { file.writeText(text); tmp.delete() }
-    }
+    private fun write(cards: List<Flashcard>) = store.write(JSONArray().apply { cards.forEach { put(it.toJson()) } }.toString())
 
     companion object {
         /** Anki's "Notes in plain text" import: front TAB back, one card per line, HTML allowed. */
