@@ -5,12 +5,12 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -54,12 +54,13 @@ fun CommentDragOverlay(
     val slop = with(density) { 14.dp.toPx() }
     val a = doc.viewer.pageToScreen(page, c.rect[0], c.rect[1])
     val b = doc.viewer.pageToScreen(page, c.rect[2], c.rect[3])
-    val frame = Rect(a, b)
+    // as it is now, also for a drag that starts after a zoom: the gestures are set up once
+    val frame by rememberUpdatedState(Rect(a, b))
     // a note's icon is drawn at a fixed size around its point: give it a finger-sized area
     val area = if (c.subtype == "Text" || c.subtype == "Sound") Rect(frame.center, with(density) { 22.dp.toPx() }) else frame.inflate(slop)
     var shift by remember(c.page, c.index, c.rect) { mutableStateOf(Offset.Zero) }
     var resized by remember(c.page, c.index, c.rect) { mutableStateOf<Rect?>(null) }
-    val ppp = doc.viewer.pixelsPerPoint(page).coerceAtLeast(0.01f)
+    val ppp by rememberUpdatedState(doc.viewer.pixelsPerPoint(page).coerceAtLeast(0.01f))
     val moveLabel = stringResource(R.string.comments_move)
     val resizeLabel = stringResource(R.string.comments_resize)
     // TalkBack and Switch Access can't drag, so moving and resizing are also offered as actions,
@@ -95,7 +96,7 @@ fun CommentDragOverlay(
     // the body: drag to move
     Box(
         Modifier
-            .offset { IntOffset(area.left.roundToInt(), area.top.roundToInt()) }
+            .atScreen { IntOffset(area.left.roundToInt(), area.top.roundToInt()) }
             .size(with(density) { area.width.toDp() }, with(density) { area.height.toDp() })
             .pointerInput(c.page, c.index, c.rect) { detectTapGestures { } }
             .pointerInput(c.page, c.index, c.rect) {
@@ -120,7 +121,7 @@ fun CommentDragOverlay(
     corners.forEachIndexed { i, corner ->
         Box(
             Modifier
-                .offset { IntOffset((corner.x - handle / 2).roundToInt(), (corner.y - handle / 2).roundToInt()) }
+                .atScreen { IntOffset((corner.x - handle / 2).roundToInt(), (corner.y - handle / 2).roundToInt()) }
                 .size(24.dp)
                 .pointerInput(c.page, c.index, c.rect, i) {
                     var current = frame

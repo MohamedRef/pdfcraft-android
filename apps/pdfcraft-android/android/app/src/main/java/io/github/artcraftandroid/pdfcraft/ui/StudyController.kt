@@ -755,6 +755,12 @@ class StudyController internal constructor(private val vm: AppViewModel) {
         flushStudy()
     }
 
+    /** The reading time being written, one write after another. */
+    private var studyWrite: kotlinx.coroutines.Job? = null
+
+    /** Wait until the reading time counted so far is on the disk. */
+    internal suspend fun studySaved() { studyWrite?.join() }
+
     private fun flushStudy() {
         val doc = studyDoc ?: return
         val uri = doc.source?.toString() ?: return
@@ -771,7 +777,9 @@ class StudyController internal constructor(private val vm: AppViewModel) {
         val last = doc.viewer.currentPage
         val number = doc.diagNumber
         val data = libraryData
-        vm.viewModelScope.launch(Dispatchers.IO) {
+        val before = studyWrite
+        studyWrite = vm.viewModelScope.launch(Dispatchers.IO) {
+            before?.join()
             // one record per file, whichever route opened it (#560)
             val path = docPathOf(uri)
             Diag.event(

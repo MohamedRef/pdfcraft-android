@@ -1,5 +1,7 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import io.github.artcraftandroid.pdfcraft.ui.openUnlock
 import android.content.Context
 import androidx.annotation.StringRes
@@ -19,7 +21,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -338,14 +339,18 @@ fun CustomizeToolbar(vm: AppViewModel, onDone: () -> Unit) {
         grid.add(index.coerceIn(0, grid.size), t)
     }
 
+    // tools run from the right in a right-to-left app
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    fun after(at: Offset, other: Offset?) = ((other?.x ?: 0f) < at.x) != rtl
+
     fun drop(t: QuickTool, at: Offset) {
         when {
-            barRect.contains(at) -> toBar(t, bar.count { it != t && (rects[it]?.center?.x ?: 0f) < at.x })
+            barRect.contains(at) -> toBar(t, bar.count { it != t && after(at, rects[it]?.center) })
             gridRect.contains(at) -> {
-                // before the nearest tile, or after it when dropped on its right half
+                // before the nearest tile, or after it when dropped on its far half
                 val near = grid.filter { it != t }.minByOrNull { (rects[it]?.center ?: Offset.Infinite).minus(at).getDistanceSquared() }
                 val others = grid.filter { it != t }
-                val i = near?.let { n -> others.indexOf(n) + if (at.x > (rects[n]?.center?.x ?: 0f)) 1 else 0 } ?: others.size
+                val i = near?.let { n -> others.indexOf(n) + if (after(at, rects[n]?.center)) 1 else 0 } ?: others.size
                 toGrid(t, i)
             }
         }
@@ -428,7 +433,7 @@ fun CustomizeToolbar(vm: AppViewModel, onDone: () -> Unit) {
         if (t != null) {
             val half = with(LocalDensity.current) { 36.dp.toPx() }
             Box(
-                Modifier.offset { IntOffset((dragPos.x - origin.x - half).roundToInt(), (dragPos.y - origin.y - half).roundToInt()) }
+                Modifier.atScreen { IntOffset((dragPos.x - origin.x - half).roundToInt(), (dragPos.y - origin.y - half).roundToInt()) }
                     .shadow(6.dp, RoundedCornerShape(8.dp)).background(c.surface, RoundedCornerShape(8.dp)),
             ) { BarTool(t, 72.dp) }
         }

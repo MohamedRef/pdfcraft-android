@@ -43,6 +43,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -53,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -282,6 +284,8 @@ fun EditContentsSheet(vm: AppViewModel, doc: OpenDocument) {
             else -> {
                 val list = rememberLazyListState()
                 val step = with(LocalDensity.current) { OUTLINE_LEVEL_DP.dp.toPx() }
+                // a level deeper is further from the side the list starts on
+                val inward = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
                 var drag by remember(all) { mutableStateOf<OutlineDrag?>(null) }
                 // where the dragged row would land: the slot among the other rows, and its level
                 val target = drag?.let { d -> outlineDropTarget(all, d, list.layoutInfo.visibleItemsInfo.map { Triple(it.index, it.offset, it.size) }, step) }
@@ -300,7 +304,7 @@ fun EditContentsSheet(vm: AppViewModel, doc: OpenDocument) {
                             dropLineDepth = target?.takeIf { restIndex >= 0 && it.first == restIndex }?.second,
                             dropLineAfterDepth = target?.takeIf { restIndex >= 0 && it.first == restIndex + 1 && restIndex == places.size - 1 }?.second,
                             onDragStart = { drag = OutlineDrag(row.path, all.indexOf(row), 0f, 0f) },
-                            onDrag = { dx, dy -> drag = drag?.let { it.copy(dx = it.dx + dx, dy = it.dy + dy) } },
+                            onDrag = { dx, dy -> drag = drag?.let { it.copy(dx = it.dx + dx * inward, dy = it.dy + dy) } },
                             onDragEnd = {
                                 val t = target
                                 drag = null
@@ -379,7 +383,8 @@ private fun OutlineEditRow(
                     val x = (16 + depth.coerceAtMost(8) * OUTLINE_LEVEL_DP).dp.toPx()
                     val h = 2.dp.toPx()
                     val y = if (dropLineDepth != null) 0f else size.height - h
-                    drawRect(accent, topLeft = Offset(x, y), size = Size((size.width - x - 16.dp.toPx()).coerceAtLeast(0f), h))
+                    val end = 16.dp.toPx()
+                    drawRect(accent, topLeft = Offset(if (layoutDirection == LayoutDirection.Rtl) end else x, y), size = Size((size.width - x - end).coerceAtLeast(0f), h))
                 }
             }
             .clickable {

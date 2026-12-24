@@ -2,6 +2,7 @@ package io.github.artcraftandroid.pdfcraft.ui.viewer
 
 
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.collect
 
@@ -483,15 +484,17 @@ fun ColorGrid(selected: Color, onPick: (Color) -> Unit) {
 fun OpacitySlider(color: Color, value: Float, onChange: (Float) -> Unit) {
     val min = 0.25f
     val sheet = pdfColors.surface
+    // the gestures outlive a change of tool: they tell the one shown now
+    val change by rememberUpdatedState(onChange)
     val description = stringResource(R.string.toolbar_opacity_percent, (value * 100).toInt())
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 78.dp).height(35.dp)
             .pointerInput(Unit) {
-                fun at(x: Float) = onChange((min + (x / size.width).coerceIn(0f, 1f) * (1f - min)))
+                fun at(x: Float) = change((min + (x / size.width).coerceIn(0f, 1f) * (1f - min)))
                 detectTapGestures { at(it.x) }
             }
             .pointerInput(Unit) {
-                detectHorizontalDragGestures { change, _ -> onChange((min + (change.position.x / size.width).coerceIn(0f, 1f) * (1f - min))) }
+                detectHorizontalDragGestures { finger, _ -> change((min + (finger.position.x / size.width).coerceIn(0f, 1f) * (1f - min))) }
             }
             .semantics { contentDescription = description }
             // 5% steps from 25% to 100%: TalkBack's swipe up/down and Switch Access can change it.

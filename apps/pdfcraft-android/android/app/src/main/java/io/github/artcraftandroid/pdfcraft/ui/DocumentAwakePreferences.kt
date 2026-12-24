@@ -16,4 +16,11 @@ internal class DocumentAwakePreferences(context: Context) {
         if (enabled) edit.putBoolean(key(source), true) else edit.remove(key(source))
         edit.apply()
     }
+
+    /** The file at [from] was renamed and is at [to] now: the choice goes with it. */
+    fun move(from: String, to: String) {
+        if (from == to || !get(from)) return
+        set(from, false)
+        set(to, true)
+    }
 }

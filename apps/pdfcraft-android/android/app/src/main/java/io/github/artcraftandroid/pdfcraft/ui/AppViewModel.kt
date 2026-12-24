@@ -99,7 +99,7 @@ private const val IMAGE_SHOT_STATE = "image_shot"
  * what must outlive Android closing the app in the background (the scan in progress).
  */
 class AppViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
-    private val documentAwakePreferences = DocumentAwakePreferences(app)
+    internal val documentAwakePreferences = DocumentAwakePreferences(app)
 
     fun setDocumentAwake(doc: OpenDocument, enabled: Boolean) {
         doc.keepAwake = enabled
@@ -248,7 +248,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                     val uris = list.map { it.uri }
                     // access to documents that left Recent is given back (#108), before the copies
                     // are pruned, so a document whose grant goes keeps its copy
-                    runCatching { files.releaseUnusedAccess(uris + tabUris + study.library.load().items.map { it.uri }, open) }
+                    runCatching {
+                        val chosen = study.library.load().items.mapTo(HashSet()) { it.uri }
+                        list.filter { it.starred }.mapTo(chosen) { it.uri }
+                        files.releaseUnusedAccess(uris + tabUris + chosen, open, keepFirst = chosen)
+                    }
                     // copies of documents that left Recent go too (#42); opening in place keeps
                     // none but the copies of files lent for one visit still in Recent (#476), and
                     // clears those earlier versions kept (#453)
@@ -834,6 +838,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 noteTaking.closeLecturePlayback()
                 study.pauseStudy()
                 study.studyDoc = null
+                // the time read so far is written under the old name before the record moves to the new one
+                study.studySaved()
                 // the changes reach the file first: a rename never leaves them behind
                 if (!saveAndClose(eng, doc)) {
                     fail(text(R.string.rename_open_save_first))

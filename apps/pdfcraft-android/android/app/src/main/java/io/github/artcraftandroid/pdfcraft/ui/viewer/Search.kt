@@ -14,6 +14,7 @@ import io.github.artcraftandroid.pdfcraft.engine.SearchFold
 import io.github.artcraftandroid.pdfcraft.ui.DisplayText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,6 +88,8 @@ class SearchState(private val engine: Engine, private val doc: ULong, private va
                             engine.session.findInPages(doc, batch.map { it.toUInt() }, text, case, whole, asTyped)
                         }
                     }.getOrDefault(emptyList())
+                    // stopped meanwhile: the pages counted from here on are the new search's
+                    ensureActive()
                     for (pageHits in found.groupBy { it.range.page.toInt() }.values) {
                         // keep reading order: insert this page's hits where they belong
                         val at = insertionPoint(hits, pageHits.first().range.page.toInt())

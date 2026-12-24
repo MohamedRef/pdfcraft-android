@@ -38,6 +38,20 @@ class RecentFilesTest {
         assertEquals("u${RecentFiles.MAX + 4}", list.first().uri)
     }
 
+    @Test fun aStarredFileStaysHoweverManyAreOpenedAfterIt() {
+        val r = recents()
+        r.touch(entry("star")); r.touch(entry("plain"))
+        r.update("star") { it.copy(starred = true, lastPage = 2) }
+        repeat(RecentFiles.MAX + 5) { r.touch(entry("u$it", opened = it.toLong())) }
+        val list = r.list()
+        assertEquals(RecentFiles.MAX + 1, list.size)
+        assertEquals("star", list.last().uri)
+        assertEquals(2, list.last().lastPage)
+        // without its star it leaves as any old one does
+        r.setStarred(list.last(), emptySet(), false)
+        assertEquals(RecentFiles.MAX, r.list().size)
+    }
+
     @Test fun removeAndClear() {
         val r = recents()
         r.touch(entry("a")); r.touch(entry("b")); r.touch(entry("c"))

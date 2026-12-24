@@ -485,6 +485,13 @@ class ReadAloud(
             return if (v.size == 3) Triple(v[0], v[1], v[2]) else null
         }
 
+        /** The file at [from] was renamed and is at [to] now: reading goes on where it stopped. */
+        fun movePosition(c: Context, from: String, to: String) {
+            if (from == to) return
+            val at = prefs(c).getString("pos:$from", null) ?: return
+            prefs(c).edit().remove("pos:$from").putString("pos:$to", at).apply()
+        }
+
         fun forgetPosition(c: Context, key: String) = prefs(c).edit().remove("pos:$key").apply()
     }
 }

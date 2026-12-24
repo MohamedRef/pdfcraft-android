@@ -30,8 +30,8 @@ data class RecentFile(
 )
 
 /**
- * The recent documents, newest first, kept in a JSON file in the app's private files (at most
- * [MAX] of them). Reads and writes are small and synchronous; callers stay off the main thread.
+ * The recent documents, newest first, kept in a JSON file in the app's private files: the
+ * newest [MAX], and every starred one however long ago it was opened (its star is kept only here). Reads and writes are small and synchronous; callers stay off the main thread.
  */
 class RecentFiles(file: File) {
     private val lock = Any()
@@ -96,7 +96,7 @@ class RecentFiles(file: File) {
 
     private fun write(list: List<RecentFile>) {
         val a = JSONArray()
-        for (r in list.take(MAX)) {
+        for (r in list.filterIndexed { i, r -> i < MAX || r.starred }) {
             a.put(
                 JSONObject().put("uri", r.uri).put("name", r.name).put("opened", r.opened).put("pages", r.pages)
                     .put("size", r.size).put("lastPage", r.lastPage).put("starred", r.starred).put("reading", r.reading).put("flowReading", r.flowReading)

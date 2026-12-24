@@ -64,7 +64,7 @@ data class LibraryData(
         if (from == to && oldName == name) return this
         return copy(items = items.map { i ->
             if (i.uri != from) i
-            else i.copy(uri = to, name = name, path = i.path?.let { p -> if (p.endsWith("/$oldName")) p.dropLast(oldName.length) + name else p })
+            else i.copy(uri = to, name = name, path = i.path?.let { renamedPath(it, oldName, name) })
         })
     }
     fun category(id: String?) = id?.let { i -> categories.firstOrNull { it.id == i } }
@@ -445,3 +445,7 @@ class LibraryIndex(private val dir: File, private val maxChars: Int = 4_000_000)
         private fun sha(s: String): String = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
     }
 }
+
+/** Where a file at [path], named [oldName], is once it is called [name]; a path that ends otherwise stays. */
+internal fun renamedPath(path: String, oldName: String, name: String): String =
+    if (path.endsWith("/$oldName")) path.dropLast(oldName.length) + name else path

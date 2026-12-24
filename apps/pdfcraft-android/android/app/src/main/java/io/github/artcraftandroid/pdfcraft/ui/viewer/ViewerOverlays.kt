@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.clickable
@@ -129,21 +130,25 @@ class ReplyPrompt(val doc: OpenDocument, val comment: CommentInfo)
  * and can be dragged to move through the document; a tap opens Go to page.
  */
 @Composable
-fun BoxScope.Scrubber(doc: OpenDocument, visible: Boolean, top: Dp, bottom: Dp, onDrag: () -> Unit, onTap: () -> Unit) {
+fun BoxScope.Scrubber(doc: OpenDocument, visible: Boolean, top: Dp, bottom: Dp, onDrag: () -> Unit, onTap: () -> Unit) =
+    Scrubber(doc.viewer, doc.pageCount, pageLabelOf(doc, doc.viewer.currentPage), visible, top, bottom, onDrag, onTap)
+
+@Composable
+internal fun BoxScope.Scrubber(v: ViewerState, pageCount: Int, shown: String?, visible: Boolean, top: Dp, bottom: Dp, onDrag: () -> Unit, onTap: () -> Unit) {
     val c = pdfColors
-    val v = doc.viewer
     val density = LocalDensity.current
     var dragging by remember { mutableStateOf(false) }
     AnimatedVisibility(visible || dragging, modifier = Modifier.align(Alignment.TopEnd), enter = fadeIn(tween(150)), exit = fadeOut(tween(300))) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(top = top + 8.dp, bottom = bottom + 8.dp)) {
             val track = with(density) { maxHeight.toPx() }
             val pillH = with(density) { ScrubberPillHeight.toPx() }
-            val maxScroll = (v.layout.height * v.zoom - v.viewH).coerceAtLeast(1f)
-            val fraction = (v.scrollY / maxScroll).coerceIn(0f, 1f)
+            // read again for each move of a drag: the zoom and the bars change while the pill shows
+            fun maxScroll() = (v.layout.height * v.zoom - v.viewH).coerceAtLeast(1f)
+            val room by rememberUpdatedState((track - pillH).coerceAtLeast(1f))
+            val fraction = (v.scrollY / maxScroll()).coerceIn(0f, 1f)
             val y = fraction * (track - pillH)
-            val shown = pageLabelOf(doc, v.currentPage)
             val label = shown ?: "${v.currentPage + 1}"
-            val pageOf = if (shown != null) stringResource(R.string.viewer_page_label_of, shown, v.currentPage + 1, doc.pageCount) else stringResource(R.string.viewer_page_of, v.currentPage + 1, doc.pageCount)
+            val pageOf = if (shown != null) stringResource(R.string.viewer_page_label_of, shown, v.currentPage + 1, pageCount) else stringResource(R.string.viewer_page_of, v.currentPage + 1, pageCount)
             // the pill is drawn 32 dp tall, and takes taps and drags on a 48 dp box around it (#124, #526):
             // the box starts 8 dp above the pill, in the 8 dp the track keeps clear at each end
             val reach = with(density) { ((ScrubberTouchHeight - ScrubberPillHeight) / 2).toPx() }
@@ -153,18 +158,19 @@ fun BoxScope.Scrubber(doc: OpenDocument, visible: Boolean, top: Dp, bottom: Dp, 
                     .offset { IntOffset(0, (y - reach).roundToInt()) }
                     .height(ScrubberTouchHeight)
                     .widthIn(min = 48.dp)
-                    .pointerInput(doc) {
+                    .pointerInput(v) {
                         detectTapGestures(onTap = { onTap() })
                     }
-                    .pointerInput(doc) {
+                    .pointerInput(v) {
                         detectDragGestures(
                             onDragStart = { dragging = true },
                             onDragEnd = { dragging = false },
                             onDragCancel = { dragging = false },
                         ) { change, drag ->
                             change.consume()
-                            val newFraction = ((v.scrollY / maxScroll) + drag.y / (track - pillH).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            v.setScroll(v.scrollX, newFraction * maxScroll)
+                            val end = maxScroll()
+                            val newFraction = ((v.scrollY / end) + drag.y / room).coerceIn(0f, 1f)
+                            v.setScroll(v.scrollX, newFraction * end)
                             onDrag()
                         }
                     }
@@ -400,7 +406,7 @@ fun BoxScope.SelectionMenu(vm: AppViewModel, doc: OpenDocument, sel: Selection) 
     }
     Column(
         Modifier
-            .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
+            .atScreen { IntOffset(x.roundToInt(), y.roundToInt()) }
             .onSizeChanged { menuSize = it }
             // wide enough for six labelled icons (More is the sixth)
             .width(272.dp)
@@ -495,7 +501,7 @@ fun BoxScope.MarkupFollowUpBar(vm: AppViewModel, f: MarkupFollowUp, above: Boole
     val y = followUpBarTop(minOf(a.y, b.y), maxOf(a.y, b.y), size.height.toFloat(), margin, doc.viewer.padTop, maxBottom, above)
     val x = ((a.x + b.x) / 2f - size.width / 2f).coerceIn(with(density) { 8.dp.toPx() }, (doc.viewer.viewW - size.width - with(density) { 8.dp.toPx() }).coerceAtLeast(0f))
     Row(
-        Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.onSizeChanged { size = it }
+        Modifier.atScreen { IntOffset(x.roundToInt(), y.roundToInt()) }.onSizeChanged { size = it }
             .shadow(6.dp, RoundedCornerShape(24.dp)).background(c.menu, RoundedCornerShape(24.dp)).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -637,7 +643,7 @@ fun BoxScope.TextEntry(vm: AppViewModel, prompt: TextPrompt, onDone: (TextPrompt
             onDone(prompt, currentText.value)
         }
     })
-    Box(Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }.imePadding()) {
+    Box(Modifier.atScreen { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }.imePadding()) {
         androidx.compose.foundation.text.BasicTextField(
             value = text,
             onValueChange = { text = it },
@@ -678,7 +684,7 @@ fun BoxScope.SelectionHandles(doc: OpenDocument, sel: Selection) {
         val anchor = doc.viewer.pageToScreen(page, if (start) r[0] else r[2], r[3])
         Box(
             Modifier
-                .offset { IntOffset((anchor.x - size / 2f).roundToInt(), anchor.y.roundToInt()) }
+                .atScreen { IntOffset((anchor.x - size / 2f).roundToInt(), anchor.y.roundToInt()) }
                 .size(20.dp)
                 .pointerInput(doc, page, start) {
                     var target = Offset.Zero
@@ -724,9 +730,12 @@ fun BoxScope.SelectionHandles(doc: OpenDocument, sel: Selection) {
 
 /** Single page mode's scrubber: a pill with the page number along the bottom; drag to go through the pages. */
 @Composable
-fun BoxScope.HorizontalScrubber(doc: OpenDocument, visible: Boolean, bottom: Dp, onDrag: () -> Unit, onTap: () -> Unit) {
+fun BoxScope.HorizontalScrubber(doc: OpenDocument, visible: Boolean, bottom: Dp, onDrag: () -> Unit, onTap: () -> Unit) =
+    HorizontalScrubber(doc.viewer, doc.pageCount, pageLabelOf(doc, doc.viewer.currentPage), visible, bottom, onDrag, onTap)
+
+@Composable
+internal fun BoxScope.HorizontalScrubber(v: ViewerState, pageCount: Int, shown: String?, visible: Boolean, bottom: Dp, onDrag: () -> Unit, onTap: () -> Unit) {
     val c = pdfColors
-    val v = doc.viewer
     val density = LocalDensity.current
     var dragging by remember { mutableStateOf(false) }
     var dragX by remember { mutableFloatStateOf(0f) }
@@ -734,29 +743,30 @@ fun BoxScope.HorizontalScrubber(doc: OpenDocument, visible: Boolean, bottom: Dp,
         BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = bottom + 12.dp).height(32.dp)) {
             val track = with(density) { maxWidth.toPx() }
             val pillW = with(density) { 48.dp.toPx() }
-            val n = (doc.pageCount - 1).coerceAtLeast(1)
+            val lastPage by rememberUpdatedState((pageCount - 1).coerceAtLeast(1))
             // the first page is at the end reading starts from (#1219)
             fun pageAlong(share: Float) = if (v.rightToLeft) 1f - share else share
-            val x = if (dragging) dragX else pageAlong(v.currentPage.toFloat() / n) * (track - pillW)
-            val shown = pageLabelOf(doc, v.currentPage)
-            val pageOf = if (shown != null) stringResource(R.string.viewer_page_label_of, shown, v.currentPage + 1, doc.pageCount) else stringResource(R.string.viewer_page_of, v.currentPage + 1, doc.pageCount)
+            // the pill's place and its room as they are now, for a drag that starts later
+            val room by rememberUpdatedState((track - pillW).coerceAtLeast(1f))
+            val x by rememberUpdatedState(if (dragging) dragX else pageAlong(v.currentPage.toFloat() / lastPage) * (track - pillW))
+            val pageOf = if (shown != null) stringResource(R.string.viewer_page_label_of, shown, v.currentPage + 1, pageCount) else stringResource(R.string.viewer_page_of, v.currentPage + 1, pageCount)
             Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(2.dp).background(c.divider))
             Box(
                 Modifier
-                    .offset { IntOffset(x.roundToInt(), 0) }
+                    .atScreen { IntOffset(x.roundToInt(), 0) }
                     .size(48.dp, 30.dp)
                     .shadow(2.dp, RoundedCornerShape(15.dp))
                     .background(c.surface, RoundedCornerShape(15.dp))
-                    .pointerInput(doc) { detectTapGestures(onTap = { onTap() }) }
-                    .pointerInput(doc) {
+                    .pointerInput(v) { detectTapGestures(onTap = { onTap() }) }
+                    .pointerInput(v) {
                         detectDragGestures(
                             onDragStart = { dragging = true; dragX = x },
                             onDragEnd = { dragging = false },
                             onDragCancel = { dragging = false },
                         ) { change, d ->
                             change.consume()
-                            dragX = (dragX + d.x).coerceIn(0f, track - pillW)
-                            val page = (pageAlong(dragX / (track - pillW).coerceAtLeast(1f)) * n).roundToInt()
+                            dragX = (dragX + d.x).coerceIn(0f, room)
+                            val page = (pageAlong(dragX / room) * lastPage).roundToInt()
                             if (page != v.currentPage) v.goToPage(page)
                             onDrag()
                         }

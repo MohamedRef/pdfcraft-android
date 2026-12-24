@@ -400,7 +400,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                 val w = 84.dp
                 val h = 100.dp
                 Box(
-                    Modifier.offset {
+                    Modifier.atScreen {
                         IntOffset((finger.x - w.toPx() / 2).toInt(), (finger.y - h.toPx() - 28.dp.toPx()).toInt())
                     }.size(w + 16.dp, h + 16.dp),
                 ) {

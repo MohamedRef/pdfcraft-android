@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -193,17 +194,21 @@ internal fun HsvColorPicker(current: Int, onColor: (Int) -> Unit) {
             sat = (o.x / w).coerceIn(0f, 1f)
             value = 1f - (o.y / h).coerceIn(0f, 1f)
         }
+        // each colour taken starts new hue, saturation and value states, and the square's gestures
+        // outlive them: they go through these to the ones shown now
+        val move by rememberUpdatedState(::at)
+        val take by rememberUpdatedState { onColor(hsvToArgb(hue, sat, value)) }
         Canvas(
             Modifier.fillMaxWidth().height(150.dp)
                 .semantics { contentDescription = squareLabel }
                 .pointerInput(Unit) {
-                    detectTapGestures { o -> at(o, size.width.toFloat(), size.height.toFloat()); onColor(hsvToArgb(hue, sat, value)) }
+                    detectTapGestures { o -> move(o, size.width.toFloat(), size.height.toFloat()); take() }
                 }
                 .pointerInput(Unit) {
                     detectDragGestures(
-                        onDragStart = { o -> at(o, size.width.toFloat(), size.height.toFloat()) },
-                        onDragEnd = { onColor(hsvToArgb(hue, sat, value)) },
-                    ) { change, _ -> change.consume(); at(change.position, size.width.toFloat(), size.height.toFloat()) }
+                        onDragStart = { o -> move(o, size.width.toFloat(), size.height.toFloat()) },
+                        onDragEnd = { take() },
+                    ) { change, _ -> change.consume(); move(change.position, size.width.toFloat(), size.height.toFloat()) }
                 },
         ) {
             drawRect(Brush.horizontalGradient(listOf(Color.White, Color(hsvToArgb(hue, 1f, 1f)))))

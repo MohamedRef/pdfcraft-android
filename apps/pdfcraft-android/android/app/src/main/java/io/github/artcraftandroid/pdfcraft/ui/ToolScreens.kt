@@ -699,7 +699,7 @@ fun CropScreen(vm: AppViewModel, doc: OpenDocument) {
             val hPx = with(density) { boxH.dp.toPx() }
             val mPx = with(density) { margin.dp.toPx() }
             Box(
-                Modifier.size((boxW + 2 * margin).dp, (boxH + 2 * margin).dp).pointerInput(page) {
+                Modifier.size((boxW + 2 * margin).dp, (boxH + 2 * margin).dp).pointerInput(page, wPx, hPx) {
                     var mode = -1
                     detectDragGestures(
                         onDragStart = { o ->

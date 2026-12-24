@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.AssetFileDescriptor
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -717,12 +718,12 @@ class DocumentFiles(private val context: Context) {
 
     /**
      * Give back the lasting access taken by [keepAccess] for documents that left Recent, and keep
-     * the rest within [MAX_DOCUMENT_GRANTS], so document grants never push the user's folder
+     * the rest within [maxDocumentGrants], so document grants never push the user's folder
      * grants out of Android's per-app limit (#108). Folder (tree) grants are never released here,
      * nor one taken in the last few minutes: its document may still be opening, not yet in
-     * Recent (#705).
+     * Recent (#705). Those of [keepFirst], starred files and the Library, are the last to go.
      */
-    fun releaseUnusedAccess(recent: Collection<String>, open: String?) {
+    fun releaseUnusedAccess(recent: Collection<String>, open: String?, keepFirst: Set<String> = emptySet()) {
         // the real paths of documents that left Recent are forgotten with their grants (#491)
         runCatching {
             val keep = (recent + listOfNotNull(open)).map(::sha).toSet()
@@ -735,7 +736,8 @@ class DocumentFiles(private val context: Context) {
             grants.map { UriGrant(it.uri.toString(), runCatching { DocumentsContract.isTreeUri(it.uri) }.getOrDefault(false), it.persistedTime) },
             recent = recent.toSet(),
             open = open,
-            cap = MAX_DOCUMENT_GRANTS,
+            cap = maxDocumentGrants(Build.VERSION.SDK_INT),
+            keepFirst = keepFirst,
         )
         if (release.isEmpty()) return
         for (g in grants) {
@@ -912,10 +914,11 @@ class DocumentFiles(private val context: Context) {
 
     companion object {
         /**
-         * At most this many document grants are kept. Recent holds up to [RecentFiles.MAX]; the
-         * oldest Android releases allow 128 grants per app, so this leaves room for folders.
+         * At most this many document grants are kept, which leaves room for folders: Android 10 and
+         * earlier allow an app 128 grants, Android 11 and later 512. Recent, the starred files and
+         * the Library share them.
          */
-        const val MAX_DOCUMENT_GRANTS = 96
+        fun maxDocumentGrants(sdk: Int): Int = if (sdk >= Build.VERSION_CODES.R) 448 else 96
 
         /** A file name without path separators or control characters, ending in `.pdf`. */
         fun safeName(name: String): String {

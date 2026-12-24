@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -560,7 +559,7 @@ private fun MaskSemantics(doc: OpenDocument) {
             val b = doc.viewer.pageToScreen(m.page, m.rect[2], m.rect[3])
             if (b.x - a.x < 1f || b.y - a.y < 1f) continue
             Box(
-                Modifier.offset { IntOffset(a.x.toInt(), a.y.toInt()) }
+                Modifier.atScreen { IntOffset(a.x.toInt(), a.y.toInt()) }
                     .size(with(density) { (b.x - a.x).toDp() }, with(density) { (b.y - a.y).toDp() })
                     .semantics {
                         contentDescription = if (covered) hidden else shown

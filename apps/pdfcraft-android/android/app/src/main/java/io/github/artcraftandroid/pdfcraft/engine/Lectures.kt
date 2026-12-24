@@ -60,6 +60,18 @@ class Lectures(val dir: File) {
         write(all)
     }
 
+    /** The document at [from] was renamed and is at [to] now: its recordings go with it. */
+    fun move(from: String, to: String) = synchronized(lock) {
+        val all = read()
+        val moved = all.optJSONArray(from)
+        if (from == to || moved == null) return@synchronized
+        val both = all.optJSONArray(to) ?: JSONArray()
+        for (i in 0 until moved.length()) both.put(moved.get(i))
+        all.remove(from)
+        all.put(to, both)
+        write(all)
+    }
+
     fun delete(uri: String, id: String) = synchronized(lock) {
         val all = read()
         val a = all.optJSONArray(uri) ?: return@synchronized
