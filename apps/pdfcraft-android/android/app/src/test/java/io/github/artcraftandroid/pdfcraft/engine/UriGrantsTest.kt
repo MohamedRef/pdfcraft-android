@@ -53,4 +53,26 @@ class UriGrantsTest {
         val recent = (1..3).map { doc(it).uri }.toSet()
         assertEquals(setOf(doc(1).uri), documentGrantsToRelease(grants, recent, open = null, cap = 4, now = now))
     }
+
+    @Test
+    fun starredAndLibraryFilesAreTheLastToLoseAccess() {
+        val grants = (1..10).map { doc(it) }
+        val chosen = setOf(doc(1).uri, doc(3).uri)
+        val release = documentGrantsToRelease(grants, recent = grants.map { it.uri }.toSet(), open = null, cap = 5, keepFirst = chosen)
+        assertEquals(listOf(2, 4, 5, 6, 7).map { doc(it).uri }.toSet(), release)
+    }
+
+    @Test
+    fun aFileStillOpeningGoesBeforeTheChosenOnes() {
+        val now = 1_000_000_000L
+        val grants = listOf(doc(1), doc(2), doc(3, at = now - 1_000))
+        val release = documentGrantsToRelease(grants, recent = setOf(doc(1).uri, doc(2).uri), open = null, cap = 2, now = now, keepFirst = setOf(doc(1).uri, doc(2).uri))
+        assertEquals(setOf(doc(1).uri), release)
+    }
+
+    @Test
+    fun newerAndroidKeepsAccessToMoreFiles() {
+        assertEquals(96, DocumentFiles.maxDocumentGrants(29))
+        assertEquals(448, DocumentFiles.maxDocumentGrants(30))
+    }
 }

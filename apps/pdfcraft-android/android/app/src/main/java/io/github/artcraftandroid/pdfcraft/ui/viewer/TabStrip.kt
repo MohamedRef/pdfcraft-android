@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,11 +50,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.pdfcraft.R
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -252,6 +253,8 @@ fun SplitLayout(vm: AppViewModel, doc: OpenDocument, main: @Composable () -> Uni
     val drag = rememberDraggableState { delta ->
         if (total > 0f) tabs.splitFraction = TabPolicy.clampSplit(tabs.splitFraction + delta / total)
     }
+    // the first pane is on the right in a right-to-left app: a drag to the left makes it wider
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val c = pdfColors
     val dropOffPage = stringResource(R.string.tabs_drop_off_page)
     fun dropAt(window: Offset) {
@@ -274,7 +277,7 @@ fun SplitLayout(vm: AppViewModel, doc: OpenDocument, main: @Composable () -> Uni
         val dm = if (side) Modifier.width(12.dp).fillMaxHeight() else Modifier.height(12.dp).fillMaxWidth()
         Box(
             dm.background(c.surface)
-                .draggable(drag, if (side) Orientation.Horizontal else Orientation.Vertical,
+                .draggable(drag, if (side) Orientation.Horizontal else Orientation.Vertical, reverseDirection = side && rtl,
                     onDragStopped = { Diag.event(DiagArea.Viewer, "split_resize", "doc" to doc.diagNumber, "percent" to (tabs.splitFraction * 100).toInt()) }),
             contentAlignment = Alignment.Center,
         ) {
@@ -298,7 +301,7 @@ fun SplitLayout(vm: AppViewModel, doc: OpenDocument, main: @Composable () -> Uni
         // the dragged area follows the finger over both panes
         ghost?.let { g ->
             val local = g - rootOrigin
-            SnipChip(Modifier.offset { IntOffset(local.x.roundToInt() - 24, local.y.roundToInt() - 24) })
+            SnipChip(Modifier.atScreen { IntOffset(local.x.roundToInt() - 24, local.y.roundToInt() - 24) })
         }
     }
     LaunchedEffect(other, side) {
@@ -418,7 +421,7 @@ private fun SplitPane(vm: AppViewModel, doc: OpenDocument, side: Boolean, onGhos
                 var chipOrigin by remember { mutableStateOf(Offset.Zero) }
                 var ghost by remember { mutableStateOf(Offset.Zero) }
                 SnipChip(
-                    Modifier.offset { IntOffset(((tl.x + br.x) / 2f).roundToInt() - 60, ((tl.y + br.y) / 2f).roundToInt() - 18) }
+                    Modifier.atScreen { IntOffset(((tl.x + br.x) / 2f).roundToInt() - 60, ((tl.y + br.y) / 2f).roundToInt() - 18) }
                         .onGloballyPositioned { chipOrigin = it.positionInWindow() }
                         .pointerInput(snip) {
                             detectDragGestures(

@@ -143,6 +143,12 @@ class Flashcards(file: File) {
         write(read().filter { it.id !in ids } + cards)
     }
 
+    /** The file at [from] was renamed to [name] and is at [to] now: its cards go with it. */
+    fun moveDeck(from: String, to: String, name: String) = synchronized(lock) {
+        val cards = read()
+        if (cards.any { it.deck == from }) write(cards.map { if (it.deck == from) it.copy(deck = to, deckName = name) else it })
+    }
+
     fun delete(id: String) = synchronized(lock) { write(read().filter { it.id != id }) }
 
     fun clear() = synchronized(lock) { store.delete() }

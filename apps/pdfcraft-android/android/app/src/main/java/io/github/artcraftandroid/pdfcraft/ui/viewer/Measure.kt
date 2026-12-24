@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -149,7 +148,7 @@ fun MeasureLayer(vm: AppViewModel, doc: OpenDocument) {
             val o = doc.viewer.pageToScreen(page, last.x, last.y)
             Text(
                 reading, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.offset { IntOffset((o.x + 12f).roundToInt(), (o.y - 40f).roundToInt()) }
+                modifier = Modifier.atScreen { IntOffset((o.x + 12f).roundToInt(), (o.y - 40f).roundToInt()) }
                     .background(Color(0xE6202020), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )

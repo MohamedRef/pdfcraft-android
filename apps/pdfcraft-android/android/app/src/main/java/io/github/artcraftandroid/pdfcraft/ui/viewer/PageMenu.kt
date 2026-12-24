@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -74,7 +73,7 @@ fun PageMenuView(vm: AppViewModel, menu: PageMenu) {
         val y = if (below + size.height < doc.viewer.viewH - doc.viewer.padBottom) below else (menu.screen.y - size.height - with(density) { 24.dp.toPx() }).coerceAtLeast(doc.viewer.padTop)
         Column(
             Modifier
-                .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
+                .atScreen { IntOffset(x.roundToInt(), y.roundToInt()) }
                 .onSizeChanged { size = it }
                 .width(209.dp)
                 .shadow(6.dp, RoundedCornerShape(4.dp))

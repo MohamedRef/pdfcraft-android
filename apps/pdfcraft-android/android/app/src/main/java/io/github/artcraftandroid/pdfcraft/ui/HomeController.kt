@@ -366,8 +366,9 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     /**
      * Rename the file at [uri], now named [oldName], to [newName] (".pdf" added when missing), and
      * return where it is now (#912). Home's file sheet and the viewer both rename through this:
-     * the Recent entry keeps its page, spot, zoom, layout and star, and the bookmarks and the
-     * library item (collections, tags, category) go with the file. A document open in the viewer
+     * the Recent entry keeps its page, spot, zoom, layout and star, and the bookmarks, the
+     * library item (collections, tags, category), the flashcards, the reading time, the lecture
+     * recordings and the rest kept for the file go with it. A document open in the viewer
      * is closed before and opened again after ([AppViewModel.renameOpen]). Throws with the
      * person's words when the file can't be renamed.
      */
@@ -423,10 +424,22 @@ class HomeController internal constructor(private val vm: AppViewModel) {
                 vm.settings.bookmarkStore.move(key, now)
             }
             vm.study.library.moveItem(key, now, oldName, name)
+            // the file has its new name by now: one of these that can't be written is logged, and the
+            // rename is still done
+            val follow = listOf<Pair<String, () -> Unit>>(
+                "cards" to { vm.study.flashcards.moveDeck(key, now, name) },
+                "study_time" to { vm.study.studyStats.move(key, now, oldName, name) },
+                "notebook" to { vm.notebooks.move(key, now) },
+                "lectures" to { vm.noteTaking.lectures.move(key, now) },
+                "keep_awake" to { vm.documentAwakePreferences.move(key, now) },
+                "read_aloud" to { io.github.artcraftandroid.pdfcraft.ui.viewer.ReadAloud.movePosition(app, key, now) },
+            )
+            for ((what, move) in follow) runCatching(move).onFailure { Diag.failure(DiagArea.App, "file_renamed_$what", it) }
             target
         }
         Diag.event(DiagArea.App, "file_renamed", "scheme" to uri.scheme, "provider" to vm.files.providerKind(uri), "address_changed" to (moved != uri))
         vm.study.refreshLibrary()
+        vm.study.refreshDue()
         return moved
     }
 

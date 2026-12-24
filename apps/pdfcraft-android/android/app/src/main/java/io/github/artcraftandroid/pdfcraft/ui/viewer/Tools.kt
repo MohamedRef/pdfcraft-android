@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1511,7 +1510,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 DisposableEffect(Unit) { onDispose { lassoMenuBounds = null } }
                 Row(
                     Modifier
-                        .offset { androidx.compose.ui.unit.IntOffset(anchor.x.toInt().coerceAtLeast(0), (anchor.y + with(density) { 8.dp.toPx() }).toInt()) }
+                        .atScreen { androidx.compose.ui.unit.IntOffset(anchor.x.toInt().coerceAtLeast(0), (anchor.y + with(density) { 8.dp.toPx() }).toInt()) }
                         .onGloballyPositioned { lassoMenuBounds = it.boundsInParent() }
                         .background(pdfColors.menu, RoundedCornerShape(8.dp))
                         .padding(horizontal = 4.dp),
@@ -1556,7 +1555,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             DisposableEffect(Unit) { onDispose { lassoMenuBounds = null } }
             Row(
                 Modifier
-                    .offset { androidx.compose.ui.unit.IntOffset(anchor.x.toInt().coerceAtLeast(0), anchor.y.toInt().coerceAtLeast(0)) }
+                    .atScreen { androidx.compose.ui.unit.IntOffset(anchor.x.toInt().coerceAtLeast(0), anchor.y.toInt().coerceAtLeast(0)) }
                     .onGloballyPositioned { lassoMenuBounds = it.boundsInParent() }
                     .background(pdfColors.menu, RoundedCornerShape(8.dp))
                     .padding(horizontal = 4.dp),

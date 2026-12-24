@@ -11,7 +11,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -92,7 +92,8 @@ private fun MessageBar(s: MessageBoard.Shown, onClose: () -> Unit, onPress: () -
             Modifier.widthIn(max = MessageMaxWidth)
                 .testTag(MESSAGE_BAR_TAG)
                 .onSizeChanged { width[0] = it.width.coerceAtLeast(1) }
-                .offset { IntOffset(dx.value.roundToInt(), 0) }
+                // the finger's side, also when the app reads right to left
+                .absoluteOffset { IntOffset(dx.value.roundToInt(), 0) }
                 .graphicsLayer { alpha = 1f - (abs(dx.value) / width[0]).coerceIn(0f, 1f) }
                 .draggable(
                     orientation = Orientation.Horizontal,

@@ -42,6 +42,16 @@ class Notebooks(file: File) {
         write(all)
     }
 
+    /** The notebook at [from] was renamed and is at [to] now: it stays a notebook with its paper. */
+    fun move(from: String, to: String) = synchronized(lock) {
+        val all = read()
+        val page = all.optJSONObject(from)
+        if (from == to || page == null) return@synchronized
+        all.remove(from)
+        all.put(to, page)
+        write(all)
+    }
+
     fun remove(uri: String) = synchronized(lock) { write(read().apply { remove(uri) }) }
 
     private fun read(): JSONObject = store.read(::JSONObject) ?: JSONObject()

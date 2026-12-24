@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -38,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -528,7 +528,8 @@ private fun BoxScope.SelectedParagraph(vm: AppViewModel, doc: OpenDocument, para
     var growLeft by remember(para) { mutableStateOf(false) }
     val a = Offset(a0.x + move.x + if (growLeft) grow else 0f, a0.y + move.y)
     val b = Offset(b0.x + move.x + if (growLeft) 0f else grow, b0.y + move.y)
-    val ppp = doc.viewer.pixelsPerPoint(para.page).coerceAtLeast(0.01f)
+    // as it is now, also for a drag that starts after a zoom: the gestures are set up once
+    val ppp by rememberUpdatedState(doc.viewer.pixelsPerPoint(para.page).coerceAtLeast(0.01f))
     Canvas(Modifier.fillMaxSize()) {
         drawRect(SelectionBlue, topLeft = a, size = Size(b.x - a.x, b.y - a.y), style = Stroke(2.dp.toPx()))
         for (h in listOf(a, Offset(b.x, a.y), b, Offset(a.x, b.y))) {
@@ -539,7 +540,7 @@ private fun BoxScope.SelectedParagraph(vm: AppViewModel, doc: OpenDocument, para
     // the body: tap to type in it, drag to move it
     with(density) {
         Box(
-            Modifier.offset { IntOffset(a.x.roundToInt(), a.y.roundToInt()) }.size((b.x - a.x).toDp(), (b.y - a.y).toDp())
+            Modifier.atScreen { IntOffset(a.x.roundToInt(), a.y.roundToInt()) }.size((b.x - a.x).toDp(), (b.y - a.y).toDp())
                 .pointerInput(para) { detectTapGestures { vm.editor.startInlineEdit(para, selectAll = false) } }
                 .pointerInput(para) {
                     detectDragGestures(
@@ -558,7 +559,7 @@ private fun BoxScope.SelectedParagraph(vm: AppViewModel, doc: OpenDocument, para
         // the four corners change the width (the left ones from the left)
         for ((corner, left) in listOf(a to true, Offset(b.x, a.y) to false, b to false, Offset(a.x, b.y) to true)) {
             Box(
-                Modifier.offset { IntOffset((corner.x - 22.dp.toPx()).roundToInt(), (corner.y - 22.dp.toPx()).roundToInt()) }.size(44.dp)
+                Modifier.atScreen { IntOffset((corner.x - 22.dp.toPx()).roundToInt(), (corner.y - 22.dp.toPx()).roundToInt()) }.size(44.dp)
                     .pointerInput(para, left) {
                         detectDragGestures(
                             onDragStart = { growLeft = left },
@@ -598,7 +599,7 @@ private fun BoxScope.FloatingMenu(a: Offset, b: Offset, top: Float, content: @Co
     val above = a.y - gap - menu.height
     val y = if (above > top) above else b.y + gap
     Row(
-        Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.onSizeChanged { menu = it }
+        Modifier.atScreen { IntOffset(x.roundToInt(), y.roundToInt()) }.onSizeChanged { menu = it }
             .shadow(6.dp, RoundedCornerShape(4.dp)).background(Color(0xFF303030), RoundedCornerShape(4.dp)).height(48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) { content() }
@@ -671,7 +672,7 @@ private fun BoxScope.InlineEditor(vm: AppViewModel, doc: OpenDocument, para: Par
     }
     with(density) {
         Box(
-            Modifier.offset { IntOffset(a.x.roundToInt(), a.y.roundToInt()) }.width((b.x - a.x).toDp()).heightIn(min = (b.y - a.y).toDp())
+            Modifier.atScreen { IntOffset(a.x.roundToInt(), a.y.roundToInt()) }.width((b.x - a.x).toDp()).heightIn(min = (b.y - a.y).toDp())
                 .background(paper ?: Color.White).drawBehind { drawRect(SelectionBlue, size = size, style = Stroke(2.dp.toPx())) }
                 .padding(3.dp),
         ) {
@@ -711,7 +712,7 @@ private fun BoxScope.InlineEditor(vm: AppViewModel, doc: OpenDocument, para: Par
         val typo = typos.firstOrNull { value.selection.collapsed && at in it.start..it.end && it.suggestions.isNotEmpty() }
         if (typo != null) {
             Row(
-                Modifier.offset { IntOffset(a.x.roundToInt(), (a.y - 48.dp.toPx()).roundToInt()) }
+                Modifier.atScreen { IntOffset(a.x.roundToInt(), (a.y - 48.dp.toPx()).roundToInt()) }
                     .background(Color(0xFF2C2C2C), androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -752,11 +753,12 @@ private fun BoxScope.SelectedImage(vm: AppViewModel, doc: OpenDocument, img: Edi
     val (a0, b0) = screenBox(doc, img.page, img.rect, 0f)
     var move by remember(img) { mutableStateOf(Offset.Zero) }
     var scale by remember(img) { mutableFloatStateOf(1f) }
-    val w0 = b0.x - a0.x
+    val w0 by rememberUpdatedState(b0.x - a0.x)
     val h0 = b0.y - a0.y
     val a = a0 + move
     val b = Offset(a.x + w0 * scale, a.y + h0 * scale)
-    val ppp = doc.viewer.pixelsPerPoint(img.page).coerceAtLeast(0.01f)
+    // as it is now, also for a drag that starts after a zoom: the gestures are set up once
+    val ppp by rememberUpdatedState(doc.viewer.pixelsPerPoint(img.page).coerceAtLeast(0.01f))
     Canvas(Modifier.fillMaxSize()) {
         drawRect(SelectionBlue, topLeft = a, size = Size(b.x - a.x, b.y - a.y), style = Stroke(2.dp.toPx()))
         for (h in listOf(a, Offset(b.x, a.y), b, Offset(a.x, b.y))) {
@@ -766,7 +768,7 @@ private fun BoxScope.SelectedImage(vm: AppViewModel, doc: OpenDocument, img: Edi
     }
     with(density) {
         Box(
-            Modifier.offset { IntOffset(a.x.roundToInt(), a.y.roundToInt()) }.size((b.x - a.x).toDp(), (b.y - a.y).toDp())
+            Modifier.atScreen { IntOffset(a.x.roundToInt(), a.y.roundToInt()) }.size((b.x - a.x).toDp(), (b.y - a.y).toDp())
                 .pointerInput(img) {
                     detectDragGestures(
                         onDragEnd = {
@@ -787,7 +789,7 @@ private fun BoxScope.SelectedImage(vm: AppViewModel, doc: OpenDocument, img: Edi
         )
         // the lower right corner resizes, keeping the picture's shape
         Box(
-            Modifier.offset { IntOffset((b.x - 22.dp.toPx()).roundToInt(), (b.y - 22.dp.toPx()).roundToInt()) }.size(44.dp)
+            Modifier.atScreen { IntOffset((b.x - 22.dp.toPx()).roundToInt(), (b.y - 22.dp.toPx()).roundToInt()) }.size(44.dp)
                 .pointerInput(img) {
                     detectDragGestures(
                         onDragEnd = {
@@ -906,7 +908,8 @@ private fun BoxScope.CropFrame(vm: AppViewModel, doc: OpenDocument, img: EditIma
     val density = LocalDensity.current
     val (fa, fb) = screenBox(doc, img.page, img.rect, 0f)
     val (a, b) = screenBox(doc, img.page, crop, 0f)
-    val ppp = doc.viewer.pixelsPerPoint(img.page).coerceAtLeast(0.01f)
+    // as it is now, also for a drag that starts after a zoom: the gestures are set up once
+    val ppp by rememberUpdatedState(doc.viewer.pixelsPerPoint(img.page).coerceAtLeast(0.01f))
     val ratio = vm.editor.imageEdit.cropRatio
     Canvas(Modifier.fillMaxSize()) {
         val dim = Color(0x99000000)
@@ -931,7 +934,7 @@ private fun BoxScope.CropFrame(vm: AppViewModel, doc: OpenDocument, img: EditIma
         val (at, edges) = h
         val label = stringResource(labels[i])
         Box(
-            Modifier.offset { IntOffset((at.x - 24.dp.toPx()).roundToInt(), (at.y - 24.dp.toPx()).roundToInt()) }.size(48.dp)
+            Modifier.atScreen { IntOffset((at.x - 24.dp.toPx()).roundToInt(), (at.y - 24.dp.toPx()).roundToInt()) }.size(48.dp)
                 .semantics { contentDescription = label }
                 .pointerInput(img, i, ratio) {
                     detectDragGestures { change, d ->
@@ -945,7 +948,7 @@ private fun BoxScope.CropFrame(vm: AppViewModel, doc: OpenDocument, img: EditIma
     // the bar under (or over) the frame: presets, then Cancel and Crop
     val barTop = with(density) { if (fb.y + 120.dp.toPx() < doc.viewer.viewH - doc.viewer.padBottom) fb.y + 12.dp.toPx() else (fa.y - 112.dp.toPx()).coerceAtLeast(doc.viewer.padTop) }
     Column(
-        Modifier.offset { IntOffset(8.dp.roundToPx(), barTop.roundToInt()) }.shadow(6.dp, RoundedCornerShape(4.dp))
+        Modifier.atScreen { IntOffset(8.dp.roundToPx(), barTop.roundToInt()) }.shadow(6.dp, RoundedCornerShape(4.dp))
             .background(Color(0xFF303030), RoundedCornerShape(4.dp)),
     ) {
         Row(Modifier.horizontalScroll(rememberScrollState()).height(48.dp), verticalAlignment = Alignment.CenterVertically) {

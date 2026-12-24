@@ -133,6 +133,18 @@ class StudyStats(file: File, private val zone: () -> ZoneId = { ZoneId.systemDef
         write(kept)
     }
 
+    /**
+     * The file at [from], named [oldName], was renamed to [name] and is at [to] now: its reading
+     * time and pages go with it, added to what [to] already has.
+     */
+    fun move(from: String, to: String, oldName: String, name: String) = synchronized(lock) {
+        val all = read()
+        val old = all.remove(from) ?: return@synchronized
+        val here = all[to]?.let(old::mergedWith) ?: old
+        all[to] = here.copy(uri = to, name = name, path = old.path?.let { renamedPath(it, oldName, name) } ?: here.path)
+        write(all)
+    }
+
     /** Active ms per day of the 7 days ending [today], oldest first. */
     fun week(today: LocalDate, uris: Set<String>? = null): List<Long> = synchronized(lock) {
         val docs = read().values.filter { uris == null || it.uri in uris }

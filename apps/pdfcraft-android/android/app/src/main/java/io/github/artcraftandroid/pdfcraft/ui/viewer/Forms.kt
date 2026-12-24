@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -122,7 +121,7 @@ fun BoxScope.FieldEditor(vm: AppViewModel, edit: FieldEdit) {
     }
     // a tap off the field commits it
     Box(Modifier.fillMaxSize().pointerInput(w) { detectTapGestures { commit(); vm.editor.fieldEdit = null } })
-    Box(Modifier.offset { IntOffset(a.x.roundToInt(), a.y.roundToInt()) }) {
+    Box(Modifier.atScreen { IntOffset(a.x.roundToInt(), a.y.roundToInt()) }) {
         BasicTextField(
             value = text,
             onValueChange = { v -> text = w.maxLength?.let { v.take(it.toInt()) } ?: v },
