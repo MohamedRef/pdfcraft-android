@@ -68,7 +68,7 @@ fun SearchResultsSheet(doc: OpenDocument, onShow: (SearchHit) -> Unit) {
                             }
                             .heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 10.dp),
                     ) {
-                        Text(emphasize(row.context, search.query, c.text), color = c.text, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(emphasize(row.context, search, c.text), color = c.text, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     } }
                 }
             }
@@ -76,8 +76,8 @@ fun SearchResultsSheet(doc: OpenDocument, onShow: (SearchHit) -> Unit) {
     }
 }
 
-/** [line] with each case-insensitive occurrence of [query] in bold on the page's hit colour (#810). */
-private fun emphasize(line: String, query: String, color: Color): AnnotatedString = buildAnnotatedString {
+/** [line] with each occurrence [search] looks for in bold on the page's hit colour (#810). */
+private fun emphasize(line: String, search: SearchState, color: Color): AnnotatedString = buildAnnotatedString {
     append(line)
-    for (r in matchRanges(line, query)) addStyle(SpanStyle(fontWeight = FontWeight.Bold, color = color, background = SearchHitFill), r.first, r.last + 1)
+    for (r in matchRanges(line, search.query, search.caseSensitive, search.wholeWords)) addStyle(SpanStyle(fontWeight = FontWeight.Bold, color = color, background = SearchHitFill), r.first, r.last + 1)
 }

@@ -141,4 +141,40 @@ object VoiceScripts {
         }
         return out
     }
+
+    /**
+     * [runs] with none longer than [max] characters, the most a voice takes at once: a longer one
+     * is cut after the last sentence that fits, else the last word, else at [max].
+     */
+    fun fitting(text: String, runs: List<Run>, max: Int): List<Run> = runs.flatMap { r ->
+        if (max <= 1 || r.end - r.start <= max) return@flatMap listOf(r)
+        buildList {
+            var start = r.start
+            while (r.end - start > max) {
+                val limit = start + max
+                // a cut in the first half would leave many short pieces
+                val half = start + max / 2
+                val sentence = (limit downTo half + 1).firstOrNull { text[it - 1].isWhitespace() && it >= 2 && sentenceEnd(text[it - 2]) }
+                val cut = sentence ?: (limit downTo half + 1).firstOrNull { text[it - 1].isWhitespace() || sentenceEnd(text[it - 1]) }
+                    ?: if (text[limit - 1].isHighSurrogate()) limit - 1 else limit
+                add(r.copy(start = start, end = cut))
+                start = cut
+            }
+            add(r.copy(start = start))
+        }
+    }
+
+    /**
+     * Where the word after the one at [from] starts in [text], or -1 when it is the last. A
+     * Chinese or Japanese character is a word of its own: they are written without spaces.
+     */
+    fun nextWord(text: String, from: Int): Int = (from + 1 until text.length).firstOrNull { startsWord(text, it) } ?: -1
+
+    /** Where the word before the one at [from] starts in [text], or -1 when it is the first. */
+    fun wordBefore(text: String, from: Int): Int = (minOf(from, text.length) - 1 downTo 0).firstOrNull { startsWord(text, it) } ?: -1
+
+    private fun startsWord(text: String, i: Int): Boolean =
+        !text[i].isWhitespace() && (i == 0 || text[i - 1].isWhitespace() || solid(text[i]) || (solid(text[i - 1]) && text[i].isLetterOrDigit()))
+
+    private fun solid(c: Char) = c in '\u3040'..'\u30FF' || c in '\u3400'..'\u4DBF' || c in '\u4E00'..'\u9FFF' || c in '\uF900'..'\uFAFF'
 }

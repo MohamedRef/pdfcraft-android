@@ -194,7 +194,8 @@ class OpenDocument(
     fun update(newInfo: DocumentInfo, touchedPage: Int? = null) {
         val pagesChanged = newInfo.pages.size != info.pages.size ||
             newInfo.pages.zip(info.pages).any { (a, b) -> a.width != b.width || a.height != b.height }
-        if (pagesChanged || newInfo.generation != info.generation) {
+        val generationChanged = newInfo.generation != info.generation
+        if (pagesChanged || generationChanged) {
             editPages.invalidate()
             links = emptyMap()
             models3d = emptyMap()
@@ -210,6 +211,8 @@ class OpenDocument(
         info = newInfo
         if (pagesChanged) viewer.pages = newInfo.pages.map { PageSize(it.width, it.height) }
         selection.clear()
+        // hits found before pages were deleted or moved, or text changed, point at the wrong place
+        if (pagesChanged || (generationChanged && touchedPage == null)) search.again(pageCount, viewer.currentPage)
     }
 }
 

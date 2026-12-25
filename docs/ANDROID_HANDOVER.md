@@ -9,6 +9,14 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Read aloud, flashcards and Find corrections (#1253, #1254, #1255, 2026-12-25)
+
+- `ReadAloud`: every change of place (next paragraph, skip, a tapped word) goes through `move`, one after another, and speaks at its end only if reading is still on. Don't call `speakCurrent` after a page load any other way: a pause pressed meanwhile would be undone. A run longer than a voice takes is cut by `VoiceScripts.fitting`. The place is kept at every paragraph. Reading holds audio focus and pauses when headphones come off.
+- `ReadingBlock.glyph_of_char` has one entry for each UTF-16 unit. `reading_blocks` joins a word divided at a line end and Chinese or Japanese lines. `ArabicForms` turns presentation forms into letters for the voice, Copy, Share and flashcards; Find from a selection keeps the page's own characters (`pageText`), because Replace is exact.
+- `Flashcards.putAll` changes a card in its place in the file; the review queue goes on through `requeue`, which keeps the cards answered Again. Import follows Anki's `#separator` and `#html` lines.
+- Find brings a hit into view with `ViewerState.reveal` in every page mode, and searches again (`SearchState.again`) when a change is not limited to one page.
+- Host tests only: the voice, audio focus and headphones were not tried on a phone.
+
 ## Search in Arabic (#1228, 2026-12-23)
 
 - Find reads Arabic as one spelling: marks and tatweel are passed over, the forms of alef, yeh, heh and waw are one letter each, presentation forms are their letters and Arabic digits are digits. Engine: `crates/render/src/text/arabic.rs` through `PageText::find_plain_arabic`. Everything in the app outside an open document (Library index, file names, the marked words in a results list) uses `SearchFold.kt`, which must keep the same rules; `SearchFoldTest` and `the_find_bar_reads_arabic_however_it_is_written` hold the same pairs.

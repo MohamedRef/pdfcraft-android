@@ -355,7 +355,8 @@ pub struct TextRange {
 }
 
 /// A paragraph of a page as Read Aloud speaks it: its text, the glyphs it covers, and for each
-/// character of the text the glyph it came from (to find the word being spoken).
+/// character of the text (each UTF-16 unit, as the app counts them) the glyph it came from (to
+/// find the word being spoken).
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ReadingBlock {
     pub text: String,
@@ -545,6 +546,36 @@ fn reader_lines(text: &PageText) -> Vec<ReaderLine> {
     out
 }
 
+/// How one line of a paragraph goes on in the next, as a voice reads it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LineJoin {
+    /// A new word.
+    Space,
+    /// The same run of text: after a hyphen that is read, and in Chinese and Japanese, which are
+    /// written without spaces.
+    Nothing,
+    /// The same word, divided by the hyphen (or soft hyphen) `before` ends in, which is not read.
+    Divided,
+}
+
+/// How the text `before` a line end goes on in the line that starts with `next`. A hyphen divides
+/// a word only between two small letters: "Anglo-" + "Saxon" and "10-" + "12" keep theirs.
+fn line_join(before: &str, next: &str) -> LineJoin {
+    let unspaced = |c: char| matches!(u32::from(c), 0x3001..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0xFF01..=0xFF0F | 0x20000..=0x3FFFD);
+    let mut back = before.chars().rev();
+    let (Some(last), Some(first)) = (back.next(), next.chars().next()) else { return LineJoin::Space };
+    match last {
+        '\u{AD}' => LineJoin::Divided,
+        '-' | '\u{2010}' => match back.next() {
+            Some(c) if c.is_lowercase() && first.is_lowercase() => LineJoin::Divided,
+            Some(c) if c.is_alphanumeric() && first.is_alphanumeric() => LineJoin::Nothing,
+            _ => LineJoin::Space,
+        },
+        _ if unspaced(last) && unspaced(first) => LineJoin::Nothing,
+        _ => LineJoin::Space,
+    }
+}
+
 /// The paragraphs of `text` (see [`MobileSession::reading_blocks`]).
 fn reading_blocks(text: &PageText, page: u32) -> Vec<ReadingBlock> {
     // each line's glyph span and box
@@ -569,18 +600,25 @@ fn reading_blocks(text: &PageText, page: u32) -> Vec<ReadingBlock> {
         for i in start..=end {
             let Some(g) = text.glyphs.get(i) else { continue };
             let new_line = i > start && text.line_of.get(i) != text.line_of.get(i - 1);
-            if (new_line || text.space_before.get(i).copied().unwrap_or(false)) && !out.ends_with(' ') {
+            let join = if new_line { line_join(&out, &g.text) } else { LineJoin::Space };
+            if join == LineJoin::Divided {
+                out.pop();
+                map.pop();
+            }
+            let gap = if new_line { join == LineJoin::Space } else { text.space_before.get(i).copied().unwrap_or(false) };
+            if gap && !out.ends_with(' ') {
                 out.push(' ');
                 map.push(u32::try_from(i).unwrap_or(u32::MAX));
             }
             for ch in g.text.chars() {
                 out.push(ch);
-                map.push(u32::try_from(i).unwrap_or(u32::MAX));
+                // one entry for each UTF-16 unit: the app's strings count characters that way
+                map.extend(std::iter::repeat_n(u32::try_from(i).unwrap_or(u32::MAX), ch.len_utf16()));
             }
         }
         let trimmed = out.trim_end();
         if !trimmed.is_empty() {
-            map.truncate(trimmed.chars().count());
+            map.truncate(trimmed.encode_utf16().count());
             blocks.push(ReadingBlock {
                 text: trimmed.to_string(),
                 range: TextRange { page, start: start as u32, end: end.saturating_add(1) as u32 },

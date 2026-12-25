@@ -955,19 +955,7 @@ private fun closeSearch(vm: AppViewModel, doc: OpenDocument) {
 }
 
 /** Bring a hit into view: its page, with the hit a third of the way down the screen. */
-fun showHit(doc: OpenDocument, hit: io.github.artcraftandroid.pdfcraft.core.SearchHit) {
-    val page = hit.range.page.toInt()
-    val y = hit.rects.getOrNull(1) ?: 0f
-    val v = doc.viewer
-    if (v.mode == PageMode.SinglePage) {
-        if (v.currentPage != page) v.goToPage(page)
-        return
-    }
-    val screen = v.pageToScreen(page, hit.rects.getOrNull(0) ?: 0f, y)
-    if (screen.y < v.padTop || screen.y > v.viewH - v.padBottom - 40f || v.currentPage != page && (screen.y < 0 || screen.y > v.viewH)) {
-        v.setScroll(v.scrollX + (screen.x - v.viewW / 2f).coerceAtLeast(-v.scrollX).let { if (v.zoom <= 1f) 0f else it }, v.scrollY + screen.y - v.viewH / 3f)
-    }
-}
+fun showHit(doc: OpenDocument, hit: io.github.artcraftandroid.pdfcraft.core.SearchHit) = doc.viewer.reveal(hit.range.page.toInt(), hit.rects.take(4))
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSearchHits(doc: OpenDocument) {
     val s = doc.search

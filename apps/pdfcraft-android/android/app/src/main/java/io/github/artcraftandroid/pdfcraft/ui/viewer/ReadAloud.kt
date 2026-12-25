@@ -1,8 +1,13 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
 import androidx.compose.material3.minimumInteractiveComponentSize
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.compose.foundation.Canvas
@@ -70,6 +75,7 @@ import androidx.compose.ui.window.PopupProperties
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.core.ReadingBlock
 import io.github.artcraftandroid.pdfcraft.core.TextRange
+import io.github.artcraftandroid.pdfcraft.engine.ArabicForms
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 import io.github.artcraftandroid.pdfcraft.engine.Engine
@@ -79,7 +85,9 @@ import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import io.github.artcraftandroid.pdfcraft.ui.OpenDocument
 import io.github.artcraftandroid.pdfcraft.ui.PdfSheet
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -132,7 +140,7 @@ class ReadAloud(
         voices.clear()
         tts.language = locale
         prefs(prefsCtx).edit().putString("lang", locale.toLanguageTag()).apply()
-        if (playing) speakCurrent()
+        speakAgain()
     }
 
     /** The lines of the paragraph being read and of its current word (points, flattened x0, y0, x1, y1). */
@@ -148,6 +156,16 @@ class ReadAloud(
     private var offset = 0
     private var base = 0
     private var ready = false
+    private var stopped = false
+
+    /** The move to another place going on, if any: moves run one after another. */
+    private var moving: Job? = null
+
+    /** Counts the utterances, so a late word of one that was replaced is not taken for the new one's. */
+    private var utterances = 0
+
+    /** Reading is playing but another app has the sound for a moment (a call, a spoken direction). */
+    private var waitingForSound = false
 
     /** The utterances of the paragraph being spoken, by id, with where each starts in it (#1208). */
     private var spoken: Map<String, Int> = emptyMap()
@@ -179,6 +197,7 @@ class ReadAloud(
 
     private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
         scope.launch {
+            if (stopped) return@launch
             if (status != TextToSpeech.SUCCESS) {
                 problem = text(R.string.read_aloud_no_voice)
                 return@launch
@@ -188,9 +207,13 @@ class ReadAloud(
             tts.language = prefs(prefsCtx).getString("lang", null)?.let { Locale.forLanguageTag(it) } ?: Locale.getDefault()
             language = tts.language ?: Locale.getDefault()
             tts.setSpeechRate(speed)
-            loadPage(page)
-            placeStart()
-            play()
+            tts.setAudioAttributes(SPEECH)
+            playing = hold()
+            move {
+                loadPage(page)
+                startGlyph?.let(::placeAtGlyph) ?: resumeAt?.let { (i, o) -> placeAt(i, o) }
+                if (blocks.isEmpty()) nextPage()
+            }
         }
     }
 
@@ -230,7 +253,14 @@ class ReadAloud(
             override fun onStart(utteranceId: String?) {}
 
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) {}
+            override fun onError(utteranceId: String?) = failed(utteranceId)
+
+            override fun onError(utteranceId: String?, errorCode: Int) = failed(utteranceId)
+
+            // the voice couldn't say it: paused there, not "playing" in silence
+            private fun failed(utteranceId: String?) {
+                scope.launch { if (playing && utteranceId in spoken) voiceFailed() }
+            }
 
             override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
                 scope.launch {
@@ -243,57 +273,91 @@ class ReadAloud(
             override fun onDone(utteranceId: String?) {
                 scope.launch {
                     if (!playing || utteranceId != lastSpoken) return@launch
-                    index++
-                    offset = 0
-                    if (index < blocks.size) speakCurrent() else nextPage()
+                    move {
+                        index++
+                        offset = 0
+                        if (index >= blocks.size) nextPage()
+                    }
                 }
             }
         })
     }
 
-    private fun utteranceFor(start: Int) = "p$page-$index-$base-$start"
+    /**
+     * Go to another place with [step], after any move before it, and read on from there if reading
+     * is still on by then: a pause or a stop pressed while a page loads holds (the voice used to
+     * start again by itself).
+     */
+    private fun move(step: suspend () -> Unit) {
+        val before = moving
+        lastSpoken = ""
+        moving = scope.launch {
+            before?.join()
+            step()
+            if (playing && !waitingForSound) speakCurrent()
+            keepPlace()
+        }
+    }
 
     private suspend fun loadPage(p: Int) {
+        val read = withContext(engine.interactive) {
+            runCatching { engine.session.readingBlocks(doc.id, p.toUInt()) }.getOrDefault(emptyList()).mapNotNull(::spokenBlock)
+        }
         page = p
         index = 0
         offset = 0
-        blocks = withContext(engine.interactive) { runCatching { engine.session.readingBlocks(doc.id, p.toUInt()) }.getOrDefault(emptyList()) }
+        blocks = read
         if (doc.viewer.currentPage != p) doc.viewer.goToPage(p)
     }
 
-    /** Move to the selection's word, or to where a stopped reading was, within the loaded page. */
-    private fun placeStart() {
-        val g = startGlyph
-        if (g != null) {
-            val i = blocks.indexOfFirst { g >= it.range.start && g < it.range.end }
-            if (i >= 0) {
-                index = i
-                offset = blocks[i].glyphOfChar.indexOfFirst { it >= g }.coerceAtLeast(0)
-            }
-            return
-        }
-        resumeAt?.let { (i, o) ->
-            if (i in blocks.indices) {
-                index = i
-                offset = o.coerceIn(0, blocks[i].text.length)
-            }
-        }
+    /** Move to glyph [g] of the loaded page: the start of its paragraph's text from there. */
+    private fun placeAtGlyph(g: UInt) {
+        val i = blocks.indexOfFirst { g >= it.range.start && g < it.range.end }
+        if (i >= 0) placeAt(i, blocks[i].glyphOfChar.indexOfFirst { it >= g }.coerceAtLeast(0))
     }
 
+    /** Move to character [at] of paragraph [i] of the loaded page, where there is one. */
+    private fun placeAt(i: Int, at: Int) {
+        if (i !in blocks.indices) return
+        index = i
+        offset = at.coerceIn(0, blocks[i].text.length)
+    }
+
+    /** Move to the next page with text, or finish after the last. */
     private suspend fun nextPage() {
         var p = page + 1
         while (p < doc.pageCount) {
             loadPage(p)
-            if (blocks.isNotEmpty()) {
-                speakCurrent()
-                return
-            }
+            if (blocks.isNotEmpty()) return
             p++
         }
+        finish()
+    }
+
+    private fun finish() {
         playing = false
         finished = true
+        letGo()
         blockRects = emptyList()
         wordRects = emptyList()
+    }
+
+    /** Read on from the same place with a new voice or speed. */
+    private fun speakAgain() {
+        if (playing && !waitingForSound && moving?.isActive != true) speakCurrent()
+    }
+
+    /** Read from glyph [glyph] of page [p] on: a word tapped while reading. */
+    fun readFrom(p: Int, glyph: UInt) {
+        if (!ready || stopped) return
+        tts.stop()
+        finished = false
+        playing = hold()
+        move {
+            if (p != page || blocks.isEmpty()) loadPage(p)
+            placeAtGlyph(glyph)
+            if (blocks.isEmpty()) nextPage()
+        }
     }
 
     private fun speakCurrent() {
@@ -301,22 +365,33 @@ class ReadAloud(
         base = offset.coerceIn(0, block.text.length)
         scope.launch {
             val rects = withContext(engine.interactive) { runCatching { engine.session.textRects(doc.id, block.range) }.getOrDefault(emptyList()) }
+            if (stopped || blocks.getOrNull(index) !== block) return@launch
             blockRects = rects
             wordRects = emptyList()
             follow(rects)
         }
         // #1208: each run of sentences in one script is read by a voice for that script; the
-        // language set before each request goes with it, so the queued runs keep their voices
-        val runs = VoiceScripts.runs(block.text, base).ifEmpty { listOf(VoiceScripts.Run(base, block.text.length, null)) }
+        // language set before each request goes with it, so the queued runs keep their voices.
+        // A voice refuses a request over its longest input, so a longer run is asked for in parts
+        val runs = VoiceScripts.fitting(
+            block.text, VoiceScripts.runs(block.text, base).ifEmpty { listOf(VoiceScripts.Run(base, block.text.length, null)) },
+            TextToSpeech.getMaxSpeechInputLength() - 1,
+        )
+        val round = ++utterances
         val ids = LinkedHashMap<String, Int>()
-        for (r in runs) ids[utteranceFor(r.start)] = r.start
+        for (r in runs) ids["u$round-${r.start}"] = r.start
         spoken = ids
-        lastSpoken = utteranceFor(runs.last().start)
-        runs.forEachIndexed { k, r ->
-            val voice = voiceFor(r.script)
-            tts.language = voice
-            tts.speak(block.text.substring(r.start, r.end), if (k == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, utteranceFor(r.start))
+        lastSpoken = ids.keys.last()
+        for ((k, r) in runs.withIndex()) {
+            tts.language = voiceFor(r.script)
+            val asked = tts.speak(block.text.substring(r.start, r.end), if (k == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "u$round-${r.start}")
+            if (asked != TextToSpeech.SUCCESS) return voiceFailed()
         }
+    }
+
+    private fun voiceFailed() {
+        Diag.event(DiagArea.Text, "read_aloud_failed", "chars" to (blocks.getOrNull(index)?.text?.length ?: 0), "voice" to language.toLanguageTag())
+        pause()
     }
 
     /** The word the voice is on, from characters [start] to [end] of the paragraph. */
@@ -325,7 +400,9 @@ class ReadAloud(
         val first = block.glyphOfChar.getOrNull(start) ?: return
         val last = block.glyphOfChar.getOrNull((end - 1).coerceAtLeast(start)) ?: first
         val range = TextRange(page.toUInt(), first, last + 1u)
-        wordRects = withContext(engine.interactive) { runCatching { engine.session.textRects(doc.id, range) }.getOrDefault(emptyList()) }
+        val rects = withContext(engine.interactive) { runCatching { engine.session.textRects(doc.id, range) }.getOrDefault(emptyList()) }
+        // the voice may be in another paragraph by now
+        if (!stopped && blocks.getOrNull(index) === block) wordRects = rects
     }
 
     /** Scroll so a paragraph that starts out of view sits just under the top bar. */
@@ -337,23 +414,29 @@ class ReadAloud(
     }
 
     fun play() {
-        if (!ready) return
-        if (finished) {
-            finished = false
-            scope.launch {
-                loadPage(0)
-                playing = true
-                if (blocks.isEmpty()) nextPage() else speakCurrent()
+        if (!ready || stopped) return
+        playing = hold()
+        if (!playing) return
+        // a move still going on reads on by itself when it gets there
+        if (moving?.isActive == true && !finished) return
+        when {
+            finished -> {
+                finished = false
+                move {
+                    loadPage(0)
+                    if (blocks.isEmpty()) nextPage()
+                }
             }
-            return
+            blocks.getOrNull(index) == null -> move { nextPage() }
+            else -> speakCurrent()
         }
-        playing = true
-        if (blocks.isEmpty()) scope.launch { nextPage() } else speakCurrent()
     }
 
     fun pause() {
         playing = false
+        letGo()
         tts.stop()
+        keepPlace()
     }
 
     /**
@@ -361,58 +444,43 @@ class ReadAloud(
      * current speed (some 32 at 1.0x), counted across paragraphs and pages.
      */
     fun skip(forward: Boolean) {
-        scope.launch {
-            tts.stop()
+        if (!ready || stopped) return
+        tts.stop()
+        move {
             var words = (15f * WORDS_PER_MINUTE / 60f * speed).roundToInt().coerceAtLeast(1)
             if (forward) {
-                while (words > 0) {
-                    val text = blocks.getOrNull(index)?.text
-                    if (text == null) {
-                        if (page + 1 >= doc.pageCount) break
-                        loadPage(page + 1)
-                        continue
-                    }
-                    val next = text.indexOf(' ', offset + 1)
-                    if (next < 0) {
+                if (finished) return@move
+                while (words > 0 && !finished) {
+                    val next = VoiceScripts.nextWord(blocks.getOrNull(index)?.text.orEmpty(), offset)
+                    if (next >= 0) {
+                        offset = next
+                    } else {
                         index++
                         offset = 0
-                        if (index >= blocks.size) {
-                            if (page + 1 >= doc.pageCount) {
-                                pause()
-                                finished = true
-                                return@launch
-                            }
-                            loadPage(page + 1)
-                        }
-                    } else {
-                        offset = next + 1
+                        if (index >= blocks.size) nextPage()
                     }
                     words--
                 }
             } else {
+                finished = false
                 while (words > 0) {
-                    val text = blocks.getOrNull(index)?.text.orEmpty()
-                    val prev = if (offset > 1) text.lastIndexOf(' ', offset - 2) else -1
-                    if (prev < 0 && offset > 0) {
-                        offset = 0
-                    } else if (prev < 0) {
-                        if (index > 0) {
-                            index--
-                            offset = blocks.getOrNull(index)?.text?.length ?: 0
-                        } else if (page > 0) {
-                            loadPage(page - 1)
-                            index = (blocks.size - 1).coerceAtLeast(0)
-                            offset = blocks.getOrNull(index)?.text?.length ?: 0
-                        } else {
-                            break
-                        }
+                    val before = VoiceScripts.wordBefore(blocks.getOrNull(index)?.text.orEmpty(), offset)
+                    if (before >= 0) {
+                        offset = before
+                        words--
+                    } else if (index > 0) {
+                        index--
+                        offset = blocks.getOrNull(index)?.text?.length ?: 0
+                    } else if (page > 0) {
+                        loadPage(page - 1)
+                        index = (blocks.size - 1).coerceAtLeast(0)
+                        offset = blocks.getOrNull(index)?.text?.length ?: 0
                     } else {
-                        offset = prev + 1
+                        break
                     }
-                    words--
                 }
+                if (blocks.isEmpty()) nextPage()
             }
-            if (playing) speakCurrent()
         }
     }
 
@@ -420,18 +488,81 @@ class ReadAloud(
         speed = r
         tts.setSpeechRate(r)
         prefs(prefsCtx).edit().putFloat("speed", r).apply()
-        if (playing) speakCurrent()
+        speakAgain()
+    }
+
+    /**
+     * Keep the place for next time (the reference offers to resume), at every paragraph too, so it
+     * is there when the system ends the app; a finished reading starts over at the beginning next
+     * time, as the reference's does.
+     */
+    private fun keepPlace() {
+        // before the first page is read, the place kept last time still holds
+        if (key.isEmpty() || stopped || !(finished || index in blocks.indices)) return
+        val (p, i, o) = if (finished) START_OVER else Triple(page, index, offset)
+        prefs(prefsCtx).edit().putString("pos:$key", "$p,$i,$o").apply()
+    }
+
+    // ---- the phone's sound ------------------------------------------------------------------
+
+    private val audio = prefsCtx.getSystemService(AudioManager::class.java)
+
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+        .setAudioAttributes(SPEECH)
+        // spoken words are not read on at a low volume under another voice
+        .setWillPauseWhenDucked(true)
+        .setOnAudioFocusChangeListener { change ->
+            when (change) {
+                AudioManager.AUDIOFOCUS_LOSS -> if (playing) pause()
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> if (playing && !waitingForSound) {
+                    waitingForSound = true
+                    tts.stop()
+                }
+                AudioManager.AUDIOFOCUS_GAIN -> if (waitingForSound) {
+                    waitingForSound = false
+                    speakAgain()
+                }
+            }
+        }
+        .build()
+
+    /** Headphones came off: the reading doesn't go on through the speaker. */
+    private val unplugged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (playing) pause()
+        }
+    }
+    private var holding = false
+
+    /** Take the phone's sound for reading; false when it can't be had now (during a call). */
+    private fun hold(): Boolean {
+        waitingForSound = false
+        val had = runCatching { audio?.requestAudioFocus(focus) }.getOrNull()
+        if (had == AudioManager.AUDIOFOCUS_REQUEST_FAILED) return false
+        if (!holding) {
+            holding = true
+            ContextCompat.registerReceiver(prefsCtx, unplugged, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
+        }
+        return true
+    }
+
+    private fun letGo() {
+        waitingForSound = false
+        runCatching { audio?.abandonAudioFocusRequest(focus) }
+        if (holding) {
+            holding = false
+            runCatching { prefsCtx.unregisterReceiver(unplugged) }
+        }
     }
 
     fun stop() {
+        if (stopped) return
+        keepPlace()
+        stopped = true
         playing = false
+        letGo()
+        moving?.cancel()
         wordCount.cancel()
-        // keep the place for next time (the reference offers to resume); a finished reading starts
-        // over at the beginning next time, as the reference's does
-        if (key.isNotEmpty()) {
-            val (p, i, o) = if (finished) START_OVER else Triple(page, index, offset)
-            prefs(prefsCtx).edit().putString("pos:$key", "$p,$i,$o").apply()
-        }
         runCatching {
             tts.stop()
             tts.shutdown()
@@ -460,6 +591,18 @@ class ReadAloud(
 
         /** The saved position of a reading that went to the end: the top of the first page. */
         val START_OVER = Triple(0, 0, 0)
+        private val SPEECH: AudioAttributes by lazy {
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+        }
+
+        /** [block] with its text as a voice should get it, or null when nothing is left to say. */
+        internal fun spokenBlock(block: ReadingBlock): ReadingBlock? {
+            val (text, glyphs) = ArabicForms.spoken(block.text, block.glyphOfChar)
+            return if (text.isBlank()) null else block.copy(text = text, glyphOfChar = glyphs)
+        }
+
+        private val CJK = java.util.EnumSet.of(Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.HANGUL)
+
         /** A voice's pace at 1.0x, for turning 15 seconds into words. */
         private const val WORDS_PER_MINUTE = 128f
         private fun prefs(c: Context) = c.getSharedPreferences("readAloud", Context.MODE_PRIVATE)
@@ -469,7 +612,7 @@ class ReadAloud(
             var n = 0
             var inWord = false
             for (ch in text) {
-                val cjk = Character.UnicodeScript.of(ch.code) in setOf(Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.HANGUL)
+                val cjk = ch.code >= 0x1100 && Character.UnicodeScript.of(ch.code) in CJK
                 when {
                     cjk -> { n++; inWord = false }
                     ch.isLetterOrDigit() -> { if (!inWord) n++; inWord = true }

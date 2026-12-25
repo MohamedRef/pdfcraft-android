@@ -220,4 +220,40 @@ class ViewerGeometryTest {
         assertEquals(6 * 1080f, s.snapTarget(-2000f), 0.5f)
         assertEquals(5 * 1080f, s.snapTarget(0f), 0.5f)
     }
+
+    /** A place in the page's points, a line high. */
+    private fun spot(x: Float, y: Float) = listOf(x, y, x + 40f, y + 12f)
+
+    private fun ViewerState.shows(page: Int, r: List<Float>): Boolean {
+        val a = pageToScreen(page, r[0], r[1])
+        val b = pageToScreen(page, r[2], r[3])
+        return a.x >= -1f && b.x <= viewW + 1f && a.y >= 0f && b.y <= viewH
+    }
+
+    @Test
+    fun aHitComesIntoViewInEveryPageMode() {
+        for (mode in PageMode.entries) {
+            for (level in listOf(1f, 3f)) {
+                val s = state(List(30) { letter })
+                s.switchMode(mode)
+                s.zoomTo(level, Offset(0f, 0f))
+                for ((page, r) in listOf(12 to spot(540f, 700f), 12 to spot(30f, 700f), 12 to spot(300f, 60f), 3 to spot(500f, 400f))) {
+                    s.reveal(page, r)
+                    assertTrue("$mode at $level: page $page, $r", s.shows(page, r))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aHitOnScreenMovesNothing() {
+        val s = state(List(30) { letter })
+        s.goToPage(4)
+        val before = s.scrollX to s.scrollY
+        s.reveal(4, spot(300f, 300f))
+        assertEquals(before, s.scrollX to s.scrollY)
+        // a page that is gone is left alone
+        s.reveal(99, spot(300f, 300f))
+        assertEquals(before, s.scrollX to s.scrollY)
+    }
 }

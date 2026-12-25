@@ -322,6 +322,34 @@ class ViewerState(pages: List<PageSize>) {
         clamp()
     }
 
+    /**
+     * Bring [rect] (x0, y0, x1, y1 in points; empty: just the page) of page [index] into view: a
+     * place already on screen moves nothing, one above or below comes a third of the way down, and
+     * one beside the screen (zoomed in) to its middle. Where pages lie side by side, its page comes first.
+     */
+    fun reveal(index: Int, rect: List<Float>) {
+        if (index !in layout.rects.indices) return
+        if (mode != PageMode.Continuous) {
+            val page = pageRectOnScreen(index)
+            val shown = page.right > 1f && page.left < viewW - 1f
+            if (!shown || (mode == PageMode.SinglePage && zoom <= MIN_ZOOM + 0.001f && layout.groupOf(currentPage) != layout.groupOf(index))) goToPage(index)
+        }
+        if (rect.size < 4) {
+            if (mode == PageMode.Continuous && index !in visiblePages()) goToPage(index)
+            return
+        }
+        val a = pageToScreen(index, rect[0], rect[1])
+        val b = pageToScreen(index, rect[2], rect[3])
+        val dy = if (a.y < padTop || a.y > viewH - padBottom - 40f) a.y - viewH / 3f else 0f
+        val dx = when {
+            a.x >= -1f && b.x <= viewW + 1f -> 0f
+            // wider than the screen: from its start
+            b.x - a.x > viewW -> if (a.x < 0f || a.x > viewW / 3f) a.x - viewW / 10f else 0f
+            else -> (a.x + b.x - viewW) / 2f
+        }
+        if (dx != 0f || dy != 0f) setScroll(scrollX + dx, scrollY + dy)
+    }
+
     /** Where single-page mode should rest after a swipe with velocity [vx] (pixels/s). */
     fun snapTarget(vx: Float): Float {
         val page = (scrollX / max(1f, viewW))

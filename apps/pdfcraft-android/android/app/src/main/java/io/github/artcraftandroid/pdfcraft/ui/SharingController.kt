@@ -723,10 +723,10 @@ class SharingController internal constructor(private val vm: AppViewModel) {
     suspend fun readAloudAt(doc: OpenDocument, at: io.github.artcraftandroid.pdfcraft.ui.viewer.PagePoint, slopPoints: Float): Boolean {
         val current = readAloud ?: return false
         val eng = vm.engine ?: return false
-        val word = withContext(eng.commands) { eng.session.wordAt(doc.id, at.page.toUInt(), at.x, at.y, slopPoints) } ?: return false
+        val word = withContext(eng.interactive) { eng.session.wordAt(doc.id, at.page.toUInt(), at.x, at.y, slopPoints) } ?: return false
         if (readAloud !== current) return false
-        current.stop()
-        readAloud = ReadAloud(app, eng, doc, vm.viewModelScope, word.page.toInt(), { readAloud = null }, vm.settings.docKey(doc), startGlyph = word.start)
+        // the same voice goes on there: a new one takes a while to start and counts the words again
+        current.readFrom(word.page.toInt(), word.start)
         return true
     }
 }
