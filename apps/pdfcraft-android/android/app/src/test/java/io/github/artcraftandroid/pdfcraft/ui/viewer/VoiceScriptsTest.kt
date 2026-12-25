@@ -66,4 +66,31 @@ class VoiceScriptsTest {
     fun singleScriptParagraphIsOneRun() {
         assertEquals(1, VoiceScripts.runs("One. Two. Three.").size)
     }
+
+    @Test
+    fun longRunsAreCutToWhatAVoiceTakes() {
+        val text = "First one here. Second one there. Third is the last"
+        val cut = VoiceScripts.fitting(text, VoiceScripts.runs(text), 36)
+        assertEquals(listOf("First one here. Second one there. ", "Third is the last"), cut.map { text.substring(it.start, it.end) })
+        // no sentence end: between words; no space either: at the limit, never inside a character
+        val words = "word ".repeat(40)
+        val parts = VoiceScripts.fitting(words, VoiceScripts.runs(words), 32)
+        assertEquals(words, parts.joinToString("") { words.substring(it.start, it.end) })
+        assertEquals(true, parts.all { it.end - it.start <= 32 && words[it.end - 1] == ' ' })
+        val wide = "\uD835\uDC65".repeat(10)
+        val pieces = VoiceScripts.fitting(wide, listOf(VoiceScripts.Run(0, wide.length, null)), 5)
+        assertEquals(true, pieces.all { !wide[it.end - 1].isHighSurrogate() })
+        assertEquals(wide.length, pieces.sumOf { it.end - it.start })
+    }
+
+    @Test
+    fun skippingCountsWordsInEveryScript() {
+        fun words(text: String) = generateSequence(0) { at -> VoiceScripts.nextWord(text, at).takeIf { it >= 0 } }.toList()
+        assertEquals(listOf(0, 4, 9), words("هذا كتاب جميل"))
+        assertEquals(listOf(0, 1, 2, 3), words("検知機構"))
+        assertEquals(4, VoiceScripts.wordBefore("هذا كتاب جميل", 9))
+        assertEquals(0, VoiceScripts.wordBefore("هذا كتاب", 4))
+        assertEquals(-1, VoiceScripts.wordBefore("هذا", 0))
+        assertEquals(8, VoiceScripts.wordBefore("one two three", 13))
+    }
 }

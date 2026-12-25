@@ -561,7 +561,7 @@ fn reading_blocks_split_paragraphs_and_map_characters_to_glyphs() {
     assert_eq!(texts, vec!["First paragraph here.", "Second one follows."]);
     for b in &blocks {
         // one glyph per character, within the block's range and in order
-        assert_eq!(b.glyph_of_char.len(), b.text.chars().count());
+        assert_eq!(b.glyph_of_char.len(), b.text.encode_utf16().count());
         assert!(b.glyph_of_char.windows(2).all(|w| w[0] <= w[1]));
         assert!(b.glyph_of_char.iter().all(|&g| g >= b.range.start && g < b.range.end));
     }
@@ -569,6 +569,48 @@ fn reading_blocks_split_paragraphs_and_map_characters_to_glyphs() {
     let second = &blocks[1];
     let range = TextRange { page: 0, start: second.glyph_of_char[0], end: second.glyph_of_char[5] + 1 };
     assert_eq!(s.text_of(doc, range).unwrap(), "Second");
+}
+
+#[test]
+fn reading_blocks_read_on_over_line_ends_and_count_utf16() {
+    use pdfcraft_render::text::TextGlyph;
+    let read = |lines: &[&str]| {
+        let mut text = PageText::default();
+        for (n, line) in lines.iter().enumerate() {
+            let y = n as f32 * 12.0;
+            let mut space = false;
+            for (k, c) in line.chars().enumerate() {
+                if c == ' ' {
+                    space = true;
+                    continue;
+                }
+                let x = k as f32 * 6.0;
+                let rect = [x, y, x + 6.0, y + 10.0];
+                let quad = [[x, y + 10.0], [x + 6.0, y + 10.0], [x + 6.0, y], [x, y]];
+                text.glyphs.push(TextGlyph { text: c.to_string(), rect, quad, direction: [1.0, 0.0] });
+                text.line_of.push(n as u32);
+                text.space_before.push(std::mem::take(&mut space));
+            }
+        }
+        let mut blocks = super::reading_blocks(&text, 0);
+        assert_eq!(blocks.len(), 1);
+        let b = blocks.remove(0);
+        assert_eq!(b.glyph_of_char.len(), b.text.encode_utf16().count());
+        assert!(b.glyph_of_char.windows(2).all(|w| w[0] <= w[1]));
+        b
+    };
+    // a word divided at the line end is one word; a compound and a new word are not
+    assert_eq!(read(&["a long exam-", "ple here"]).text, "a long example here");
+    assert_eq!(read(&["the Anglo-", "Saxon age"]).text, "the Anglo-Saxon age");
+    assert_eq!(read(&["pages 10-", "12 only"]).text, "pages 10-12 only");
+    assert_eq!(read(&["one -", "two"]).text, "one - two");
+    assert_eq!(read(&["soft\u{AD}", "Ware"]).text, "softWare");
+    // Chinese and Japanese run on; Arabic lines are words apart
+    assert_eq!(read(&["検知", "機構"]).text, "検知機構");
+    assert_eq!(read(&["هذا", "كتاب"]).text, "هذا كتاب");
+    // a character outside the BMP is two units, and the ones after it keep their glyphs
+    let b = read(&["\u{1D465} is"]);
+    assert_eq!(b.glyph_of_char, vec![0, 0, 1, 1, 2]);
 }
 
 #[test]

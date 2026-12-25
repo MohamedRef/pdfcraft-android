@@ -35,4 +35,11 @@ class SearchResultsListTest {
         assertEquals(emptyList<IntRange>(), matchRanges("tool", "  "))
         assertEquals(emptyList<IntRange>(), matchRanges("tool", "pen"))
     }
+
+    @Test
+    fun marksOnlyWhatTheSearchOptionsFind() {
+        assertEquals(listOf(9 until 13), matchRanges("tool box Tool", "Tool", caseSensitive = true))
+        assertEquals(listOf(6 until 9), matchRanges("start art", "art", wholeWords = true))
+        assertEquals(listOf(6 until 10), matchRanges("كتابي كتاب", "كتاب", wholeWords = true))
+    }
 }

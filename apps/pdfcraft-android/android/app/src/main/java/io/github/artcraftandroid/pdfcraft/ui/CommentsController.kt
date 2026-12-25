@@ -349,7 +349,7 @@ class CommentsController internal constructor(private val vm: AppViewModel) {
     /** Find the selected words in the whole document (#523): the Find bar opens with them and their results. */
     fun findSelection(doc: OpenDocument) {
         vm.viewModelScope.launch {
-            val query = io.github.artcraftandroid.pdfcraft.ui.viewer.selectionFindQuery(doc.selection.text() ?: return@launch)
+            val query = io.github.artcraftandroid.pdfcraft.ui.viewer.selectionFindQuery(doc.selection.pageText() ?: return@launch)
             if (query.isEmpty()) return@launch
             doc.selection.clear()
             doc.controller.sheet = io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerSheet.None

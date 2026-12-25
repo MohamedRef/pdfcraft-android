@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.artcraftandroid.pdfcraft.core.SearchHit
+import io.github.artcraftandroid.pdfcraft.core.TextRange
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 import io.github.artcraftandroid.pdfcraft.engine.Engine
@@ -56,7 +57,18 @@ class SearchState(private val engine: Engine, private val doc: ULong, private va
      * Search for [text] over [pageCount] pages starting at [fromPage]; [onFirst] is called with
      * the first hit found (so the view can go there).
      */
-    fun run(text: String, pageCount: Int, fromPage: Int, onFirst: (SearchHit) -> Unit) {
+    fun run(text: String, pageCount: Int, fromPage: Int, onFirst: (SearchHit) -> Unit) = start(text, pageCount, fromPage, null, onFirst)
+
+    /**
+     * The document's text changed (pages deleted or moved, an undo, text recognized): search it
+     * again from [fromPage], so no hit points at a page or a word that is gone. The view stays
+     * where it is, and so does the hit on screen when it is still there.
+     */
+    fun again(pageCount: Int, fromPage: Int) {
+        if (query.isNotEmpty()) start(query, pageCount, fromPage, currentHit?.range) {}
+    }
+
+    private fun start(text: String, pageCount: Int, fromPage: Int, keep: TextRange?, onFirst: (SearchHit) -> Unit) {
         job?.cancel()
         query = text
         hits.clear()
@@ -96,10 +108,12 @@ class SearchState(private val engine: Engine, private val doc: ULong, private va
                         hits.addAll(at, pageHits)
                         hitCount += pageHits.size
                         if (current >= at) current += pageHits.size
+                        val kept = if (keep == null) -1 else pageHits.indexOfFirst { it.range == keep }
+                        if (kept >= 0) current = at + kept
                         if (!announced) {
                             announced = true
                             firstHitMs = android.os.SystemClock.elapsedRealtime() - started
-                            current = at
+                            if (kept < 0) current = at
                             onFirst(pageHits.first())
                         }
                     }
@@ -200,12 +214,20 @@ internal fun insertionPoint(hits: List<SearchHit>, page: Int): Int {
 internal fun searchRowOf(rows: List<SearchRow>, current: Int): Int =
     rows.indexOfFirst { it is SearchRow.Hit && it.index == current }.coerceAtLeast(0)
 
-/** Where [query] occurs in [line], as the search reads them ([SearchFold]), as start..end-exclusive pairs (#810). */
-internal fun matchRanges(line: String, query: String): List<IntRange> {
+/**
+ * Where [query] occurs in [line], as the search reads them ([SearchFold]), as start..end-exclusive
+ * pairs (#810). With [caseSensitive] or [wholeWords], only what that search would find.
+ */
+internal fun matchRanges(line: String, query: String, caseSensitive: Boolean = false, wholeWords: Boolean = false): List<IntRange> {
     val q = SearchFold.query(query)
     if (q.isEmpty()) return emptyList()
     val folded = SearchFold.of(line)
-    return generateSequence(folded.find(q)) { folded.find(q, it.next) }.map { it.start until it.end }.toList()
+    val typed = query.trim().replace(Regex("\\s+"), " ")
+    fun part(i: Int) = line.getOrNull(i)?.isLetterOrDigit() == true
+    return generateSequence(folded.find(q)) { folded.find(q, it.next) }.map { it.start until it.end }.filter { r ->
+        (!caseSensitive || line.substring(r.first, r.last + 1).filter(Char::isUpperCase) == typed.filter(Char::isUpperCase)) &&
+            (!wholeWords || (!part(r.first - 1) && !part(r.last + 1)))
+    }.toList()
 }
 
 /** A hit's colour on the page, and in the results list (#810); the hit on screen is [SearchCurrentFill]. */

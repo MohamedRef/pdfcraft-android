@@ -318,6 +318,10 @@ internal class ErasableMarkup(val index: Int, val boxes: List<FloatArray>, val k
 /** What tells a markup apart if the page's indices moved while the eraser was down (a long gesture erases ink in chunks). */
 internal fun markupKey(c: io.github.artcraftandroid.pdfcraft.core.CommentInfo): List<Any?> = listOf(c.subtype, c.name, c.rect.toList(), c.lines.toList())
 
+/** The keys of the [markups] the eraser touches along [path] (page points), [radius] wide on each side. */
+internal fun markupsOnPath(markups: List<ErasableMarkup>, path: List<Offset>, radius: Float): Set<List<Any?>> =
+    markups.filter { m -> path.indices.any { i -> m.boxes.any { eraserTouchesBox(path[maxOf(i - 1, 0)], path[i], radius, it) } } }.mapTo(HashSet()) { it.key }
+
 /** The indices on [page] now of the markups with [keys] (#660). */
 internal fun markupIndicesNow(comments: List<io.github.artcraftandroid.pdfcraft.core.CommentInfo>, page: Int, keys: Collection<List<Any?>>): List<Int> =
     comments.filter { it.page.toInt() == page && markupKey(it) in keys }.map { it.index.toInt() }

@@ -98,10 +98,11 @@ private val CardText = TextStyle(textDirection = androidx.compose.ui.text.style.
 fun ReviewScreen(vm: AppViewModel, session: ReviewSession) {
     val c = pdfColors
     BackHandler { vm.study.reviewing = null }
-    var shown by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Flashcard?>(null) }
     val card = session.queue.firstOrNull()
+    // the answer shows for the card it was asked for, never for the one that takes its place
+    var shown by remember(card?.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(c.surface).safeTopPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             BarIcon(LucideIcons.ArrowLeft, stringResource(R.string.common_back), { vm.study.reviewing = null })

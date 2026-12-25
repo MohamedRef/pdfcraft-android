@@ -181,4 +181,17 @@ class InkJournalFollowsTest {
         assertEquals(InkJournalMatch.All, inkJournalMatch(calligraphy, parts.map { it.first }))
         if (parts.size > 1) assertEquals(InkJournalMatch.Some, inkJournalMatch(calligraphy, listOf(parts[0].first)))
     }
+
+    @Test fun aDashedLineIsFollowedAsTheOneAnnotationItIs() {
+        val group = Any()
+        val dashes = listOf(listOf(Offset(50f, 50f), Offset(70f, 50f)), listOf(Offset(80f, 50f), Offset(100f, 50f)), listOf(Offset(110f, 50f), Offset(130f, 50f)))
+        val doc = committed(dashes.map { d -> drafted(0, d).also { it.group = group } })
+        val rect = engineRect(dashes.flatten(), 2f)
+        assertEquals(3, doc.savedInkChanged(0, listOf(rect)) { s -> s.copy(points = s.points.map { it + Offset(0f, 100f) }) })
+        assertEquals(dashes.map { d -> d.map { it + Offset(0f, 100f) } }, file.read().strokes.map { it.points })
+        assertFalse(file.read().touched)
+        // deleted whole: a crash brings no dash of it back
+        assertEquals(3, doc.savedInkChanged(0, listOf(engineRect(dashes.flatten().map { it + Offset(0f, 100f) }, 2f))) { null })
+        assertEquals("none", file.read().outcome)
+    }
 }
