@@ -1,0 +1,58 @@
+<!-- Written by scripts/make_android_icon.py: the X of rays behind the launcher icon's lion. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="768"
+    android:viewportHeight="768">
+    <path android:fillColor="#5F1025" android:pathData="M0 0H768V768H0Z" />
+  <group android:translateX="128" android:translateY="128">
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L1190 218L1190 246Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L1184 335L1180 363Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L1163 451L1156 479Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L1127 563L1116 589Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L1076 670L1062 694Z" />
+    <path android:fillColor="#F1BE4B" android:pathData="M290 232L1037 734L968 824Z" />
+    <path android:fillColor="#F1BE4B" android:pathData="M290 232L965 827L885 907Z" />
+    <path android:fillColor="#F1BE4B" android:pathData="M290 232L882 910L792 979Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L752 1004L728 1018Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L647 1058L621 1069Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L537 1098L509 1105Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L421 1122L393 1126Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L304 1132L276 1132Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L187 1126L159 1122Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L71 1105L43 1098Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L-41 1069L-67 1058Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L-148 1018L-172 1004Z" />
+    <path android:fillColor="#F1BE4B" android:pathData="M290 232L-212 979L-302 910Z" />
+    <path android:fillColor="#F1BE4B" android:pathData="M290 232L-305 907L-385 827Z" />
+    <path android:fillColor="#F1BE4B" android:pathData="M290 232L-388 824L-457 734Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L-482 694L-496 670Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L-536 589L-547 563Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L-576 479L-583 451Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L-600 363L-604 335Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L-610 246L-610 218Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L-604 129L-600 101Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L-583 13L-576 -15Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L-547 -99L-536 -125Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L-496 -206L-482 -230Z" />
+    <path android:fillColor="#F1BE4B" android:pathData="M290 232L-457 -270L-388 -360Z" />
+    <path android:fillColor="#F1BE4B" android:pathData="M290 232L-385 -363L-305 -443Z" />
+    <path android:fillColor="#F1BE4B" android:pathData="M290 232L-302 -446L-212 -515Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L-172 -540L-148 -554Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L-67 -594L-41 -605Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L43 -634L71 -641Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L159 -658L187 -662Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L276 -668L304 -668Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L393 -662L421 -658Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L509 -641L537 -634Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L621 -605L647 -594Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L728 -554L752 -540Z" />
+    <path android:fillColor="#F1BE4B" android:pathData="M290 232L792 -515L882 -446Z" />
+    <path android:fillColor="#F1BE4B" android:pathData="M290 232L885 -443L965 -363Z" />
+    <path android:fillColor="#F1BE4B" android:pathData="M290 232L968 -360L1037 -270Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L1062 -230L1076 -206Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L1116 -125L1127 -99Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L1156 -15L1163 13Z" />
+    <path android:fillColor="#8E2A33" android:pathData="M290 232L1180 101L1184 129Z" />
+  </group>
+</vector>

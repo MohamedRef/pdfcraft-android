@@ -149,7 +149,7 @@
     <string name="home_sort_newest">Modificados más recientemente</string>
     <string name="home_no_results">Sin resultados</string>
     <string name="home_no_results_body">Revisa la ortografía o prueba un nombre más corto.</string>
-    <string name="home_about_app">Acerca de PdfCraft</string>
+    <string name="home_about_app">Acerca de PdfCraft X</string>
     <string name="home_help_support">Ayuda y soporte</string>
     <string name="home_help">Ayuda</string>
     <string name="home_report_problem">Informar un problema o solicitar una función</string>
@@ -203,7 +203,7 @@
     <string name="home_licences">Licencias de código abierto</string>
     <string name="home_source_code">Código fuente</string>
     <string name="home_engine">Motor de PdfCraft</string>
-    <string name="home_legal_notice">PdfCraft para Android usa el motor de PdfCraft escrito en Rust. MIT OR Apache-2.0. PdfCraft no está afiliado a Adobe; Acrobat es una marca comercial de Adobe Inc.</string>
+    <string name="home_legal_notice">PdfCraft X usa el motor de PdfCraft escrito en Rust. MIT OR Apache-2.0. PdfCraft no está afiliado a Adobe; Acrobat es una marca comercial de Adobe Inc.</string>
     <string name="tools_compress_action">Comprimir</string>
     <string name="tools_compression_level">Nivel de compresión:</string>
     <string name="tools_compress_high">Compresión alta</string>
