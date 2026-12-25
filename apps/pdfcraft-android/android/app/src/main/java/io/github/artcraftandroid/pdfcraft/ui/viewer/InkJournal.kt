@@ -82,12 +82,18 @@ internal fun encodeInkJournalStroke(s: InkSaveStroke): ByteArray {
             out.writeFloat(nib.angleDeg)
             out.writeFloat(nib.roundness)
         }
+        // which dashed or dotted line it is a piece of (#682), after the nib for the same reason;
+        // the number only has to tell neighbouring lines apart
+        s.group?.let { out.writeInt(System.identityHashCode(it)) }
     }
     return bytes.toByteArray()
 }
 
-/** The stroke [encodeInkJournalStroke] wrote; throws on a damaged payload. */
-internal fun decodeInkJournalStroke(bytes: ByteArray): InkSaveStroke {
+/**
+ * The stroke [encodeInkJournalStroke] wrote; throws on a damaged payload. [groups] holds the dashed
+ * lines read so far, so the pieces of one share their group again.
+ */
+internal fun decodeInkJournalStroke(bytes: ByteArray, groups: MutableMap<Int, Any> = HashMap()): InkSaveStroke {
     val input = DataInputStream(bytes.inputStream())
     fun count(): Int = input.readInt().also { require(it in 0..MAX_POINTS) { "bad count $it" } }
     val page = input.readInt()
@@ -106,7 +112,8 @@ internal fun decodeInkJournalStroke(bytes: ByteArray): InkSaveStroke {
     val nib = if (input.available() > 0 && input.readBoolean()) {
         InkNib(input.readFloat(), input.readFloat()).takeIf { it.angleDeg.isFinite() && it.roundness.isFinite() && it.roundness in PEN_MIN_OVAL..1f }
     } else null
-    return InkSaveStroke(page, InkAppearance(argb, opacity, width, author, style, onDark, nib), points, scales, varies, densities)
+    val group = if (input.available() >= 4) groups.getOrPut(input.readInt()) { Any() } else null
+    return InkSaveStroke(page, InkAppearance(argb, opacity, width, author, style, onDark, nib), points, scales, varies, densities, group)
 }
 
 /** What reading a journal found. */
@@ -137,6 +144,7 @@ internal class InkJournalFile(val file: File, private val fingerprint: String) {
         if (!file.isFile) return InkJournalRead(emptyList(), "none")
         val size = file.length()
         val strokes = ArrayList<InkSaveStroke>()
+        val groups = HashMap<Int, Any>()
         var records = 0
         var torn = false
         var touched = false
@@ -166,7 +174,7 @@ internal class InkJournalFile(val file: File, private val fingerprint: String) {
                             }
                             REC_ADD -> {
                                 require(strokes.size < INK_JOURNAL_MAX_STROKES)
-                                strokes.add(decodeInkJournalStroke(payload))
+                                strokes.add(decodeInkJournalStroke(payload, groups))
                             }
                             REC_TOUCHED -> touched = true
                             else -> error("unknown record $type")
@@ -253,7 +261,7 @@ internal fun inkStrokeShape(stroke: InkStroke): List<Any> = listOf(
 
 /** [stroke] as a journal item: a copy of its data, taken now (the stroke can change afterwards). */
 internal fun inkJournalItem(stroke: InkStroke, shape: List<Any> = inkStrokeShape(stroke)): InkJournalItem {
-    val data = InkSaveStroke(stroke.page, stroke.appearance, stroke.points.toList(), stroke.scales.toList(), stroke.pressureSensitive, stroke.densities.toList())
+    val data = InkSaveStroke(stroke.page, stroke.appearance, stroke.points.toList(), stroke.scales.toList(), stroke.pressureSensitive, stroke.densities.toList(), stroke.group)
     return InkJournalItem(stroke, shape) { data }
 }
 
@@ -278,10 +286,15 @@ internal class InkJournal(private val file: InkJournalFile, private val run: (()
     /** A write failed (the disk full, say): the next one starts the file over. */
     @Volatile private var failed = false
 
-    /** The strokes the file already held when the document opened ([read]): they become [written]. */
-    fun adopt(items: List<InkJournalItem>, touched: Boolean = false) {
+    /**
+     * The strokes the file already held when the document opened ([read]): they become [written].
+     * A file that ended in a [torn] record is started over at the next [sync]: whatever was added
+     * after that record could never be read back.
+     */
+    fun adopt(items: List<InkJournalItem>, touched: Boolean = false, torn: Boolean = false) {
         written = items
         writtenTouched = touched
+        failed = torn
     }
 
     fun read(): InkJournalRead = file.read()
@@ -383,8 +396,8 @@ internal class DocInkJournal(val journal: InkJournal, private val drafts: InkDra
     var watcher: kotlinx.coroutines.Job? = null
 
     /** The strokes read back at open, now being added back as ink: journaled as the engine's, still [touched] if they were. */
-    fun adoptRestored(restored: List<InkJournalItem>, touched: Boolean = false) {
-        journal.adopt(restored, touched)
+    fun adoptRestored(restored: List<InkJournalItem>, touched: Boolean = false, torn: Boolean = false) {
+        journal.adopt(restored, touched, torn)
         committed.addAll(restored)
         this.touched = touched
     }
@@ -398,15 +411,25 @@ internal class DocInkJournal(val journal: InkJournal, private val drafts: InkDra
     fun savedInkChanged(page: Int, rects: List<List<Float>>, change: (InkSaveStroke) -> InkSaveStroke?): Int {
         if (committed.isEmpty() || rects.isEmpty()) return 0
         var changed = 0
-        val each = committed.listIterator()
-        while (each.hasNext()) {
-            val s = each.next().data()
-            if (s.page != page) continue
-            when (inkJournalMatch(s, rects)) {
+        var at = 0
+        // the pieces of a dashed line are one annotation (#682): they are matched, and changed, together
+        for (line in inkSaveStrokeGroups(committed.map { it.data() })) {
+            val from = at
+            at += line.size
+            if (line.first().page != page) continue
+            when (inkJournalMatch(line, rects)) {
                 InkJournalMatch.All -> {
-                    changed++
-                    val next = change(s)
-                    if (next == null) each.remove() else each.set(InkJournalItem(Any(), listOf("changed")) { next })
+                    changed += line.size
+                    val next = line.map(change)
+                    for (i in line.indices.reversed()) {
+                        val s = next[i]
+                        if (s != null) committed[from + i] = InkJournalItem(Any(), listOf("changed")) { s }
+                        else {
+                            committed.removeAt(from + i)
+                            at--
+                            if (from + i < saving) saving--
+                        }
+                    }
                 }
                 InkJournalMatch.Some -> touched = true
                 InkJournalMatch.None -> Unit
@@ -436,11 +459,16 @@ internal class DocInkJournal(val journal: InkJournal, private val drafts: InkDra
         committed.removeAll { it.key in gone }
     }
 
+    /** How many of [committed], from the first, the save under way writes: fewer once the lasso deletes one of them meanwhile. */
+    private var saving = 0
+
     /** A save starts: the strokes the engine has now are in the file once it succeeds ([saved]). */
-    fun saveStarted(): Int = committed.size
+    fun saveStarted(): Int = committed.size.also { saving = it }
 
     fun saved(mark: Int) {
-        repeat(mark.coerceAtMost(committed.size)) { committed.removeAt(0) }
+        // a stroke taken while the save ran is not in the file: it must not go in place of a deleted one
+        repeat(minOf(mark, saving, committed.size)) { committed.removeAt(0) }
+        saving = 0
         sync()
     }
 
@@ -469,8 +497,11 @@ internal enum class InkJournalMatch { All, Some, None }
  * as the engine gives them: the points' bounds grown by half the widest width and a point. Each comes
  * with the slack a match allows, since the engine rounds and widens them a little differently.
  */
-internal fun inkJournalRects(s: InkSaveStroke): List<Pair<List<Float>, Float>> =
-    inkSaveCommands(listOf(s)) { "" }.mapNotNull { command ->
+internal fun inkJournalRects(s: InkSaveStroke): List<Pair<List<Float>, Float>> = inkJournalRects(listOf(s))
+
+/** [inkJournalRects] of the strokes of one group ([inkSaveStrokeGroups]), which are saved together. */
+internal fun inkJournalRects(line: List<InkSaveStroke>): List<Pair<List<Float>, Float>> =
+    inkSaveCommands(line) { "" }.mapNotNull { command ->
         @Suppress("UNCHECKED_CAST")
         val lines = command["strokes"] as? List<List<List<Double>>> ?: return@mapNotNull null
         val points = lines.flatten().filter { it.size == 2 }
@@ -487,8 +518,10 @@ internal fun inkJournalRects(s: InkSaveStroke): List<Pair<List<Float>, Float>> =
     }
 
 /** Where [s] is drawn, grown by its width (page points); null for a stroke with no points. */
-internal fun inkJournalArea(s: InkSaveStroke): androidx.compose.ui.geometry.Rect? {
-    val rects = inkJournalRects(s).map { it.first }
+internal fun inkJournalArea(s: InkSaveStroke): androidx.compose.ui.geometry.Rect? = inkJournalArea(listOf(s))
+
+private fun inkJournalArea(line: List<InkSaveStroke>): androidx.compose.ui.geometry.Rect? {
+    val rects = inkJournalRects(line).map { it.first }
     if (rects.isEmpty()) return null
     return androidx.compose.ui.geometry.Rect(rects.minOf { it[0] }, rects.minOf { it[1] }, rects.maxOf { it[2] }, rects.maxOf { it[3] })
 }
@@ -498,14 +531,17 @@ internal fun inkJournalArea(s: InkSaveStroke): androidx.compose.ui.geometry.Rect
  * corner first): [InkJournalMatch.All] when each annotation it is saved as has its rectangle there,
  * [InkJournalMatch.None] when it overlaps none of them, [InkJournalMatch.Some] otherwise.
  */
-internal fun inkJournalMatch(s: InkSaveStroke, rects: List<List<Float>>): InkJournalMatch {
-    val own = inkJournalRects(s)
+internal fun inkJournalMatch(s: InkSaveStroke, rects: List<List<Float>>): InkJournalMatch = inkJournalMatch(listOf(s), rects)
+
+/** [inkJournalMatch] for the strokes of one group ([inkSaveStrokeGroups]), which are saved together. */
+internal fun inkJournalMatch(line: List<InkSaveStroke>, rects: List<List<Float>>): InkJournalMatch {
+    val own = inkJournalRects(line)
     if (own.isEmpty()) return InkJournalMatch.None
     val theirs = rects.filter { it.size == 4 && it.all(Float::isFinite) }.map { r ->
         listOf(minOf(r[0], r[2]), minOf(r[1], r[3]), maxOf(r[0], r[2]), maxOf(r[1], r[3]))
     }
     if (own.all { (mine, slack) -> theirs.any { r -> (0..3).all { kotlin.math.abs(r[it] - mine[it]) <= slack } } }) return InkJournalMatch.All
-    val area = inkJournalArea(s) ?: return InkJournalMatch.None
+    val area = inkJournalArea(line) ?: return InkJournalMatch.None
     val touches = theirs.any { r -> r[0] <= area.right && r[2] >= area.left && r[1] <= area.bottom && r[3] >= area.top }
     return if (touches) InkJournalMatch.Some else InkJournalMatch.None
 }

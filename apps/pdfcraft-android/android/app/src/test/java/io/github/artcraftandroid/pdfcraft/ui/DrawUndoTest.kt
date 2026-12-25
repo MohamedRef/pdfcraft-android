@@ -9,6 +9,7 @@ import io.github.artcraftandroid.pdfcraft.ui.viewer.DrawUndoSteps.Route
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkAppearance
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkDrafts
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkStroke
+import io.github.artcraftandroid.pdfcraft.ui.viewer.applyDraftInkEdit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -200,5 +201,53 @@ class DrawUndoTest {
         assertEquals("#0072B2", args["color"])
         assertEquals(0.5, args["opacity"])
         assertEquals("Mo", args["author"])
+    }
+
+    /** A refused save gives its strokes back; undoing an eraser cut made while it ran must not drop them. */
+    @Test fun undoingAnEraserCutKeepsStrokesTheDocumentGaveBack() {
+        val d = InkDrafts()
+        val a = stroke()
+        d.strokes.add(a)
+        val taken = d.takeForSaving()
+        val b = stroke()
+        val piece = stroke()
+        d.strokes.add(b)
+        val cut = DraftInkEdit.Erased(listOf(b), listOf(piece))
+        applyDraftInkEdit(d.strokes, cut, forward = true)
+        d.edits.add(cut)
+        assertEquals(1, d.settle(taken, applied = 0))
+        assertEquals(listOf(a, piece), d.strokes.toList())
+        applyDraftInkEdit(d.strokes, cut, forward = false)
+        assertEquals(listOf(a, b), d.strokes.toList())
+        applyDraftInkEdit(d.strokes, cut, forward = true)
+        assertEquals(listOf(a, piece), d.strokes.toList())
+    }
+
+    @Test fun cancellingTheEraserKeepsStrokesGivenBackMeanwhile() {
+        val d = InkDrafts()
+        val a = stroke()
+        d.strokes.add(a)
+        val taken = d.takeForSaving()
+        val b = stroke()
+        d.strokes.add(b)
+        d.eraseBefore = d.strokes.toList()
+        d.strokes.remove(b)
+        d.settle(taken, applied = 0)
+        d.cancelErase()
+        assertEquals(listOf(a, b), d.strokes.toList())
+        assertEquals(null, d.eraseBefore)
+    }
+
+    /** The app left with the eraser down: the drafts are saved whole, once, and the cancel brings no second copy. */
+    @Test fun aSaveWithTheEraserDownDoesNotDoubleTheDrafts() {
+        val d = InkDrafts()
+        val a = stroke()
+        val b = stroke()
+        d.strokes.addAll(listOf(a, b))
+        d.eraseBefore = d.strokes.toList()
+        d.strokes.remove(b)
+        assertEquals(listOf(a, b), d.takeForSaving())
+        d.cancelErase()
+        assertTrue(d.strokes.isEmpty())
     }
 }

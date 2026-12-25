@@ -39,8 +39,11 @@ internal fun applyDraftInkEdit(strokes: SnapshotStateList<InkStroke>, edit: Draf
             if (forward) strokes.remove(edit.stroke) else strokes.add(edit.index.coerceIn(0, strokes.size), edit.stroke)
         }
         is DraftInkEdit.Erased -> {
+            // a stroke this edit never saw (one the document refused and gave back meanwhile) stays, first in paint order
+            val seen = (edit.before + edit.after).toHashSet()
+            val others = strokes.filter { it !in seen }
             strokes.clear()
-            strokes.addAll(if (forward) edit.after else edit.before)
+            strokes.addAll(others + (if (forward) edit.after else edit.before))
         }
         is DraftInkEdit.Moved -> {
             val d = if (forward) edit.offset else -edit.offset
@@ -78,8 +81,31 @@ internal class InkDrafts {
     /** Every draft on screen, in paint order: landed strokes, then those being saved, then drafts. */
     fun shown(): List<InkStroke> = landing.flatMap { it.strokes } + saving + strokes
 
+    /** The drafts as they were when the eraser touched down: its undo step, or what a cancel puts back; null between gestures. */
+    var eraseBefore: List<InkStroke>? = null
+
+    /** The eraser's gesture was cancelled: the drafts it cut come back whole. */
+    fun cancelErase() {
+        eraseBefore?.let { before ->
+            if (strokes.toList() != before) { strokes.clear(); strokes.addAll(before) }
+        }
+        eraseBefore = null
+    }
+
+    /** Strokes the document did not take are drafts (again): before anything drawn since, and undoable. */
+    fun giveBack(kept: List<InkStroke>) {
+        strokes.addAll(0, kept)
+        edits.addAll(0, kept.map { DraftInkEdit.Added(listOf(it)) })
+        // an eraser gesture under way did not take them away either
+        eraseBefore = eraseBefore?.let { kept + it }
+    }
+
     /** Hand every draft over for saving; the caller passes them to [settle] when the engine is done. */
     fun takeForSaving(): List<InkStroke> {
+        // The eraser is still down (the app was left mid-gesture): the drafts go as they were before
+        // it. Finished, its path is erased from them once they are saved; cancelled, nothing is, and
+        // they must not come back as drafts beside their saved copies.
+        cancelErase()
         val taken = strokes.toList()
         saving.addAll(taken)
         strokes.clear()
@@ -100,8 +126,7 @@ internal class InkDrafts {
         if (took.isNotEmpty()) landing.add(InkLanding(took, took.map { it.page }.distinct().associateWith(landedGen), now))
         val kept = taken.drop(applied.coerceIn(0, taken.size))
         if (kept.isEmpty()) return 0
-        strokes.addAll(0, kept)
-        edits.addAll(0, kept.map { DraftInkEdit.Added(listOf(it)) })
+        giveBack(kept)
         return kept.size
     }
 }
