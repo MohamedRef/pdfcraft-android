@@ -1,4 +1,4 @@
-# Android release signing for PdfCraft Custom
+# Android release signing for PdfCraft X
 
 This fork uses app ID `io.github.mohamedref.pdfcraft` and an existing, pinned Android signing certificate. **Preserve the original PKCS#12 keystore**: replacing it with a freshly generated key prevents an APK from installing as an update over the currently signed app.
 
