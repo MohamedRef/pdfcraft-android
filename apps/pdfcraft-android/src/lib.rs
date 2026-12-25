@@ -561,7 +561,8 @@ enum LineJoin {
 /// How the text `before` a line end goes on in the line that starts with `next`. A hyphen divides
 /// a word only between two small letters: "Anglo-" + "Saxon" and "10-" + "12" keep theirs.
 fn line_join(before: &str, next: &str) -> LineJoin {
-    let unspaced = |c: char| matches!(u32::from(c), 0x3001..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0xFF01..=0xFF0F | 0x20000..=0x3FFFD);
+    let unspaced =
+        |c: char| matches!(u32::from(c), 0x3001..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0xFF01..=0xFF0F | 0x20000..=0x3FFFD);
     let mut back = before.chars().rev();
     let (Some(last), Some(first)) = (back.next(), next.chars().next()) else { return LineJoin::Space };
     match last {
