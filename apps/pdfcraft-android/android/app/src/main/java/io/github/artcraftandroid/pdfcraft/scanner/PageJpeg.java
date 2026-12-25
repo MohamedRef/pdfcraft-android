@@ -136,16 +136,63 @@ final class PageJpeg {
     if (!requiresWork) return source;
     File root = cacheRoot;
     if (root == null) throw new IOException("Gallery JPEG cache unavailable");
-    String key = source.getName() + "-" + source.length() + "-" + source.lastModified();
-    File working = new File(root, key + ".jpg");
+    String key = workingName();
+    File working = new File(root, key);
     synchronized (locks[(key.hashCode() & 0x7fffffff) % locks.length]) {
       if (!hasSize(working, displayWidth, displayHeight)) {
         if (!root.isDirectory() && !root.mkdirs() && !root.isDirectory())
           throw new IOException("Cannot create gallery cache");
         writeWorking(root, working);
-      }
+        prune(root, working, WORKING_LIMIT);
+      } else working.setLastModified(System.currentTimeMillis()); // used now, so among the last to go
       return working;
     }
+  }
+
+  /** The working copies kept at most: they are made again from the photo when needed. */
+  static final long WORKING_LIMIT = 500L * 1024 * 1024;
+
+  /** Deletes the copies unused the longest until the rest fit [limit]; never [kept], just made, or one being written. */
+  static void prune(File root, File kept, long limit) {
+    File[] files = root.listFiles((dir, name) -> name.endsWith(".jpg") && !name.startsWith("creating-"));
+    if (files == null) return;
+    long total = 0;
+    java.util.HashMap<File, Long> used = new java.util.HashMap<>();
+    for (File f : files) {
+      total += f.length();
+      used.put(f, f.lastModified()); // read once: another thread may touch it while they are sorted
+    }
+    if (total <= limit) return;
+    java.util.Arrays.sort(files, java.util.Comparator.comparingLong(used::get));
+    for (File f : files) {
+      if (total <= limit) return;
+      if (f.equals(kept)) continue;
+      long size = f.length();
+      if (f.delete()) total -= size;
+    }
+  }
+
+  /** The working copies of photos that are gone. */
+  static void forget(java.util.Collection<String> photos) {
+    File root = cacheRoot;
+    if (root == null || photos.isEmpty()) return;
+    File[] files = root.listFiles();
+    if (files == null) return;
+    java.util.HashSet<String> gone = new java.util.HashSet<>(photos);
+    for (File f : files) {
+      int end = f.getName().indexOf(".jpg-");
+      if (end > 0 && gone.contains(f.getName().substring(0, end + 4))) f.delete();
+    }
+  }
+
+  /** Whether reading this photo first has to make its working copy, which takes much longer than a read. */
+  boolean slowToRead() {
+    File root = cacheRoot;
+    return requiresWork && root != null && !new File(root, workingName()).isFile();
+  }
+
+  private String workingName() {
+    return source.getName() + "-" + source.length() + "-" + source.lastModified() + ".jpg";
   }
 
   Bitmap read(int maximum) throws IOException {

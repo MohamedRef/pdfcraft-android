@@ -382,15 +382,80 @@ final class PageInk {
         canvas.restore();
     }
 
+    /** The Markup screen that is open: its page, and its marks as they are now. Main thread only. */
+    private static final class Open {
+        ScanActivity owner;long page;boolean signing;Dialog dialog;List<Stroke> strokes;int[] options;
+    }
+    /** Marks not saved yet of a Markup screen whose activity is being made again (a turned device, the dark theme). */
+    private static final class Kept {
+        long page;boolean signing;String ink;int options;
+    }
+    private static Open open;
+    private static Kept kept;
+
+    /** The activity may be made again now: remember the open Markup's marks, which are only on screen. */
+    static void keepOpen(ScanActivity a){
+        kept=null;
+        if(open==null||open.owner!=a)return;
+        try{
+            Kept k=new Kept();
+            k.page=open.page;k.signing=open.signing;k.options=open.options[0];k.ink=encode(open.strokes);
+            kept=k;
+        }catch(JSONException|RuntimeException e){android.util.Log.w("PdfCraftScan","Markup not kept",e);}
+    }
+    /** The activity that showed Markup is gone: its window closes, what [keepOpen] remembered stays. */
+    static void closeOpen(ScanActivity a){
+        if(open==null||open.owner!=a)return;
+        Kept k=kept;Dialog dialog=open.dialog;open=null;
+        dialog.dismiss();
+        kept=k;
+    }
+    /** Open Markup again on the marks [keepOpen] remembered, over the screen the activity has drawn. */
+    static void reopen(ScanActivity a){
+        Kept k=kept;kept=null;
+        if(k==null||a.isFinishing()||a.isDestroyed())return;
+        EditorSurface editor=a.editor;
+        boolean editing=editor!=null&&editor.page.id==k.page;
+        Store.Page page=editing?editor.page:a.store.pagesById(java.util.Collections.singletonList(k.page)).get(k.page);
+        if(page==null)return;
+        ScanKeep.markupKept(k.ink.length());
+        show(a,page,k.signing,editing?editor::show:a::draw,k);
+    }
+
     static void show(ScanActivity a, Store.Page page, boolean signing, Runnable refresh) {
-        Bitmap preview;
-        try{preview=Images.renderBase(a.store,page,1200);}catch(Exception e){a.error(e);return;}
-        Dialog dialog=new Dialog(a);
+        show(a,page,signing,refresh,null);
+    }
+    private static void show(ScanActivity a, Store.Page page, boolean signing, Runnable refresh, Kept from) {
+        // cutting out a full-size photo takes a while: the page is made beside the screen
+        a.job(a.getString(R.string.scan_caption_preparing_images),()->Images.renderBase(a.store,page,1200),
+            preview->show(a,page,signing,refresh,from,preview));
+    }
+    private static void show(ScanActivity a, Store.Page page, boolean signing, Runnable refresh, Kept from, Bitmap preview) {
+        final String[] before={null};final List<List<Stroke>> marks=new ArrayList<>();
+        Dialog dialog=new Dialog(a){
+            @Override public void onBackPressed(){
+                // a swipe from the screen's edge while writing is also Back: ask before marks are lost
+                String now=null;
+                try{now=encode(marks.get(0));}catch(JSONException|RuntimeException e){/* asks */}
+                if(before[0]!=null&&before[0].equals(now)){super.onBackPressed();return;}
+                new android.app.AlertDialog.Builder(a)
+                    .setTitle(a.getString(R.string.root_discard_title,a.getString(signing?R.string.scan_caption_sign:R.string.scan_caption_markup)))
+                    .setMessage(R.string.root_discard_body)
+                    .setPositiveButton(R.string.root_discard,(d,w)->dismiss())
+                    .setNegativeButton(R.string.scan_caption_cancel,null).show();
+            }
+        };
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout panel=new LinearLayout(a);panel.setOrientation(LinearLayout.VERTICAL);panel.setBackgroundColor(DARK);
         LinearLayout header=row(a),tools=row(a);
         InkView sheet=new InkView(a,preview,page);
         final int[] stagedLookOptions = {page.lookOptions};
+        marks.add(sheet.strokes);
+        try{before[0]=encode(sheet.strokes);}catch(JSONException e){android.util.Log.w("PdfCraftScan","Marks not compared",e);}
+        if(from!=null){
+            sheet.strokes.clear();sheet.strokes.addAll(decode(from.ink));
+            stagedLookOptions[0]=from.options;
+        }
         final boolean deferBatchSave = a.editor != null && a.editor.batchEdit;
         Button cancel=button(a,a.getString(R.string.scan_caption_cancel),dialog::dismiss);
         TextView title=new TextView(a);title.setText(signing?a.getString(R.string.scan_caption_sign):a.getString(R.string.scan_caption_markup));title.setTextColor(WHITE);title.setTextSize(20);title.setGravity(Gravity.CENTER);
@@ -539,7 +604,15 @@ final class PageInk {
         use[0].run();
         HorizontalScrollView scroll=new HorizontalScrollView(a);scroll.setFillViewport(true);tools.setGravity(Gravity.CENTER);scroll.addView(tools,new HorizontalScrollView.LayoutParams(-2,-2));panel.addView(scroll);
         if(!signing)Toast.makeText(a,a.getString(R.string.scan_markup_hint),Toast.LENGTH_SHORT).show();
-        dialog.setContentView(panel);dialog.setOnDismissListener(ignored->sheet.release(()->{preview.recycle();sheet.matte.recycle();}));dialog.show();
+        dialog.setContentView(panel);
+        Open shown=new Open();
+        shown.owner=a;shown.page=page.id;shown.signing=signing;shown.dialog=dialog;shown.strokes=sheet.strokes;shown.options=stagedLookOptions;
+        dialog.setOnDismissListener(ignored->{
+            if(open==shown){open=null;kept=null;}
+            sheet.release(()->{preview.recycle();sheet.matte.recycle();});
+        });
+        dialog.show();
+        open=shown;
         Window win=dialog.getWindow();if(win!=null){win.setBackgroundDrawableResource(android.R.color.black);win.setLayout(-1,-1);}
     }
     /**

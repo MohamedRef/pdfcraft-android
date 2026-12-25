@@ -90,7 +90,7 @@ final class SceneOutput {
           Bitmap small = once ? ImportReads.shrink(photo, ImportReads.EDGE_SIDE) : Images.readPage(file, ImportReads.EDGE_SIDE);
           try {
             if (stage != null) stage.preview(i, small);
-            crop = Images.guessCrop(store.context, file, small, gallery || ((mode == CaptureScenes.SINGLE || mode == CaptureScenes.BATCH) && CameraCaptureDiagnostics.modelBounds(store.context)), !gallery, frame);
+            crop = guess(store, file, small, gallery || ((mode == CaptureScenes.SINGLE || mode == CaptureScenes.BATCH) && CameraCaptureDiagnostics.modelBounds(store.context)), !gallery, frame, i);
           } finally {
             if (small != photo) small.recycle();
           }
@@ -138,7 +138,12 @@ final class SceneOutput {
             crop = CertificateBounds.check(crop, source.displayWidth, source.displayHeight);
           }
           files.add(input);
-          String finished = frame == null ? crop : frame.finish(store.context, file, crop);
+          String finished = crop;
+          if (frame != null) try {
+            finished = frame.finish(store.context, file, crop);
+          } catch (RuntimeException | LinkageError | OutOfMemoryError failure) {
+            ScanKeep.wholePhoto(i + 1, failure);
+          }
           crops.add(finished);
           if (photo != null && !kept) {
             if (stage != null) stage.step(R.string.scan_photo_align, i, inputs.size());
@@ -155,6 +160,16 @@ final class SceneOutput {
       if (photo != null) photo.recycle();
     }
     if (upright != null) ImportReads.logged(inputs.size(), readOnce, android.os.SystemClock.uptimeMillis() - started);
+  }
+
+  /** The page's edges; a failure to look for them keeps the page as the whole photo, marked for a check, not lost. */
+  private String guess(Store store, File file, Bitmap small, boolean model, boolean camera, PhotoFrameCheck frame, int index) {
+    try {
+      return Images.guessCrop(store.context, file, small, model, camera, frame);
+    } catch (RuntimeException | LinkageError | OutOfMemoryError failure) {
+      ScanKeep.wholePhoto(index + 1, failure);
+      return mode == CaptureScenes.SINGLE || mode == CaptureScenes.BATCH ? ScanFlowFacts.flagFrame(Store.FULL) : Store.FULL;
+    }
   }
 
   /**
