@@ -18,9 +18,9 @@ Binaries:
   https://github.com/MohamedRef/pdfcraft-android/releases/download/v%v/pdfcraft-android-%v.apk
 
 Builds:
-  - versionName: 2026.12.17
-    versionCode: 2026120172
-    commit: 2ca682c571373abc07e23f1b4771b86960d26810
+  - versionName: 2026.12.18
+    versionCode: 2026120182
+    commit: 86abdc1e8ec817d0dd34f53ff324abf1d70ff834
     subdir: apps/pdfcraft-android/android/app
     sudo:
       - apt-get update
@@ -54,5 +54,5 @@ VercodeOperation:
   - '%c * 10 + 2'
 UpdateCheckData: 
   apps/pdfcraft-android/android/gradle.properties|pdfcraft\.versionCode=(\d+)|.|pdfcraft\.version=(.+)
-CurrentVersion: 2026.12.17
-CurrentVersionCode: 2026120172
+CurrentVersion: 2026.12.18
+CurrentVersionCode: 2026120182
