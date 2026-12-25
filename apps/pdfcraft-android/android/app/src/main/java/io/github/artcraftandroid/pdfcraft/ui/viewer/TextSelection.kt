@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.artcraftandroid.pdfcraft.core.TextRange
+import io.github.artcraftandroid.pdfcraft.engine.ArabicForms
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 import io.github.artcraftandroid.pdfcraft.engine.Engine
@@ -140,7 +141,11 @@ class TextSelectionState(private val engine: Engine, private val doc: ULong, pri
         selection = Selection(range, boxes, start.toFloatArray(), end.toFloatArray())
     }
 
-    suspend fun text(): String? {
+    /** The selected text for use outside the page: Arabic presentation forms as their letters. */
+    suspend fun text(): String? = pageText()?.let(ArabicForms::toLetters)
+
+    /** The selected text exactly as the page holds it. */
+    suspend fun pageText(): String? {
         val sel = selection ?: return null
         return timed("copy") { engine.session.textOf(doc, sel.range) }
     }

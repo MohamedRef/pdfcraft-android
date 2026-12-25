@@ -47,13 +47,13 @@ class FlashcardsTest {
 
     @Test
     fun clozeCardsBlankTheirAnswer() {
-        val front = Flashcards.clozeOf("The Krebs  cycle makes ATP in the mitochondria.", "krebs cycle")
+        val front = Flashcards.clozeOf("The ", "Krebs  cycle", " makes ATP in the mitochondria.")
         assertEquals("The {{Krebs cycle}} makes ATP in the mitochondria.", front)
         val card = Flashcard("1", "d", "D", front, "")
         assertTrue(card.isCloze)
         assertEquals("The […] makes ATP in the mitochondria.", card.clozeFront)
         assertEquals("The Krebs cycle makes ATP in the mitochondria.", card.clozeBack)
-        assertEquals("{{ATP}}", Flashcards.clozeOf(null, "ATP"))
+        assertEquals("{{ATP}}", Flashcards.clozeOf("", "ATP", ""))
     }
 
     @Test
@@ -89,6 +89,67 @@ class FlashcardsTest {
             assertEquals(Memory(2.0, 5.0), store.all().first { it.id == "3" }.memory)
             store.delete("1")
             assertEquals(2, store.all().size)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun theBlankIsTheWordThatWasSelected() {
+        // the second "the", not the first
+        assertEquals("the cat and {{the}} dog", Flashcards.clozeOf("the cat and ", "the", " dog"))
+        assertEquals("عاصمة مصر هي {{القاهرة}}", Flashcards.clozeOf(" عاصمة  مصر هي ", "القاهرة", ""))
+    }
+
+    @Test
+    fun anExportedDeckComesBackAsItWas() {
+        val cards = listOf(
+            Flashcard("1", "d", "Bio.pdf", "What is <b> & why?", "Line one\nline \"two\"", page = 3),
+            Flashcard("2", "d", "Bio.pdf", "#include <stdio.h>", "عنوان"),
+        )
+        assertEquals(cards.map { it.front to it.back }, Flashcards.parseDelimited(Flashcards.toAnkiTsv(cards)))
+    }
+
+    @Test
+    fun importReadsQuotedCellsOverSeveralLines() {
+        assertEquals(
+            listOf("Q1" to "first\nsecond, \"third\"", "Q2" to "b"),
+            Flashcards.parseDelimited("Q1,\"first\nsecond, \"\"third\"\"\"\r\nQ2,b\n"),
+        )
+        assertEquals(listOf("two\nlines" to "back"), Flashcards.parseDelimited("\"two\nlines\"\tback"))
+        // a quote that closes nothing doesn't swallow the cards after it
+        assertEquals(listOf("\"open" to "x", "b" to "y"), Flashcards.parseDelimited("\"open,x\n\"b\",y"))
+        assertEquals(listOf("5\" pipe" to "x"), Flashcards.parseDelimited("5\" pipe,x"))
+        assertEquals(listOf("#hash" to "1"), Flashcards.parseDelimited("#hash,1"))
+        assertEquals(listOf("a, b" to "c"), Flashcards.parseDelimited("#separator:semicolon\na, b;c"))
+        assertEquals(emptyList<Pair<String, String>>(), Flashcards.parseDelimited("#html:true"))
+    }
+
+    @Test
+    fun importReadsExcelsUnicodeText() {
+        val text = "سؤال\tجواب"
+        assertEquals(text, Flashcards.decode(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + text.toByteArray(Charsets.UTF_16LE)))
+        assertEquals(text, Flashcards.decode("\uFEFF$text".toByteArray()))
+    }
+
+    @Test
+    fun aReviewGoesOnAfterACardIsEdited() {
+        val dir = Files.createTempDirectory("cards").toFile()
+        try {
+            val store = Flashcards(File(dir, "cards.json"))
+            store.putAll(listOf("1", "2", "3").map { Flashcard(it, "a", "A", "f$it", "b") })
+            // an edited card keeps its place among the new cards
+            store.put(store.all()[0].copy(front = "edited"))
+            assertEquals(listOf("1", "2", "3"), store.all().map { it.id })
+            // card 1 was forgotten: it is due in a minute and waits at the end of the queue
+            val again = store.all()[0].copy(due = 90_000, reps = 1)
+            store.put(again)
+            val queue = listOf(store.all()[1], store.all()[2], again)
+            store.put(store.all()[1].copy(back = "better"))
+            store.delete("3")
+            val next = Flashcards.requeue(queue, store.all(), store.due(30_000), rated = setOf("1"))
+            assertEquals(listOf("2", "1"), next.map { it.id })
+            assertEquals("better", next[0].back)
         } finally {
             dir.deleteRecursively()
         }

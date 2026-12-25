@@ -57,17 +57,17 @@ class StudyController internal constructor(private val vm: AppViewModel) {
             val picked = doc.selection.text()?.trim()?.replace(Regex("\\s+"), " ") ?: return@launch
             var front = picked
             if (cloze) {
-                val first = sel.rects.firstOrNull()
-                val line = first?.let { r ->
-                    runCatching { eng.tool("text_lines", mapOf("doc" to doc.id, "page" to page + 1)) }.getOrNull()?.optJSONArray("lines")?.let { a ->
-                        val cy = (r[1] + r[3]) / 2
-                        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.firstOrNull { l ->
-                            val b = l.optJSONArray("rect") ?: return@firstOrNull false
-                            cy >= b.optDouble(1) && cy <= b.optDouble(3)
-                        }?.optString("text")
-                    }
+                // the rest of the lines the selection starts and ends on, spaces next to it included
+                val (before, after) = withContext(eng.interactive) {
+                    runCatching {
+                        val marked = eng.session.textOf(doc.id, sel.range)
+                        val upTo = eng.session.textOf(doc.id, sel.range.copy(start = 0u))
+                        val from = eng.session.textOf(doc.id, sel.range.copy(end = eng.session.glyphCount(doc.id, sel.range.page)))
+                        upTo.removeSuffix(marked).substringAfterLast('\n') to from.removePrefix(marked).substringBefore('\n')
+                    }.getOrDefault("" to "")
                 }
-                front = io.github.artcraftandroid.pdfcraft.engine.Flashcards.clozeOf(line, picked)
+                val letters = io.github.artcraftandroid.pdfcraft.engine.ArabicForms::toLetters
+                front = io.github.artcraftandroid.pdfcraft.engine.Flashcards.clozeOf(letters(before), picked, letters(after))
             }
             doc.selection.clear()
             Diag.event(DiagArea.Study, "card_from_selection", "doc" to doc.diagNumber, "cloze" to cloze, "chars" to picked.length)
@@ -120,7 +120,11 @@ class StudyController internal constructor(private val vm: AppViewModel) {
             val (due, all) = withContext(Dispatchers.IO) {
                 flashcards.due(System.currentTimeMillis(), r.deck) to (if (r.deck != null) flashcards.deck(r.deck) else flashcards.all())
             }
-            if (reviewing === r) { r.queue.clear(); r.queue.addAll(due); r.all = all }
+            if (reviewing !== r) return@launch
+            val queue = io.github.artcraftandroid.pdfcraft.engine.Flashcards.requeue(r.queue.toList(), all, due, r.rated)
+            r.queue.clear()
+            r.queue.addAll(queue)
+            r.all = all
         }
     }
 
@@ -142,6 +146,7 @@ class StudyController internal constructor(private val vm: AppViewModel) {
         // forgotten cards come back at the end of this session
         if (rating == io.github.artcraftandroid.pdfcraft.engine.Rating.Again) r.queue.add(next)
         r.reviewed++
+        r.rated += card.id
         vm.viewModelScope.launch {
             withContext(Dispatchers.IO) { flashcards.put(next) }
             refreshDue()
@@ -193,7 +198,7 @@ class StudyController internal constructor(private val vm: AppViewModel) {
                             out.write(buf, 0, r)
                             left -= r
                         }
-                        String(out.toByteArray(), Charsets.UTF_8).removePrefix("\uFEFF")
+                        io.github.artcraftandroid.pdfcraft.engine.Flashcards.decode(out.toByteArray())
                     } ?: return@runCatching 0
                     val now = System.currentTimeMillis()
                     val cards = io.github.artcraftandroid.pdfcraft.engine.Flashcards.parseDelimited(text).take(10_000).map { (f, b) ->

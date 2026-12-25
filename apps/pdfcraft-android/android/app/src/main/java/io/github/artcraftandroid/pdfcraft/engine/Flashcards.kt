@@ -136,11 +136,13 @@ class Flashcards(file: File) {
 
     fun dueCounts(now: Long): Map<String, Int> = all().filter { it.due <= now }.groupingBy { it.deck }.eachCount()
 
-    fun put(card: Flashcard) = synchronized(lock) { write(read().filter { it.id != card.id } + card) }
+    fun put(card: Flashcard) = putAll(listOf(card))
 
+    /** Add [cards]; one that is there already changes in its place, so an edited card keeps its turn. */
     fun putAll(cards: List<Flashcard>) = synchronized(lock) {
-        val ids = cards.map { it.id }.toSet()
-        write(read().filter { it.id !in ids } + cards)
+        val left = cards.associateByTo(LinkedHashMap()) { it.id }
+        val changed = read().map { left.remove(it.id) ?: it }
+        write(changed + left.values)
     }
 
     /** The file at [from] was renamed to [name] and is at [to] now: its cards go with it. */
@@ -161,6 +163,19 @@ class Flashcards(file: File) {
     private fun write(cards: List<Flashcard>) = store.write(JSONArray().apply { cards.forEach { put(it.toJson()) } }.toString())
 
     companion object {
+        /**
+         * The queue of a review that goes on after its cards were changed: the cards in [queue] as
+         * [all] has them now, in the same order, without the deleted ones, then those of [due] that
+         * are new to it. A forgotten card waits in the queue for its second look, though it is not
+         * due for another minute.
+         */
+        fun requeue(queue: List<Flashcard>, all: List<Flashcard>, due: List<Flashcard>, rated: Set<String>): List<Flashcard> {
+            val now = all.associateBy { it.id }
+            val kept = queue.mapNotNull { now[it.id] }
+            val there = kept.mapTo(HashSet()) { it.id }
+            return kept + due.filter { it.id !in there && it.id !in rated }
+        }
+
         /** Anki's "Notes in plain text" import: front TAB back, one card per line, HTML allowed. */
         fun toAnkiTsv(cards: List<Flashcard>, images: (Flashcard) -> String? = { null }): String {
             fun cell(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\t", " ").replace("\r", "").replace("\n", "<br>")
@@ -176,47 +191,112 @@ class Flashcards(file: File) {
         }
 
         /**
-         * A fill-in card's front: [line] with [answer] marked as the blank ({{answer}}), or just
-         * the blank when the line is unknown or does not contain the answer.
+         * A fill-in card's front: the line [answer] stands in, with the text [before] and [after] it
+         * there, and the answer marked as the blank ({{answer}}).
          */
-        fun clozeOf(line: String?, answer: String): String {
-            val a = answer.trim()
-            val l = line?.trim()?.replace(Regex("\\s+"), " ")
-            if (l.isNullOrEmpty() || a.isEmpty()) return "{{$a}}"
-            val i = l.indexOf(a, ignoreCase = true)
-            return if (i < 0) "{{$a}}" else l.substring(0, i) + "{{" + l.substring(i, i + a.length) + "}}" + l.substring(i + a.length)
+        fun clozeOf(before: String, answer: String, after: String): String {
+            fun flat(s: String) = s.replace(SPACES, " ")
+            return (flat(before).trimStart() + "{{" + flat(answer).trim() + "}}" + flat(after).trimEnd())
         }
 
-        /** Cards from CSV/TSV lines "front,back" (or tab-separated); quoted CSV cells are understood. */
+        private val SPACES = Regex("\\s+")
+
+        /**
+         * Cards from CSV or tab-separated text, "front,back" on each line. A quoted cell may hold
+         * the separator, line breaks and doubled quotes. Anki's header lines (#separator, #html)
+         * at the top are followed, so a deck exported by Anki or by this app comes back as it was.
+         */
         fun parseDelimited(text: String): List<Pair<String, String>> {
+            var at = 0
+            var separator: Char? = null
+            var html = false
+            while (at < text.length && text[at] == '#') {
+                val end = text.indexOf('\n', at).let { if (it < 0) text.length else it }
+                val name = text.substring(at + 1, end).substringBefore(':').trim().lowercase()
+                val value = text.substring(at, end).substringAfter(':', "").trim('\r', ' ')
+                // "#include <stdio.h>" is a card, "# a note" and "#deck:Bio" are not
+                if (name.isNotEmpty() && text[at + 1] != ' ' && ':' !in text.substring(at, end)) break
+                if (name == "separator") separator = SEPARATORS[value.lowercase()] ?: value.singleOrNull()
+                if (name == "html") html = value.equals("true", ignoreCase = true)
+                at = minOf(end + 1, text.length)
+            }
             val out = ArrayList<Pair<String, String>>()
-            for (raw in text.lineSequence()) {
-                val line = raw.trimEnd('\r')
-                if (line.isBlank() || line.startsWith("#")) continue
-                val cells = if ('\t' in line) line.split('\t') else splitCsv(line)
-                val front = cells.getOrNull(0)?.trim().orEmpty()
-                if (front.isNotEmpty()) out += front to cells.getOrNull(1)?.trim().orEmpty()
+            while (at < text.length) {
+                val (cells, next) = record(text, at, separator)
+                at = next
+                val shown = if (html) cells.map(::fromHtml) else cells.map { it.trim() }
+                val front = shown.getOrNull(0).orEmpty()
+                if (front.isNotEmpty()) out += front to shown.getOrNull(1).orEmpty()
             }
             return out
         }
 
-        private fun splitCsv(line: String): List<String> {
+        private val SEPARATORS = mapOf("tab" to '\t', "comma" to ',', "semicolon" to ';', "pipe" to '|', "colon" to ':', "space" to ' ')
+
+        /** The cells of the record at [start] and where the next one starts. */
+        private fun record(text: String, start: Int, separator: Char?): Pair<List<String>, Int> {
+            val lineEnd = text.indexOf('\n', start).let { if (it < 0) text.length else it }
+            // without a header, a line with a tab is tab-separated
+            var by = separator ?: if (text.substring(start, lineEnd).contains('\t')) '\t' else ','
             val cells = ArrayList<String>()
-            val sb = StringBuilder()
-            var quoted = false
-            var i = 0
-            while (i < line.length) {
-                val ch = line[i]
-                when {
-                    quoted && ch == '"' && line.getOrNull(i + 1) == '"' -> { sb.append('"'); i++ }
-                    ch == '"' -> quoted = !quoted
-                    ch == ',' && !quoted -> { cells += sb.toString(); sb.clear() }
-                    else -> sb.append(ch)
+            val cell = StringBuilder()
+            var i = start
+            while (i < text.length) {
+                val ch = text[i]
+                if (ch == '"' && cell.isBlank()) {
+                    val close = closingQuote(text, i)
+                    val then = text.substring(maxOf(close, 0)).drop(1).trimStart(' ').firstOrNull()
+                    // a quote that doesn't close a whole cell is only a quote
+                    if (close > 0 && (then == null || then == by || then == '\n' || then == '\r' || (then == '\t' && separator == null && cells.isEmpty()))) {
+                        cell.clear()
+                        cell.append(text.substring(i + 1, close).replace("\"\"", "\""))
+                        i = close + 1
+                        // the first cell ran over the line that told the separator
+                        if (separator == null && cells.isEmpty() && text.getOrNull(i) == '\t') by = '\t'
+                        while (i < text.length && text[i] != by && text[i] != '\n') cell.append(text[i++])
+                        continue
+                    }
                 }
+                if (ch == '\n') { i++; break }
+                if (ch == by) { cells += cell.toString(); cell.clear() } else cell.append(ch)
                 i++
             }
-            cells += sb.toString()
-            return cells
+            cells += cell.toString()
+            return cells to i
+        }
+
+        /** The quote that closes the one at [open], or -1: the first that isn't doubled. */
+        private fun closingQuote(text: String, open: Int): Int {
+            var i = open + 1
+            while (true) {
+                i = text.indexOf('"', i)
+                if (i < 0) return -1
+                if (text.getOrNull(i + 1) != '"') return i
+                i += 2
+            }
+        }
+
+        private val BREAK = Regex("(?i)<br\\s*/?>|</(?:div|p|li)>")
+        private val TAG = Regex("</?[A-Za-z][^>]*>")
+        private val ENTITY = Regex("&(#\\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-z]{2,4});")
+
+        /** A cell written as HTML, as text: line breaks kept, other tags left out. */
+        private fun fromHtml(cell: String): String = cell.replace(BREAK, "\n").replace(TAG, "").replace(ENTITY) { m ->
+            val name = m.groupValues[1]
+            when (name) {
+                "lt" -> "<"; "gt" -> ">"; "amp" -> "&"; "quot" -> "\""; "nbsp" -> " "
+                else -> {
+                    val code = if (name.startsWith("#x", ignoreCase = true)) name.drop(2).toIntOrNull(16) else name.removePrefix("#").toIntOrNull()
+                    if (name[0] == '#' && code != null && Character.isValidCodePoint(code)) String(Character.toChars(code)) else m.value
+                }
+            }
+        }.trim()
+
+        /** The text of a picked card file: UTF-8, or UTF-16 as Excel's "Unicode text" writes it, by its first bytes. */
+        fun decode(bytes: ByteArray): String = when {
+            bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+            bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+            else -> String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
         }
     }
 }

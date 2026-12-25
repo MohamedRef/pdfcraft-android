@@ -2457,6 +2457,9 @@ class ReviewSession(val deck: String?, val deckName: String) {
     val queue = androidx.compose.runtime.mutableStateListOf<io.github.artcraftandroid.pdfcraft.engine.Flashcard>()
     var all by mutableStateOf<List<io.github.artcraftandroid.pdfcraft.engine.Flashcard>>(emptyList())
     var reviewed by mutableStateOf(0)
+
+    /** The cards answered in this session: one comes back only from the queue, not because a slow write still shows it due. */
+    val rated = HashSet<String>()
 }
 
 /** Where a note margin goes. */
