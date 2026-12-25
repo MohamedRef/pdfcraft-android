@@ -51,6 +51,10 @@ then help finish it in the same pull request.
 - **One word per thing.** The glossary at the top of `res/values/strings.xml` lists the terms the
   app uses (Highlight vs Highlighter, Contents vs Bookmarks, Recognize text…). Pick one word in your
   language for each and use it everywhere.
+- **Arabic is standard Arabic** (فصحى مبسّطة) on every screen, never dialect. Highlight is تظليل, Highlighter
+  is قلم تظليل, a star is تمييز, a folder is مجلد, a scan is مسح (plural مسحات) and Redact is حجب. For a count
+  in a plain string, put the number after its noun (عدد الصفحات: %1$d), which is right for every number.
+  Separate counts with ، and not with ·, which reads as a zero beside Arabic digits.
 - **Short labels.** Buttons and tabs have little room. If the literal translation is long, prefer a
   shorter common word.
 - **Keep names as they are**: PdfCraft, PDF, the scanner looks (Magic Pro, Magic Color, No Shadow,

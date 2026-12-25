@@ -1,6 +1,5 @@
 package io.github.artcraftandroid.pdfcraft.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -113,11 +113,11 @@ private fun UnlockPasswordDialog(ask: UnlockAsk) {
         )
         PasswordField(stringResource(R.string.unlock_password_field), pw, { pw = it }, visible, { visible = !visible }, ask.wrong && pw.isEmpty(), focus)
         Row(
-            Modifier.fillMaxWidth().clickable(role = Role.Checkbox) { forOthers = !forOthers }.padding(vertical = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = forOthers, role = Role.Switch) { forOthers = it }.padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(stringResource(R.string.unlock_password_all), color = c.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
-            PdfSwitch(forOthers, onChange = { forOthers = it })
+            PdfSwitch(forOthers, null)
         }
     }
     androidx.compose.runtime.LaunchedEffect(ask) { runCatching { focus.requestFocus() } }

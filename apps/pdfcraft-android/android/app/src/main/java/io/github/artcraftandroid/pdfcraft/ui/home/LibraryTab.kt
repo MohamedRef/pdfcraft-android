@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -69,6 +71,12 @@ import kotlinx.coroutines.delay
 
 /** The colour labels a library file can carry. */
 val LABEL_COLORS = listOf(0xE53935, 0xFB8C00, 0xFDD835, 0x43A047, 0x1E88E5, 0x8E24AA, 0x757575)
+
+/** What TalkBack calls each of [LABEL_COLORS], in the same order. */
+private val LABEL_COLOR_NAMES = listOf(
+    R.string.digest_red, R.string.digest_orange, R.string.digest_yellow, R.string.digest_green,
+    R.string.digest_blue, R.string.digest_purple, R.string.digest_grey,
+)
 
 /** A smart collection: files chosen by a rule rather than by hand. */
 private sealed interface Smart {
@@ -227,7 +235,7 @@ internal fun IndexingLine(vm: AppViewModel) {
 internal fun IndexSwitch(vm: AppViewModel) {
     val c = pdfColors
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-        Row(Modifier.fillMaxWidth().clickable(role = Role.Switch) { vm.study.updateLibraryIndexing(!vm.study.libraryIndexing) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = vm.study.libraryIndexing, role = Role.Switch) { vm.study.updateLibraryIndexing(it) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.library_index_switch), color = c.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
             PdfSwitch(vm.study.libraryIndexing, null)
         }
@@ -321,15 +329,16 @@ private fun LibraryItemSheet(vm: AppViewModel, item: LibraryItem, onDismiss: () 
                 val none = stringResource(R.string.library_no_label)
                 Box(
                     Modifier.size(36.dp).clip(CircleShape).border(2.dp, if (item.color == null) c.accent else c.divider, CircleShape)
-                        .clickable(role = Role.RadioButton) { vm.study.setItemColor(item.uri, null) }.semantics { contentDescription = none },
+                        .selectable(selected = item.color == null, role = Role.RadioButton) { vm.study.setItemColor(item.uri, null) }.semantics { contentDescription = none },
                     contentAlignment = Alignment.Center,
                 ) { Icon(LucideIcons.X, null, tint = c.icon, modifier = Modifier.size(16.dp)) }
-                for (col in LABEL_COLORS) {
+                LABEL_COLORS.forEachIndexed { i, col ->
+                    val name = stringResource(LABEL_COLOR_NAMES[i])
                     Box(
                         Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF000000 or col.toLong()))
                             .border(3.dp, if (item.color == col) c.text else Color.Transparent, CircleShape)
-                            .clickable(role = Role.RadioButton) { vm.study.setItemColor(item.uri, col) }
-                            .semantics { contentDescription = "#%06X".format(col) },
+                            .selectable(selected = item.color == col, role = Role.RadioButton) { vm.study.setItemColor(item.uri, col) }
+                            .semantics { contentDescription = name },
                     )
                 }
             }

@@ -23,7 +23,7 @@
     <string name="unlock_skipped_password">تخطٍّ: يلزم كلمة مروره لإزالة قفله</string>
     <string name="unlock_skipped_signed">تخطٍّ: موقَّع</string>
     <string name="unlock_failed">فشل: %1$s</string>
-    <string name="unlock_summary">أُزيل القفل %1$d · تخطٍّ %2$d · فشل %3$d</string>
+    <string name="unlock_summary">أُزيل القفل %1$d، تخطٍّ %2$d، فشل %3$d</string>
     <string name="unlock_failed_names">فشل: %1$s</string>
     <string name="unlock_cancelled">توقف. الملفات التي أُزيل قفلها موجودة في التنزيلات.</string>
     <string name="unlock_offer_text">هذا الملف محمي بكلمة مرور.</string>

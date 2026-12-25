@@ -413,7 +413,7 @@ private fun FontPanel(vm: AppViewModel, doc: OpenDocument, para: Paragraph, curr
             val (key, name) = faces[i]
             val chosen = key == current
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = key != null) { if (key != null) onFont(key) },
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = chosen, enabled = key != null, role = Role.RadioButton) { if (key != null) onFont(key) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -435,7 +435,7 @@ private fun ColorPanel(current: String?, onColor: (String) -> Unit) {
             val col = parseHex(hex)
             val label = stringResource(name)
             Box(
-                Modifier.weight(1f).height(40.dp).background(col).clickable { onColor(hex) }.semantics { contentDescription = label },
+                Modifier.weight(1f).height(40.dp).background(col).selectable(selected = current.equals(hex, ignoreCase = true), role = Role.RadioButton) { onColor(hex) }.semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) {
                 if (current.equals(hex, ignoreCase = true)) Icon(LucideIcons.Check, null, tint = if (hex == "#ffffff" || hex == "#ffff00" || hex == "#00ffff" || hex == "#00ff00") Color.Black else Color.White, modifier = Modifier.size(22.dp))

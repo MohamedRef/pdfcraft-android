@@ -3,6 +3,8 @@ package io.github.artcraftandroid.pdfcraft.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -31,11 +33,11 @@ fun BatesScreen(vm: AppViewModel) {
     val canChangeSelection = !running && !vm.batesSelectionLoading
     BackHandler { vm.closeBates() }
     Column(Modifier.fillMaxSize().background(c.surface).safeTopPadding().navigationBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             BarIcon(LucideIcons.ArrowLeft, stringResource(R.string.common_back), vm::closeBates)
             Text(stringResource(R.string.bates_title), color = c.text, fontSize = 20.sp)
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).align(Alignment.CenterHorizontally).widthIn(max = ReadableMaxWidth).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.bates_about), color = c.label)
             Text(stringResource(R.string.bates_limits), color = c.label, fontSize = 13.sp)
             Text(stringResource(R.string.bates_passwords), color = c.label, fontSize = 13.sp)
@@ -73,7 +75,7 @@ fun BatesScreen(vm: AppViewModel) {
         if (running) {
             TextButton(onClick = vm::closeBates, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.common_cancel)) }
         } else {
-            Button(onClick = { vm.runBates(start, digits, prefix, suffix) }, enabled = settings != null && vm.batesFiles.isNotEmpty() && !vm.batesSelectionLoading, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Button(onClick = { vm.runBates(start, digits, prefix, suffix) }, enabled = settings != null && vm.batesFiles.isNotEmpty() && !vm.batesSelectionLoading, modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = ReadableMaxWidth).fillMaxWidth().padding(16.dp)) {
                 Text(stringResource(R.string.bates_run))
             }
         }

@@ -1,5 +1,7 @@
 package io.github.artcraftandroid.pdfcraft.ui
 
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -501,7 +503,23 @@ private fun SidePanel(
     }
 }
 
-/** A row of a sheet: icon, label, then [trailing] (a chevron for drill-in rows). 48 dp tall. */
+/**
+ * A tab named by its text, underlined across its own label while chosen; TalkBack hears which one is
+ * chosen. For the rows of tabs inside a page.
+ */
+@Composable
+fun UnderlineTab(label: String, chosen: Boolean, onClick: () -> Unit) {
+    val c = pdfColors
+    Column(Modifier.selectable(selected = chosen, role = Role.Tab, onClick = onClick).padding(horizontal = 8.dp).width(IntrinsicSize.Max)) {
+        Text(label, color = if (chosen) c.label else c.text, fontSize = 16.sp, modifier = Modifier.padding(vertical = 12.dp))
+        Box(Modifier.fillMaxWidth().height(2.dp).background(if (chosen) c.label else Color.Transparent))
+    }
+}
+
+/**
+ * A row of a sheet: icon, label, then [trailing] (a chevron for drill-in rows). 48 dp tall. With
+ * [switched] the whole row is one switch, drawn at the end and announced on or off.
+ */
 @Composable
 fun SheetRow(
     icon: ImageVector?,
@@ -512,6 +530,7 @@ fun SheetRow(
     checked: Boolean = false,
     enabled: Boolean = true,
     tint: Color? = null,
+    switched: Boolean? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val c = pdfColors
@@ -520,7 +539,11 @@ fun SheetRow(
         modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(enabled = enabled, onClick = onClick)
+            .then(
+                if (switched != null) Modifier.toggleable(value = switched, enabled = enabled, role = Role.Switch) { onClick() }
+                // the tick is only drawn: TalkBack is told too
+                else Modifier.clickable(enabled = enabled, onClick = onClick).then(if (checked) Modifier.semantics { selected = true } else Modifier),
+            )
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -537,6 +560,7 @@ fun SheetRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(vertical = 12.5.dp),
         )
+        if (switched != null) PdfSwitch(switched, null)
         if (trailing != null) trailing()
         if (checked) Icon(LucideIcons.Check, null, tint = c.accent, modifier = Modifier.size(24.dp))
         if (chevron) Icon(LucideIcons.ChevronRight, null, tint = c.icon, modifier = Modifier.size(24.dp))

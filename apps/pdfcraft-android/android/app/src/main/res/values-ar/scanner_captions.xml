@@ -2,11 +2,11 @@
 <resources>
     <string name="scan_caption_add">إضافة</string>
     <string name="scan_caption_add_a_page_to_this_document">إضافة صفحة إلى هذا المستند</string>
-    <string name="scan_caption_processing_pages">تجهيز الصفحات · %1$d من %2$d</string>
+    <string name="scan_caption_processing_pages">تجهيز الصفحات، %1$d من %2$d</string>
     <string name="scan_caption_adding_pages">جارٍ إضافة الصفحات…</string>
     <string name="scan_caption_adjust_after_each_scan">ضبط الصفحة بعد كل مسح</string>
     <string name="scan_caption_adjust_page_borders">ضبط حدود الصفحة</string>
-    <string name="scan_caption_align_number">الصفحة %1$d · ضع المستند داخل الإطار</string>
+    <string name="scan_caption_align_number">الصفحة %1$d، ضع المستند داخل الإطار</string>
     <string name="scan_caption_align_the_document_inside_the_frame">ضع المستند داخل الإطار</string>
     <string name="scan_caption_all">الكل</string>
     <string name="scan_caption_all_features">كل الأدوات</string>
@@ -19,8 +19,8 @@
     <string name="scan_caption_auto_capture_off">الالتقاط التلقائي متوقف</string>
     <string name="scan_caption_auto_capture_steady_documents">التقاط المستندات الثابتة تلقائيًا</string>
     <string name="scan_caption_auto_detect">كشف تلقائي</string>
-    <string name="scan_caption_automatic_high_resolution">تلقائي · دقة عالية</string>
-    <string name="scan_caption_automatic_standard">تلقائي · دقة قياسية</string>
+    <string name="scan_caption_automatic_high_resolution">تلقائي، دقة عالية</string>
+    <string name="scan_caption_automatic_standard">تلقائي، دقة قياسية</string>
     <string name="scan_caption_b_w">أبيض وأسود</string>
     <string name="scan_caption_back">رجوع</string>
     <string name="scan_caption_back_to_library">الرجوع إلى المكتبة</string>
@@ -47,7 +47,7 @@
     <string name="scan_caption_capture_failed_try_again">تعذّر التقاط الصورة. حاول مرة أخرى.</string>
     <string name="scan_caption_capture_resolution">دقة الالتقاط</string>
     <string name="scan_caption_capture_the_back_or_tap_done">صوّر الوجه الخلفي أو اضغط على «تم»</string>
-    <string name="scan_caption_captured_count">الصور الملتقطة %1$d · جاهز للصفحة التالية</string>
+    <string name="scan_caption_captured_count">الصور الملتقطة %1$d، جاهز للصفحة التالية</string>
     <string name="scan_caption_capturing">جارٍ التقاط الصورة…</string>
     <string name="scan_caption_certificate">شهادة</string>
     <string name="scan_caption_change_flash_mode">تغيير وضع الفلاش</string>
@@ -108,7 +108,7 @@
     <string name="scan_caption_high_quality_jpeg_off">صور JPEG عالية الجودة متوقفة</string>
     <string name="scan_caption_high_quality_jpeg_on">صور JPEG عالية الجودة مفعّلة</string>
     <string name="scan_caption_high_resolution_gallery_imports">استيراد صور المعرض بدقة عالية</string>
-    <string name="scan_caption_highlight">تمييز</string>
+    <string name="scan_caption_highlight">تظليل</string>
     <string name="scan_caption_hold_a_detected_page_steady_to_capture">ثبّت الكاميرا فوق الصفحة المكتشفة لالتقاطها</string>
     <string name="scan_caption_hold_steady">ثبّت الكاميرا…</string>
     <string name="scan_caption_hold_to_compare_before_enhancement">اضغط مطوّلًا للمقارنة مع الصورة قبل التحسين</string>
@@ -131,7 +131,7 @@
     <string name="scan_caption_invert">عكس الألوان</string>
     <string name="scan_caption_keep_scanning">متابعة المسح</string>
     <string name="scan_caption_landscape_sheet">صفحة أفقية</string>
-    <string name="scan_caption_language_setting">لغة التعرّف على النص · %1$s</string>
+    <string name="scan_caption_language_setting">لغة التعرّف على النص، %1$s</string>
     <string name="scan_caption_large">كبير</string>
     <string name="scan_caption_left">يسار</string>
     <string name="scan_caption_lighten">تفتيح</string>
@@ -161,7 +161,7 @@
     <string name="scan_caption_tab_page">الصفحة</string>
     <string name="scan_caption_no_text_recognized_try_a_tighter_crop_a_different_ocr_language_or_another_filter">تعذّر التعرّف على النص. جرّب تضييق القص أو تغيير لغة التعرّف أو الفلتر.</string>
     <string name="scan_caption_ocr_language">لغة التعرّف على النص</string>
-    <string name="scan_caption_text_regions_language">مناطق النص · %1$s</string>
+    <string name="scan_caption_text_regions_language">مناطق النص، %1$s</string>
     <string name="scan_caption_ok">موافق</string>
     <string name="scan_caption_open_pdf">فتح ملف PDF</string>
     <string name="scan_caption_opening_book_spread">جارٍ فتح صفحتي الكتاب…</string>
@@ -273,5 +273,5 @@
     <string name="scan_caption_delete_selected_pages">حذف الصفحات المحددة؟</string>
     <string name="scan_caption_move_to_new_scan">مسح جديد</string>
     <string name="scan_caption_save_to_gallery_short">المعرض</string>
-    <string name="scan_caption_moved_pages">تم نقل %d صفحات إلى مسح جديد</string>
+    <string name="scan_caption_moved_pages">عدد الصفحات المنقولة إلى مسح جديد: %d</string>
 </resources>

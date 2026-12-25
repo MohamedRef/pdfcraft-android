@@ -19,7 +19,7 @@
     <string name="scan_markup_fill_colour">لون</string>
     <string name="scan_markup_fill_edge">تتبّع الحواف</string>
     <!-- #860: stamps -->
-    <string name="scan_markup_stamp_own">كلامك أنت…</string>
+    <string name="scan_markup_stamp_own">نص من اختيارك…</string>
     <string name="scan_markup_stamp_change">تغيير الختم</string>
     <string name="scan_markup_stamp_delete">حذف الختم</string>
     <string name="scan_markup_remove_any_hint">امسح فوق أي علامة رسمتها لإزالتها: الأقلام والأشكال والنصوص والأختام والمسح.</string>

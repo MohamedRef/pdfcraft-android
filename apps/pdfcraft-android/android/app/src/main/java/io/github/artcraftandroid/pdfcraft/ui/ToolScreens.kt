@@ -78,6 +78,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -106,6 +107,8 @@ fun ToolScaffold(
     trailing: (@Composable () -> Unit)? = null,
     /** Black under the camera and the viewer's band behind the navigation buttons, as the viewer's own screens have. */
     viewerBands: Boolean = false,
+    /** The content uses the whole width of a tablet (a page to work on) rather than a readable column. */
+    wide: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = pdfColors
@@ -127,7 +130,7 @@ fun ToolScaffold(
         }
         // a readable column on a tablet, centred (#613)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = ReadableMaxWidth).fillMaxWidth(), content = content)
+            Column((if (wide) Modifier else Modifier.widthIn(max = ReadableMaxWidth)).fillMaxWidth(), content = content)
         }
         if (action != null) {
             Button(
@@ -135,7 +138,7 @@ fun ToolScaffold(
                 enabled = actionEnabled,
                 colors = ButtonDefaults.buttonColors(containerColor = c.button, contentColor = Color.White, disabledContainerColor = c.pressed),
                 shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth().padding(16.dp).height(48.dp),
+                modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = ReadableMaxWidth).fillMaxWidth().padding(16.dp).heightIn(min = 48.dp),
             ) { Text(action, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
         }
     }
@@ -174,10 +177,13 @@ fun ToolPage(
             trailing?.invoke()
             Spacer(Modifier.width(8.dp))
         }
-        Text(title, color = c.label, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 14.dp))
-        Column(Modifier.weight(1f).fillMaxWidth(), content = content)
-        Row(Modifier.fillMaxWidth().padding(end = 24.dp, bottom = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.End) {
-            ActionPill(action, actionEnabled, onAction)
+        // a readable column on a tablet, centred, with its title and action (#613)
+        Column(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = ReadableMaxWidth).fillMaxWidth()) {
+            Text(title, color = c.label, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 14.dp).semantics { heading() })
+            Column(Modifier.weight(1f).fillMaxWidth(), content = content)
+            Row(Modifier.fillMaxWidth().padding(end = 24.dp, bottom = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.End) {
+                ActionPill(action, actionEnabled, onAction)
+            }
         }
     }
 }
@@ -225,10 +231,10 @@ fun OutlinedFileCard(vm: AppViewModel, doc: OpenDocument) {
 internal fun ToolChoice(selected: Boolean, name: String, description: String?, onClick: () -> Unit) {
     val c = pdfColors
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 8.dp, end = 16.dp, top = if (description == null) 0.dp else 6.dp, bottom = if (description == null) 0.dp else 8.dp),
+        Modifier.fillMaxWidth().selectable(selected = selected, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick).padding(start = 8.dp, end = 16.dp, top = if (description == null) 0.dp else 6.dp, bottom = if (description == null) 0.dp else 8.dp),
         verticalAlignment = if (description == null) Alignment.CenterVertically else Alignment.Top,
     ) {
-        RadioButton(selected = selected, onClick = onClick, colors = RadioButtonDefaults.colors(selectedColor = c.toolAccent, unselectedColor = c.icon))
+        RadioButton(selected = selected, onClick = null, modifier = Modifier.size(48.dp), colors = RadioButtonDefaults.colors(selectedColor = c.toolAccent, unselectedColor = c.icon))
         Column(Modifier.padding(start = 6.dp, top = if (description == null) 0.dp else 10.dp)) {
             Text(name, color = c.label, fontSize = 16.sp, fontWeight = if (description == null) FontWeight.Normal else FontWeight.SemiBold)
             if (description != null) {
@@ -413,11 +419,11 @@ fun ProtectScreen(vm: AppViewModel, doc: OpenDocument) {
 @Composable
 internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Switch) { onChange(!checked) }.padding(horizontal = 24.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = checked, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange).padding(horizontal = 24.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = pdfColors.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
-        PdfSwitch(checked, onChange = onChange)
+        PdfSwitch(checked, null)
     }
 }
 
@@ -457,10 +463,7 @@ fun ExportScreen(vm: AppViewModel, doc: OpenDocument) {
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(c.divider))
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 listOf(R.string.tools_export_document, R.string.tools_export_image, R.string.export_pictures_in_pdf).forEachIndexed { i, label ->
-                    Column(Modifier.clickable { tab = i }.padding(horizontal = 8.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
-                        Text(stringResource(label), color = if (tab == i) c.label else c.text, fontSize = 16.sp, modifier = Modifier.padding(vertical = 12.dp))
-                        Box(Modifier.fillMaxWidth().height(2.dp).background(if (tab == i) c.label else Color.Transparent))
-                    }
+                    UnderlineTab(stringResource(label), tab == i) { tab = i }
                     if (i < 2) Spacer(Modifier.width(14.dp))
                 }
             }
@@ -511,15 +514,17 @@ fun CreateSourcesScreen(vm: AppViewModel) {
             Spacer(Modifier.width(4.dp))
             Text(stringResource(R.string.tools_create_title), color = c.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }
-        Spacer(Modifier.height(8.dp))
-        SourceRow(LucideIcons.Images, stringResource(R.string.home_photos)) { vm.tools.toolScreen = null; vm.home.pickPhotosToPdf() }
-        SourceRow(LucideIcons.FolderOpen, stringResource(R.string.tools_browse_files)) { vm.tools.toolScreen = null; vm.pickFiles(FilePickKind.Create) }
-        Text(stringResource(R.string.tools_or_make_new), color = c.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 6.dp))
-        Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(c.divider))
-        SourceRow(LucideIcons.FolderOpen, stringResource(R.string.toolbar_label_recent_scans)) { vm.tools.toolScreen = null; vm.openScanLibrary() }
-        SourceRow(LucideIcons.Camera, stringResource(R.string.tools_scan_document)) { vm.tools.toolScreen = null; vm.startScan() }
-        SourceRow(LucideIcons.Images, stringResource(R.string.scan_from_photos)) { vm.tools.toolScreen = null; vm.startScan(photos = true) }
-        SourceRow(LucideIcons.NotebookPen, stringResource(R.string.notebook_new)) { vm.tools.toolScreen = null; vm.study.newNotebookOpen = true }
+        Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = ReadableMaxWidth).fillMaxWidth()) {
+            Spacer(Modifier.height(8.dp))
+            SourceRow(LucideIcons.Images, stringResource(R.string.home_photos)) { vm.tools.toolScreen = null; vm.home.pickPhotosToPdf() }
+            SourceRow(LucideIcons.FolderOpen, stringResource(R.string.tools_browse_files)) { vm.tools.toolScreen = null; vm.pickFiles(FilePickKind.Create) }
+            Text(stringResource(R.string.tools_or_make_new), color = c.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 6.dp))
+            Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(c.divider))
+            SourceRow(LucideIcons.FolderOpen, stringResource(R.string.toolbar_label_recent_scans)) { vm.tools.toolScreen = null; vm.openScanLibrary() }
+            SourceRow(LucideIcons.Camera, stringResource(R.string.tools_scan_document)) { vm.tools.toolScreen = null; vm.startScan() }
+            SourceRow(LucideIcons.Images, stringResource(R.string.scan_from_photos)) { vm.tools.toolScreen = null; vm.startScan(photos = true) }
+            SourceRow(LucideIcons.NotebookPen, stringResource(R.string.notebook_new)) { vm.tools.toolScreen = null; vm.study.newNotebookOpen = true }
+        }
     }
 }
 
@@ -567,7 +572,9 @@ fun CombineScreen(vm: AppViewModel) {
     val files = vm.combineFiles
     var dragIndex by remember { mutableStateOf<Int?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
-    val rowPx = with(LocalDensity.current) { 58.dp.toPx() }
+    // two lines of text fit in the row at any font size, and a drag steps by the same height
+    val rowHeight = 58.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val rowPx = with(LocalDensity.current) { rowHeight.toPx() }
     val ok = files.size in 2..12
     val back = { vm.tools.toolScreen = null; vm.combineFiles.clear() }
     val dragLabel = stringResource(R.string.tools_drag_to_reorder)
@@ -586,16 +593,16 @@ fun CombineScreen(vm: AppViewModel) {
                 color = c.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
             )
             Box(
-                Modifier.padding(end = 20.dp).height(36.dp).clip(RoundedCornerShape(18.dp)).border(2.dp, c.label, RoundedCornerShape(18.dp))
+                Modifier.padding(end = 20.dp).heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).border(2.dp, c.label, RoundedCornerShape(18.dp))
                     .clickable { vm.pickFiles(FilePickKind.Combine) }.padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(stringResource(R.string.tools_add_files), color = c.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         }
         if (files.size > 12) Text(stringResource(R.string.tools_combine_too_many), color = c.red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        LazyColumn(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp)) {
+        LazyColumn(Modifier.align(Alignment.CenterHorizontally).widthIn(max = ReadableMaxWidth).fillMaxWidth().weight(1f).padding(horizontal = 8.dp)) {
             itemsIndexed(files, key = { _, f -> f.uri.toString() }) { i, f ->
                 Row(
-                    Modifier.fillMaxWidth().height(58.dp)
+                    Modifier.fillMaxWidth().height(rowHeight)
                         .offset { IntOffset(0, if (dragIndex == i) dragOffset.roundToInt() else 0) }
                         .background(if (dragIndex == i) c.pressed else Color.Transparent)
                         .drawBehind { drawRect(c.divider, Offset(8.dp.toPx(), size.height - 1.dp.toPx()), Size(size.width - 16.dp.toPx(), 1.dp.toPx())) },
@@ -631,8 +638,8 @@ fun CombineScreen(vm: AppViewModel) {
             }
         }
         Box(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp).height(42.dp).clip(RoundedCornerShape(21.dp))
-                .background(if (ok) c.button else c.pressed).clickable(enabled = ok) { naming = true },
+            Modifier.align(Alignment.CenterHorizontally).widthIn(max = ReadableMaxWidth).fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp).heightIn(min = 42.dp).clip(RoundedCornerShape(21.dp))
+                .background(if (ok) c.button else c.pressed).clickable(enabled = ok, role = androidx.compose.ui.semantics.Role.Button) { naming = true }.padding(vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) { Text(stringResource(R.string.tools_combine_as_pdf), color = if (ok) Color.White else c.textSecondary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
         if (naming) {
@@ -677,7 +684,7 @@ fun CropScreen(vm: AppViewModel, doc: OpenDocument) {
     }
     val changed = !(rect[0] == 0f && rect[1] == 0f && rect[2] == 1f && rect[3] == 1f)
     ToolScaffold(stringResource(if (allPages) R.string.tools_all_pages else R.string.tools_current_page), { vm.tools.toolScreen = null }, null, false, {},
-        viewerBands = true,
+        viewerBands = true, wide = true,
         trailing = {
             Text(
                 stringResource(R.string.common_save), color = if (changed) c.label else c.textSecondary.copy(alpha = 0.5f), fontSize = 17.sp,
@@ -782,18 +789,23 @@ fun CropScreen(vm: AppViewModel, doc: OpenDocument) {
             }
         }
         // the page in a grey pill (with arrows to step through the pages when cropping them all)
-        Row(Modifier.fillMaxWidth().background(c.desk).height(88.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        Row(Modifier.fillMaxWidth().background(c.desk).heightIn(min = 88.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             if (allPages) BarIcon(LucideIcons.ChevronLeft, stringResource(R.string.tools_previous_page), { page = (page - 1).coerceAtLeast(0) }, enabled = page > 0)
             Box(
-                Modifier.widthIn(min = 102.dp).height(32.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFD1D1D1)).padding(horizontal = 16.dp),
+                Modifier.widthIn(min = 102.dp).heightIn(min = 32.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFD1D1D1)).padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(stringResource(R.string.tools_page_number, page + 1), color = Color(0xFF2C2C2C), fontSize = 15.sp) }
             if (allPages) BarIcon(LucideIcons.ChevronRight, stringResource(R.string.tools_next_page), { page = (page + 1).coerceAtMost(doc.pageCount - 1) }, enabled = page < doc.pageCount - 1)
         }
-        Row(Modifier.fillMaxWidth().height(54.dp).background(c.surface).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            PdfSwitch(allPages, { allPages = it })
-            Spacer(Modifier.width(16.dp))
-            Text(stringResource(R.string.tools_all_pages), color = c.label, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).background(c.surface).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).heightIn(min = 54.dp).toggleable(value = allPages, role = androidx.compose.ui.semantics.Role.Switch) { allPages = it }.padding(start = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PdfSwitch(allPages, null)
+                Spacer(Modifier.width(16.dp))
+                Text(stringResource(R.string.tools_all_pages), color = c.label, fontSize = 16.sp)
+            }
             Text(
                 stringResource(R.string.tools_reset), color = if (changed) c.label else c.textSecondary.copy(alpha = 0.5f), fontSize = 16.sp,
                 modifier = Modifier.clickable(enabled = changed) { rect = floatArrayOf(0f, 0f, 1f, 1f) }.padding(horizontal = 12.dp, vertical = 12.dp),

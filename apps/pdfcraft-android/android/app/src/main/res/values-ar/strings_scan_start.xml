@@ -5,6 +5,6 @@
     <string name="shortcut_scan_photos">مسح الصور</string>
     <string name="toolbar_label_scan_photos">من الصور</string>
     <string name="scan_share_label">مسح إلى PDF</string>
-    <string name="scan_shared_none">ولا ملف من الملفات المشاركة صورة يقدر PdfCraft يقراها. ما اتحفظش حاجة.</string>
-    <string name="scan_shared_first">اتضافت أول %1$d صورة بس.</string>
+    <string name="scan_shared_none">لا يوجد بين الملفات المشاركة صورة يستطيع PdfCraft قراءتها. لم يُحفظ شيء.</string>
+    <string name="scan_shared_first">لم تُضف كل الصور. عدد الصور المضافة من البداية: %1$d.</string>
 </resources>

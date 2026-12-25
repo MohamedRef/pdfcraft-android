@@ -84,13 +84,13 @@
     <string name="ocr_batch_empty">أضف ملفات PDF المراد التعرّف عليها.</string>
     <string name="ocr_batch_remove">إزالة %1$s</string>
     <string name="ocr_batch_progress">قراءة الملف %1$d من %2$d: %3$s</string>
-    <string name="ocr_batch_done">تم الحفظ، %1$d كلمة</string>
+    <string name="ocr_batch_done">تم الحفظ، عدد الكلمات: %1$d</string>
     <string name="ocr_batch_skipped">تم التخطي: يحتوي على نص بالفعل</string>
     <string name="ocr_batch_failed">تعذرت قراءته</string>
     <string name="ocr_batch_finished">انتهى</string>
     <string name="ocr_batch_cancelled">أُلغي</string>
     <string name="ocr_batch_folder_gone">لا يمكن الكتابة في المجلد؛ اختره مرة أخرى.</string>
-    <string name="redact_title">تنقيح (حجب)</string>
+    <string name="redact_title">حجب المحتوى</string>
     <string name="redact_about">حدّد ما تريد إزالته ثم اضغط «تطبيق»: يُحذف المحتوى تحت العلامات نهائيًا عند حفظ المستند.</string>
     <string name="redact_mark_area">تحديد منطقة</string>
     <string name="redact_mark_page">تحديد الصفحة %1$d</string>
@@ -164,9 +164,9 @@
     <string name="compare_busy">جارٍ المقارنة…</string>
     <string name="compare_against">التغييرات منذ %1$s</string>
     <string name="compare_identical">النص متطابق في الملفين</string>
-    <string name="compare_counts">%1$d مستبدل · %2$d مضاف · %3$d محذوف</string>
+    <string name="compare_counts">%1$d مستبدل، %2$d مضاف، %3$d محذوف</string>
     <string name="compare_mark">إضافة كتعليقات</string>
-    <string name="compare_marked">تمت إضافة %1$d تعليق</string>
+    <string name="compare_marked">عدد التعليقات المضافة: %1$d</string>
     <string name="compare_report">حفظ تقرير PDF</string>
     <string name="compare_report_saved">تم حفظ التقرير</string>
     <string name="compare_visual">مقارنة شكل الصفحات</string>
@@ -177,7 +177,7 @@
     <string name="compare_page">صفحة %1$d</string>
     <string name="a11y_title">إمكانية الوصول</string>
     <string name="a11y_checking">جارٍ الفحص…</string>
-    <string name="a11y_summary">%1$d فشل · %2$d يحتاج مراجعة بشرية · %3$d نجح</string>
+    <string name="a11y_summary">%1$d فشل، %2$d يحتاج مراجعة بشرية، %3$d نجح</string>
     <string name="a11y_about">يفحص مدى سهولة استخدام قارئات الشاشة والأدوات المساعدة لهذا الملف. نجاح كل القواعد لا يعني اعتماده كملف ميسّر.</string>
     <string name="a11y_show_passed">إظهار القواعد الناجحة</string>
     <string name="a11y_hide_passed">إخفاء القواعد الناجحة</string>
@@ -249,7 +249,7 @@
     <string name="form_detect_none">لم يتم العثور على فراغات للملء</string>
     <string name="form_detect_body">احتفظ بالحقول التي تريدها. إضافتها كلها خطوة تراجع واحدة.</string>
     <string name="form_detect_add">إضافة الحقول</string>
-    <string name="form_detected_where">%1$s · صفحة %2$d</string>
+    <string name="form_detected_where">%1$s، صفحة %2$d</string>
     <string name="form_properties">الخصائص</string>
     <string name="form_duplicate">تكرار</string>
     <string name="form_delete">حذف الحقل</string>
@@ -314,11 +314,11 @@
     <string name="objects_paste">لصق</string>
     <plurals name="objects_selected">
         <item quantity="zero">لا توجد عناصر محددة</item>
-        <item quantity="one">عنصر واحد محدد · اسحبه لنقله</item>
-        <item quantity="two">عنصران محددان · اسحبهما لنقلهما</item>
-        <item quantity="few">%1$d عناصر محددة · اسحبها لنقلها</item>
-        <item quantity="many">%1$d عنصرًا محددًا · اسحبها لنقلها</item>
-        <item quantity="other">%1$d عنصر محدد · اسحبها لنقلها</item>
+        <item quantity="one">عنصر واحد محدد، اسحبه لنقله</item>
+        <item quantity="two">عنصران محددان، اسحبهما لنقلهما</item>
+        <item quantity="few">%1$d عناصر محددة، اسحبها لنقلها</item>
+        <item quantity="many">%1$d عنصرًا محددًا، اسحبها لنقلها</item>
+        <item quantity="other">%1$d عنصر محدد، اسحبها لنقلها</item>
     </plurals>
     <plurals name="objects_copied">
         <item quantity="zero">لم يُنسخ شيء</item>

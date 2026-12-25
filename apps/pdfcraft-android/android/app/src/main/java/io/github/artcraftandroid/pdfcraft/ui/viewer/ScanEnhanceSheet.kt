@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -22,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
@@ -79,15 +82,15 @@ fun ScanEnhanceSheet(vm: AppViewModel, doc: OpenDocument) {
                 valueRange = 0f..100f,
                 steps = 19,
             )
-            Row(Modifier.fillMaxWidth().clickable { edges = !edges },
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = edges, role = Role.Switch) { edges = it },
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.scan_enhance_edges), color = pdfColors.text, modifier = Modifier.weight(1f))
-                PdfSwitch(edges, { edges = it })
+                PdfSwitch(edges, null)
             }
-            Row(Modifier.fillMaxWidth().clickable { speckles = !speckles },
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = speckles, role = Role.Switch) { speckles = it },
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.scan_enhance_speckles), color = pdfColors.text, modifier = Modifier.weight(1f))
-                PdfSwitch(speckles, { speckles = it })
+                PdfSwitch(speckles, null)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(

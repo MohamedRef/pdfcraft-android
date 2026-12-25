@@ -1,5 +1,6 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.minimumInteractiveComponentSize
 import android.content.Context
 import android.content.Intent
@@ -602,7 +603,7 @@ private fun SpeedPicker(r: ReadAloud, onDismiss: () -> Unit) {
             ) {
                 for (s in ReadAloud.SPEEDS) {
                     Row(
-                        Modifier.fillMaxWidth().clickable { r.setRate(s); onDismiss() }.padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().selectable(selected = s == r.speed, role = Role.RadioButton) { r.setRate(s); onDismiss() }.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(speedLabel(s), color = c.label, fontSize = 16.sp, modifier = Modifier.weight(1f))

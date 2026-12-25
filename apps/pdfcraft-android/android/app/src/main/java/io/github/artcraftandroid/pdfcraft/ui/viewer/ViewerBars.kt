@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -345,7 +346,7 @@ private fun ReadAloudSwitch(on: Boolean, onToggle: () -> Unit) {
     val track by androidx.compose.animation.animateColorAsState(if (on) c.switchOn else c.switchOff, label = "track")
     val readAloud = stringResource(R.string.common_tool_read_aloud)
     Box(
-        Modifier.size(width = 56.dp, height = 40.dp).clickable(role = Role.Switch, onClick = onToggle).semantics { contentDescription = readAloud },
+        Modifier.size(width = 56.dp, height = 40.dp).toggleable(value = on, role = Role.Switch) { onToggle() }.semantics { contentDescription = readAloud },
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(Modifier.size(width = 56.dp, height = 28.dp).background(track, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))) {

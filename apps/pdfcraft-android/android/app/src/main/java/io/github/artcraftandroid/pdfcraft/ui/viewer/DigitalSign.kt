@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -64,6 +65,7 @@ import io.github.artcraftandroid.pdfcraft.ui.OpenDocument
 import io.github.artcraftandroid.pdfcraft.ui.PdfDialog
 import io.github.artcraftandroid.pdfcraft.ui.PdfField
 import io.github.artcraftandroid.pdfcraft.ui.PdfSheet
+import io.github.artcraftandroid.pdfcraft.ui.ReadableMaxWidth
 import io.github.artcraftandroid.pdfcraft.ui.SheetDivider
 import io.github.artcraftandroid.pdfcraft.ui.SheetRow
 import io.github.artcraftandroid.pdfcraft.ui.SheetTitle
@@ -327,7 +329,7 @@ fun CertSignScreen(vm: AppViewModel, target: CertTarget) {
             TextButton(onClick = ::sign, enabled = canSign) { Text(stringResource(R.string.common_sign), color = if (canSign) c.accent else c.textSecondary, fontWeight = FontWeight.SemiBold) }
         }
         SheetDivider(inset = 0.dp)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+        Column(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = ReadableMaxWidth).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             Section(stringResource(R.string.sign_section_id))
             if (ids.isEmpty()) {
                 Text(
@@ -482,7 +484,7 @@ private fun Chip(label: String, selected: Boolean, enabled: Boolean, onClick: ()
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         maxLines = 1,
         modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(if (selected) c.pressed else Color.Transparent)
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
 
@@ -492,7 +494,7 @@ private fun IdRow(vm: AppViewModel, id: DigitalId, selected: Boolean, onClick: (
     val c = pdfColors
     var confirm by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(if (selected) LucideIcons.CircleDot else LucideIcons.Circle, null, tint = if (selected) c.accent else c.icon, modifier = Modifier.size(24.dp))
@@ -558,7 +560,7 @@ fun CreateIdScreen(vm: AppViewModel) {
             }
         }
         SheetDivider(inset = 0.dp)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+        Column(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = ReadableMaxWidth).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             Text(
                 stringResource(R.string.sign_create_about),
                 color = c.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
