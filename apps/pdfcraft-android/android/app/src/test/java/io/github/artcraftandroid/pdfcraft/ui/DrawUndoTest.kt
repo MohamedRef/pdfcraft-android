@@ -9,6 +9,7 @@ import io.github.artcraftandroid.pdfcraft.ui.viewer.DrawUndoSteps.Route
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkAppearance
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkDrafts
 import io.github.artcraftandroid.pdfcraft.ui.viewer.InkStroke
+import io.github.artcraftandroid.pdfcraft.ui.viewer.applyDraftInkEdit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
