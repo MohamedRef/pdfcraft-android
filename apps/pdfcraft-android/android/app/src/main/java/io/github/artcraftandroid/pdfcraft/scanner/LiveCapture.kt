@@ -16,6 +16,14 @@ import io.github.artcraftandroid.pdfcraft.ui.ScanLab
  *   preview's own crop, instead of over the whole camera picture squeezed into the view.
  */
 internal object LiveCapture {
+    /** Whether a photo already written belongs to the scan: also when the camera has closed since, not when its screen has. */
+    @JvmStatic
+    fun keepShot(finishing: Boolean, destroyed: Boolean): Boolean = !finishing && !destroyed
+
+    /** A photo that arrived after its camera session ended (phone locked, app left). */
+    @JvmStatic
+    fun lateShot(kept: Boolean) = Diag.event(DiagArea.Scan, "camera_late_shot", "kept" to kept)
+
     /** How long a tapped focus holds before continuous autofocus takes over again. */
     const val FOCUS_HOLD_MS = 5_000L
 

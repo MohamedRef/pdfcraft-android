@@ -96,6 +96,9 @@ class ViewerState(pages: List<PageSize>) {
     var scrollY by mutableFloatStateOf(0f)
         private set
 
+    /** Whether the last scroll went to later pages: the pages rendered ahead follow it. */
+    private var towardsLater = true
+
     private var cachedLayout: DocLayout? = null
 
     val layout: DocLayout
@@ -240,6 +243,7 @@ class ViewerState(pages: List<PageSize>) {
         scrollX -= dx
         scrollY -= dy
         clamp()
+        noteDirection(ox, oy)
         return Offset(dx + (scrollX - ox), dy + (scrollY - oy))
     }
 
@@ -335,9 +339,22 @@ class ViewerState(pages: List<PageSize>) {
     }
 
     fun setScroll(x: Float, y: Float) {
+        val ox = scrollX
+        val oy = scrollY
         scrollX = x
         scrollY = y
         clamp()
+        noteDirection(ox, oy)
+    }
+
+    /** The view scrolled from [fromX], [fromY] to where it is: towards later pages, or earlier ones? */
+    private fun noteDirection(fromX: Float, fromY: Float) {
+        val moved = when {
+            mode == PageMode.Continuous -> scrollY - fromY
+            rightToLeft -> fromX - scrollX
+            else -> scrollX - fromX
+        }
+        if (moved != 0f) towardsLater = moved > 0f
     }
 
     /** Keep the document in view: centred when smaller than the screen, else within its edges. */
@@ -409,7 +426,8 @@ class ViewerState(pages: List<PageSize>) {
 
     /**
      * What to render for the current view, most wanted first: the visible pages whole, the tiles
-     * of the visible area at the current zoom level when zoomed in, then the pages around.
+     * of the visible area at the current zoom level when zoomed in, then the pages around: those
+     * the reader is scrolling to first, nearest first, then those just left.
      */
     fun requests(gen: Long, maxScale: Float): List<ImageRequest> = requests(PageGenerations(gen), maxScale)
 
@@ -424,7 +442,11 @@ class ViewerState(pages: List<PageSize>) {
             for (i in visible) tilesFor(i, gens.of(i), level, maxScale, out)
         }
         val around = visiblePages(if (zoom < LOWRES_BELOW) 0.5f else 1.5f)
-        for (i in around) if (i !in visible) out.add(baseRequest(i, gens.of(i), maxScale).copy(prefetch = true))
+        val later = visible.last + 1..around.last
+        val earlier = visible.first - 1 downTo around.first
+        for (side in if (towardsLater) listOf(later, earlier) else listOf(earlier, later)) {
+            for (i in side) out.add(baseRequest(i, gens.of(i), maxScale).copy(prefetch = true))
+        }
         return out
     }
 
