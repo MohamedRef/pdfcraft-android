@@ -19,6 +19,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -147,14 +149,14 @@ fun LayersSheet(vm: AppViewModel, doc: OpenDocument) {
                 items(list.size) { i ->
                     val l = list[i]
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(enabled = !busy, role = Role.Switch) { set(listOf(i to !l.visible)) }
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(value = l.visible, enabled = !busy, role = Role.Switch) { set(listOf(i to it)) }
                             .padding(start = 20.dp, end = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(if (l.visible) LucideIcons.Eye else LucideIcons.EyeOff, null, tint = c.icon, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(14.dp))
                         Text(l.name.ifBlank { stringResource(R.string.layers_unnamed, i + 1) }, color = c.text, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        PdfSwitch(l.visible, onChange = { v -> if (!busy) set(listOf(i to v)) })
+                        PdfSwitch(l.visible, null)
                     }
                 }
             }
@@ -492,19 +494,19 @@ private fun StyleDialog(row: OutlineRow, onDismiss: () -> Unit, onDone: (List<Fl
                     Box(
                         Modifier.size(32.dp).clip(CircleShape).background(swatch)
                             .border(if (rgb == color) 3.dp else 1.dp, if (rgb == color) c.accent else c.divider, CircleShape)
-                            .clickable(role = Role.RadioButton) { color = rgb }
+                            .selectable(selected = rgb == color, role = Role.RadioButton) { color = rgb }
                             .semantics { contentDescription = label },
                     )
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = 48.dp).toggleable(value = bold, role = Role.Switch) { bold = it }, verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.contents_bold), color = c.text, modifier = Modifier.weight(1f))
-                PdfSwitch(bold, onChange = { bold = it })
+                PdfSwitch(bold, null)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = 48.dp).toggleable(value = italic, role = Role.Switch) { italic = it }, verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.contents_italic), color = c.text, modifier = Modifier.weight(1f))
-                PdfSwitch(italic, onChange = { italic = it })
+                PdfSwitch(italic, null)
             }
         }
     }

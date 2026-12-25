@@ -1,6 +1,5 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,8 +7,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.RadioButton
@@ -47,10 +48,10 @@ import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 internal fun Choice(selected: Boolean, label: String, onClick: () -> Unit) {
     val c = pdfColors
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 12.dp, vertical = 2.dp),
+        Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = 12.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = onClick, colors = RadioButtonDefaults.colors(selectedColor = c.toolAccent, unselectedColor = c.icon))
+        RadioButton(selected = selected, onClick = null, modifier = Modifier.size(48.dp), colors = RadioButtonDefaults.colors(selectedColor = c.toolAccent, unselectedColor = c.icon))
         Text(label, color = c.text, fontSize = 16.sp)
     }
 }

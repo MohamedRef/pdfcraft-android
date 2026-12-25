@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -670,7 +671,7 @@ private fun TapeBar(doc: OpenDocument, modifier: Modifier) {
                 Box(
                     Modifier.size(32.dp).clip(CircleShape).background(Color(0xFF000000 or col.toLong()))
                         .border(if (picked) 3.dp else 0.dp, c.accent, CircleShape)
-                        .clickable(role = Role.RadioButton, onClickLabel = stringResource(names[i])) { s.tapeColor = col }
+                        .selectable(selected = picked, role = Role.RadioButton) { s.tapeColor = col }
                         .semantics { contentDescription = text(names[i]) },
                 )
             }
@@ -683,7 +684,7 @@ private fun TapeBar(doc: OpenDocument, modifier: Modifier) {
                 Canvas(
                     Modifier.size(width = 40.dp, height = 28.dp).clip(RoundedCornerShape(6.dp))
                         .border(if (picked) 3.dp else 0.5.dp, if (picked) c.accent else c.divider, RoundedCornerShape(6.dp))
-                        .clickable(role = Role.RadioButton, onClickLabel = name) { s.tapePattern = pattern }
+                        .selectable(selected = picked, role = Role.RadioButton) { s.tapePattern = pattern }
                         .semantics { contentDescription = name },
                 ) {
                     drawRect(base)
@@ -707,7 +708,7 @@ private fun TapeChoice(label: String, picked: Boolean, onClick: () -> Unit) {
         label, color = if (picked) Color.White else c.text, fontSize = 14.sp, fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal,
         modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(if (picked) c.accent else Color.Transparent)
             .border(0.5.dp, c.divider, RoundedCornerShape(16.dp))
-            .clickable(role = Role.RadioButton, onClick = onClick).heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+            .selectable(selected = picked, role = Role.RadioButton, onClick = onClick).heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
 

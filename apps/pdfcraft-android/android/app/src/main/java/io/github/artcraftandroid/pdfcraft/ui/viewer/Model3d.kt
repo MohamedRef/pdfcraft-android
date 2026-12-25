@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
@@ -33,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -449,7 +451,7 @@ private fun Model3dParts(parts: List<Model3dNode>, modifier: Modifier, onShown: 
                         colors = CheckboxDefaults.colors(uncheckedColor = Color.White, checkmarkColor = Color.Black, checkedColor = Color.White),
                     )
                     Text(label, color = if (n.draws) Color.White else Color.Gray, modifier = Modifier.weight(1f), maxLines = 2)
-                    if (opens) Text(if (i in open) "▾" else "▸", color = Color.White, modifier = Modifier.padding(horizontal = 8.dp))
+                    if (opens) Icon(if (i in open) LucideIcons.ChevronDown else LucideIcons.ChevronRight, null, tint = Color.White, modifier = Modifier.padding(horizontal = 8.dp).size(20.dp))
                 }
             }
         }

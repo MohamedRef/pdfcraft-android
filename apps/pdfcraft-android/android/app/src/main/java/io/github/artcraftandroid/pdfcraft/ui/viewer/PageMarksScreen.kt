@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -59,7 +59,9 @@ import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.engine.toBitmap
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.BackgroundSpec
+import io.github.artcraftandroid.pdfcraft.ui.BarIcon
 import io.github.artcraftandroid.pdfcraft.ui.HeaderFooterSpec
+import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import io.github.artcraftandroid.pdfcraft.ui.MARK_TOKENS
 import io.github.artcraftandroid.pdfcraft.ui.MarkFont
 import io.github.artcraftandroid.pdfcraft.ui.MarkKind
@@ -68,6 +70,7 @@ import io.github.artcraftandroid.pdfcraft.ui.PdfField
 import io.github.artcraftandroid.pdfcraft.ui.SwitchRow
 import io.github.artcraftandroid.pdfcraft.ui.ToolChoice
 import io.github.artcraftandroid.pdfcraft.ui.ToolPage
+import io.github.artcraftandroid.pdfcraft.ui.UnderlineTab
 import io.github.artcraftandroid.pdfcraft.ui.WatermarkSpec
 import io.github.artcraftandroid.pdfcraft.ui.expandMarkTokens
 import io.github.artcraftandroid.pdfcraft.ui.markArgs
@@ -81,6 +84,13 @@ import kotlinx.coroutines.withContext
 
 /** The colours page marks offer, as `#RRGGBB`. */
 private val MARK_COLORS = listOf("#000000", "#808080", "#D32F2F", "#1565C0", "#2E7D32", "#F9A825", "#6A1B9A", "#FFFFFF")
+/** What TalkBack calls the colors of both rows. */
+private val COLOR_NAMES = mapOf(
+    "#000000" to R.string.digest_black, "#808080" to R.string.prefs_color_medium_grey, "#D32F2F" to R.string.digest_red, "#1565C0" to R.string.digest_blue,
+    "#2E7D32" to R.string.digest_green, "#F9A825" to R.string.digest_orange, "#6A1B9A" to R.string.digest_purple, "#FFFFFF" to R.string.notebook_color_white,
+    "#FFF8DC" to R.string.notebook_color_cream, "#FFFFCC" to R.string.prefs_color_light_yellow, "#E3F2FD" to R.string.prefs_color_light_blue, "#E8F5E9" to R.string.prefs_color_light_green,
+    "#FCE4EC" to R.string.digest_pink, "#F3E5F5" to R.string.prefs_color_light_purple, "#EEEEEE" to R.string.prefs_color_light_grey,
+)
 private val BACKGROUND_COLORS = listOf("#FFF8DC", "#FFFFCC", "#E3F2FD", "#E8F5E9", "#FCE4EC", "#F3E5F5", "#EEEEEE", "#FFFFFF")
 
 /**
@@ -145,10 +155,7 @@ fun PageMarksScreen(vm: AppViewModel, doc: OpenDocument) {
                     MarkKind.Watermark to R.string.marks_tab_watermark,
                     MarkKind.Background to R.string.marks_tab_background,
                 ).forEachIndexed { i, (k, label) ->
-                    Column(Modifier.clickable { tab = k }.padding(horizontal = 8.dp).width(IntrinsicSize.Max)) {
-                        Text(stringResource(label), color = if (tab == k) c.label else c.text, fontSize = 16.sp, modifier = Modifier.padding(vertical = 12.dp))
-                        Box(Modifier.fillMaxWidth().height(2.dp).background(if (tab == k) c.label else Color.Transparent))
-                    }
+                    UnderlineTab(stringResource(label), tab == k) { tab = k }
                     if (i < 2) Spacer(Modifier.width(14.dp))
                 }
             }
@@ -253,11 +260,9 @@ private fun MarkPreview(vm: AppViewModel, doc: OpenDocument, tab: MarkKind, hf: 
         }
         if (marked.size > 1) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                Text("‹", color = if (at > 0) c.label else c.textSecondary, fontSize = 22.sp,
-                    modifier = Modifier.clickable(enabled = at > 0, role = Role.Button) { at-- }.padding(horizontal = 16.dp))
+                BarIcon(LucideIcons.ChevronLeft, stringResource(R.string.tools_previous_page), { at-- }, enabled = at > 0)
                 Text(stringResource(R.string.marks_preview_page, page + 1), color = c.text, fontSize = 13.sp)
-                Text("›", color = if (at < marked.size - 1) c.label else c.textSecondary, fontSize = 22.sp,
-                    modifier = Modifier.clickable(enabled = at < marked.size - 1, role = Role.Button) { at++ }.padding(horizontal = 16.dp))
+                BarIcon(LucideIcons.ChevronRight, stringResource(R.string.tools_next_page), { at++ }, enabled = at < marked.size - 1)
             }
         }
     }
@@ -332,10 +337,11 @@ private fun ColorRow(colors: List<String>, selected: String, onPick: (String) ->
     Row(Modifier.padding(horizontal = 24.dp, vertical = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         for (hex in colors) {
             val on = hex.equals(selected, ignoreCase = true)
+            val name = COLOR_NAMES[hex]?.let { stringResource(it) } ?: hex
             Box(
                 Modifier.size(32.dp).clip(CircleShape).background(parseHex(hex))
                     .border(if (on) 3.dp else 1.dp, if (on) c.toolAccent else c.divider, CircleShape)
-                    .clickable(role = Role.RadioButton) { onPick(hex) }.semantics { contentDescription = hex },
+                    .selectable(selected = on, role = Role.RadioButton) { onPick(hex) }.semantics { contentDescription = name },
             )
         }
     }
@@ -377,9 +383,9 @@ private fun HeaderFooterControls(hf: HeaderFooterSpec, onChange: (HeaderFooterSp
                 val i = row * 3 + col
                 val name = stringResource(names[i])
                 Box(
-                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(6.dp))
+                    Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(6.dp))
                         .border(if (slot == i) 2.dp else 1.dp, if (slot == i) c.toolAccent else c.divider, RoundedCornerShape(6.dp))
-                        .clickable(role = Role.RadioButton) { slot = i }.semantics { contentDescription = name }.padding(horizontal = 6.dp),
+                        .selectable(selected = slot == i, role = Role.RadioButton) { slot = i }.semantics { contentDescription = name }.padding(horizontal = 6.dp),
                     contentAlignment = when (col) { 0 -> Alignment.CenterStart; 1 -> Alignment.Center; else -> Alignment.CenterEnd },
                 ) {
                     Text(hf.slots[i].ifEmpty { "—" }, color = if (hf.slots[i].isEmpty()) c.textSecondary else c.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -1,5 +1,6 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
+import androidx.compose.foundation.selection.toggleable
 import io.github.artcraftandroid.pdfcraft.ui.undoLabel
 import io.github.artcraftandroid.pdfcraft.ui.redoLabel
 import androidx.compose.foundation.background
@@ -142,9 +143,7 @@ fun MoreSheet(vm: AppViewModel, doc: OpenDocument) {
             MoreHeading(stringResource(R.string.sheet_group_view))
             SheetRow(LucideIcons.Info, stringResource(R.string.file_details_title), { ctl.fileDetailsBack = ViewerSheet.More; ctl.sheet = ViewerSheet.FileDetails }, chevron = true)
             SheetRow(LucideIcons.Glasses, stringResource(R.string.sheet_view_settings), { ctl.sheet = ViewerSheet.ViewSettings }, chevron = true)
-            SheetRow(LucideIcons.Coffee, stringResource(R.string.document_keep_awake), { vm.setDocumentAwake(doc, !doc.keepAwake) }) {
-                PdfSwitch(doc.keepAwake, { vm.setDocumentAwake(doc, it) })
-            }
+            SheetRow(LucideIcons.Coffee, stringResource(R.string.document_keep_awake), { vm.setDocumentAwake(doc, !doc.keepAwake) }, switched = doc.keepAwake)
             SheetRow(LucideIcons.Presentation, stringResource(R.string.sheet_present), { close(); vm.sharing.startPresenting(doc) })
             GroupDivider()
             // View changes how the document is seen; finding your way, Pages and another
@@ -255,9 +254,7 @@ fun ViewSettingsSheet(vm: AppViewModel, doc: OpenDocument) {
         }, checked = doc.viewer.mode == PageMode.Horizontal && !vm.settings.readingMode)
         // each page scaled on its own to fill the width, for scans and pages of mixed sizes (#524)
         if (doc.viewer.mode == PageMode.Continuous && !vm.settings.readingMode) {
-            SheetRow(LucideIcons.MoveHorizontal, stringResource(R.string.sheet_fit_each_page), { vm.settings.setFitEach(doc, !doc.viewer.fitEach) }) {
-                PdfSwitch(doc.viewer.fitEach, { vm.settings.setFitEach(doc, it) })
-            }
+            SheetRow(LucideIcons.MoveHorizontal, stringResource(R.string.sheet_fit_each_page), { vm.settings.setFitEach(doc, !doc.viewer.fitEach) }, switched = doc.viewer.fitEach)
         }
         // two pages side by side: only where the window has room for them (#152)
         if (spreadFits(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)) {
@@ -272,14 +269,10 @@ fun ViewSettingsSheet(vm: AppViewModel, doc: OpenDocument) {
             }, checked = vm.settings.spreadPref == Spread.TwoUpCover && !vm.settings.spreadAuto && !vm.settings.readingMode)
         }
         // two pages whenever the window is wide and landscape, one otherwise
-        SheetRow(LucideIcons.Columns2, stringResource(R.string.sheet_two_pages_auto), { vm.settings.chooseSpreadAuto(!vm.settings.spreadAuto) }) {
-            PdfSwitch(vm.settings.spreadAuto, { vm.settings.chooseSpreadAuto(it) })
-        }
+        SheetRow(LucideIcons.Columns2, stringResource(R.string.sheet_two_pages_auto), { vm.settings.chooseSpreadAuto(!vm.settings.spreadAuto) }, switched = vm.settings.spreadAuto)
         // an Arabic book: the next page is on the left (#1219); one page a row reads down either way
         if (!vm.settings.readingMode && (doc.viewer.mode != PageMode.Continuous || doc.viewer.spread != Spread.Single)) {
-            SheetRow(LucideIcons.ArrowLeftRight, stringResource(R.string.sheet_right_to_left), { vm.settings.setRightToLeft(doc, !doc.viewer.rightToLeft) }) {
-                PdfSwitch(doc.viewer.rightToLeft, { vm.settings.setRightToLeft(doc, it) })
-            }
+            SheetRow(LucideIcons.ArrowLeftRight, stringResource(R.string.sheet_right_to_left), { vm.settings.setRightToLeft(doc, !doc.viewer.rightToLeft) }, switched = doc.viewer.rightToLeft)
         }
         // other readers open the file the same way (its initial view)
         if (canEditDocument(doc) && !vm.settings.readingMode && vm.settings.layoutHasInitialView(doc)) {
@@ -294,15 +287,11 @@ fun ViewSettingsSheet(vm: AppViewModel, doc: OpenDocument) {
             vm.settings.openReadingMode(doc, flow = true)
         }, checked = vm.settings.readingMode && doc.reader.flow)
         GroupDivider()
-        SheetRow(LucideIcons.Moon, stringResource(R.string.sheet_night_mode), { vm.settings.setNightMode(doc, !ctl.nightMode); ctl.sheet = ViewerSheet.None }) {
-            PdfSwitch(ctl.nightMode, { vm.settings.setNightMode(doc, it); ctl.sheet = ViewerSheet.None })
-        }
+        SheetRow(LucideIcons.Moon, stringResource(R.string.sheet_night_mode), { vm.settings.setNightMode(doc, !ctl.nightMode); ctl.sheet = ViewerSheet.None }, switched = ctl.nightMode)
         ReadingColorsPicker(ctl.readingColors, enabled = !doc.info.preparing) { vm.settings.setReadingColors(doc, it) }
         GroupDivider()
         // a clean look at the page under the annotations; the file doesn't change (#155)
-        SheetRow(LucideIcons.EyeOff, stringResource(R.string.sheet_hide_annotations), { vm.settings.setCommentsHidden(doc, !doc.info.commentsHidden) }, enabled = !doc.info.preparing) {
-            PdfSwitch(doc.info.commentsHidden, { vm.settings.setCommentsHidden(doc, it) })
-        }
+        SheetRow(LucideIcons.EyeOff, stringResource(R.string.sheet_hide_annotations), { vm.settings.setCommentsHidden(doc, !doc.info.commentsHidden) }, enabled = !doc.info.preparing, switched = doc.info.commentsHidden)
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -658,11 +647,11 @@ fun MoreToolsSheet(vm: AppViewModel, doc: OpenDocument) {
         val placement = vm.settings.quickToolbar
         val dockEnabled = placement.dockEnabled(androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp)
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = dockEnabled, role = Role.Switch, onValueChange = placement::updateDockEnabled).padding(horizontal = 18.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(stringResource(R.string.toolbar_vertical_mode), color = pdfColors.text, modifier = Modifier.weight(1f))
-            PdfSwitch(dockEnabled, onChange = placement::updateDockEnabled)
+            PdfSwitch(dockEnabled, null)
         }
         val slots = toolbarSlots(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)
         val prefs = vm.settings.quickToolbar

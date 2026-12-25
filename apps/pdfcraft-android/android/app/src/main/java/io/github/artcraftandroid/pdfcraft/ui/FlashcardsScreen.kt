@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -85,6 +86,9 @@ private fun spanLabel(ms: Long, minutes: String, days: String, months: String): 
     else -> months.format(ms / (30 * DAY_MS))
 }
 
+/** A card reads in its own language's direction, whatever the app's: an English question keeps its "?" at the end in Arabic. */
+private val CardText = TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Content)
+
 /**
  * A review session: each due card's front, Show answer, then Again / Hard / Good / Easy with
  * when the card would come back (FSRS). Works with a finger or a pen; the source page is a tap
@@ -100,7 +104,7 @@ fun ReviewScreen(vm: AppViewModel, session: ReviewSession) {
     // the answer shows for the card it was asked for, never for the one that takes its place
     var shown by remember(card?.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(c.surface).safeTopPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             BarIcon(LucideIcons.ArrowLeft, stringResource(R.string.common_back), { vm.study.reviewing = null })
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
                 Text(stringResource(R.string.cards_title), color = c.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -127,14 +131,14 @@ fun ReviewScreen(vm: AppViewModel, session: ReviewSession) {
             }
             return@Column
         }
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {
-            Text(if (card.isCloze) card.clozeFront else card.front, color = c.text, fontSize = 20.sp, lineHeight = 28.sp)
+        Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = ReadableMaxWidth).fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {
+            Text(if (card.isCloze) card.clozeFront else card.front, color = c.text, fontSize = 20.sp, lineHeight = 28.sp, style = CardText, modifier = Modifier.fillMaxWidth())
             if (shown) {
                 Spacer(Modifier.height(16.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
                 Spacer(Modifier.height(16.dp))
-                if (card.isCloze) Text(card.clozeBack, color = c.text, fontSize = 18.sp, lineHeight = 26.sp)
-                if (card.back.isNotBlank()) Text(card.back, color = c.text, fontSize = 18.sp, lineHeight = 26.sp, modifier = Modifier.padding(top = 8.dp))
+                if (card.isCloze) Text(card.clozeBack, color = c.text, fontSize = 18.sp, lineHeight = 26.sp, style = CardText, modifier = Modifier.fillMaxWidth())
+                if (card.back.isNotBlank()) Text(card.back, color = c.text, fontSize = 18.sp, lineHeight = 26.sp, style = CardText, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
             Spacer(Modifier.height(20.dp))
             if (card.page >= 0) Text(
@@ -143,13 +147,13 @@ fun ReviewScreen(vm: AppViewModel, session: ReviewSession) {
             )
         }
         if (!shown) {
-            Pill(stringResource(R.string.cards_show_answer), Color(0xFF1473E6), Modifier.padding(16.dp).fillMaxWidth()) { shown = true }
+            Pill(stringResource(R.string.cards_show_answer), Color(0xFF1473E6), Modifier.align(Alignment.CenterHorizontally).widthIn(max = ReadableMaxWidth).padding(16.dp).fillMaxWidth()) { shown = true }
         } else {
             val previews = remember(card) { vm.study.previewIntervals(card) }
             val min = stringResource(R.string.cards_span_minutes)
             val day = stringResource(R.string.cards_span_days)
             val mon = stringResource(R.string.cards_span_months)
-            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = ReadableMaxWidth).fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((rating, label, color) in listOf(
                     Triple(Rating.Again, R.string.cards_again, Color(0xFFC62828)),
                     Triple(Rating.Hard, R.string.cards_hard, Color(0xFF6D4C41)),

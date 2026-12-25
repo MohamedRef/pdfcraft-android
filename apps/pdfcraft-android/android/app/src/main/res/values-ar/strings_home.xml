@@ -5,7 +5,7 @@
     <string name="home_card_unfold">افتح %1$s</string>
     <!-- The Continue card shows one document, then More (#615); %1$d is how many more -->
     <string name="study_card_more">المزيد (%1$d)</string>
-    <string name="study_card_fewer">اعرض أقل</string>
+    <string name="study_card_fewer">عرض أقل</string>
     <string name="error_storage_full">لا توجد مساحة تخزين كافية. حرّر بعض المساحة ثم حاول مجددًا.</string>
     <string name="files_location_external_storage">وحدة تخزين خارجية</string>
     <string name="msg_delete_not_allowed">لا يُسمح لتطبيق PdfCraft بحذف هذا الملف. احذفه من مدير الملفات.</string>

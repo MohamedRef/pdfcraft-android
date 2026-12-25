@@ -1,5 +1,6 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
+import androidx.compose.foundation.selection.toggleable
 import io.github.artcraftandroid.pdfcraft.ui.safeTopPadding
 import android.graphics.Bitmap
 import androidx.annotation.StringRes
@@ -289,9 +290,9 @@ fun SignaturePadScreen(vm: AppViewModel, pad: SignaturePad, onPickImage: () -> U
             }
             Text(stringResource(R.string.common_clear), color = c.accent, modifier = Modifier.align(Alignment.TopEnd).clickable { strokes.clear(); vm.signing.importedSignature = null }.padding(12.dp))
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().toggleable(value = save, role = Role.Switch) { save = it }.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.fill_save_to_device), color = c.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
-            Switch(checked = save, onCheckedChange = { save = it }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
+            Switch(checked = save, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
         }
         Spacer(Modifier.height(8.dp))
     }

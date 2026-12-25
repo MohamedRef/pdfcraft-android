@@ -1,5 +1,6 @@
 package io.github.artcraftandroid.pdfcraft.ui.home
 
+import androidx.compose.foundation.selection.selectable
 import io.github.artcraftandroid.pdfcraft.ui.safeTopPadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -200,7 +201,7 @@ fun ToolsTab(vm: AppViewModel) {
         // text tabs with a 2 dp underline under the chosen one
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             for (k in listOf<ToolCategory?>(null) + ToolCategory.entries) {
-                Column(Modifier.clickable(role = Role.Tab) { cat = k }.width(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
+                Column(Modifier.selectable(selected = k == cat, role = Role.Tab) { cat = k }.width(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
                     Text(k?.let { categoryNames.getValue(it) } ?: stringResource(R.string.home_category_all), color = if (k == cat) c.label else c.textTertiary, fontSize = 17.sp, lineHeight = 25.sp, fontWeight = if (k == cat) FontWeight.SemiBold else FontWeight.Normal)
                     Spacer(Modifier.height(10.dp))
                     Box(Modifier.fillMaxWidth().height(2.dp).background(if (k == cat) c.label else Color.Transparent))

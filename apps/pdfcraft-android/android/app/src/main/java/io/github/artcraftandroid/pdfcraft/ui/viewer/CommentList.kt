@@ -785,9 +785,9 @@ private fun <T> DigestChoice(@androidx.annotation.StringRes title: Int, values: 
     val c = pdfColors
     Text(stringResource(title), color = c.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
     for (v in values) {
-        Row(Modifier.fillMaxWidth().clickable(role = Role.RadioButton) { onPick(v) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().selectable(selected = v == selected, role = Role.RadioButton) { onPick(v) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.RadioButton(
-                selected = v == selected, onClick = { onPick(v) },
+                selected = v == selected, onClick = null, modifier = Modifier.size(48.dp),
                 colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = c.toolAccent, unselectedColor = c.icon),
             )
             Text(stringResource(label(v)), color = c.text, fontSize = 15.sp)

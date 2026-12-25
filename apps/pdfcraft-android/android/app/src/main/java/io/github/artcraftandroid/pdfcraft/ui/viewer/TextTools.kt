@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -195,7 +196,7 @@ internal fun DocFontsSection(vm: AppViewModel, doc: OpenDocument, para: Paragrap
     for (f in vm.editor.textFormat.fonts) {
         val chosen = para.font.equals(f.name, ignoreCase = true)
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) {
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = chosen, role = Role.RadioButton) {
                 vm.editor.editFont.remove(para.page to para.number)
                 vm.editor.styleParagraph(doc, para, mapOf("font_resource" to f.resource))
             },

@@ -1,6 +1,5 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,7 +7,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -199,8 +200,8 @@ fun FlattenDialog(vm: AppViewModel, doc: OpenDocument) {
                 Triple(stringResource(R.string.flatten_comments), comments) { v: Boolean -> comments = v },
                 Triple(stringResource(R.string.flatten_fields), fields) { v: Boolean -> fields = v },
             )) {
-                Row(Modifier.fillMaxWidth().clickable(role = Role.Checkbox) { set(!checked) }, verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked, { set(it) }, colors = CheckboxDefaults.colors(checkedColor = c.toolAccent))
+                Row(Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Checkbox) { set(it) }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked, null, modifier = Modifier.size(48.dp), colors = CheckboxDefaults.colors(checkedColor = c.toolAccent))
                     Text(label, color = c.text, fontSize = 16.sp)
                 }
             }
@@ -241,10 +242,10 @@ fun HiddenInfoSheet(vm: AppViewModel, doc: OpenDocument) {
                 for ((k, n) in list) {
                     val checked = picked[k] == true
                     Row(
-                        Modifier.fillMaxWidth().clickable(enabled = n > 0, role = Role.Checkbox) { picked[k] = !checked }.padding(horizontal = 8.dp),
+                        Modifier.fillMaxWidth().toggleable(value = checked, enabled = n > 0, role = Role.Checkbox) { picked[k] = it }.padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(checked, { picked[k] = it }, enabled = n > 0, colors = CheckboxDefaults.colors(checkedColor = c.toolAccent))
+                        Checkbox(checked, null, modifier = Modifier.size(48.dp), enabled = n > 0, colors = CheckboxDefaults.colors(checkedColor = c.toolAccent))
                         Text(stringResource(names[k] ?: R.string.hidden_other, k), color = if (n > 0) c.text else c.textSecondary, fontSize = 16.sp, modifier = Modifier.weight(1f))
                         Text(n.toString(), color = c.textSecondary, fontSize = 15.sp, modifier = Modifier.padding(end = 12.dp))
                     }

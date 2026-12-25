@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Recent scans, kept to be edited again (#461) -->
 <resources>
-    <string name="scan_recent_title">السكانات الأخيرة</string>
+    <string name="scan_recent_title">المسحات الأخيرة</string>
 </resources>

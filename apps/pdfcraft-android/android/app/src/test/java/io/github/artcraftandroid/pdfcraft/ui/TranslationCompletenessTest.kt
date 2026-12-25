@@ -54,6 +54,22 @@ class TranslationCompletenessTest {
         assertEquals("Translate these keys in each language (values-xx/strings*.xml)", emptyMap<String, String>(), missing)
     }
 
+    /** The app's Arabic is standard Arabic everywhere: screens that mix in dialect read as two apps. */
+    @Test
+    fun arabicKeepsToStandardArabic() {
+        val dialect = Regex("(?<![\u0621-\u064A])[وف]?(اللي|مش|مفيش|عشان|علشان|دلوقتي|ده|دي|بس|زي|لسه|تاني|فولدر|الفولدر|السكان)(?![\u0621-\u064A])")
+        val found = load(File(res, "values-ar")).mapNotNull { (key, entry) -> dialect.find(entry.body)?.let { "$key: ${it.value}" } }
+        assertEquals("Write these in standard Arabic (docs/TRANSLATING.md)", emptyList<String>(), found)
+    }
+
+    /** Beside Arabic digits a middle dot reads as another digit: the Arabic zero is a dot too. */
+    @Test
+    fun arabicPutsNoDotBesideANumber() {
+        val beside = Regex("""\d\$[.\d]*[df](%%)?\s*·|·\s*%\d\$[.\d]*[df]""")
+        val found = load(File(res, "values-ar")).filterValues { beside.containsMatchIn(it.body) }.keys.toList()
+        assertEquals("Use an Arabic comma instead", emptyList<String>(), found)
+    }
+
     @Test
     fun noLanguageKeepsStringsEnglishDropped() {
         val extra = languages.associate { dir -> dir.name to load(dir).keys.filter { it !in english } }.filterValues { it.isNotEmpty() }

@@ -3,7 +3,7 @@
 <resources>
     <string name="model3d_title">نموذج ثلاثي الأبعاد</string>
     <string name="model3d_opening">جارٍ فتح النموذج ثلاثي الأبعاد…</string>
-    <string name="model3d_hint">اسحب للتدوير · قرّب بإصبعين للتكبير · حرّك بإصبعين للتنقل · انقر مرتين للعرض الأول</string>
+    <string name="model3d_hint">اسحب للتدوير، قرّب بإصبعين للتكبير، حرّك بإصبعين للتنقل، انقر مرتين للعرض الأول</string>
     <string name="model3d_geometry_partial">بعض أجزاء المجسّم غير ظاهرة. قد تكون القياسات والملفات المصدّرة غير مكتملة.</string>
     <string name="model3d_script_partial">بعض الخصائص التفاعلية في هذا المجسّم غير متاحة.</string>
     <string name="model3d_failed">تعذّر عرض النموذج ثلاثي الأبعاد: %1$s</string>

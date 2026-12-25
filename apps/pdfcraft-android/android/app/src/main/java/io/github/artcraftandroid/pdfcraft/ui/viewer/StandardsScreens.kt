@@ -7,7 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -50,6 +50,7 @@ import io.github.artcraftandroid.pdfcraft.ui.PrintSubset
 import io.github.artcraftandroid.pdfcraft.ui.SwitchRow
 import io.github.artcraftandroid.pdfcraft.ui.ToolChoice
 import io.github.artcraftandroid.pdfcraft.ui.ToolPage
+import io.github.artcraftandroid.pdfcraft.ui.UnderlineTab
 import io.github.artcraftandroid.pdfcraft.ui.parsePageRange
 import io.github.artcraftandroid.pdfcraft.ui.parsePdfaReport
 import io.github.artcraftandroid.pdfcraft.ui.parsePrintFindings
@@ -63,10 +64,7 @@ private fun Tabs(labels: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(c.divider))
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             labels.forEachIndexed { i, label ->
-                Column(Modifier.clickable { onSelect(i) }.padding(horizontal = 8.dp).width(IntrinsicSize.Max)) {
-                    Text(stringResource(label), color = if (selected == i) c.label else c.text, fontSize = 16.sp, modifier = Modifier.padding(vertical = 12.dp))
-                    Box(Modifier.fillMaxWidth().height(2.dp).background(if (selected == i) c.label else Color.Transparent))
-                }
+                UnderlineTab(stringResource(label), selected == i) { onSelect(i) }
                 if (i < labels.size - 1) Spacer(Modifier.width(14.dp))
             }
         }
@@ -79,7 +77,7 @@ private fun SmallChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.clip(RoundedCornerShape(16.dp)).background(if (selected) c.toolAccent.copy(alpha = 0.18f) else c.pressed)
             .border(1.dp, if (selected) c.toolAccent else Color.Transparent, RoundedCornerShape(16.dp))
-            .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp),
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp),
     ) { Text(label, color = c.label, fontSize = 14.sp) }
 }
 

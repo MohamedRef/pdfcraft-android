@@ -2,7 +2,6 @@ package io.github.artcraftandroid.pdfcraft.ui.viewer
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
@@ -244,7 +244,7 @@ private fun UnitChips(unit: String, onPick: (String) -> Unit) {
             Text(
                 u, color = if (on) c.accent else c.text, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier.background(if (on) c.pressed else Color.Transparent, RoundedCornerShape(16.dp))
-                    .clickable(role = Role.RadioButton) { onPick(u) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                    .selectable(selected = on, role = Role.RadioButton) { onPick(u) }.padding(horizontal = 14.dp, vertical = 8.dp),
             )
         }
     }

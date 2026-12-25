@@ -1,5 +1,6 @@
 package io.github.artcraftandroid.pdfcraft.ui.home
 
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.minimumInteractiveComponentSize
 import io.github.artcraftandroid.pdfcraft.ui.safeTopPadding
 import androidx.compose.foundation.Image
@@ -203,7 +204,11 @@ private fun SideRail(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
     val c = pdfColors
     Column(
         Modifier.fillMaxHeight().width(80.dp).background(c.home).safeTopPadding().navigationBarsPadding()
-            .drawBehind { drawLine(c.divider, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx()) }
+            .drawBehind {
+                // the line is on the list's side: the left one in a right-to-left language
+                val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) 0f else size.width
+                drawLine(c.divider, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+            }
             .padding(top = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -212,7 +217,7 @@ private fun SideRail(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
             val tint = if (t == selected) c.toolAccent else c.icon
             val label = stringResource(t.label)
             Column(
-                Modifier.width(80.dp).height(64.dp).clickable(role = Role.Tab) { onSelect(t) }.semantics { contentDescription = label },
+                Modifier.width(80.dp).heightIn(min = 64.dp).selectable(selected = t == selected, role = Role.Tab) { onSelect(t) }.semantics { contentDescription = label },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -222,10 +227,20 @@ private fun SideRail(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) { Icon(t.icon(), null, tint = tint, modifier = Modifier.size(22.dp)) }
                 Spacer(Modifier.height(4.dp))
-                Text(label, color = tint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label, color = tint, fontSize = tabLabelSize(11), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
+}
+
+/**
+ * A tab label's size. Six tabs share the width, so their labels follow the font setting only up to
+ * 1.3 times; larger ones run into each other. TalkBack reads the full name.
+ */
+@Composable
+private fun tabLabelSize(sp: Int): androidx.compose.ui.unit.TextUnit {
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    return (sp * scale.coerceAtMost(1.3f) / scale).sp
 }
 
 /** The bottom bar: the app's main tabs, with the chosen one in the accent colour. */
@@ -246,13 +261,13 @@ private fun BottomNav(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
                 val tint = if (t == selected) c.toolAccent else c.icon
                 val label = stringResource(t.label)
                 Column(
-                    Modifier.weight(1f).height(61.dp).clickable(role = Role.Tab) { onSelect(t) }.semantics { contentDescription = label },
+                    Modifier.weight(1f).heightIn(min = 61.dp).selectable(selected = t == selected, role = Role.Tab) { onSelect(t) }.semantics { contentDescription = label },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.height(5.dp))
-                    Text(label, color = tint, fontSize = 11.sp)
+                    Text(label, color = tint, fontSize = tabLabelSize(11), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -276,10 +291,10 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeTopPadding()) {
             if (vm.home.selectedFiles.isNotEmpty()) SelectionBar(vm, recent = tab == 0) else
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.ic_launcher_tile), null, modifier = Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)))
                 Spacer(Modifier.width(10.dp))
-                Text(stringResource(R.string.app_name), color = c.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.app_name), color = c.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Box(
                     Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).background(c.surfaceRaised).clickable { vm.home.openSettings() }.semantics { contentDescription = settingsLabel },
                     contentAlignment = Alignment.Center,
@@ -331,7 +346,7 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
                     Column(Modifier.fillMaxWidth().background(c.home)) {
                         Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             listOf(R.string.home_list_recent, R.string.home_list_starred, R.string.home_list_on_device).forEachIndexed { i, label ->
-                                Column(Modifier.clickable(role = Role.Tab) { tab = i }.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Column(Modifier.selectable(selected = tab == i, role = Role.Tab) { tab = i }.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(stringResource(label), color = if (tab == i) c.text else c.textSecondary, fontSize = 15.sp, fontWeight = if (tab == i) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.padding(vertical = 10.dp))
                                     Box(Modifier.width(48.dp).height(2.dp).background(if (tab == i) c.text else Color.Transparent))
                                 }
