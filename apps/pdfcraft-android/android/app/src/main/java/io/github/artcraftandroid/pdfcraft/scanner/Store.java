@@ -238,12 +238,36 @@ final class Store extends SQLiteOpenHelper {
     return out;
   }
 
+  /**
+   * Characters of one column read together with its row. Android's cursor holds at most 2 MB a row:
+   * a page with a lot of handwriting went past that and its scan could not be opened any more.
+   */
+  static final int ROW_TEXT = 150_000;
+
+  private static String whenShort(String column) {
+    return "CASE WHEN length(" + column + ")>" + ROW_TEXT + " THEN NULL ELSE " + column + " END";
+  }
+
+  /** A text too long for its row, read in parts. */
+  private String longText(String column, long id) {
+    StringBuilder all = new StringBuilder();
+    // SQLite counts whole characters, Java counts some of them twice: the next start is SQLite's
+    for (int start = 1; ; start += ROW_TEXT) {
+      try (Cursor c = getReadableDatabase().rawQuery(
+          "SELECT substr(" + column + "," + start + "," + ROW_TEXT + ") FROM pages WHERE id=" + id, null)) {
+        String part = c.moveToFirst() ? c.getString(0) : "";
+        if (part == null || part.isEmpty()) return all.toString();
+        all.append(part);
+      }
+    }
+  }
+
   private List<Page> pagesWhere(String where, String[] args) {
     ArrayList<Page> out = new ArrayList<>();
     try (Cursor c =
         getReadableDatabase()
             .rawQuery(
-                "SELECT id,doc,file,ord,turns,filter,corners,ocr,brightness,contrast,sharpness,ink,ocr_layout,gallery_pending,curved_crop,batch_render,look_options,title"
+                "SELECT id,doc,file,ord,turns,filter,corners," + whenShort("ocr") + ",brightness,contrast,sharpness," + whenShort("ink") + "," + whenShort("ocr_layout") + ",gallery_pending,curved_crop,batch_render,look_options,title"
                     + " FROM pages WHERE " + where,
                 args)) {
       while (c.moveToNext()) {
@@ -255,12 +279,12 @@ final class Store extends SQLiteOpenHelper {
         p.turns = c.getInt(4);
         p.filter = c.getInt(5);
         p.corners = c.getString(6);
-        p.ocr = c.getString(7);
+        p.ocr = c.isNull(7) ? longText("ocr", p.id) : c.getString(7);
         p.brightness = c.getInt(8);
         p.contrast = c.getInt(9);
         p.sharpness = c.getInt(10);
-        p.ink = c.getString(11);
-        p.ocrLayout = c.getString(12);
+        p.ink = c.isNull(11) ? longText("ink", p.id) : c.getString(11);
+        p.ocrLayout = c.isNull(12) ? longText("ocr_layout", p.id) : c.getString(12);
         p.galleryPending = c.getInt(13) != 0;
         p.curvedCrop = c.getInt(14) != 0;
         p.batchRender = c.getInt(15) != 0;
@@ -457,7 +481,12 @@ final class Store extends SQLiteOpenHelper {
     String ext = p.file.lastIndexOf('.') >= 0 ? p.file.substring(p.file.lastIndexOf('.')) : "";
     String name = "copy-" + UUID.randomUUID() + ext;
     File copy = new File(photos, name);
-    java.nio.file.Files.copy(new File(photos, p.file).toPath(), copy.toPath());
+    try {
+      java.nio.file.Files.copy(new File(photos, p.file).toPath(), copy.toPath());
+    } catch (java.io.IOException full) {
+      copy.delete(); // a part of a copy (no space left) belongs to no page
+      throw full;
+    }
     SQLiteDatabase db = getWritableDatabase();
     db.beginTransaction();
     try {
@@ -496,6 +525,7 @@ final class Store extends SQLiteOpenHelper {
     getWritableDatabase().delete("pages", "id=?", new String[] {"" + p.id});
     PageHistory.forget(p.id);
     new File(photos, p.file).delete();
+    PageJpeg.forget(Collections.singletonList(p.file));
     touch(p.doc);
   }
 
@@ -514,5 +544,8 @@ final class Store extends SQLiteOpenHelper {
       PageHistory.forget(p.id);
       new File(photos, p.file).delete();
     }
+    List<String> files = new ArrayList<>();
+    for (Page p : all) files.add(p.file);
+    PageJpeg.forget(files);
   }
 }

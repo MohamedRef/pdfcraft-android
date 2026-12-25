@@ -84,4 +84,13 @@ class SharedCopiesTest {
         assertEquals("first", existing.readText())
         assertEquals("second", other.readText())
     }
+
+    @Test fun aTemporaryCopyIsMovedAndAnyOtherFileStays() {
+        val mine = temp.newFile("out-1.pdf").apply { writeText("temporary") }
+        val theirs = temp.newFile("book.pdf").apply { writeText("a person's file") }
+        val copies = stageSharedCopies(temp.newFolder(), listOf(mine to "a.pdf", theirs to "b.pdf"), owned = setOf(mine))
+        assertEquals(listOf("temporary", "a person's file"), copies.map { it.readText() })
+        assertTrue(!mine.exists())
+        assertTrue(theirs.exists())
+    }
 }

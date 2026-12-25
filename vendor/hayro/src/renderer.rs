@@ -429,10 +429,12 @@ fn area_shrink_premultiplied(
 /// memory is one source row of samples, one of `u32` accumulators, one shrunk row and the
 /// horizontal taps (at most `sw + 2 × tw`): never the image. A side over
 /// `MAX_RESAMPLING_SOURCE_SIDE` is refused, so none of it exceeds a few times one source row.
+/// PdfCraft patch (108): a large image is shrunk in bands of target rows at once
+/// ([`area_shrink_in_parts`]), each with its own rows of work memory.
 fn area_shrink_rows<const N: usize>(
     source: (u32, u32),
     target: (u32, u32),
-    mut read_row: impl FnMut(usize, &mut [u8]) -> Option<()>,
+    read_row: impl Fn(usize, &mut [u8]) -> Option<()> + Sync,
 ) -> Option<Vec<u8>> {
     let ((sw, sh), (tw, th)) = (source, target);
     // A side over MAX_RESAMPLING_SOURCE_SIDE would make the accumulator row and the tap table
@@ -447,6 +449,84 @@ fn area_shrink_rows<const N: usize>(
     {
         return None;
     }
+    // The taps depend only on the widths, so they are worked out once, not again for each row.
+    let taps = if tw == sw { None } else { Some(AreaAxis::new(sw, tw)?) };
+    let out_len = match taps {
+        None => source_byte_len(tw, th, N, MAX_IMAGE_PIXELS)?,
+        Some(_) => image_byte_len(tw, th, N, MAX_IMAGE_PIXELS)?,
+    };
+    let mut out = image_buffer(out_len)?;
+    let rows = |rows: core::ops::Range<u32>, out: &mut Vec<u8>| {
+        area_shrink_band::<N>(source, target, taps.as_ref(), rows, &read_row, out)
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    if u64::from(sw) * u64::from(sh) >= PARALLEL_SHRINK_PIXELS {
+        let parts = std::thread::available_parallelism()
+            .map_or(1, |n| n.get())
+            .min(MAX_SHRINK_PARTS) as u32;
+        if parts > 1 && th >= parts {
+            if area_shrink_in_parts(th, parts, out_len / th as usize, &rows, &mut out).is_some() {
+                return Some(out);
+            }
+            // A thread or a buffer could not be had: in one run, as a small image.
+            out.clear();
+        }
+    }
+    rows(0..th, &mut out)?;
+    Some(out)
+}
+
+/// PdfCraft patch (108): images of at least this many source pixels are shrunk in parts at once.
+#[cfg(not(target_arch = "wasm32"))]
+const PARALLEL_SHRINK_PIXELS: u64 = 1 << 20;
+
+/// PdfCraft patch (108): at most this many parts.
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_SHRINK_PARTS: usize = 4;
+
+/// PdfCraft patch (108): the `th` target rows of a large image, of `row_bytes` each, in `parts`
+/// bands of whole rows on threads of their own, appended to `out` in order. A target row depends
+/// only on the source rows it covers, so the bands give the very bytes one run gives. `None` if a
+/// thread cannot be started or a band fails, and `out` may then hold part of the rows.
+#[cfg(not(target_arch = "wasm32"))]
+fn area_shrink_in_parts(
+    th: u32,
+    parts: u32,
+    row_bytes: usize,
+    rows: &(impl Fn(core::ops::Range<u32>, &mut Vec<u8>) -> Option<()> + Sync),
+    out: &mut Vec<u8>,
+) -> Option<()> {
+    let per = th.div_ceil(parts);
+    std::thread::scope(|scope| {
+        let mut running = Vec::with_capacity(parts as usize);
+        for start in (per..th).step_by(per as usize) {
+            let band = start..start.saturating_add(per).min(th);
+            let mut part = image_buffer(row_bytes.checked_mul(band.len())?)?;
+            let handle = std::thread::Builder::new()
+                .name("hayro-shrink".into())
+                .spawn_scoped(scope, move || rows(band, &mut part).map(|()| part))
+                .ok()?;
+            running.push(handle);
+        }
+        // The first band runs on this thread, after the others have started.
+        rows(0..per.min(th), out)?;
+        for handle in running {
+            out.extend_from_slice(&handle.join().ok()??);
+        }
+        Some(())
+    })
+}
+
+/// PdfCraft patch (108): the target rows `rows` of [`area_shrink_rows`], appended to `out`.
+fn area_shrink_band<const N: usize>(
+    source: (u32, u32),
+    target: (u32, u32),
+    taps: Option<&AreaAxis>,
+    rows: core::ops::Range<u32>,
+    read_row: &impl Fn(usize, &mut [u8]) -> Option<()>,
+    out: &mut Vec<u8>,
+) -> Option<()> {
+    let ((sw, sh), (tw, th)) = (source, target);
     let row_len = (sw as usize).checked_mul(N)?;
     let zeroed = |len: usize| {
         let mut v = image_buffer(len)?;
@@ -457,18 +537,11 @@ fn area_shrink_rows<const N: usize>(
     let mut acc: Vec<u32> = Vec::new();
     acc.try_reserve_exact(row_len).ok()?;
     acc.resize(row_len, 0);
-    // The taps depend only on the widths, so they are worked out once, not again for each row.
-    let taps = if tw == sw { None } else { Some(AreaAxis::new(sw, tw)?) };
-    let out_len = match taps {
-        None => source_byte_len(tw, th, N, MAX_IMAGE_PIXELS)?,
-        Some(_) => image_byte_len(tw, th, N, MAX_IMAGE_PIXELS)?,
-    };
-    let mut out = image_buffer(out_len)?;
     // Weights sum to AREA_ONE (2^16) and samples are at most 255, so every sum fits in a u32.
     let round = |acc: u32| ((acc + (AREA_ONE as u32) / 2) >> 16).min(255) as u8;
     // The last source row read: neighbouring target rows share the row on their boundary.
     let mut loaded = None;
-    for t in 0..th {
+    for t in rows {
         // Vertical: the whole source rows target row `t` covers, averaged.
         let row: &[u8] = if th == sh {
             read_row(t as usize, &mut source_row)?;
@@ -491,7 +564,7 @@ fn area_shrink_rows<const N: usize>(
             &shrunk_row
         };
         // Horizontal: that row shrunk to `tw` samples.
-        let Some(taps) = &taps else {
+        let Some(taps) = taps else {
             out.extend_from_slice(row);
             continue;
         };
@@ -507,7 +580,7 @@ fn area_shrink_rows<const N: usize>(
             out.extend(acc.map(round));
         }
     }
-    Some(out)
+    Some(())
 }
 
 /// PdfCraft patch: [`area_shrink`] for an image's pixel format. If it cannot run, the image keeps
@@ -3265,6 +3338,18 @@ mod area_shrink_tests {
             assert_eq!(area_shrink::<1>(&gray, source, target), Some(two_pass_shrink::<1>(&gray, source, target)), "{source:?} → {target:?}");
             let rgba = noise((source.0 * source.1 * 4) as usize, i as u32 + 99);
             assert_eq!(area_shrink::<4>(&rgba, source, target), Some(two_pass_shrink::<4>(&rgba, source, target)), "{source:?} → {target:?}");
+        }
+    }
+
+    /// A large image shrunk in bands on several threads gives the same bytes as two whole passes.
+    #[test]
+    fn a_large_image_shrunk_in_parts_equals_two_whole_passes() {
+        for (i, (source, target)) in [((1200, 900), (411, 307)), ((1024, 1024), (1024, 5)), ((1500, 1000), (700, 1000)), ((1100, 1000), (30, 3))].into_iter().enumerate() {
+            assert!(u64::from(source.0) * u64::from(source.1) >= super::PARALLEL_SHRINK_PIXELS);
+            let gray = noise((source.0 * source.1) as usize, i as u32);
+            assert!(area_shrink::<1>(&gray, source, target) == Some(two_pass_shrink::<1>(&gray, source, target)), "gray {source:?} → {target:?}");
+            let rgb = noise((source.0 * source.1 * 3) as usize, i as u32 + 7);
+            assert!(area_shrink::<3>(&rgb, source, target) == Some(two_pass_shrink::<3>(&rgb, source, target)), "rgb {source:?} → {target:?}");
         }
     }
 

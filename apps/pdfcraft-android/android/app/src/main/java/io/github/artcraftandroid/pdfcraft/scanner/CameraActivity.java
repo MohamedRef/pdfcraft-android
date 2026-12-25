@@ -1040,7 +1040,7 @@ public final class CameraActivity extends Activity {
                 quickReview = rectified;
             } else quickReview = null;
             ui.post(()->{
-                if(g!=generation||isFinishing()){
+                if(!keepShot(g)){
                     f.delete();if(display!=null)display.recycle();return;
                 }
                 if (quickReview != null) singleReview = quickReview;
@@ -1059,6 +1059,15 @@ public final class CameraActivity extends Activity {
                 else {if(display!=null)display.recycle();acceptCapture(f,scan?selected:unreviewed,"");}
             });
         }catch(Exception | OutOfMemoryError e){if(saved!=null)saved.delete();ui.post(()->{if(g==generation){taking=false;error(CameraActivity.this.getString(R.string.scan_caption_could_not_save_photo_try_again));}});}
+    }
+    /**
+     * A photo already on disk belongs to the scan even when the camera closed under it: locking the
+     * phone or leaving the app right after the shutter used to delete it. Only a closed screen drops it.
+     */
+    private boolean keepShot(long g){
+        boolean keep=LiveCapture.keepShot(isFinishing(),isDestroyed());
+        if(g!=generation)LiveCapture.lateShot(keep);
+        return keep;
     }
     /** Size the display crop separately from the detector and from the saved JPEG. */
     private Bitmap renderDisplayCrop(File file, Bitmap sample, float[] corners) {
@@ -1111,7 +1120,7 @@ public final class CameraActivity extends Activity {
         }finally{if(sample!=null)sample.recycle();}
         final Bitmap base=crop,look=filtered;
         ui.post(()->{
-            if(g!=generation||isFinishing()){
+            if(!keepShot(g)){
                 if(base!=null)base.recycle();if(look!=null)look.recycle();file.delete();return;
             }
             if(base==null){acceptCapture(file,selected,"");return;}
@@ -1129,7 +1138,7 @@ public final class CameraActivity extends Activity {
             ui.postDelayed(()->{
                 stage.removeView(card);
                 if(!batch){
-                    if(g==generation && !isFinishing())acceptCapture(file,selected,"");
+                    if(LiveCapture.keepShot(isFinishing(),isDestroyed()))acceptCapture(file,selected,"");
                     else file.delete();
                 }
                 // The renderer and the batch tray may still reference these bitmaps.

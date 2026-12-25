@@ -340,18 +340,33 @@ private fun DrawScope.drawPages(state: ViewerState, images: PageImages, gens: Pa
             val vy0 = ((0f - r.top) / k).coerceAtLeast(0f).toInt() / ViewerState.TILE
             val vx1 = ((size.width - r.left) / k).toInt() / ViewerState.TILE
             val vy1 = ((size.height - r.top) / k).toInt() / ViewerState.TILE
+            // While a tile of this level is missing, the sharp tiles of the levels the zoom came from
+            // stand in under it. Each is placed by its own scale, so it lies where it was cut from.
+            val missing = (vy0..minOf(vy1, rows - 1)).any { ty ->
+                (vx0..minOf(vx1, cols - 1)).any { tx -> images.get(ImageKey(i, gen, level, ty * cols + tx)) == null }
+            }
+            if (missing) {
+                for (t in images.otherLevelTiles(i, gen, level)) {
+                    val dst = tileRectOnScreen(r, state.pixelsPerPoint(i) / t.scale, t.x, t.y, t.bitmap.width, t.bitmap.height)
+                    if (dst.right > 0f && dst.bottom > 0f && dst.left < size.width && dst.top < size.height) drawImageIn(t, dst, look.invert)
+                }
+            }
             for (ty in vy0..minOf(vy1, rows - 1)) for (tx in vx0..minOf(vx1, cols - 1)) {
                 // An older generation's tile stands in while this one renders, as the page does,
                 // rather than dropping to the blurry whole-page image after every edit.
                 val t = images.get(ImageKey(i, gen, level, ty * cols + tx)) ?: images.latestTile(i, level, ty * cols + tx) ?: continue
                 // a tile cut at another scale (the layout changed, #524) covers another part of the page
                 if (!sameScale(t.scale, s)) continue
-                val dst = Rect(r.left + t.x * k, r.top + t.y * k, r.left + (t.x + t.bitmap.width) * k, r.top + (t.y + t.bitmap.height) * k)
+                val dst = tileRectOnScreen(r, k, t.x, t.y, t.bitmap.width, t.bitmap.height)
                 drawImageIn(t, dst, look.invert)
             }
         }
     }
 }
+
+/** Where a tile cut at [x], [y] of a page lies on screen: the page at [page], [k] screen pixels per tile pixel. */
+internal fun tileRectOnScreen(page: Rect, k: Float, x: Int, y: Int, width: Int, height: Int): Rect =
+    Rect(page.left + x * k, page.top + y * k, page.left + (x + width) * k, page.top + (y + height) * k)
 
 /** Night Mode: each pixel becomes inverted grey (255 − the mean of R, G and B), as the reference draws pages. */
 private const val THIRD = -1f / 3f
