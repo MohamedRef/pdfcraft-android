@@ -19,12 +19,33 @@ object CacheCleanup {
     /** Share copies stay this long, so the app that received one can finish reading it. */
     const val SHARE_KEEP_MS = 60 * 60 * 1000L
 
-    /** Folders that hold one subfolder per use (`attachments/<n>/name`, `picked/<n>/name`). */
-    private val PER_USE_DIRS = setOf("attachments", "picked")
+    /** Folders that hold one subfolder per use (`attachments/<n>/name`, `picked/<n>/name`, `images/<n>/name`). */
+    private val PER_USE_DIRS = setOf("attachments", "picked", "images")
 
     /** Top-level cache files the app writes for one use. */
     fun isTemporaryFile(name: String): Boolean =
-        name.startsWith("out-") || name.startsWith("voice-play") || name.startsWith("print-")
+        name.startsWith("out-") || name.startsWith("voice-play") || name.startsWith("print-") ||
+            (name.startsWith("thumb") && name.endsWith(".pdf"))
+
+    /** The file lists' kept previews may take this much; past it the ones not shown for longest go (#1249). */
+    const val MAX_THUMBNAILS = 64L * 1024 * 1024
+
+    /** Trim [dir], the kept previews, to three quarters of [max] once they pass it; returns how many went. */
+    fun trimThumbnails(dir: File, max: Long = MAX_THUMBNAILS): Int {
+        val files = dir.listFiles()?.filter { it.isFile }.orEmpty()
+        var total = files.sumOf { it.length() }
+        if (total <= max) return 0
+        var removed = 0
+        for ((file, _) in files.map { it to it.lastModified() }.sortedBy { it.second }) {
+            if (total <= max / 4 * 3) break
+            val size = file.length()
+            if (file.delete()) {
+                total -= size
+                removed++
+            }
+        }
+        return removed
+    }
 
     /** Delete the stale temporary files under [cacheDir]; returns how many entries went. */
     fun sweep(cacheDir: File, now: Long = System.currentTimeMillis()): Int {
@@ -36,6 +57,7 @@ object CacheCleanup {
                     removed += removeOlderThan(entry, now - SETTLE_MS)
                 entry.isDirectory && entry.name == "share" ->
                     removed += removeOlderThan(entry, now - SHARE_KEEP_MS, directoriesOnly = true)
+                entry.isDirectory && entry.name == "thumbs" -> removed += trimThumbnails(entry)
                 entry.isFile && isTemporaryFile(entry.name) && newest(entry) < now - SETTLE_MS ->
                     if (entry.delete()) removed++
             }

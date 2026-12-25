@@ -41,6 +41,12 @@ internal class BackupTree(private val authority: String, private val id: String)
         }
 }
 
+/**
+ * Whether [volume], as a storage document id or MediaStore names it, is an SD card or a USB
+ * drive: theirs is the drive's own id, such as `1A2B-3C4D` (#1248).
+ */
+internal fun isExternalVolume(volume: String?): Boolean = volume != null && Regex("[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}|[0-9A-Fa-f-]{16,}").matches(volume)
+
 /** Never advertise private app data, hidden directories or the configured backup tree. */
 internal fun listedPdf(name: String, relative: String, backup: String?): Boolean {
     if (name.startsWith(".") || relative.split('/').any { it.startsWith(".") }) return false
@@ -177,7 +183,10 @@ object LocalFiles {
                     if (!listedPdf(name, relative, backup?.relativeFor(c.getString(6)))) continue
                     val size = c.getLong(2)
                     val path = if (broad) c.getString(5)?.takeIf { AllFilesAccess.usable(File(it), size) } else null
-                    out.add(LocalPdf(ContentUris.withAppendedId(collection, c.getLong(0)), path, name, relative, size, c.getLong(3) * 1000))
+                    // a card or USB drive's folders are not the phone's own of the same name (#1248)
+                    val volume = c.getString(6)
+                    val folder = if (isExternalVolume(volume)) listOf(context.getString(R.string.files_location_external_storage), relative).filter { it.isNotEmpty() }.joinToString("/") else relative
+                    out.add(LocalPdf(ContentUris.withAppendedId(collection, c.getLong(0)), path, name, folder, size, c.getLong(3) * 1000))
                 }
             }
         }
@@ -303,6 +312,8 @@ class Thumbnails(private val context: Context) {
         val file = File(dir, "$key.png")
         if (file.isFile) {
             BitmapFactory.decodeFile(file.absolutePath)?.let {
+                // shown again: among the last to go when the previews are trimmed (#1249)
+                file.setLastModified(System.currentTimeMillis())
                 memory.put(key, it)
                 return it
             }

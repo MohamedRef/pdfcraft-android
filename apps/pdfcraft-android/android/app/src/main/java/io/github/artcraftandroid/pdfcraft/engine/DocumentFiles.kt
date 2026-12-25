@@ -266,6 +266,40 @@ class DocumentFiles(private val context: Context) {
     }
 
     /**
+     * [uri] as opening it would read it, for Share, Print, Combine and the like (#1245). A file a
+     * chat or mail app sent, or one with changes its original lacks, is PdfCraft's own copy; any
+     * other is its real file or its provider's, and PdfCraft's copy when that can't be read.
+     */
+    fun openToRead(uri: Uri): java.io.InputStream {
+        val own = if (uri.scheme == ContentResolver.SCHEME_CONTENT) existingCopy(uri) else null
+        if (own != null && (isOneVisitCopy(uri) || hasPendingWriteBack(uri))) return own.inputStream()
+        return try {
+            readOriginal(uri)
+        } catch (e: SecurityException) {
+            own?.inputStream() ?: throw e
+        } catch (e: java.io.FileNotFoundException) {
+            own?.inputStream() ?: throw e
+        }
+    }
+
+    private fun readOriginal(uri: Uri): java.io.InputStream =
+        directFile(uri)?.inputStream() ?: resolver.openInputStream(uri) ?: throw java.io.FileNotFoundException(context.getString(R.string.common_file_unreadable))
+
+    /** Copy [uri], as [openToRead] reads it, into the temporary [target]; a failed copy leaves nothing. */
+    fun copyToRead(uri: Uri, target: File) {
+        try {
+            openToRead(uri).use { input -> target.outputStream().use { input.copyTo(it, PdfSnapshotCopy.BUFFER_BYTES) } }
+        } catch (e: Exception) {
+            target.delete()
+            throw e
+        }
+    }
+
+    /** Delete [uri], a file the system picker made for a copy that failed, if it is still empty. */
+    fun deleteIfEmpty(uri: Uri): Boolean =
+        runCatching { size(uri) == 0L && DocumentsContract.deleteDocument(resolver, uri) }.getOrDefault(false)
+
+    /**
      * Copy the original at [uri] into [target] (made only when a tool needs the in-place
      * document's file before its first save, #453), published by rename as working copies are.
      */
@@ -273,8 +307,7 @@ class DocumentFiles(private val context: Context) {
         target.parentFile?.mkdirs()
         val tmp = File(target.parentFile, ".${target.name}.part")
         try {
-            (directFile(uri)?.inputStream() ?: resolver.openInputStream(uri)).use { input ->
-                requireNotNull(input) { context.getString(R.string.common_file_unreadable) }
+            readOriginal(uri).use { input ->
                 tmp.outputStream().use { input.copyTo(it, PdfSnapshotCopy.BUFFER_BYTES) }
             }
             publishWorkingCopy(tmp, target)
@@ -758,15 +791,16 @@ class DocumentFiles(private val context: Context) {
      * Copies of [files] that other apps may read (a document, pictures of pages), each under its
      * own name, and their URIs. Copies handed out more than [CacheCleanup.SHARE_KEEP_MS] ago are
      * cleared first; newer ones stay, since the app that received them may still be reading (#105).
+     * The temporary files of [owned] are moved there rather than copied.
      * When the copies can't be made (a full phone has no room for them), the error says so in words.
      */
-    fun shareableAll(files: List<Pair<File, String>>): List<Uri> {
+    fun shareableAll(files: List<Pair<File, String>>, owned: Set<File> = emptySet()): List<Uri> {
         CacheCleanup.removeOlderThan(shareDir, System.currentTimeMillis() - CacheCleanup.SHARE_KEEP_MS, directoriesOnly = true)
         var batch: File? = null
         try {
             val dir = java.nio.file.Files.createTempDirectory(shareDir.toPath(), "batch-").toFile()
             batch = dir
-            return stageSharedCopies(dir, files).map { copy ->
+            return stageSharedCopies(dir, files, owned).map { copy ->
                 FileProvider.getUriForFile(context, "${context.packageName}.files", copy)
             }
         } catch (e: IOException) {
@@ -905,7 +939,9 @@ class DocumentFiles(private val context: Context) {
             val auth = uri.authority.orEmpty()
             when {
                 auth.contains("downloads") -> context.getString(R.string.files_location_downloads)
-                auth.contains("externalstorage") -> context.getString(R.string.files_location_internal_storage) + (Uri.decode(uri.lastPathSegment ?: "").substringAfter(':', "").substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "/$it" })
+                auth.contains("externalstorage") -> context.getString(
+                    if (isExternalVolume(Uri.decode(uri.lastPathSegment ?: "").substringBefore(':', ""))) R.string.files_location_external_storage else R.string.files_location_internal_storage,
+                ) + (Uri.decode(uri.lastPathSegment ?: "").substringAfter(':', "").substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "/$it" })
                 auth.contains("media") -> context.getString(R.string.files_location_media)
                 else -> context.packageManager.resolveContentProvider(auth, 0)?.loadLabel(context.packageManager)?.toString() ?: context.getString(R.string.files_location_another_app)
             }

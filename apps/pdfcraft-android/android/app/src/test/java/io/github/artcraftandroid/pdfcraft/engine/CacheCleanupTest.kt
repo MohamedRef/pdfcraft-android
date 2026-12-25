@@ -65,4 +65,26 @@ class CacheCleanupTest {
         assertEquals(0, CacheCleanup.sweep(cache, now))
         assertTrue(dir.exists())
     }
+
+    @Test
+    fun exportedPicturesAndPreviewCopiesGo() {
+        val cache = Files.createTempDirectory("cache").toFile()
+        val page = file(cache, "images/1/page.png", old)
+        val copy = file(cache, "thumb123.pdf", old)
+        val preview = file(cache, "thumbs/a.png", old)
+        CacheCleanup.sweep(cache, now)
+        assertFalse(page.exists())
+        assertFalse(copy.exists())
+        assertTrue("under the limit", preview.exists())
+    }
+
+    @Test
+    fun previewsPastTheLimitLoseTheOnesNotShownForLongest() {
+        val dir = Files.createTempDirectory("thumbs").toFile()
+        val all = (0 until 10).map { i -> File(dir, "$i.png").apply { writeBytes(ByteArray(100)); setLastModified(1_000_000L + i * 10_000L) } }
+        assertEquals(0, CacheCleanup.trimThumbnails(dir, max = 1_000))
+        // three quarters of 800 is 600: the four oldest go
+        assertEquals(4, CacheCleanup.trimThumbnails(dir, max = 800))
+        assertEquals(all.drop(4), all.filter { it.exists() })
+    }
 }

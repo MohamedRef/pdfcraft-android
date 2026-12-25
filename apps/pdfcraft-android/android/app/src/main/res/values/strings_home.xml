@@ -6,4 +6,18 @@
     <!-- The Continue card shows one document, then More (#615); %1$d is how many more -->
     <string name="study_card_more">More (%1$d)</string>
     <string name="study_card_fewer">Show fewer</string>
+    <!-- Any copy or save that fails because the phone is full (#1246) -->
+    <string name="error_storage_full">Not enough free storage. Free up some space and try again.</string>
+    <!-- Where a file is: an SD card or USB drive; a folder may follow it, as in "External storage/Documents" (#1248) -->
+    <string name="files_location_external_storage">External storage</string>
+    <!-- The app a file belongs to refuses to delete it (#1246) -->
+    <string name="msg_delete_not_allowed">PdfCraft isn\'t allowed to delete this file. Delete it in your file manager.</string>
+    <plurals name="msg_files_deleted">
+        <item quantity="one">%1$d file deleted</item>
+        <item quantity="other">%1$d files deleted</item>
+    </plurals>
+    <plurals name="msg_files_not_deleted">
+        <item quantity="one">%1$d file couldn\'t be deleted.</item>
+        <item quantity="other">%1$d files couldn\'t be deleted.</item>
+    </plurals>
 </resources>

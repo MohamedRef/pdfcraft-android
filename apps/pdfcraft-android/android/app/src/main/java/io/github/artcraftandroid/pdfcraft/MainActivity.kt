@@ -213,7 +213,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             for (kind in vm.filePicks) {
                 pickKind = kind
-                launchSafely {
+                launchSafely(onFail = { vm.onFilesPicked(kind, emptyList()) }) {
                     when (kind) {
                         FilePickKind.Combine -> pickMany.launch(arrayOf("application/pdf", "image/*", "text/plain") + OFFICE_TYPES)
                         FilePickKind.Create -> pickMany.launch(arrayOf("image/*", "text/plain", "application/pdf") + OFFICE_TYPES)

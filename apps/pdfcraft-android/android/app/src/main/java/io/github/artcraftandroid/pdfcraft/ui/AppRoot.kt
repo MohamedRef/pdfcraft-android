@@ -105,6 +105,8 @@ fun AppRoot(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () -> 
     // them, on black, as the reference's does. With Extra Features' status bar in documents the
     // page goes under the camera too, as it does upright (#45): the viewer is laid out full width
     // and keeps its bars clear of the camera itself.
+    // Home leaves the screen while a document is open; its list, search and place in it wait here (#1247)
+    val homeState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val fullWidthViewer = doc != null && vm.settings.statusBarInDocuments
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (fullWidthViewer && doc != null) {
@@ -119,7 +121,7 @@ fun AppRoot(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () -> 
                 fullWidthViewer -> Unit
                 // keyed on the document: another tab brings a fresh viewer, never this one's remembered state (#138)
                 doc != null -> androidx.compose.runtime.key(doc) { Box(Modifier.fillMaxSize().screenEntrance()) { AdaptiveViewer(vm, doc, onViewerBack) } }
-                else -> Box(Modifier.fillMaxSize().screenEntrance()) { HomeRoot(vm, onBrowse) }
+                else -> Box(Modifier.fillMaxSize().screenEntrance()) { homeState.SaveableStateProvider("home") { HomeRoot(vm, onBrowse) } }
             }
             // documents still open in tabs (#138): HomeRoot shows the way back, above its bottom bar (#615)
             // here rather than in the file's row: a sheet inside a scrolling list has no height to fill
