@@ -276,6 +276,15 @@ val Throwable.userMessage: String
  */
 fun Throwable.userMessage(tidy: (String) -> String): String {
     val detail = message?.takeIf { it.isNotBlank() }?.let(tidy)
+    return when {
+        isStorageFull() -> text(R.string.error_storage_full)
+        // Android's words for a grant that ended name the provider and the address, not what to do
+        this is SecurityException -> text(R.string.msg_file_access_lost)
+        else -> engineMessage(detail)
+    }
+}
+
+private fun Throwable.engineMessage(detail: String?): String {
     return when (this) {
         is MobileException.NeedsPassword -> text(R.string.files_error_needs_password)
         is MobileException.WrongPassword -> text(R.string.common_wrong_password)

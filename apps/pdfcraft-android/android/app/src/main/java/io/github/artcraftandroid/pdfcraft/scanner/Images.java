@@ -194,9 +194,9 @@ final class Images {
         ClassicRectifier.CurveGrid grid = CurvedPage.fit(store.context, file, p.corners, source, quad, limit == 0 && preview == null);
         if (grid != null) return ClassicRectifier.render(source, quad, limit, preview, grid, ProScanOptions.fillMargins(p.filter, p.lookOptions));
       }
-      Bitmap rectified = quad == null ? source.copy(Bitmap.Config.ARGB_8888, true) : null;
-      if (rectified != null) {
-        int w = rectified.getWidth(), h = rectified.getHeight();
+      Bitmap rectified;
+      if (quad == null) {
+        int w = source.getWidth(), h = source.getHeight();
         int outW = w, outH = h;
         if (preview != null) {
           int sample = preview.sample(w, h);
@@ -207,11 +207,9 @@ final class Images {
           outW = Math.max(1, Math.round(w * scale));
           outH = Math.max(1, Math.round(h * scale));
         }
-        if (outW != w || outH != h) {
-          Bitmap limited = Bitmap.createScaledBitmap(rectified, outW, outH, true);
-          rectified.recycle();
-          rectified = limited;
-        }
+        // a smaller picture is made straight from the photo, without a second full-size copy of it
+        rectified = outW != w || outH != h ? Bitmap.createScaledBitmap(source, outW, outH, true)
+            : source.copy(Bitmap.Config.ARGB_8888, true);
       } else rectified = ClassicRectifier.render(source, quad, limit, preview, null, ProScanOptions.fillMargins(p.filter, p.lookOptions));
       return rectified;
     } finally {

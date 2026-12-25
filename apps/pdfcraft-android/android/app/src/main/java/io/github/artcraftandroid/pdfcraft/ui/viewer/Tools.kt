@@ -223,6 +223,13 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         val pts = s.points.toList()
         when (classifyPenGesture(pts)) {
             PenGesture.ScratchOut -> {
+                if (!doc.commentsCurrent(s.page)) {
+                    // an edit just before this is still under way: what is under the zig-zag is known after it
+                    vm.viewModelScope.launch {
+                        if (doc.awaitComments(s.page) && vm.document === doc && s in strokes) penGestureAfterLift(s)
+                    }
+                    return
+                }
                 val area = strokeBounds(pts).inflate(2f)
                 val victims = strokes.filter { it !== s && it.page == s.page && scratchCovers(area, it.points.toList()) }
                 val saved = doc.comments.filter {
@@ -425,12 +432,15 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     // The gesture before's live view when a new gesture starts before that one's edit's page is
     // drawn: kept until then, so what it erased does not come back meanwhile (#655).
     var liveErasePrev by remember(doc) { mutableStateOf<LiveErase?>(null) }
-    /** The drafts as they were when the eraser touched down: its undo step, or what a cancel puts back. */
-    var eraseDraftsBefore by remember(doc) { mutableStateOf<List<InkStroke>?>(null) }
     // The text markups on the eraser's page and those it has touched so far (#660): each goes
     // whole on lift, one undo step, whatever "Erase whole strokes" says (a markup has no part).
     var eraseMarkups by remember(doc) { mutableStateOf<List<ErasableMarkup>>(emptyList()) }
     val eraseMarkupHits = remember(doc) { mutableSetOf<List<Any?>>() }
+    /**
+     * The eraser touched down while the page's comments were still being read after the edit before
+     * it: its live view and the text markups under it start once they are in.
+     */
+    var eraseUnread by remember(doc) { mutableStateOf(false) }
     fun touchMarkups(a: Offset, b: Offset) {
         for (m in eraseMarkups) if (m.key !in eraseMarkupHits && m.boxes.any { eraserTouchesBox(a, b, activeEraserRadius, it) }) eraseMarkupHits += m.key
     }
@@ -539,7 +549,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         // only the saved ink. Saving first made the first erase after writing wait for every
         // stroke to be saved, seconds on a big document, with nothing erased meanwhile.
         current = null
-        eraseDraftsBefore = strokes.toList()
+        drafts.eraseBefore = strokes.toList()
         activeEraserRadius = prefs.eraserRadius
         activeEraseWhole = prefs.eraseWholeStrokes
         activeEraseOnlyHighlights = prefs.eraseOnlyHighlighter
@@ -553,6 +563,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         eraserPoints.clear()
         eraserPoints.add(Offset(at.x, at.y))
         eraserChunks[0] = 0
+        eraseUnread = !doc.commentsCurrent(at.page)
         // the live view rubs out what is under the eraser, or hides each saved stroke it touches (#655)
         startLiveErase(at.page, Offset(at.x, at.y))
     }
@@ -562,6 +573,18 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         // Unclamped: an eraser that leaves the page is not dragged along its edge (#75).
         val at = doc.viewer.screenToPageUnclamped(page, p) ?: return
         eraserScreen = p
+        if (eraseUnread && doc.commentsCurrent(page)) {
+            // they are in now: take up the gesture's path so far
+            eraseUnread = false
+            val path = eraserPoints.toList()
+            eraseMarkups = erasableMarkups(doc.comments, page, activeEraseOnlyHighlights)
+            for (i in path.indices) touchMarkups(path[maxOf(i - 1, 0)], path[i])
+            if (path.isNotEmpty() && liveErase?.takeIf { it.liftedGen == null } == null) {
+                startLiveErase(page, path.first())
+                val now = android.os.SystemClock.uptimeMillis()
+                liveErase?.takeIf { it.region.page == page && it.liftedGen == null }?.let { le -> path.drop(1).forEach { le.add(it); le.passed(it, now) } }
+            }
+        }
         eraserPoints.lastOrNull()?.let { from ->
             eraseDrafts(strokes, page, from, Offset(at.x, at.y), activeEraserRadius, activeEraseWhole, activeEraseOnlyHighlights)
             touchMarkups(from, Offset(at.x, at.y))
@@ -583,16 +606,22 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
 
     fun cancelErase() {
         // a cancelled gesture erases nothing: the page under the ink must not stay shown, and the drafts come back
-        eraseDraftsBefore?.let { before ->
-            if (strokes.toList() != before) { strokes.clear(); strokes.addAll(before) }
-        }
-        eraseDraftsBefore = null
+        drafts.cancelErase()
         liveErase?.takeIf { it.liftedGen == null }?.let { it.log("cancelled", android.os.SystemClock.uptimeMillis()); liveErase = null }
         eraserPage = null
         eraserScreen = null
         eraserPoints.clear()
         eraseMarkupHits.clear()
         eraseMarkups = emptyList()
+        eraseUnread = false
+    }
+
+    /** Deletes the text markups with [keys] on [page], as they are placed there now (#660). */
+    fun eraseMarkupsAt(page: Int, keys: Set<List<Any?>>) {
+        val markups = markupIndicesNow(doc.comments, page, keys).sortedDescending()
+        if (markups.isEmpty()) return
+        MarkupDiag.markupsErased(doc, markups.size)
+        documentEdit("comments_edit_many", mapOf("page" to page + 1, "comments" to markups.map { it + 1 }, "delete" to true))
     }
 
     fun finishErase(p: Offset) {
@@ -601,7 +630,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         val path = eraserPoints.toList()
         val radius = activeEraserRadius
         // the drafts the eraser cut are one undo step of their own
-        eraseDraftsBefore?.let { before ->
+        drafts.eraseBefore?.let { before ->
             val after = strokes.toList()
             if (after != before) {
                 edits.add(DraftInkEdit.Erased(before, after))
@@ -609,16 +638,31 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 steps.drafted()
             }
         }
-        eraseDraftsBefore = null
+        drafts.eraseBefore = null
         // the text markups it touched go whole, before the ink: removing them first keeps the
         // ink's indices, and the ink eraser finds its own (#660)
-        val markups = markupIndicesNow(doc.comments, page, eraseMarkupHits.toSet()).sortedDescending()
-        if (markups.isNotEmpty()) {
-            MarkupDiag.markupsErased(doc, markups.size)
-            documentEdit("comments_edit_many", mapOf("page" to page + 1, "comments" to markups.map { it + 1 }, "delete" to true))
+        val hits = eraseMarkupHits.toSet()
+        val known = doc.commentsCurrent(page)
+        if (known) eraseMarkupsAt(page, hits)
+        else {
+            // An edit before this one is still under way, so a markup's place on the page may be
+            // another comment's by the time this reaches the engine: found again once it is done.
+            val unread = eraseUnread
+            val onlyHighlights = activeEraseOnlyHighlights
+            if (hits.isNotEmpty() || unread) {
+                steps.started()
+                vm.viewModelScope.launch {
+                    try {
+                        if (doc.awaitComments(page) && vm.document === doc) {
+                            eraseMarkupsAt(page, if (unread) hits + markupsOnPath(erasableMarkups(doc.comments, page, onlyHighlights), path, radius) else hits)
+                        }
+                    } finally { steps.finished(0) }
+                }
+            }
         }
-        // the engine only has saved ink to erase, and ink still being saved
-        val savedInk = erasableInk(doc.comments, page, activeEraseOnlyHighlights).isNotEmpty() || drafts.saving.any { it.page == page }
+        // the engine only has saved ink to erase, and ink still being saved; when the page's
+        // comments are not read yet it is asked all the same, and answers "nothing" at no cost
+        val savedInk = !known || erasableInk(doc.comments, page, activeEraseOnlyHighlights).isNotEmpty() || drafts.saving.any { it.page == page }
         // the live view stays until the edit's page is drawn (#521)
         val le = liveErase?.takeIf { it.region.page == page }?.also {
             it.liftedGen = doc.pageGenerations.of(page)
@@ -822,6 +866,27 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         }
     }
 
+    /** Selects what the finished [loop] on [page] encloses; a tap on nothing offers Paste. */
+    fun selectLoop(page: Int, loop: List<Offset>) {
+        // How long finding what a loop encloses takes on the phone (#85).
+        io.github.artcraftandroid.pdfcraft.engine.Diag.measure(
+            io.github.artcraftandroid.pdfcraft.engine.DiagArea.Ink, "lasso_select",
+            "points" to loop.size, "drafts" to strokes.size, "saved_comments" to doc.comments.size,
+        ) { selectInLoop(page, loop) }
+        // a tap on an empty spot offers Paste there (#1218)
+        val tapped = loop.firstOrNull()
+        if (vm.commenting.inkClip != null && selected.isEmpty() && savedSelected.isEmpty() && tapped != null) {
+            val reach = PASTE_TAP_DP * density.density / (doc.viewer.pixelsPerPoint(page).takeIf { it > 0f } ?: 1f)
+            if (loop.all { (it - tapped).getDistance() <= reach }) pasteAt = PagePoint(page, tapped.x, tapped.y)
+        }
+        if (io.github.artcraftandroid.pdfcraft.engine.Diag.enabled()) {
+            io.github.artcraftandroid.pdfcraft.engine.Diag.event(
+                io.github.artcraftandroid.pdfcraft.engine.DiagArea.Ink, "lasso_selected",
+                "strokes" to selected.size, "saved" to savedSelected.size,
+            )
+        }
+    }
+
     fun finishLasso(p: Offset) {
         val page = lassoPage ?: return
         moveLasso(p)
@@ -854,23 +919,15 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             return
         }
         val loop = lassoPoints.toList()
-        // How long finding what a loop encloses takes on the phone (#85).
-        io.github.artcraftandroid.pdfcraft.engine.Diag.measure(
-            io.github.artcraftandroid.pdfcraft.engine.DiagArea.Ink, "lasso_select",
-            "points" to loop.size, "drafts" to strokes.size, "saved_comments" to doc.comments.size,
-        ) { selectInLoop(page, loop) }
-        // a tap on an empty spot offers Paste there (#1218)
-        val tapped = loop.firstOrNull()
-        if (vm.commenting.inkClip != null && selected.isEmpty() && savedSelected.isEmpty() && tapped != null) {
-            val reach = PASTE_TAP_DP * density.density / (doc.viewer.pixelsPerPoint(page).takeIf { it > 0f } ?: 1f)
-            if (loop.all { (it - tapped).getDistance() <= reach }) pasteAt = PagePoint(page, tapped.x, tapped.y)
+        if (!doc.commentsCurrent(page)) {
+            // The edit before this loop is still under way: what it encloses is looked for once the
+            // page's comments are read again, never by places on the page that may have changed.
+            vm.viewModelScope.launch {
+                if (doc.awaitComments(page) && vm.document === doc && doc.controller.lassoMode && lassoPage == page && lassoPoints.toList() == loop) selectLoop(page, loop)
+            }
+            return
         }
-        if (io.github.artcraftandroid.pdfcraft.engine.Diag.enabled()) {
-            io.github.artcraftandroid.pdfcraft.engine.Diag.event(
-                io.github.artcraftandroid.pdfcraft.engine.DiagArea.Ink, "lasso_selected",
-                "strokes" to selected.size, "saved" to savedSelected.size,
-            )
-        }
+        selectLoop(page, loop)
     }
 
 
@@ -1056,7 +1113,8 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                             polyPage = null
                             if (args != null) {
                                 doc.commitTool?.invoke()
-                                vm.runTool(doc, "comment_add", args)
+                                // one of this session's steps, as the other shapes are: Undo takes it back quietly (#78)
+                                documentEdit("comment_add", args)
                             }
                         }
                     }
@@ -1197,7 +1255,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                         moveOffset = Offset.Zero
                     } else {
                         lassoPoints.clear()
-                        if (selected.isEmpty()) lassoPage = null
+                        if (selected.isEmpty() && savedSelected.isEmpty()) lassoPage = null
                     }
                 }
                 if (eraserPage != null) cancelErase()

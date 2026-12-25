@@ -164,6 +164,7 @@ public final class ScanActivity extends Activity {
       return;
     }
     draw();
+    if (b != null) handler.post(() -> PageInk.reopen(this));
     // the screen was made again while the unfinished scan was being offered
     if (b != null && b.getBoolean("offeringBatch") && !offerUnfinishedBatch()) launchCamera(0);
     if (b == null) {
@@ -185,6 +186,7 @@ public final class ScanActivity extends Activity {
   protected void onDestroy() {
     if (importing != null) importing.detach(this);
     super.onDestroy();
+    PageInk.closeOpen(this);
     if (editor != null) editor.detach();
     worker.execute(store::close);
     worker.shutdown();
@@ -212,6 +214,7 @@ public final class ScanActivity extends Activity {
     b.putBoolean("extractAfterScan", extractAfterScan);
     if (editor != null) b.putBundle("editor", editor.save());
     if (batch != null) b.putBundle("batch", batch.save());
+    PageInk.keepOpen(this);
   }
 
   void external(Intent intent) {
@@ -861,6 +864,8 @@ public final class ScanActivity extends Activity {
     final boolean readOnce = ImportReads.enabled(this);
     final boolean gridFirst = GridFirst.enabled(this);
     final long importStarted = android.os.SystemClock.uptimeMillis();
+    // files that could not be read, left out of an import of several (set by the job, read when it is done)
+    final int[] unread = {0};
     job(
         ScanActivity.this.getString(R.string.scan_caption_adding_pages),
         capturePreview,
@@ -871,19 +876,32 @@ public final class ScanActivity extends Activity {
           Store.Page old = null;
           try {
             int read = 0, pdfFiles = 0, pdfPages = 0;
+            Exception unreadable = null;
             long pdfStarted = android.os.SystemClock.uptimeMillis();
             for (Uri u : uris) {
               if (stage != null) stage.step(R.string.scan_photo_read, read++, uris.size());
-              // a PDF is known by its type, or by its first bytes when the provider doesn't say (#1206)
-              if (PdfImportFacts.isPdf(this, u)) {
-                List<String> pages = PdfImport.read(this, store, u,
-                    stage == null ? null : (page, count) -> stage.step(R.string.scan_photo_pdf_page, page, count));
-                inputs.addAll(pages);
-                if (pdfAsIs) asIsPages.addAll(pages);
-                pdfFiles++;
-                pdfPages += pages.size();
+              try {
+                // a PDF is known by its type, or by its first bytes when the provider doesn't say (#1206)
+                if (PdfImportFacts.isPdf(this, u)) {
+                  List<String> pages = PdfImport.read(this, store, u,
+                      stage == null ? null : (page, count) -> stage.step(R.string.scan_photo_pdf_page, page, count));
+                  inputs.addAll(pages);
+                  if (pdfAsIs) asIsPages.addAll(pages);
+                  pdfFiles++;
+                  pdfPages += pages.size();
+                }
+                else inputs.add(Images.ingest(this, store, u));
+              } catch (IOException | RuntimeException failure) {
+                // one unreadable file among several is left out; Cancel and camera photos still stop here
+                if (!ScanKeep.leaveOut(failure, uris.size(), capture == null)) throw failure;
+                android.util.Log.w("PdfCraftScan", "File left out of the import", failure);
+                if (unreadable == null) unreadable = failure;
+                unread[0]++;
               }
-              else inputs.add(Images.ingest(this, store, u));
+            }
+            if (unread[0] > 0) {
+              ScanKeep.leftOut(unread[0], uris.size());
+              if (inputs.isEmpty()) throw unreadable;
             }
             if (pdfFiles > 0)
               PdfImportFacts.logged(pdfPages, pdfFiles, !asIsPages.isEmpty(), android.os.SystemClock.uptimeMillis() - pdfStarted);
@@ -982,6 +1000,7 @@ public final class ScanActivity extends Activity {
           if (stage != null) {
             stage.complete(target -> {
               target.openImportedPhotos(ids, scene, stage);
+              target.tellLeftOut(unread[0]);
               int pending = 0;
               for (String crop : scene.crops) if (GridFirst.pending(crop)) pending++;
               if (pending > 0) {
@@ -1011,8 +1030,14 @@ public final class ScanActivity extends Activity {
             openingCapturePreview = null;
             openingPhotos = null;
           }
+          tellLeftOut(unread[0]);
           if (openDocument && saveGallery) publishScansToGallery(doc, 0);
         });
+  }
+
+  private void tellLeftOut(int files) {
+    if (files > 0) Toast.makeText(this,
+        getResources().getQuantityString(R.plurals.scan_import_left_out, files, files), Toast.LENGTH_LONG).show();
   }
 
   /** Pages whose edges are queued on [worker] now (#1207), main thread only, so a redraw does not queue them twice. */
@@ -1053,8 +1078,8 @@ public final class ScanActivity extends Activity {
 
   private void findEdges(long document, long id, int index, int total, boolean autoUpright) {
     long started = android.os.SystemClock.uptimeMillis();
-    Store.Page page = null;
-    for (Store.Page p : store.pages(document)) if (p.id == id) page = p;
+    // just this page: reading them all for each one made a long import slower page by page
+    Store.Page page = store.pagesById(Collections.singletonList(id)).get(id);
     boolean changed = false, failed = false;
     int turn = 0;
     if (page != null && GridFirst.pending(page.corners)) {
@@ -1085,9 +1110,7 @@ public final class ScanActivity extends Activity {
       changed = store.foundEdges(document, id, page.corners, crop, turn);
     }
     if (changed) GridFirst.found(index + 1, total, android.os.SystemClock.uptimeMillis() - started, turn != 0, failed);
-    Store.Page fresh = null;
-    if (changed) for (Store.Page p : store.pages(document)) if (p.id == id) fresh = p;
-    final Store.Page shown = fresh;
+    final Store.Page shown = changed ? store.pagesById(Collections.singletonList(id)).get(id) : null;
     handler.post(() -> {
       findingEdges.remove(id);
       if (findingEdges.isEmpty() && edgesStarted != 0) {

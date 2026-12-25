@@ -1,5 +1,27 @@
 # Scanner: handover
 
+## Less lost work, fewer freezes, bounded cache (#1260, #1261, #1262, 2026-12-25)
+
+From a code review of the existing scanner; nothing here was reported from a phone.
+
+**Work that was lost**
+- A photo already written is kept when the camera closes under it (phone locked or app left right after the shutter). Only a closed camera screen drops it (`LiveCapture.keepShot`). Log: `camera_late_shot`.
+- In an import of several picked files, a file that can't be read is left out and the person is told how many. A single file still says why, Cancel still stops, and a camera photo is never dropped (`ScanKeep.leaveOut`). Log: `import_files_left_out`.
+- An error or low memory while looking for edges keeps the page as the whole photo, marked for a check, as the grid-first path did. Log: `import_edges_failed`.
+- `Store` reads marks and recognized text longer than 150,000 characters in parts (`Store.longText`). Android's cursor holds at most 2 MB a row, so a page past that made its scan impossible to open.
+- Rotate, Markup and reading text from the Word tab wait for a page's edges, as Open and Batch Edit already did.
+- Markup's unsaved marks come back when Android makes the screen again (`PageInk.keepOpen`, `reopen`); they are kept in memory only, not through the app being killed. Back with changed marks asks before discarding them. Log: `markup_kept`.
+
+**Freezes and memory**
+- Markup's page is made on the worker under the usual progress box. Crop reads on its own thread, with a spinner, only when a large photo's working copy has to be made again; otherwise it opens as before.
+- Finding edges after an import reads one page from the database, not the whole scan twice per page.
+- Low memory in the editor's preview, compare and filter thumbnails shows an error instead of closing the app.
+- A page without a crop is made smaller straight from the photo, without a second full-size copy.
+
+**Space**: the working copies in `cache/gallery-jpeg-v3` are held to 500 MB, the longest unused going first, and go with their page or scan.
+
+No testing option: these are repairs of failures, with no other look or behaviour to compare. JVM tests: `ScanKeepTest`. Not run on a phone or emulator, and no time or memory was measured.
+
 ## Arabic text recognition and searchable PDFs (#1220, 2026-12-23)
 
 - **Arabic is bundled.** `assets/ara.traineddata` (tessdata_fast, 1.4 MB, Apache-2.0) sits beside the English model, and **Arabic and English** (`ara+eng`) reads both at once. On one drawn page of both languages (host, Tesseract 5.5.4), English alone lost the Arabic, Arabic alone lost the English, and the pair read every word, in 0.28 s against 0.24 s. The pair is the default when the phone or the app is set to Arabic, until a language is chosen in Scan settings.

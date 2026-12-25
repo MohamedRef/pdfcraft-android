@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="scan_import_left_out">
+        <item quantity="one">%1$d file couldn\'t be read and was left out.</item>
+        <item quantity="other">%1$d files couldn\'t be read and were left out.</item>
+    </plurals>
+</resources>

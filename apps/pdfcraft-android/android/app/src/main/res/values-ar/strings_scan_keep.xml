@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="scan_import_left_out">
+        <item quantity="zero">لم يتم استبعاد أي ملف.</item>
+        <item quantity="one">تعذّرت قراءة ملف واحد، فلم تتم إضافته.</item>
+        <item quantity="two">تعذّرت قراءة ملفين، فلم تتم إضافتهما.</item>
+        <item quantity="few">تعذّرت قراءة %1$d ملفات، فلم تتم إضافتها.</item>
+        <item quantity="many">تعذّرت قراءة %1$d ملفًا، فلم تتم إضافتها.</item>
+        <item quantity="other">تعذّرت قراءة %1$d ملف، فلم تتم إضافتها.</item>
+    </plurals>
+</resources>

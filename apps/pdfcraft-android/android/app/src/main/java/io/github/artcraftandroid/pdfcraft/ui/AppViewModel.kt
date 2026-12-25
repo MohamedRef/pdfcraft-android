@@ -236,8 +236,23 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         return recents.list()
     }
 
+    /** Recent was read since the app started: before that Home can't say there are no files (#1249). */
+    var recentsLoaded by mutableStateOf(false)
+        private set
+    private var recentsRefresh = 0
+
     fun refreshRecents() {
+        // of several under way only the newest is shown: an older one may still list a file since removed
+        val turn = ++recentsRefresh
         viewModelScope.launch {
+            // the first time, the names show at once; asking each file's provider can take a while (#1249)
+            if (!recentsLoaded) {
+                val names = withContext(Dispatchers.IO) { recents.list() }
+                if (!recentsLoaded) {
+                    recentList = names
+                    recentsLoaded = true
+                }
+            }
             val open = document?.source?.toString()
             val started = android.os.SystemClock.elapsedRealtime()
             // documents open in other tabs keep their access and working copies (#138)
@@ -271,6 +286,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 val unreachable = runCatching { files.unreachable(list.map { it.uri }.filter { it != open && it !in hot }) }.getOrDefault(emptySet())
                 Triple(list, places, unreachable)
             }
+            if (turn != recentsRefresh) return@launch
             home.recentPlaces = places
             home.recentUnreachable = unreachable
             recentList = list
@@ -305,6 +321,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         // a file opened from another app comes to the front, not under Settings
         home.settingsOpen = false
         home.showLicences = false
+        home.toolOpening(uri, fromOtherApp)
         // The same URI may already be open with unsaved edits. Never re-copy the provider
         // over its live Rust working file before those edits can be saved.
         if (document?.source == uri) {
@@ -314,7 +331,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         // already open in another tab (#138): bring that tab to the front instead
         tabs.tabs.firstOrNull { it.doc != null && it.doc?.source == uri }?.let { tab ->
             if (fromOtherApp) tab.doc?.fromOtherApp = true
-            tabs.switchTo(tab)
+            tabs.switchTo(tab) {
+                // the tool this file was chosen for (#1248); one still preparing starts it when ready
+                val d = document
+                if (d != null && d === tab.doc && !d.info.preparing) home.startPendingTool(d)
+            }
             return
         }
         // Never replace the document while its unsaved write-back choice is unresolved.
@@ -385,7 +406,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                     openFile(eng, uri, OpenSource(copy), password, fromOtherApp, requestId)
                     ownCopyOpened()
                 } else {
-                    withContext(Dispatchers.IO) { recents.remove(setOf(uri.toString())) }
+                    // a starred file stays, with its star and place: its card may be out, or its cloud offline (#1248)
+                    withContext(Dispatchers.IO) {
+                        val key = uri.toString()
+                        if (recents.list().none { it.uri == key && it.starred }) recents.remove(setOf(key))
+                    }
                     refreshRecents()
                     tell(text(R.string.msg_file_moved))
                 }
@@ -414,9 +439,17 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             }
           }
           } finally {
-              if (lastOpenRequest == requestId) openingUri = null
+              if (lastOpenRequest == requestId) {
+                  openingUri = null
+                  dropToolUnlessOpen(uri)
+              }
           }
         }
+    }
+
+    /** [uri] didn't open, and no password is asked for: the tool it was chosen for goes too (#1248). */
+    private fun dropToolUnlessOpen(uri: Uri) {
+        if (document?.source != uri && passwordRequest == null) home.pendingTool = null
     }
 
     /** The password dialog's answer: try again with [password], or give up (null). */
@@ -427,7 +460,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             return
         }
         passwordRequest = null
-        if (password == null) return
+        if (password == null) {
+            home.pendingTool = null
+            return
+        }
         // OK with nothing typed: the field turns red, as a wrong password does
         if (password.isEmpty()) {
             passwordRequest = PasswordRequest(req.uri, req.file, req.inPlace, wrong = true, fromOtherApp = req.fromOtherApp, requestId = req.requestId)
@@ -447,6 +483,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                     fail(e.userMessage)
                 } finally {
                     opening = false
+                    if (req.requestId == lastOpenRequest) dropToolUnlessOpen(req.uri)
                 }
             }
         }
@@ -1641,10 +1678,12 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 return@launch
             }
             val restored = found.strokes.map { s -> io.github.artcraftandroid.pdfcraft.ui.viewer.InkJournalItem(Any(), listOf("restored")) { s } }
-            state.adoptRestored(restored, found.touched)
-            val groups = io.github.artcraftandroid.pdfcraft.ui.viewer.inkSaveCommandGroups(found.strokes) { argb -> androidx.compose.ui.graphics.Color(argb).hex() }
+            state.adoptRestored(restored, found.touched, found.torn)
+            val lines = io.github.artcraftandroid.pdfcraft.ui.viewer.inkSaveStrokeGroups(found.strokes)
+            val groups = lines.map { line -> io.github.artcraftandroid.pdfcraft.ui.viewer.inkSaveCommands(line) { argb -> androidx.compose.ui.graphics.Color(argb).hex() } }
             runToolBatch(doc, "comment_add", groups) { applied ->
-                val done = applied.coerceIn(0, restored.size)
+                // a dashed line is one group of many strokes (#682)
+                val done = lines.take(applied).sumOf { it.size }
                 // strokes the engine refuses stay drafts, as Draw's own do (#73)
                 val refused = found.strokes.drop(done)
                 if (refused.isNotEmpty()) {
@@ -1654,10 +1693,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                             it.points.addAll(s.points)
                             it.scales.addAll(s.scales)
                             it.densities.addAll(s.densities)
+                            it.group = s.group
                         }
                     }
-                    doc.ink.strokes.addAll(0, drafts)
-                    doc.ink.edits.addAll(0, drafts.map { io.github.artcraftandroid.pdfcraft.ui.viewer.DraftInkEdit.Added(listOf(it)) })
+                    doc.ink.giveBack(drafts)
                 }
                 log("restored", done)
                 state.restoring = false
@@ -2083,7 +2122,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     /** Files picked for [kind]. */
     fun onFilesPicked(kind: FilePickKind, uris: List<Uri>) {
-        if (uris.isEmpty()) return
+        if (uris.isEmpty()) {
+            // no file was chosen for the tool either (#1248)
+            if (kind == FilePickKind.Open) home.pendingTool = null
+            return
+        }
         when (kind) {
             FilePickKind.Combine -> viewModelScope.launch {
                 val picked = withContext(Dispatchers.IO) { uris.map { u -> PickedFile(u, files.displayNameRaw(u), files.size(u)) } }
@@ -2160,9 +2203,13 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     internal fun copyIn(uri: Uri): File {
         val dir = File(getApplication<Application>().cacheDir, "picked/${System.nanoTime()}").apply { mkdirs() }
         val out = File(dir, files.displayNameRaw(uri))
-        getApplication<Application>().contentResolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { text(R.string.msg_named_file_unreadable, out.name) }
-            out.outputStream().use { input.copyTo(it) }
+        try {
+            files.copyToRead(uri, out)
+        } catch (e: Exception) {
+            dir.deleteRecursively()
+            // named, since it may be one of several; a full phone keeps its own words
+            if (e is SecurityException || e is java.io.FileNotFoundException) throw java.io.IOException(text(R.string.msg_named_file_unreadable, out.name), e)
+            throw e
         }
         return out
     }

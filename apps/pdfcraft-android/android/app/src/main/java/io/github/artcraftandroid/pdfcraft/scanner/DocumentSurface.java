@@ -139,7 +139,7 @@ final class DocumentSurface {
       if (!pages.isEmpty()) a.openScannedPdf();
     });
     tool(bar, "✎", "Markup", () -> {
-      if (!pages.isEmpty()) PageInk.show(a, pages.get(current()), false, a::draw);
+      if (!pages.isEmpty() && !waitForEdges(java.util.Collections.singletonList(pages.get(current())))) PageInk.show(a, pages.get(current()), false, a::draw);
     });
     tool(bar, "▣", "Add", a::addMenu);
     tool(bar, "▧", a.getString(R.string.scan_caption_save_to_gallery_short), this::galleryAll);
@@ -324,6 +324,7 @@ final class DocumentSurface {
             else refreshPicks();
           } else if (a.docTab == 1) {
             Store.Page p = pages.get(i);
+            if (waitForEdges(java.util.Collections.singletonList(p))) return;
             if (p.ocr.isEmpty()) a.readText(p);
             else a.openSavedText(p);
           } else open(i);
@@ -991,6 +992,8 @@ final class DocumentSurface {
 
   void rotatePicked() {
     List<Store.Page> picked = pickedPages();
+    // a turn made before the page's edges are found would be lost when they are
+    if (picked.isEmpty() || waitForEdges(picked)) return;
     // one step: Undo on any of them turns them all back
     PageHistory.together(() -> {
       for (Store.Page p : picked) {

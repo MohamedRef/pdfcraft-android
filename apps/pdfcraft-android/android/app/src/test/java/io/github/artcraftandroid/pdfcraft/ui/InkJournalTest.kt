@@ -16,6 +16,7 @@ import io.github.artcraftandroid.pdfcraft.ui.viewer.decodeInkJournalStroke
 import io.github.artcraftandroid.pdfcraft.ui.viewer.encodeInkJournalStroke
 import io.github.artcraftandroid.pdfcraft.ui.viewer.inkJournalFingerprint
 import io.github.artcraftandroid.pdfcraft.ui.viewer.inkJournalName
+import io.github.artcraftandroid.pdfcraft.ui.viewer.inkSaveStrokeGroups
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -222,5 +223,53 @@ class InkJournalTest {
         doc.sync()
         assertEquals(2, file.read().strokes.size)
         assertEquals(2, doc.unsaved)
+    }
+
+    /** After a crash that cut the last record short, what is drawn next must survive a second crash. */
+    @Test fun aRestoredJournalWithATornEndKeepsWhatIsDrawnNext() {
+        val file = journalFile()
+        InkJournal(file) { it() }.apply {
+            val a = item(stroke(1))
+            sync(listOf(a))
+            sync(listOf(a, item(stroke(2))))
+        }
+        RandomAccessFile(file.file, "rw").use { it.setLength(it.length() - 7) }
+        val found = file.read()
+        assertTrue(found.torn)
+        val drafts = InkDrafts()
+        val doc = DocInkJournal(InkJournal(file) { it() }, drafts)
+        doc.adoptRestored(found.strokes.map { s -> InkJournalItem(Any(), listOf("restored")) { s } }, found.touched, found.torn)
+        doc.restoring = false
+        doc.sync()
+        assertFalse(file.read().torn)
+        val next = drafted(0, listOf(Offset(7f, 7f), Offset(8f, 9f)))
+        drafts.strokes.add(next)
+        doc.sync()
+        assertEquals(listOf(stroke(1).points, next.points.toList()), file.read().strokes.map { it.points })
+    }
+
+    @Test fun theDashesOfALineComeBackAsOneLine() {
+        val file = journalFile()
+        val one = Any()
+        val two = Any()
+        val strokes = listOf(stroke(1), stroke(2).copy(group = one), stroke(3).copy(group = one), stroke(4).copy(group = two), stroke(5))
+        InkJournal(file) { it() }.sync(strokes.map { item(it) })
+        assertEquals(listOf(1, 2, 1, 1), inkSaveStrokeGroups(file.read().strokes).map { it.size })
+    }
+
+    /** The lasso deletes a taken stroke while a save runs: a stroke taken after the save began stays journaled. */
+    @Test fun aDeleteDuringASaveDoesNotDropALaterStroke() {
+        val file = journalFile()
+        val drafts = InkDrafts()
+        val doc = DocInkJournal(InkJournal(file) { it() }, drafts).apply { restoring = false }
+        val a = drafted(0, listOf(Offset(100f, 100f), Offset(150f, 150f)))
+        val b = drafted(0, listOf(Offset(300f, 300f), Offset(350f, 350f)))
+        val later = drafted(0, listOf(Offset(500f, 500f), Offset(550f, 550f)))
+        doc.committed(listOf(a, b))
+        val mark = doc.saveStarted()
+        doc.committed(listOf(later))
+        assertEquals(1, doc.savedInkChanged(0, listOf(listOf(98f, 98f, 152f, 152f))) { null })
+        doc.saved(mark)
+        assertEquals(listOf(later.points.toList()), file.read().strokes.map { it.points })
     }
 }

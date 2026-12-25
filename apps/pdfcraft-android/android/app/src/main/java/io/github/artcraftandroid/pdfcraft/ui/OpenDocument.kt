@@ -66,6 +66,11 @@ class OpenDocument(
     companion object {
         /** [readOnlyReason] when a write to the original failed. */
         const val WRITE_FAILED = "write_failed"
+
+        /** Longest an eraser or lasso gesture waits for the edits before it, then for the page's comments, and how often it looks. */
+        private const val EDITS_WAIT_MS = 15_000L
+        private const val COMMENTS_WAIT_MS = 2_000L
+        private const val COMMENTS_POLL_MS = 16L
     }
 
     /** Opened in place from its provider's file (#453): how its saves reach that file. */
@@ -156,6 +161,19 @@ class OpenDocument(
 
     /** No edit or Undo/Redo still on its way: a held Undo or Redo may take its next step (#945). */
     internal fun stepsSettled(): Boolean = pendingEdits.value <= 0 && !stepLock.isLocked
+
+    /**
+     * Whether [comments] has [page]'s comments as they are now. An edit under way can still change
+     * their places on the page, and right after one the list is empty until it is read again.
+     */
+    internal fun commentsCurrent(page: Int): Boolean = stepsSettled() && (commentsComplete || page in overlayPagesLoaded)
+
+    /** Waits for the edits under way, then for [page]'s comments to be read ([commentsCurrent]); whether they are. */
+    internal suspend fun awaitComments(page: Int): Boolean {
+        kotlinx.coroutines.withTimeoutOrNull(EDITS_WAIT_MS) { while (!stepsSettled()) kotlinx.coroutines.delay(COMMENTS_POLL_MS) }
+        kotlinx.coroutines.withTimeoutOrNull(COMMENTS_WAIT_MS) { while (!commentsCurrent(page)) kotlinx.coroutines.delay(COMMENTS_POLL_MS) }
+        return commentsCurrent(page)
+    }
 
     /** What the active tool still holds (ink being drawn), to add when the tool is left. */
     var commitTool: (() -> Unit)? = null

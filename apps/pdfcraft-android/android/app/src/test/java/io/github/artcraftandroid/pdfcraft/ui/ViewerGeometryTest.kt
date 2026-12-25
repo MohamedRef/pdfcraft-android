@@ -133,6 +133,40 @@ class ViewerGeometryTest {
     }
 
     @Test
+    fun pagesAheadOfTheScrollRenderBeforeThoseJustLeft() {
+        val s = state(List(40) { letter })
+        s.goToPage(20)
+        fun ahead() = s.requests(1, 100f).filter { it.prefetch }.map { it.key.page }
+        s.scrollBy(0f, -30f)
+        val visible = s.visiblePages()
+        val down = ahead()
+        assertEquals(visible.last + 1, down.first())
+        assertEquals(down.filter { it > visible.last }.sorted() + down.filter { it < visible.first }.sortedDescending(), down)
+        assertTrue(down.any { it < visible.first })
+        // scrolling back up turns it round, with the same pages
+        s.scrollBy(0f, 10f)
+        val up = ahead()
+        assertEquals(s.visiblePages().first - 1, up.first())
+        assertEquals(down.toSet(), up.toSet())
+        // a scroll sideways within the page says nothing about it
+        s.scrollBy(-5f, 0f)
+        assertEquals(up, ahead())
+    }
+
+    @Test
+    fun pagesAheadFollowARightToLeftRow() {
+        val s = state(List(40) { letter }, w = 2000f, h = 1080f)
+        s.switchMode(PageMode.Horizontal)
+        s.chooseDirection(true)
+        s.goToPage(20)
+        // the finger moves right: later pages, which are to the left, come in
+        s.scrollBy(30f, 0f)
+        assertEquals(s.visiblePages().last + 1, s.requests(1, 100f).first { it.prefetch }.key.page)
+        s.scrollBy(-10f, 0f)
+        assertEquals(s.visiblePages().first - 1, s.requests(1, 100f).first { it.prefetch }.key.page)
+    }
+
+    @Test
     fun pageMappingRoundTrips() {
         val s = state(List(4) { letter })
         s.zoomTo(3f, Offset(300f, 300f))
