@@ -160,6 +160,53 @@ class TabsController internal constructor(private val vm: AppViewModel) {
         tabs.firstOrNull { it.doc === doc }?.doc = null
     }
 
+    /**
+     * Home is about to rename the file at [key]: a tab with it open is saved and parked first,
+     * since its document would go on saving to the old address (#1248). False when it couldn't be
+     * saved, and the file must stay as it is.
+     */
+    internal suspend fun parkForRename(key: String): Boolean {
+        val tab = tabs.firstOrNull { it.key == key && it.doc != null } ?: return true
+        val eng = vm.engine ?: return false
+        return vm.openMutex.withLock {
+            val doc = tab.doc ?: return@withLock true
+            if (doc === vm.document) return@withLock false
+            if (splitWith === doc) splitWith = null
+            if (!vm.saveAndClose(eng, doc, reading = tab.reading, pending = null)) return@withLock false
+            tab.doc = null
+            true
+        }
+    }
+
+    /** The file at [from] is at [to] now, called [name]: its parked tab opens it there (#1248). */
+    internal fun renamed(from: String, to: String, name: String) {
+        if (tabs.none { it.key == from && it.doc == null }) return
+        val title = name.removeSuffix(".pdf")
+        tabs = tabs.map { t ->
+            if (t.key != from || t.doc != null) t
+            else DocTab(to, title).also { it.reading = t.reading; it.tool = t.tool; it.lastUsed = t.lastUsed }
+        }
+        persist()
+    }
+
+    /** The file at [key] was deleted from Home: its tab goes, with nothing left to save to (#1248). */
+    internal suspend fun fileDeleted(key: String) {
+        val tab = tabs.firstOrNull { it.key == key } ?: return
+        val eng = vm.engine
+        vm.openMutex.withLock {
+            val doc = tab.doc
+            if (doc != null) {
+                if (doc === vm.document || eng == null) return@withLock
+                if (splitWith === doc) splitWith = null
+                doc.lent?.dropWriteAtClose()
+                vm.closeQuietly(eng, doc, discarded = true)
+            }
+            tabs = tabs.filter { it !== tab }
+            persist()
+        }
+        Diag.event(DiagArea.Viewer, "tab_file_deleted", "tabs" to tabs.size)
+    }
+
     // ---- what the tab strip, the keyboard and Home do -------------------------------------------
 
     /** Show [tab]'s document in front, keeping the current one open in its tab. */

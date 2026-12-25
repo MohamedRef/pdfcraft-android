@@ -4,4 +4,15 @@
     <string name="home_card_unfold">Abrir %1$s</string>
     <string name="study_card_more">Más (%1$d)</string>
     <string name="study_card_fewer">Mostrar menos</string>
+    <string name="error_storage_full">No hay suficiente almacenamiento libre. Libera espacio e inténtalo de nuevo.</string>
+    <string name="files_location_external_storage">Almacenamiento externo</string>
+    <string name="msg_delete_not_allowed">PdfCraft no tiene permiso para eliminar este archivo. Elimínalo en tu gestor de archivos.</string>
+    <plurals name="msg_files_deleted">
+        <item quantity="one">%1$d archivo eliminado</item>
+        <item quantity="other">%1$d archivos eliminados</item>
+    </plurals>
+    <plurals name="msg_files_not_deleted">
+        <item quantity="one">No se pudo eliminar %1$d archivo.</item>
+        <item quantity="other">No se pudieron eliminar %1$d archivos.</item>
+    </plurals>
 </resources>

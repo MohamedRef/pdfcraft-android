@@ -24,9 +24,10 @@ private fun shareName(stem: String, tail: String): String {
 /**
  * Each URI must keep pointing at its own bytes, even if two providers supply the same
  * display name or different names become identical after replacing separators.
+ * A file of [owned], a temporary copy nobody else reads, is moved instead of copied again (#1246).
  * The caller owns [dir], a fresh directory per share, and cleans up incomplete batches.
  */
-internal fun stageSharedCopies(dir: File, files: List<Pair<File, String>>): List<File> {
+internal fun stageSharedCopies(dir: File, files: List<Pair<File, String>>, owned: Set<File> = emptySet()): List<File> {
     val used = mutableSetOf<String>()
     val next = mutableMapOf<String, Int>()
     return files.map { (file, requested) ->
@@ -44,6 +45,7 @@ internal fun stageSharedCopies(dir: File, files: List<Pair<File, String>>): List
             n++
         } while (!used.add(candidate.lowercase()))
         next[key] = n
-        file.copyTo(File(dir, candidate))
+        val copy = File(dir, candidate)
+        if (file in owned && file.renameTo(copy)) copy else file.copyTo(copy)
     }
 }
