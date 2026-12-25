@@ -485,6 +485,7 @@ class SharingController internal constructor(private val vm: AppViewModel) {
                 vm.tell(text(R.string.msg_exported_copy))
             } catch (e: Exception) {
                 Diag.failure(DiagArea.Save, "export_copy", e)
+                withContext(Dispatchers.IO) { vm.files.deleteIfEmpty(target) }
                 vm.fail(e.userMessage)
             } finally {
                 doc.holdWriteBack = false
@@ -496,10 +497,7 @@ class SharingController internal constructor(private val vm: AppViewModel) {
     /** Delete [target], a file the picker created for a Save a copy that no longer exists, if it is still empty. */
     private suspend fun removeOrphanCopy(target: Uri) {
         val removed = withContext(Dispatchers.IO) {
-            runCatching {
-                vm.files.size(target) == 0L &&
-                    android.provider.DocumentsContract.deleteDocument(app.contentResolver, target)
-            }.getOrDefault(false)
+            vm.files.deleteIfEmpty(target)
         }
         vm.tell(text(if (removed) R.string.msg_copy_request_lost else R.string.msg_copy_request_lost_kept))
     }

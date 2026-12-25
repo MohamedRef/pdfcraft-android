@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.text
+import io.github.artcraftandroid.pdfcraft.engine.isStorageFull
 import io.github.artcraftandroid.pdfcraft.engine.userMessage
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -267,8 +268,15 @@ class HomeController internal constructor(private val vm: AppViewModel) {
         }
     }
 
+    private val waitingTool = PendingTool<io.github.artcraftandroid.pdfcraft.ui.viewer.QuickTool>()
+
     /** What to do with the next PDF opened from a tool tile (Home, Tools). */
-    internal var pendingTool: io.github.artcraftandroid.pdfcraft.ui.viewer.QuickTool? = null
+    internal var pendingTool: io.github.artcraftandroid.pdfcraft.ui.viewer.QuickTool?
+        get() = waitingTool.tool
+        set(tool) { if (tool == null) waitingTool.clear() else waitingTool.choose(tool) }
+
+    /** The file at [uri] is about to open: a tool waiting for a file is this one's, or goes (#1248). */
+    internal fun toolOpening(uri: Uri, fromOtherApp: Boolean) = waitingTool.opening(uri.toString(), fromOtherApp)
 
     /** A tool that starts by choosing a PDF: pick one, open it, then start the tool. */
     fun toolForFile(tool: io.github.artcraftandroid.pdfcraft.ui.viewer.QuickTool) {
@@ -284,44 +292,72 @@ class HomeController internal constructor(private val vm: AppViewModel) {
 
     /** A document just opened: start the tool it was opened for, if any. */
     internal fun startPendingTool(doc: OpenDocument) {
-        val t = pendingTool ?: return
-        pendingTool = null
+        val t = waitingTool.take(doc.source?.toString()) ?: return
         // the same as the viewer's toolbar and More tools do (#539)
         vm.runQuickTool(doc, t)
     }
 
     /**
      * A file row's local file, for sharing and the like: the file itself, or a temporary copy in
-     * the cache (swept with the others), never a kept working copy (#453).
+     * the cache (swept with the others) of what opening the row would show (#1245), never a kept
+     * working copy (#453). Throws in the person's words when it can't be read or copied.
      */
-    private suspend fun localFileOf(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow): File? = withContext(Dispatchers.IO) {
+    private suspend fun localFileOf(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow): File = withContext(Dispatchers.IO) {
         val u = Uri.parse(row.key)
-        runCatching { if (u.scheme == "file") File(requireNotNull(u.path)) else vm.tempFile("pdf").also { vm.files.materialize(u, it) } }.getOrNull()
+        if (u.scheme == "file") {
+            return@withContext File(u.path.orEmpty()).also { if (!it.isFile) throw java.io.IOException(text(R.string.common_file_unreadable)) }
+        }
+        val copy = vm.tempFile("pdf")
+        try {
+            vm.files.copyToRead(u, copy)
+        } catch (e: Exception) {
+            Diag.failure(DiagArea.Home, "row_file", e)
+            throw if (e.isStorageFull()) e else java.io.IOException(text(R.string.common_file_unreadable), e)
+        }
+        copy
     }
 
-    /** Files ticked in Home's lists (a long press starts it), keyed by where they are. */
-    val selectedFiles = androidx.compose.runtime.mutableStateMapOf<String, io.github.artcraftandroid.pdfcraft.ui.home.FileRow>()
+    /** Whether [row]'s file from [localFileOf] is a temporary copy to remove after use. */
+    private fun temporary(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow): Boolean = Uri.parse(row.key).scheme != "file"
+
+    /** Copies of [rows] that other apps may read. */
+    private suspend fun handedOut(rows: List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow>): List<Uri> {
+        val copies = mutableSetOf<File>()
+        try {
+            val local = rows.map { row -> localFileOf(row).also { if (temporary(row)) copies += it } to DocumentFiles.safeName(row.name) }
+            return withContext(Dispatchers.IO) { vm.files.shareableAll(local, owned = copies) }
+        } finally {
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { copies.forEach { it.delete() } }
+        }
+    }
+
+    /**
+     * Files ticked in the file lists (a long press starts it), keyed by where they are, in the
+     * order they were ticked: Share and Combine take them in that order (#1247).
+     */
+    var selectedFiles by mutableStateOf<Map<String, io.github.artcraftandroid.pdfcraft.ui.home.FileRow>>(emptyMap())
+        private set
 
     fun toggleSelected(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow) {
-        if (selectedFiles.remove(row.key) == null) selectedFiles[row.key] = row
+        selectedFiles = if (row.key in selectedFiles) selectedFiles - row.key else selectedFiles + (row.key to row)
+    }
+
+    fun clearSelected() {
+        selectedFiles = emptyMap()
     }
 
     /** Several PDFs to the share sheet at once. */
     fun shareFiles(rows: List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow>) {
         vm.sharing.handOut {
             if (rows.isEmpty()) error(text(R.string.msg_files_unreadable))
-            val local = rows.map { row ->
-                val file = localFileOf(row) ?: error(text(R.string.msg_files_unreadable))
-                file to row.name
-            }
-            vm.sharing.sendIntent(withContext(Dispatchers.IO) { vm.files.shareableAll(local) })
+            vm.sharing.sendIntent(handedOut(rows))
         }
     }
 
-    /** Combine the ticked files, in the order shown. */
+    /** Combine the ticked files, in the order given; the Combine screen says when there are too many. */
     fun combineSelected(rows: List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow>) {
         vm.combineFiles.clear()
-        rows.take(12).forEach { vm.combineFiles.add(PickedFile(Uri.parse(it.key), it.name, it.size)) }
+        rows.forEach { vm.combineFiles.add(PickedFile(Uri.parse(it.key), it.name, it.size)) }
         vm.tools.toolScreen = ToolScreen.Combine(null)
     }
 
@@ -332,32 +368,29 @@ class HomeController internal constructor(private val vm: AppViewModel) {
         }
     }
 
-    fun shareFile(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow) {
-        vm.sharing.handOut {
-            val f = localFileOf(row) ?: error(text(R.string.common_file_unreadable))
-            vm.sharing.sendIntent(listOf(withContext(Dispatchers.IO) { vm.files.shareable(f, row.name) }))
-        }
-    }
+    fun shareFile(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow) = shareFiles(listOf(row))
 
     fun printFile(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow) {
         vm.viewModelScope.launch {
-            val f = localFileOf(row) ?: return@launch vm.fail(text(R.string.common_file_unreadable))
+            val f = runCatching { localFileOf(row) }.getOrElse { return@launch vm.fail(it.userMessage) }
             // a temporary copy of a file from another app goes when the print job is done
-            vm.prints.trySend(PrintJob(f, row.name, deleteWhenDone = Uri.parse(row.key).scheme != "file"))
+            vm.prints.trySend(PrintJob(f, row.name, deleteWhenDone = temporary(row)))
         }
     }
 
     fun openWith(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow) {
         vm.sharing.handOut {
-            val f = localFileOf(row) ?: error(text(R.string.common_file_unreadable))
-            val uri = withContext(Dispatchers.IO) { vm.files.shareable(f, row.name) }
-            Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            Intent(Intent.ACTION_VIEW).setDataAndType(handedOut(listOf(row)).first(), "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
 
     fun renameFile(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow, newName: String) {
         vm.viewModelScope.launch {
-            runCatching { renameSource(Uri.parse(row.key), row.name, newName) }.onFailure { vm.fail(it.userMessage) }
+            runCatching {
+                if (!vm.tabs.parkForRename(row.key)) error(text(R.string.rename_open_save_first))
+                val now = renameSource(Uri.parse(row.key), row.name, newName)
+                vm.tabs.renamed(row.key, now.toString(), DocumentFiles.safeName(newName.trim()))
+            }.onFailure { vm.fail(it.userMessage) }
             vm.refreshRecents()
             scanLocal(force = true)
         }
@@ -417,6 +450,8 @@ class HomeController internal constructor(private val vm: AppViewModel) {
             if (now == key) {
                 vm.recents.update(key) { it.copy(name = name) }
             } else {
+                // the provider lends the new address as it lent the old: keep it past a restart too (#1248)
+                vm.files.keepAccess(target)
                 vm.recents.remove(setOf(key))
                 val size = vm.files.size(target) ?: old?.size ?: 0L
                 vm.recents.touch(old?.copy(uri = now, name = name, opened = System.currentTimeMillis(), size = size)
@@ -445,12 +480,19 @@ class HomeController internal constructor(private val vm: AppViewModel) {
 
     fun duplicateFile(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow) {
         vm.viewModelScope.launch {
-            val f = localFileOf(row) ?: return@launch vm.fail(text(R.string.common_file_unreadable))
-            val copy = withContext(Dispatchers.IO) { File(app.cacheDir, "dup-${System.nanoTime()}.pdf").also { f.copyTo(it, overwrite = true) } }
-            val base = row.name.removeSuffix(".pdf")
-            val uri = withContext(Dispatchers.IO) { vm.files.saveToDownloads(copy, "$base copy.pdf").also { copy.delete() } }
-            vm.tell(text(R.string.msg_duplicated, "$base copy.pdf"), text(R.string.common_open)) { vm.open(uri) }
-            scanLocal(force = true)
+            val name = "${row.name.replace(Regex("\\.pdf$", RegexOption.IGNORE_CASE), "")} copy.pdf"
+            runCatching {
+                val f = localFileOf(row)
+                withContext(Dispatchers.IO) {
+                    try { vm.files.saveToDownloads(f, name) } finally { if (temporary(row)) f.delete() }
+                }
+            }.onSuccess { uri ->
+                vm.tell(text(R.string.msg_duplicated, name), text(R.string.common_open)) { vm.open(uri) }
+                scanLocal(force = true)
+            }.onFailure {
+                Diag.failure(DiagArea.Home, "duplicate", it)
+                vm.fail(it.userMessage)
+            }
         }
     }
 
@@ -461,30 +503,81 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     /** The place chosen for a file row's Save a copy. */
     internal fun copyRowTo(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow, target: Uri) {
         vm.viewModelScope.launch {
-            val f = localFileOf(row) ?: return@launch vm.fail(text(R.string.common_file_unreadable))
-            runCatching { withContext(Dispatchers.IO) { vm.files.writeBack(f, target) } }
-                .onSuccess { vm.tell(text(R.string.msg_saved_copy)) }.onFailure { vm.fail(it.userMessage) }
+            runCatching {
+                val f = localFileOf(row)
+                withContext(Dispatchers.IO) {
+                    try { vm.files.writeBack(f, target) } finally { if (temporary(row)) f.delete() }
+                }
+            }.onSuccess { vm.tell(text(R.string.msg_saved_copy)) }.onFailure {
+                Diag.failure(DiagArea.Home, "save_copy", it)
+                // the picker made the file before anything was written to it
+                withContext(Dispatchers.IO) { vm.files.deleteIfEmpty(target) }
+                vm.fail(it.userMessage)
+            }
         }
     }
 
-    fun deleteFile(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow) {
+    fun deleteFile(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow) = deleteFiles(listOf(row))
+
+    /** Delete [rows], then look at the phone once and say once how it went (#1246). */
+    fun deleteFiles(rows: List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow>) {
+        if (rows.isEmpty()) return
         vm.viewModelScope.launch {
-            val u = Uri.parse(row.key)
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    when {
-                        u.scheme == "file" -> require(File(requireNotNull(u.path)).delete()) { text(R.string.msg_delete_failed) }
-                        u.authority == android.provider.MediaStore.AUTHORITY ->
-                            require(app.contentResolver.delete(u, null, null) > 0) { text(R.string.msg_delete_failed) }
-                        else -> require(android.provider.DocumentsContract.deleteDocument(app.contentResolver, u)) { text(R.string.msg_delete_failed) }
+            val failed = mutableListOf<Throwable>()
+            for (row in rows) {
+                val uri = Uri.parse(row.key)
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        deleteSource(uri)
+                        vm.recents.remove(setOf(row.key))
                     }
-                    vm.recents.remove(setOf(row.key))
-                }
+                }.onSuccess {
+                    vm.tabs.fileDeleted(row.key)
+                    // what PdfCraft still kept of it, changes owed to it included
+                    withContext(Dispatchers.IO) { runCatching { vm.files.discardOneVisitCopy(uri, force = true) } }
+                }.onFailure { failed += it }
             }
-            ok.onFailure { vm.fail(it.userMessage) }.onSuccess { vm.tell(text(R.string.msg_file_deleted, row.name)) }
+            val deleted = rows.size - failed.size
+            Diag.event(DiagArea.Home, "files_deleted", "asked" to rows.size, "deleted" to deleted)
+            when {
+                failed.isEmpty() && rows.size == 1 -> vm.tell(text(R.string.msg_file_deleted, rows.first().name))
+                failed.isEmpty() -> vm.tell(io.github.artcraftandroid.pdfcraft.plural(R.plurals.msg_files_deleted, deleted, deleted))
+                rows.size == 1 -> vm.fail(failed.first().userMessage)
+                else -> vm.fail(io.github.artcraftandroid.pdfcraft.plural(R.plurals.msg_files_not_deleted, failed.size, failed.size) + "\n" + failed.first().userMessage)
+            }
             vm.refreshRecents()
             scanLocal(force = true)
         }
+    }
+
+    /**
+     * Delete the file at [uri], or throw in the person's words. A file a chat or mail app sent is
+     * only PdfCraft's own copy, so that is what goes (#1245). One its provider won't delete is
+     * deleted where it is when the person granted All files access, as it is opened and saved (#491).
+     */
+    private fun deleteSource(uri: Uri) {
+        if (uri.scheme == "file") {
+            require(File(requireNotNull(uri.path)).delete()) { text(R.string.msg_delete_failed) }
+            return
+        }
+        if (vm.files.isOneVisitCopy(uri)) {
+            vm.files.discardOneVisitCopy(uri, force = true)
+            return
+        }
+        val asked = runCatching {
+            if (uri.authority == android.provider.MediaStore.AUTHORITY) app.contentResolver.delete(uri, null, null) > 0
+            else android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri)
+        }
+        if (asked.getOrNull() == true) return
+        val real = runCatching { vm.files.directFile(uri) }.getOrNull()
+        if (real != null && real.delete()) {
+            // the phone's file list drops it now, not at its next look
+            android.media.MediaScannerConnection.scanFile(app, arrayOf(real.path), null, null)
+            return
+        }
+        val e = asked.exceptionOrNull()
+        val refused = e is SecurityException || e is UnsupportedOperationException
+        throw IllegalStateException(text(if (refused) R.string.msg_delete_not_allowed else R.string.msg_delete_failed), e)
     }
 
     /** Photos: pick pictures and make them into a PDF (Create PDF from the photo picker). */

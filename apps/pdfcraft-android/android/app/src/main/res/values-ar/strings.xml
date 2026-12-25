@@ -169,7 +169,7 @@
     <string name="home_sort_newest">الأحدث تعديلًا</string>
     <string name="home_no_results">لا توجد نتائج</string>
     <string name="home_no_results_body">تحقق من الكتابة أو جرّب اسمًا أقصر.</string>
-    <string name="home_about_app">حول PdfCraft</string>
+    <string name="home_about_app">حول PdfCraft X</string>
     <string name="home_help_support">المساعدة والدعم</string>
     <string name="home_help">المساعدة</string>
     <string name="home_report_problem">الإبلاغ عن مشكلة أو طلب ميزة</string>
@@ -217,7 +217,7 @@
     <string name="home_licences">تراخيص المصادر المفتوحة</string>
     <string name="home_source_code">الشيفرة المصدرية</string>
     <string name="home_engine">محرك PdfCraft</string>
-    <string name="home_legal_notice">يعتمد PdfCraft لنظام Android على محرك PdfCraft المكتوب بلغة Rust، بترخيص MIT أو Apache-2.0. لا يتبع PdfCraft شركة Adobe؛ وAcrobat علامة تجارية لشركة Adobe Inc.</string>
+    <string name="home_legal_notice">يعتمد PdfCraft X على محرك PdfCraft المكتوب بلغة Rust، بترخيص MIT أو Apache-2.0. لا يتبع PdfCraft شركة Adobe؛ وAcrobat علامة تجارية لشركة Adobe Inc.</string>
     <string name="tools_compress_action">ضغط</string>
     <string name="tools_compression_level">مستوى الضغط:</string>
     <string name="tools_compress_high">ضغط عالٍ</string>

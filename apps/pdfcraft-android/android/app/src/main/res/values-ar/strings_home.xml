@@ -6,4 +6,23 @@
     <!-- The Continue card shows one document, then More (#615); %1$d is how many more -->
     <string name="study_card_more">المزيد (%1$d)</string>
     <string name="study_card_fewer">عرض أقل</string>
+    <string name="error_storage_full">لا توجد مساحة تخزين كافية. حرّر بعض المساحة ثم حاول مجددًا.</string>
+    <string name="files_location_external_storage">وحدة تخزين خارجية</string>
+    <string name="msg_delete_not_allowed">لا يُسمح لتطبيق PdfCraft بحذف هذا الملف. احذفه من مدير الملفات.</string>
+    <plurals name="msg_files_deleted">
+        <item quantity="zero">لم يُحذف أي ملف</item>
+        <item quantity="one">حُذف ملف واحد</item>
+        <item quantity="two">حُذف ملفان</item>
+        <item quantity="few">حُذفت %1$d ملفات</item>
+        <item quantity="many">حُذف %1$d ملفًا</item>
+        <item quantity="other">حُذف %1$d ملف</item>
+    </plurals>
+    <plurals name="msg_files_not_deleted">
+        <item quantity="zero">لم يتعذّر حذف أي ملف.</item>
+        <item quantity="one">تعذّر حذف ملف واحد.</item>
+        <item quantity="two">تعذّر حذف ملفين.</item>
+        <item quantity="few">تعذّر حذف %1$d ملفات.</item>
+        <item quantity="many">تعذّر حذف %1$d ملفًا.</item>
+        <item quantity="other">تعذّر حذف %1$d ملف.</item>
+    </plurals>
 </resources>

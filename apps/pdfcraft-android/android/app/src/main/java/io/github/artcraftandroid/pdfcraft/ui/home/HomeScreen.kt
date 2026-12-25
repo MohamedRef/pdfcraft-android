@@ -116,19 +116,23 @@ fun HomeRoot(vm: AppViewModel, onBrowse: () -> Unit) {
     val selectTab: (HomeTab) -> Unit = { tab ->
         if (tab == HomeTab.Scanner) vm.home.showScanner() else vm.home.homeTab = tab
     }
+    // each tab comes back as it was left: its list, its search, how far down it was (#1247)
+    val tabState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val content = @Composable {
         // on a tablet the lists keep a readable width, centred (#613)
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             // Studio's Scanner has two panes of its own and takes the whole width (#1095)
             val fullWidth = vm.home.homeTab == HomeTab.Scanner && io.github.artcraftandroid.pdfcraft.ui.useSidePanels()
             Box(Modifier.then(if (fullWidth) Modifier else Modifier.widthIn(max = io.github.artcraftandroid.pdfcraft.ui.ListMaxWidth)).fillMaxSize()) {
-                when (vm.home.homeTab) {
-                    HomeTab.Home -> HomeTabScreen(vm, onBrowse)
-                    HomeTab.Files -> FilesTab(vm, onBrowse)
-                    HomeTab.Scanner -> ScannerTab(vm)
-                    HomeTab.Library -> LibraryTab(vm)
-                    HomeTab.Tools -> ToolsTab(vm)
-                    HomeTab.Search -> SearchTab(vm)
+                tabState.SaveableStateProvider(vm.home.homeTab.name) {
+                    when (vm.home.homeTab) {
+                        HomeTab.Home -> HomeTabScreen(vm, onBrowse)
+                        HomeTab.Files -> FilesTab(vm, onBrowse)
+                        HomeTab.Scanner -> ScannerTab(vm)
+                        HomeTab.Library -> LibraryTab(vm)
+                        HomeTab.Tools -> ToolsTab(vm)
+                        HomeTab.Search -> SearchTab(vm)
+                    }
                 }
             }
         }
@@ -148,7 +152,7 @@ fun HomeRoot(vm: AppViewModel, onBrowse: () -> Unit) {
             Column(Modifier.width(listWidth.value).fillMaxHeight().navigationBarsPadding()) {
                 Box(Modifier.weight(1f)) {
                     androidx.compose.runtime.CompositionLocalProvider(LocalFilePreview provides FilePreview(row?.key) { previewKey = it.key }) {
-                        HomeTabScreen(vm, onBrowse)
+                        tabState.SaveableStateProvider(HomeTab.Home.name) { HomeTabScreen(vm, onBrowse) }
                     }
                 }
                 OpenTabsLine(vm)
@@ -276,28 +280,17 @@ private fun BottomNav(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
     val c = pdfColors
-    var tab by remember { mutableStateOf(0) }
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var fabMenu by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
-    var confirmDeleteSelected by remember { mutableStateOf(false) }
-    LaunchedEffect(tab) { if (tab == 2) vm.home.scanLocal(); vm.home.selectedFiles.clear() }
-    androidx.activity.compose.BackHandler(enabled = vm.home.selectedFiles.isNotEmpty()) { vm.home.selectedFiles.clear() }
-    if (confirmDeleteSelected) {
-        val rows = vm.home.selectedFiles.values.toList()
-        io.github.artcraftandroid.pdfcraft.ui.PdfDialog(
-            onDismiss = { confirmDeleteSelected = false },
-            title = pluralStringResource(R.plurals.home_delete_files_title, rows.size, rows.size),
-            confirm = stringResource(R.string.common_delete), destructive = true,
-            onConfirm = { confirmDeleteSelected = false; rows.forEach(vm.home::deleteFile); vm.home.selectedFiles.clear() },
-        ) { Text(stringResource(R.string.home_delete_files_body), color = c.text, fontSize = 14.sp) }
-    }
+    LaunchedEffect(tab) { if (tab == 2) vm.home.scanLocal(); vm.home.clearSelected() }
     val settingsLabel = stringResource(R.string.home_settings)
     // named for what it does (#539)
     val toolsLabel = stringResource(R.string.home_new_or_open)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeTopPadding()) {
-            if (vm.home.selectedFiles.isNotEmpty()) SelectionBar(vm, recent = tab == 0, onDelete = { confirmDeleteSelected = true }) else
+            if (vm.home.selectedFiles.isNotEmpty()) SelectionBar(vm, recent = tab == 0) else
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.ic_launcher_tile), null, modifier = Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)))
                 Spacer(Modifier.width(10.dp))
@@ -331,7 +324,9 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
                         }
                     }
                     // "Welcome back" gave way to the files once there are some (#615): only a first visit is welcomed
-                    if (vm.recentList.isEmpty()) {
+                    // (nor before Recent is read: until then it isn't known to be empty, #1249)
+                    val firstVisit = vm.recentsLoaded && vm.recentList.isEmpty()
+                    if (firstVisit) {
                         Text(stringResource(R.string.home_welcome), color = c.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 16.dp))
                         // a first visit: one primary action (#202)
                         Box(
@@ -340,7 +335,7 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
                             contentAlignment = Alignment.Center,
                         ) { Text(stringResource(R.string.home_open_pdf), color = c.onAccent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
                     }
-                    Text(stringResource(if (vm.recentList.isEmpty()) R.string.home_or_start_with_tool else R.string.home_start_with_tool), color = c.text, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = if (vm.recentList.isEmpty()) 0.dp else 8.dp, bottom = 8.dp))
+                    Text(stringResource(if (firstVisit) R.string.home_or_start_with_tool else R.string.home_start_with_tool), color = c.text, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = if (firstVisit) 0.dp else 8.dp, bottom = 8.dp))
                     ToolsCarousel(vm, onBrowse)
                     if (vm.study.studyAnyRows || vm.study.dueCounts.values.sum() > 0 || vm.study.studySuggestion != null) ContinueStudying(vm)
                     Spacer(Modifier.height(16.dp))
@@ -377,7 +372,9 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
                     1 -> vm.home.starredRows()
                     else -> vm.home.localRows().take(10)
                 }
-                if (rows.isEmpty()) {
+                if (rows.isEmpty() && tab != 2 && !vm.recentsLoaded) {
+                    // Recent and Starred are still being read
+                } else if (rows.isEmpty()) {
                     item {
                         when (tab) {
                             // Open a PDF is the button at the top
@@ -593,22 +590,35 @@ private fun SelectBox(ticked: Boolean) {
     ) { if (ticked) Icon(LucideIcons.Check, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
 }
 
-/** Home's bar while files are ticked: how many, Share, Combine, and the rest in a menu. */
+/**
+ * The bar while files are ticked, in place of a list's own (Home, On this device, Search #1247):
+ * how many, Share, Combine, and the rest in a menu. Back unticks them.
+ */
 @Composable
-private fun SelectionBar(vm: AppViewModel, recent: Boolean, onDelete: () -> Unit) {
+internal fun SelectionBar(vm: AppViewModel, recent: Boolean) {
     val c = pdfColors
     val rows = vm.home.selectedFiles.values.toList()
     var menu by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler { vm.home.clearSelected() }
+    if (confirmDelete) {
+        io.github.artcraftandroid.pdfcraft.ui.PdfDialog(
+            onDismiss = { confirmDelete = false },
+            title = pluralStringResource(R.plurals.home_delete_files_title, rows.size, rows.size),
+            confirm = stringResource(R.string.common_delete), destructive = true,
+            onConfirm = { confirmDelete = false; vm.home.deleteFiles(rows); vm.home.clearSelected() },
+        ) { Text(stringResource(R.string.home_delete_files_body), color = c.text, fontSize = 14.sp) }
+    }
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        BarIcon(LucideIcons.X, stringResource(R.string.home_clear_selection), { vm.home.selectedFiles.clear() })
+        BarIcon(LucideIcons.X, stringResource(R.string.home_clear_selection), { vm.home.clearSelected() })
         Text(pluralStringResource(R.plurals.home_files_selected, rows.size, rows.size), color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 8.dp))
-        BarIcon(LucideIcons.Share2, stringResource(R.string.common_share), { vm.home.shareFiles(rows); vm.home.selectedFiles.clear() })
-        if (rows.size >= 2) BarIcon(LucideIcons.Combine, stringResource(R.string.common_tool_combine), { vm.home.combineSelected(rows); vm.home.selectedFiles.clear() })
+        BarIcon(LucideIcons.Share2, stringResource(R.string.common_share), { vm.home.shareFiles(rows); vm.home.clearSelected() })
+        if (rows.size >= 2) BarIcon(LucideIcons.Combine, stringResource(R.string.common_tool_combine), { vm.home.combineSelected(rows); vm.home.clearSelected() })
         Box {
             BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.common_more_options), { menu = true })
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.surface) {
-                if (recent) DropdownMenuItem(text = { Text(stringResource(R.string.home_remove_from_recent)) }, onClick = { menu = false; vm.home.removeRecents(rows); vm.home.selectedFiles.clear() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.common_delete), color = c.red) }, onClick = { menu = false; onDelete() })
+                if (recent) DropdownMenuItem(text = { Text(stringResource(R.string.home_remove_from_recent)) }, onClick = { menu = false; vm.home.removeRecents(rows); vm.home.clearSelected() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.common_delete), color = c.red) }, onClick = { menu = false; confirmDelete = true })
             }
         }
     }

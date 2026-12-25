@@ -879,7 +879,7 @@ final class EditorSurface {
                     }
                   } else result.recycle();
                 });
-          } catch (Exception e) {
+          } catch (Exception | LinkageError | OutOfMemoryError e) {
             a.handler.post(
                 () -> {
                   if (generation.get() == id && a.editor == this) {
@@ -1007,7 +1007,7 @@ final class EditorSurface {
           compareBitmap = result;
           destination.setImageBitmap(result);
         });
-      } catch (Exception failure) {
+      } catch (Exception | LinkageError | OutOfMemoryError failure) {
         a.handler.post(() -> {
           if (held && request == generation.get() && a.editor == this) a.error(failure);
         });
@@ -1028,6 +1028,10 @@ final class EditorSurface {
     try {
       PageJpeg working = PageJpeg.describe(new File(a.store.photos, page.file));
       cropWorking = working;
+      if (source == null && working.slowToRead()) {
+        readForCrop(working);
+        return;
+      }
       if (source == null) source = working.read(1080);
       Bitmap display = source;
       if (cropTurns % 4 != 0) {
@@ -1086,6 +1090,44 @@ final class EditorSurface {
   }
 
   private PageJpeg cropWorking;
+
+  /**
+   * A large photo whose working copy is gone (Android clears caches) takes seconds to read: it is
+   * read beside the screen, on a thread of its own so it does not wait for the grid's pages.
+   */
+  private void readForCrop(PageJpeg working) {
+    ProgressBar wait = new ProgressBar(a);
+    LinearLayout.LayoutParams middle = new LinearLayout.LayoutParams(-1, 0, 1);
+    middle.setMargins(dp(10), 0, dp(10), dp(10));
+    FrameLayout space = new FrameLayout(a);
+    space.setBackgroundColor(0xff000000);
+    space.addView(wait, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
+    layout.addView(space, middle);
+    int request = generation.incrementAndGet();
+    new Thread(() -> {
+      Bitmap read = null;
+      Throwable failed = null;
+      try {
+        read = working.read(1080);
+      } catch (Exception | LinkageError | OutOfMemoryError e) {
+        failed = e;
+      }
+      final Bitmap photo = read;
+      final Throwable problem = failed;
+      a.handler.post(() -> {
+        if (request != generation.get() || a.editor != this || screen != CROP || a.isDestroyed()) {
+          if (photo != null) photo.recycle();
+          return;
+        }
+        if (problem != null) {
+          a.error(problem);
+          return;
+        }
+        source = photo;
+        show();
+      });
+    }, "crop-photo").start();
+  }
 
   /** Takes the crop on screen into the page. Batch Edit stores it at once, so moving pages keeps it. */
   private void acceptCrop() {
@@ -1287,7 +1329,7 @@ final class EditorSurface {
               if (a.editor == this && !a.isDestroyed()) target.setImageBitmap(result);
             });
           }
-        } catch (Exception | LinkageError failure) {
+        } catch (Exception | LinkageError | OutOfMemoryError failure) {
           a.handler.post(() -> {
             if (a.editor == this && a.active != 0 && !a.isDestroyed()) a.error(failure);
           });

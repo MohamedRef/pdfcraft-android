@@ -1,4 +1,4 @@
-# Translating PdfCraft for Android
+# Translating PdfCraft X for Android
 
 The interface is available today in:
 

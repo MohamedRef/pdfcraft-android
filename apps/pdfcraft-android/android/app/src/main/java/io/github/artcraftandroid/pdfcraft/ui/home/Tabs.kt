@@ -119,10 +119,11 @@ private fun LocationRow(icon: ImageVector, label: String, onClick: () -> Unit) {
 private fun OnThisDevice(vm: AppViewModel) {
     val c = pdfColors
     BackHandler { vm.home.filesShowLocal = false }
-    LaunchedEffect(Unit) { vm.home.scanLocal() }
-    var sort by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { vm.home.clearSelected(); vm.home.scanLocal() }
+    var sort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().safeTopPadding()) {
+        if (vm.home.selectedFiles.isNotEmpty()) SelectionBar(vm, recent = false) else
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) { BarIcon(LucideIcons.ArrowLeft, stringResource(R.string.common_back), { vm.home.filesShowLocal = false }) }
             Text(stringResource(R.string.home_on_this_device), color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -178,8 +179,8 @@ private fun OnThisDevice(vm: AppViewModel) {
 @Composable
 fun ToolsTab(vm: AppViewModel) {
     val c = pdfColors
-    var cat by remember { mutableStateOf<ToolCategory?>(null) }
-    var query by remember { mutableStateOf("") }
+    var cat by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<ToolCategory?>(null) }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val names = QuickTool.entries.associateWith { stringResource(it.title) }
     val categoryNames = ToolCategory.entries.associateWith { stringResource(it.label) }
     val shown = QuickTool.listed(cat, query, { names.getValue(it) }, { categoryNames.getValue(it) })
@@ -259,14 +260,15 @@ internal fun ToolCell(t: QuickTool, name: String, onClick: () -> Unit) {
 @Composable
 fun SearchTab(vm: AppViewModel) {
     val c = pdfColors
-    var query by remember { mutableStateOf("") }
-    var sort by remember { mutableStateOf(0) }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var sort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var menu by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { vm.home.scanLocal() }
+    LaunchedEffect(Unit) { vm.home.clearSelected(); vm.home.scanLocal() }
     val searchHint = stringResource(R.string.home_search_your_files)
     // the orders results can be sorted in, by [sort]
     val sorts = listOf(R.string.home_sort_relevant, R.string.home_sort_name_az, R.string.home_sort_name_za, R.string.home_sort_oldest, R.string.home_sort_newest)
     Column(Modifier.fillMaxSize().safeTopPadding()) {
+        if (vm.home.selectedFiles.isNotEmpty()) SelectionBar(vm, recent = false) else
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(CircleShape).background(c.surfaceRaised).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(LucideIcons.Search, null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
@@ -335,7 +337,8 @@ fun SearchTab(vm: AppViewModel) {
                 }
             }
         }
-        LazyColumn(Modifier.weight(1f)) {
+        // not before the names are found: an empty list would forget how far down it was (#1247)
+        if (found != null) LazyColumn(Modifier.weight(1f)) {
             items(results, key = { it.key }) { r -> FileListRow(vm, r, showFolder = true) }
             if (found?.isEmpty() == true && inside?.isEmpty() == true) item(key = "none") {
                 EmptyState(LucideIcons.FileSearch, stringResource(R.string.home_no_results), stringResource(R.string.home_no_results_body))
