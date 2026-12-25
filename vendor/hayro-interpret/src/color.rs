@@ -2791,6 +2791,16 @@ impl ToRgb for PlateSpace {
             self.film_from_srgb(output);
             return Some(());
         }
+        // PdfCraft patch (108): a one-component sample has 256 values, so an image with more
+        // samples than that works each value's film out once.
+        if self.samples() == 1 && input.len() > 256 {
+            let films: [u8; 256] =
+                core::array::from_fn(|byte| self.film(&[u8_to_f32(byte as u8)], false));
+            for (byte, rgb) in input.iter().zip(output.chunks_exact_mut(3)) {
+                rgb.fill(films[usize::from(*byte)]);
+            }
+            return Some(());
+        }
         let mut sample: ColorComponents = SmallVec::new();
         for (bytes, rgb) in input
             .chunks_exact(self.samples())
@@ -3229,6 +3239,28 @@ mod nesting_tests {
     #[test]
     fn a_long_indirect_chain_fails_without_exhausting_the_stack() {
         assert!(chain_space(100_000).is_none());
+    }
+}
+
+/// PdfCraft patch (108): an image's one-component samples on a plate, worked out once per value.
+#[cfg(test)]
+mod plate_image_tests {
+    use super::{ColorSpace, Ink, Plate, ToRgb};
+
+    #[test]
+    fn a_large_gray_image_gives_each_sample_the_film_a_single_sample_gives() {
+        let samples: Vec<u8> = (0..1000_usize).map(|i| (i * 7 % 256) as u8).collect();
+        for ink in [Ink::Cyan, Ink::Magenta, Ink::Yellow, Ink::Black, Ink::Spot("Gold".into())] {
+            let plate = Plate { ink: ink.clone(), overprint: false, simulation: None, spots_as_process: true };
+            let space = ColorSpace::device_gray().plate(&plate);
+            let mut whole = vec![0; samples.len() * 3];
+            assert!(space.convert_u8(&samples, &mut whole).is_some());
+            let mut single = vec![0; samples.len() * 3];
+            for (byte, rgb) in samples.chunks(1).zip(single.chunks_mut(3)) {
+                assert!(space.convert_u8(byte, rgb).is_some());
+            }
+            assert_eq!(whole, single, "{ink:?}");
+        }
     }
 }
 

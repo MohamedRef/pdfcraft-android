@@ -63,6 +63,10 @@ internal fun <K> standInsToDrop(standIns: List<StandIn<K>>, over: Long): List<St
     return out
 }
 
+/** The tiles among [held] that stand in for [page]'s tiles of [level]: see [PageImages.otherLevelTiles]. */
+internal fun standInTiles(held: Collection<PageImage>, page: Int, gen: Long, level: Int): List<PageImage> =
+    held.filter { val k = it.key; !k.isBase && k.page == page && k.gen == gen && k.level != level }.sortedBy { it.scale }
+
 /** Renders at least this long also report their size in the open timings (#236). */
 internal const val SLOW_RENDER_MS = 250L
 
@@ -259,6 +263,17 @@ class PageImages(
 
     /** The newest cached tile [tile] of [page] at [level], whatever its generation. */
     fun latestTile(page: Int, level: Int, tile: Int): PageImage? = synchronized(lock) { tileFallback[Triple(page, level, tile)] }
+
+    /**
+     * The cached tiles of [page] at generation [gen] cut for other zoom levels than [level], the
+     * coarsest first. They stand in while the tiles of [level] render, so a pinch that crosses into
+     * the next level keeps the page sharp instead of dropping to the whole-page image. Only cached
+     * ones of this very generation: an older one would cover newer pixels of the page.
+     */
+    fun otherLevelTiles(page: Int, gen: Long, level: Int): List<PageImage> = synchronized(lock) {
+        // values, not get: standing in does not count as a use in the cache's order
+        standInTiles(cache.values, page, gen, level)
+    }
 
     /**
      * One region of a page rendered now and not cached (the zoom box's sharp background, #130).
