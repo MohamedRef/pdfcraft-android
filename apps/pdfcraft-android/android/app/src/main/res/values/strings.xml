@@ -17,7 +17,7 @@
   Engine words (MiB, JSON, native, engine, APK) stay out of what users read, except About.
 -->
 <resources>
-    <string name="app_name" translatable="false">PdfCraft Custom</string>
+    <string name="app_name" translatable="false">PdfCraft X</string>
     <string name="open_with">Open in PdfCraft</string>
 
     <!-- Shared: buttons and words used on many screens -->
@@ -219,7 +219,7 @@
     <string name="home_no_results_body">Check the spelling, or try a shorter name.</string>
 
     <!-- Settings -->
-    <string name="home_about_app">About PdfCraft</string>
+    <string name="home_about_app">About PdfCraft X</string>
     <string name="home_help_support">Help &amp; support</string>
     <string name="home_help">Help</string>
     <string name="home_report_problem">Report a problem or request a feature</string>
@@ -282,7 +282,7 @@
     <string name="home_source_code">Source code</string>
     <string name="home_engine">PdfCraft engine</string>
     <!-- Keep the licence names (MIT, Apache-2.0) and the trademark notice -->
-    <string name="home_legal_notice">PdfCraft for Android is built on PdfCraft\'s Rust engine. MIT OR Apache-2.0. PdfCraft is not affiliated with Adobe; Acrobat is a trademark of Adobe Inc.</string>
+    <string name="home_legal_notice">PdfCraft X is built on PdfCraft\'s Rust engine. MIT OR Apache-2.0. PdfCraft is not affiliated with Adobe; Acrobat is a trademark of Adobe Inc.</string>
 
     <!-- Tool screens: Compress PDF -->
     <string name="tools_compress_action">Compress</string>

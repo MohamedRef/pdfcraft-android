@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/app-icon/pdfcraft-1024.png" alt="PdfCraft's app icon" width="128">
+  <img src="assets/app-icon/pdfcraft-x-512.png" alt="PdfCraft X app icon: an engraved lion in front of gold rays that make an X" width="128">
 </p>
 
-<h1 align="center">PdfCraft for Android</h1>
+<h1 align="center">PdfCraft X</h1>
 
 <p align="center">
   <b>An unofficial, independent fork of <a href="https://github.com/bearcraft-studios/pdfcraft-android">PdfCraft Android</a>: a native, open-source PDF reader, pen annotator, editor and document scanner, built on the Rust engine of the desktop <a href="https://github.com/storytold/pdfcraft">PdfCraft</a>, with a Kotlin/Jetpack Compose UI.</b><br>
@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/MohamedRef/pdfcraft-android/releases/latest"><img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="60"></a>
   <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/MohamedRef/pdfcraft-android"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="60"></a>
-  <br><sub>Installed as <b>PdfCraft Custom</b> and signed with this fork’s own key. For direct installs, use <b>Settings › About › Check for updates</b>. If a store manages your installation, update through that store.</sub>
+  <br><sub>Installed as <b>PdfCraft X</b> and signed with this fork’s own key. For direct installs, use <b>Settings › About › Check for updates</b>. If a store manages your installation, update through that store.</sub>
 </p>
 
 <p align="center">
@@ -323,7 +323,7 @@ The new language then appears in Settings › App › Language by itself. The fu
 
 ## About this project
 
-PdfCraft for Android is a **personal, independent project**. It is an unofficial fork of [PdfCraft Android](https://github.com/bearcraft-studios/pdfcraft-android), and its PDF engine comes from the desktop [PdfCraft](https://github.com/storytold/pdfcraft). It is developed separately from both, is not affiliated with or endorsed by the ArtCraft Team or the upstream maintainers, and its builds are not official PdfCraft releases. Many thanks to the upstream authors for the engine and the original app.
+PdfCraft X is a **personal, independent project**. It is an unofficial fork of [PdfCraft Android](https://github.com/bearcraft-studios/pdfcraft-android), and its PDF engine comes from the desktop [PdfCraft](https://github.com/storytold/pdfcraft). It is developed separately from both, is not affiliated with or endorsed by the ArtCraft Team or the upstream maintainers, and its builds are not official PdfCraft releases. Many thanks to the upstream authors for the engine and the original app.
 
 The project is open to development and **contributions are welcome**:
 
@@ -340,5 +340,5 @@ The code is under [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE), at your op
 <br>
 
 <p align="center">
-  <b>A ⭐ on GitHub helps other people find PdfCraft for Android.</b>
+  <b>A ⭐ on GitHub helps other people find PdfCraft X.</b>
 </p>

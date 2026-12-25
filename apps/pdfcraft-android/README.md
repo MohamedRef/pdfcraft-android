@@ -1,4 +1,4 @@
-# PdfCraft for Android
+# PdfCraft X for Android
 
 PdfCraft on phones: the engine (`crates/engine` and everything below it) as a native library, with
 a touch UI written in Jetpack Compose. It is one more frontend next to the desktop app, the CLI/MCP
@@ -94,7 +94,8 @@ only what changed. Gradle finds `cargo` in `~/.cargo/bin` (or `$CARGO`).
 - AndroidX, Jetpack Compose, ExifInterface and kotlinx.coroutines (Apache-2.0).
 - Lucide icons (ISC), Inter (OFL-1.1) and the ocrs text-recognition models (CC-BY-SA-4.0), all
   listed in `ATTRIBUTION.toml`; the app's About ▸ Open-source licences shows them.
-- The launcher icon is PdfCraft's own (`assets/app-icon/hicolor/512x512`), copied in at build time.
+- The PdfCraft X launcher icon is made by `scripts/make_android_icon.py` from PdfCraft's own lion
+  (`assets/app-icon/pdfcraft.svg`).
 
 No Adobe code, icon, image, font or string is in the app.
 

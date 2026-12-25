@@ -3630,6 +3630,28 @@ usage = "Runtime window/Dock icon on macOS (apps/pdfcraft/src/main.rs)"
 sha256 = "68ac6730b8990d07503351d32eacea81e9ec171a7a6f09daf52d6555d8245c8a"
 
 [[asset]]
+path = "assets/app-icon/pdfcraft-x.svg"
+title = "PdfCraft X app icon (vector)"
+author = "PdfCraft contributors (lion drawn by the project owner in ArtCraft; recoloured, with the rays drawn by scripts/make_android_icon.py)"
+source = "Contributor-original, from assets/app-icon/pdfcraft.svg (see assets/app-icon/README.md)"
+licence = "MIT OR Apache-2.0"
+licence_file = "assets/app-icon/LICENSE.txt"
+kind = "icon"
+usage = "The Android app icon as a vector, written by scripts/make_android_icon.py"
+sha256 = "3b1309fe8b6998189d8e2a504d1f67ac3e827b6fe3ec1588bc90ce31afec2685"
+
+[[asset]]
+path = "assets/app-icon/pdfcraft-x-512.png"
+title = "PdfCraft X app icon, 512 px"
+author = "PdfCraft contributors (lion drawn by the project owner in ArtCraft; recoloured, with the rays drawn by scripts/make_android_icon.py)"
+source = "Contributor-original, from assets/app-icon/pdfcraft.svg (see assets/app-icon/README.md)"
+licence = "MIT OR Apache-2.0"
+licence_file = "assets/app-icon/LICENSE.txt"
+kind = "icon"
+usage = "Android app (drawable/ic_launcher_tile), README header and the store icon"
+sha256 = "dc933a397b286230cf9b990a0dbc1bd020395a07a0ab6c562af8a7bfd1342e5b"
+
+[[asset]]
 path = "assets/app-icon/pdfcraft.icns"
 title = "PdfCraft app icon (macOS .icns)"
 author = "PdfCraft contributors (drawn by the project owner in ArtCraft; vectorised with craftrules vectorize_tile.py)"
