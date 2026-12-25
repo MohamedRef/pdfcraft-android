@@ -1,9 +1,12 @@
 package io.github.artcraftandroid.pdfcraft.ui
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
 import io.github.artcraftandroid.pdfcraft.ui.viewer.ERASE_REGION_MAX_PIXELS
+import io.github.artcraftandroid.pdfcraft.ui.viewer.ErasableMarkup
 import io.github.artcraftandroid.pdfcraft.ui.viewer.EraseRegion
 import io.github.artcraftandroid.pdfcraft.ui.viewer.eraseRegion
+import io.github.artcraftandroid.pdfcraft.ui.viewer.markupsOnPath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -35,5 +38,16 @@ class LiveEraseTest {
     fun aPageOutOfViewHasNoRegion() {
         assertNull(eraseRegion(0, Rect(0f, 1200f, 600f, 2000f), view, 2f))
         assertNull(eraseRegion(0, Rect(0f, 0f, 600f, 800f), view, 0f))
+    }
+
+    @Test fun aPathFindsTheMarkupsItCrossesOnceTheyAreRead() {
+        val markups = listOf(
+            ErasableMarkup(0, listOf(floatArrayOf(10f, 10f, 100f, 20f)), listOf("a")),
+            ErasableMarkup(1, listOf(floatArrayOf(10f, 200f, 100f, 210f)), listOf("b")),
+        )
+        // crosses the first between two samples, never near the second
+        assertEquals(setOf(listOf("a")), markupsOnPath(markups, listOf(Offset(50f, 0f), Offset(50f, 40f)), 2f))
+        assertEquals(setOf(listOf("b")), markupsOnPath(markups, listOf(Offset(50f, 205f)), 2f))
+        assertEquals(emptySet<List<Any?>>(), markupsOnPath(markups, emptyList(), 2f))
     }
 }

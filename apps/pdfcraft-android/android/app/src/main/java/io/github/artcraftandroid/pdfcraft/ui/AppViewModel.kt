@@ -1641,10 +1641,12 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 return@launch
             }
             val restored = found.strokes.map { s -> io.github.artcraftandroid.pdfcraft.ui.viewer.InkJournalItem(Any(), listOf("restored")) { s } }
-            state.adoptRestored(restored, found.touched)
-            val groups = io.github.artcraftandroid.pdfcraft.ui.viewer.inkSaveCommandGroups(found.strokes) { argb -> androidx.compose.ui.graphics.Color(argb).hex() }
+            state.adoptRestored(restored, found.touched, found.torn)
+            val lines = io.github.artcraftandroid.pdfcraft.ui.viewer.inkSaveStrokeGroups(found.strokes)
+            val groups = lines.map { line -> io.github.artcraftandroid.pdfcraft.ui.viewer.inkSaveCommands(line) { argb -> androidx.compose.ui.graphics.Color(argb).hex() } }
             runToolBatch(doc, "comment_add", groups) { applied ->
-                val done = applied.coerceIn(0, restored.size)
+                // a dashed line is one group of many strokes (#682)
+                val done = lines.take(applied).sumOf { it.size }
                 // strokes the engine refuses stay drafts, as Draw's own do (#73)
                 val refused = found.strokes.drop(done)
                 if (refused.isNotEmpty()) {
@@ -1654,10 +1656,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                             it.points.addAll(s.points)
                             it.scales.addAll(s.scales)
                             it.densities.addAll(s.densities)
+                            it.group = s.group
                         }
                     }
-                    doc.ink.strokes.addAll(0, drafts)
-                    doc.ink.edits.addAll(0, drafts.map { io.github.artcraftandroid.pdfcraft.ui.viewer.DraftInkEdit.Added(listOf(it)) })
+                    doc.ink.giveBack(drafts)
                 }
                 log("restored", done)
                 state.restoring = false
