@@ -3,9 +3,11 @@ package io.github.artcraftandroid.pdfcraft.ui.viewer
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -80,7 +82,15 @@ import io.github.artcraftandroid.pdfcraft.ui.BarIcon
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import io.github.artcraftandroid.pdfcraft.ui.OpenDocument
 import io.github.artcraftandroid.pdfcraft.ui.PdfSheet
+import io.github.artcraftandroid.pdfcraft.ui.SelectBox
+import io.github.artcraftandroid.pdfcraft.ui.SelectionAction
+import io.github.artcraftandroid.pdfcraft.ui.SelectionActions
+import io.github.artcraftandroid.pdfcraft.ui.SelectionTopBar
 import io.github.artcraftandroid.pdfcraft.ui.SheetRow
+import io.github.artcraftandroid.pdfcraft.ui.Ticks
+import io.github.artcraftandroid.pdfcraft.ui.allTicked
+import io.github.artcraftandroid.pdfcraft.ui.tickState
+import io.github.artcraftandroid.pdfcraft.ui.tickedBackground
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import io.github.artcraftandroid.pdfcraft.ui.safeTopPadding
 import kotlinx.coroutines.withContext
@@ -228,6 +238,8 @@ fun CommentListScreen(vm: AppViewModel, doc: OpenDocument) {
     var searching by remember { mutableStateOf(false) }
     var filters by ctl::commentFilters
     var exporting by remember { mutableStateOf(false) }
+    // the chosen threads (#1271), by page and place: an edit moves the places, so none stays chosen after one
+    val ticks = remember(doc.info.generation) { Ticks<Pair<Int, Int>>() }
     fun close() {
         ctl.sheet = ViewerSheet.None
     }
@@ -247,6 +259,9 @@ fun CommentListScreen(vm: AppViewModel, doc: OpenDocument) {
     val shown = remember(threads, filters, statuses, me) { filterThreads(threads, filters, me, guest) { statusOf(it) } }
     val authors = remember(threads) { threads.map { authorKey(it.first(), guest) }.distinct().sorted() }
     val filtering = filters != CommentFilters()
+    val shownKeys = shown.map { tickKey(it.first()) }
+    LaunchedEffect(shownKeys, ticks) { ticks.keepOnly(shownKeys) }
+    val canEdit = doc.info.allowsAnnotation && doc.info.readOnlyReason == null
     // the page dims what the filters leave out, once the list is closed (#155)
     LaunchedEffect(shown, filtering, list) {
         if (list == null) return@LaunchedEffect
@@ -262,7 +277,10 @@ fun CommentListScreen(vm: AppViewModel, doc: OpenDocument) {
         Modifier.fillMaxSize().background(Color.Black).safeTopPadding()
             .background(c.navBand).navigationBarsPadding().background(c.surface),
     ) {
-        Row(
+        if (ticks.active) SelectionTopBar(
+            stringResource(R.string.selection_count, ticks.keys.size), allTicked(ticks.keys, shownKeys),
+            onAll = { ticks.toggleAll(shownKeys) }, onClear = ticks::clear,
+        ) else Row(
             Modifier.fillMaxWidth().height(TopBarHeight).drawBehind {
                 val line = 1.dp.toPx()
                 drawRect(c.divider, Offset(0f, size.height - line), Size(size.width, line))
@@ -354,7 +372,7 @@ fun CommentListScreen(vm: AppViewModel, doc: OpenDocument) {
             )
             return@Column
         }
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             val pages = shown.groupBy { it.first().page.toInt() }
             pages.entries.forEachIndexed { pageIndex, (page, pageThreads) ->
                 item(key = "p$page") {
@@ -387,7 +405,11 @@ fun CommentListScreen(vm: AppViewModel, doc: OpenDocument) {
                     rows.forEachIndexed { rowIndex, row ->
                         when (row) {
                             is CommentListRow.Drawings -> item(key = "d$page") {
-                                DrawingsRow(row.threads.size, last = rowIndex == rows.size - 1) { drawingsOpen[page] = true }
+                                // folded, they are chosen together
+                                val keys = row.threads.map { tickKey(it.first()) }
+                                val all = allTicked(ticks.keys, keys)
+                                val tick = { ticks.set(if (all) ticks.keys - keys.toSet() else ticks.keys + keys) }
+                                DrawingsRow(row.threads.size, last = rowIndex == rows.size - 1, ticked = all.takeIf { ticks.active }, onTick = tick) { drawingsOpen[page] = true }
                             }
                             is CommentListRow.Thread -> {
                                 val thread = row.thread
@@ -412,6 +434,8 @@ fun CommentListScreen(vm: AppViewModel, doc: OpenDocument) {
                                             onReply = { vm.commenting.replyPrompt = ReplyPrompt(doc, thread.first()) },
                                             onMenu = { menu = ListMenu.Comment(cm) },
                                             status = if (i == 0) statusOf(cm) else null,
+                                            ticked = (tickKey(thread.first()) in ticks).takeIf { ticks.active },
+                                            onTick = { ticks.toggle(tickKey(thread.first())) },
                                         )
                                     }
                                 }
@@ -421,15 +445,23 @@ fun CommentListScreen(vm: AppViewModel, doc: OpenDocument) {
                 }
             }
         }
+        if (ticks.active) {
+            val chosen = shown.map { it.first() }.filter { tickKey(it) in ticks }
+            SelectionActions(listOf(
+                SelectionAction(LucideIcons.Copy, stringResource(R.string.ink_lasso_copy)) { vm.commenting.copyComments(doc, chosen); ticks.clear() },
+                SelectionAction(LucideIcons.Trash2, stringResource(R.string.common_delete), destructive = true, enabled = canEdit) { vm.commenting.deleteComments(doc, chosen); ticks.clear() },
+            ))
+        }
     }
     when (val m = menu) {
         null -> Unit
         ListMenu.Overflow -> PdfSheet(onDismiss = { menu = null }, dim = true) {
-            val canAdd = doc.info.allowsAnnotation && doc.info.readOnlyReason == null
+            val canAdd = canEdit
             fun pick(action: () -> Unit) {
                 menu = null
                 action()
             }
+            if (shown.isNotEmpty()) SheetRow(LucideIcons.ListChecks, stringResource(R.string.pages_select_all), { pick { ticks.set(shownKeys) } })
             if (threads.isNotEmpty()) {
                 SheetRow(LucideIcons.Share2, stringResource(R.string.comments_share), { pick { vm.commenting.exportComments(doc, share = true) } })
                 SheetRow(LucideIcons.FileDown, stringResource(R.string.comments_save), { pick { vm.commenting.exportComments(doc, share = false) } })
@@ -512,6 +544,9 @@ fun CommentListScreen(vm: AppViewModel, doc: OpenDocument) {
     }
 }
 
+/** A comment's page and place on it: what the list ticks it by (#1271). */
+private fun tickKey(c: CommentInfo): Pair<Int, Int> = c.page.toInt() to c.index.toInt()
+
 /** A sheet's plain heading (for a choice that follows a menu row). */
 @Composable
 private fun SheetHeaderText(text: String) {
@@ -555,10 +590,13 @@ private fun FilterChipText(label: String, selected: Boolean, icon: androidx.comp
 
 /** A page's handwriting folded into one row: "12 drawings", which opens them. */
 @Composable
-private fun DrawingsRow(count: Int, last: Boolean, onExpand: () -> Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+private fun DrawingsRow(count: Int, last: Boolean, ticked: Boolean?, onTick: () -> Unit, onExpand: () -> Unit) {
     val c = pdfColors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onExpand)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).background(tickedBackground(ticked == true))
+            .combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.selection_select), onLongClick = onTick) { if (ticked != null) onTick() else onExpand() }
+            .tickState(ticked)
             .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (last) 12.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -567,10 +605,11 @@ private fun DrawingsRow(count: Int, last: Boolean, onExpand: () -> Unit) {
         }
         Spacer(Modifier.width(8.dp))
         Text(plural(R.plurals.comments_drawings, count, count), color = c.label, fontSize = 15.sp, fontStyle = FontStyle.Italic, modifier = Modifier.weight(1f))
-        Icon(LucideIcons.ChevronDown, stringResource(R.string.comments_expand), tint = c.icon, modifier = Modifier.size(22.dp))
+        if (ticked != null) SelectBox(ticked) else Icon(LucideIcons.ChevronDown, stringResource(R.string.comments_expand), tint = c.icon, modifier = Modifier.size(22.dp))
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun CommentRow(
     vm: AppViewModel,
@@ -591,6 +630,9 @@ internal fun CommentRow(
     menu: @Composable () -> Unit = {},
     /** Its review status, shown as a badge after the date (the list's first row of a thread). */
     status: String? = null,
+    /** In the list (#1271): whether its thread is chosen, null while none is; a long press starts choosing. */
+    ticked: Boolean? = null,
+    onTick: (() -> Unit)? = null,
 ) {
     val c = pdfColors
     val density = LocalDensity.current
@@ -599,7 +641,9 @@ internal fun CommentRow(
     // markups with text show their picture instead of the line; anything without text shows the line
     val actionLine = text == null || (!panel && ((!reply && !hasSnippet) || cm.subtype == "Caret"))
     Box(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).drawBehind {
+        Modifier.fillMaxWidth().background(tickedBackground(ticked == true)).combinedClickable(
+            onLongClickLabel = if (onTick != null) stringResource(R.string.selection_select) else null, onLongClick = onTick,
+        ) { if (ticked != null && onTick != null) onTick() else onOpen() }.tickState(ticked).drawBehind {
             // the thread's line runs through the avatars, 2 dp clear of each
             val x = 32.dp.toPx()
             val w = 2.dp.toPx()
@@ -632,7 +676,8 @@ internal fun CommentRow(
                     }
                 }
                 Box {
-                    BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.comments_options), onMenu, size = 40.dp)
+                    if (ticked == null) BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.comments_options), onMenu, size = 40.dp)
+                    else if (!reply) Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { SelectBox(ticked) }
                     menu()
                 }
             }
@@ -692,7 +737,7 @@ internal fun CommentRow(
                 Text(
                     stringResource(R.string.comments_reply), color = c.toolAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.offset(x = (-8).dp).heightIn(min = 40.dp).clip(RoundedCornerShape(4.dp))
-                        .clickable(role = Role.Button, onClick = onReply).padding(horizontal = 8.dp, vertical = 10.dp),
+                        .clickable(enabled = ticked == null, role = Role.Button, onClick = onReply).padding(horizontal = 8.dp, vertical = 10.dp),
                 )
                 Spacer(Modifier.height(if (lastOnPage) 14.dp else 6.dp))
             }

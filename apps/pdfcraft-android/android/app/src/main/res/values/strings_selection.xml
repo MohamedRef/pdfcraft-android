@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Choosing several rows of a list, and what can be done with them (#1271) -->
+<resources>
+    <string name="selection_select">Select</string>
+    <string name="selection_count">%1$d selected</string>
+    <string name="selection_move_to_folder">Move to folder</string>
+    <string name="selection_delete_scans_body">Their pages are deleted from the scanner. PDFs already saved or synced stay.</string>
+    <string name="selection_scans_not_deleted">Some scans couldn\'t be deleted.</string>
+    <string name="selection_remove_library_body">The files themselves are not deleted.</string>
+    <string name="selection_comments_locked">Locked comments can\'t be deleted.</string>
+    <string name="edit_label_delete_bookmarks">Delete bookmarks</string>
+    <string name="edit_label_delete_attachments">Delete attachments</string>
+    <plurals name="selection_delete_scans_title">
+        <item quantity="one">Delete %1$d scan?</item>
+        <item quantity="other">Delete %1$d scans?</item>
+    </plurals>
+    <plurals name="selection_scans_deleted">
+        <item quantity="one">%1$d scan deleted</item>
+        <item quantity="other">%1$d scans deleted</item>
+    </plurals>
+    <plurals name="selection_remove_library_title">
+        <item quantity="one">Remove %1$d file from the library?</item>
+        <item quantity="other">Remove %1$d files from the library?</item>
+    </plurals>
+    <plurals name="selection_delete_bookmarks_title">
+        <item quantity="one">Delete %1$d bookmark?</item>
+        <item quantity="other">Delete %1$d bookmarks?</item>
+    </plurals>
+    <plurals name="selection_comments_deleted">
+        <item quantity="one">%1$d comment deleted</item>
+        <item quantity="other">%1$d comments deleted</item>
+    </plurals>
+    <plurals name="selection_attachments_removed">
+        <item quantity="one">%1$d attachment removed</item>
+        <item quantity="other">%1$d attachments removed</item>
+    </plurals>
+</resources>

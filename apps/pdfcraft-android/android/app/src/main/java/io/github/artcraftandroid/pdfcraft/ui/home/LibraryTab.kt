@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.engine.HitKind
+import io.github.artcraftandroid.pdfcraft.engine.LibraryData
 import io.github.artcraftandroid.pdfcraft.engine.LibraryItem
 import io.github.artcraftandroid.pdfcraft.engine.SearchHit
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
@@ -63,8 +65,16 @@ import io.github.artcraftandroid.pdfcraft.ui.PdfDialog
 import io.github.artcraftandroid.pdfcraft.ui.PdfField
 import io.github.artcraftandroid.pdfcraft.ui.PdfSheet
 import io.github.artcraftandroid.pdfcraft.ui.PdfSwitch
+import io.github.artcraftandroid.pdfcraft.ui.SelectBox
+import io.github.artcraftandroid.pdfcraft.ui.SelectionAction
+import io.github.artcraftandroid.pdfcraft.ui.SelectionActions
+import io.github.artcraftandroid.pdfcraft.ui.SelectionTopBar
 import io.github.artcraftandroid.pdfcraft.ui.SheetDivider
 import io.github.artcraftandroid.pdfcraft.ui.SheetRow
+import io.github.artcraftandroid.pdfcraft.ui.Ticks
+import io.github.artcraftandroid.pdfcraft.ui.allTicked
+import io.github.artcraftandroid.pdfcraft.ui.tickState
+import io.github.artcraftandroid.pdfcraft.ui.tickedBackground
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import io.github.artcraftandroid.pdfcraft.ui.safeTopPadding
 import kotlinx.coroutines.delay
@@ -115,8 +125,28 @@ fun LibraryTab(vm: AppViewModel) {
     BackHandler(enabled = current != null || smart != null) {
         if (smart != null) smart = null else current = data.collection(current!!)?.parent
     }
+    val files: List<LibraryItem> = when (val s = smart) {
+        Smart.Unresolved -> data.items.filter { it.uri in vm.study.libraryUnresolved }
+        Smart.ThisWeek -> {
+            val since = System.currentTimeMillis() - 7L * 24 * 3600 * 1000
+            val opened = vm.recentList.filter { it.opened >= since }.map { it.uri }.toSet()
+            data.items.filter { it.uri in opened || it.added >= since }
+        }
+        is Smart.Tagged -> data.items.filter { s.tag in it.tags }
+        is Smart.Category -> data.items.filter { it.category == s.id }
+        null -> if (current == null) data.items.filter { it.collections.isEmpty() } else data.items.filter { current in it.collections }
+    }.sortedBy { it.name.lowercase() }
+    val ticks = remember { Ticks<String>() }
+    var choosing by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
+    // a search shows its hits instead of the files; another collection shows others (#1271)
+    val shownUris = if (results == null) files.map { it.uri } else emptyList()
+    LaunchedEffect(shownUris) { ticks.keepOnly(shownUris) }
     Column(Modifier.fillMaxSize().safeTopPadding()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (ticks.active) SelectionTopBar(
+            pluralStringResource(R.plurals.home_files_selected, ticks.keys.size, ticks.keys.size), allTicked(ticks.keys, shownUris),
+            onAll = { ticks.toggleAll(shownUris) }, onClear = ticks::clear,
+        ) else Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (current != null || smart != null) {
                 BarIcon(LucideIcons.ArrowLeft, stringResource(R.string.common_back), { if (smart != null) smart = null else current = data.collection(current!!)?.parent })
                 Spacer(Modifier.width(4.dp))
@@ -136,6 +166,7 @@ fun LibraryTab(vm: AppViewModel) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.library_add_files)) }, onClick = { menu = false; vm.study.pickLibraryFiles(current) })
                 }
             }
+            if (shownUris.isNotEmpty()) BarIcon(LucideIcons.ListChecks, stringResource(R.string.pages_select_all), { ticks.toggleAll(shownUris) })
         }
         PdfField(query, { query = it.take(100) }, stringResource(R.string.library_search_hint), Modifier.padding(horizontal = 16.dp))
         IndexingLine(vm)
@@ -160,17 +191,6 @@ fun LibraryTab(vm: AppViewModel) {
                     }
                 }
             }
-            val files: List<LibraryItem> = when (val s = smart) {
-                Smart.Unresolved -> data.items.filter { it.uri in vm.study.libraryUnresolved }
-                Smart.ThisWeek -> {
-                    val since = System.currentTimeMillis() - 7L * 24 * 3600 * 1000
-                    val opened = vm.recentList.filter { it.opened >= since }.map { it.uri }.toSet()
-                    data.items.filter { it.uri in opened || it.added >= since }
-                }
-                is Smart.Tagged -> data.items.filter { s.tag in it.tags }
-                is Smart.Category -> data.items.filter { it.category == s.id }
-                null -> if (current == null) data.items.filter { it.collections.isEmpty() } else data.items.filter { current in it.collections }
-            }.sortedBy { it.name.lowercase() }
             if (smart == null) {
                 items(data.children(current), key = { "c" + it.id }) { col ->
                     val count = data.itemsIn(col.id).size
@@ -187,7 +207,9 @@ fun LibraryTab(vm: AppViewModel) {
                     }
                 }
             }
-            items(files, key = { "f" + it.uri }) { item -> ItemRow(vm, item, onMenu = { itemSheet = item.uri }) }
+            items(files, key = { "f" + it.uri }) { item ->
+                ItemRow(vm, item, ticked = (item.uri in ticks).takeIf { ticks.active }, onTick = { ticks.toggle(item.uri) }, onMenu = { itemSheet = item.uri })
+            }
             if (files.isEmpty() && (smart != null || data.children(current).isEmpty())) item {
                 if (data.items.isEmpty() && current == null && smart == null) {
                     EmptyState(LucideIcons.LibraryBig, stringResource(R.string.library_empty_title), stringResource(R.string.library_empty_body), stringResource(R.string.library_add_files)) { vm.study.pickLibraryFiles(null) }
@@ -197,7 +219,37 @@ fun LibraryTab(vm: AppViewModel) {
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
+        if (ticks.active) {
+            val chosen = files.filter { it.uri in ticks }
+            val unavailableText = stringResource(R.string.library_unavailable)
+            SelectionActions(listOfNotNull(
+                SelectionAction(LucideIcons.Share2, stringResource(R.string.common_share)) {
+                    val reachable = chosen.filter { it.uri !in vm.study.libraryUnavailable }
+                    if (reachable.isEmpty()) vm.tell(unavailableText)
+                    else vm.home.shareFiles(reachable.map { FileRow(it.uri, it.name, null, "", 0, 0, false) {} })
+                    ticks.clear()
+                },
+                if (data.collections.isEmpty()) null
+                else SelectionAction(LucideIcons.Folder, stringResource(R.string.library_collections)) { choosing = true },
+                SelectionAction(LucideIcons.CircleX, stringResource(R.string.library_remove), destructive = true) { removing = true },
+            ))
+        }
     }
+    if (choosing) {
+        val chosen = files.filter { it.uri in ticks }
+        PdfSheet(onDismiss = { choosing = false; ticks.clear() }, dim = true, maxHeightFraction = 0.85f) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+                Text(stringResource(R.string.library_collections), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
+                CollectionChoices(data, { id -> chosen.isNotEmpty() && chosen.all { id in it.collections } }) { id, inIt -> vm.study.setInCollection(chosen.map { it.uri }, id, inIt) }
+            }
+        }
+    }
+    if (removing) PdfDialog(
+        onDismiss = { removing = false },
+        title = pluralStringResource(R.plurals.selection_remove_library_title, ticks.keys.size, ticks.keys.size),
+        confirm = stringResource(R.string.library_remove), destructive = true,
+        onConfirm = { removing = false; vm.study.removeFromLibrary(ticks.keys.toList()); ticks.clear() },
+    ) { Text(stringResource(R.string.selection_remove_library_body), color = c.text, fontSize = 14.sp) }
     naming?.let { (id, initial) ->
         var name by remember(id) { mutableStateOf(initial) }
         PdfDialog(
@@ -253,17 +305,18 @@ private fun SmartChip(label: String, onClick: () -> Unit) {
     ) { Text(label, color = c.label, fontSize = 14.sp, maxLines = 1) }
 }
 
+/** [ticked] is null while no file is being chosen; a long press starts it (#1271). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ItemRow(vm: AppViewModel, item: LibraryItem, onMenu: () -> Unit) {
+private fun ItemRow(vm: AppViewModel, item: LibraryItem, ticked: Boolean?, onTick: () -> Unit, onMenu: () -> Unit) {
     val c = pdfColors
     val unavailable = item.uri in vm.study.libraryUnavailable
     val unavailableText = stringResource(R.string.library_unavailable)
     Row(
-        Modifier.fillMaxWidth().combinedClickable(
-            onClick = { if (unavailable) vm.tell(unavailableText) else vm.open(android.net.Uri.parse(item.uri)) },
-            onLongClick = onMenu,
-        ).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().background(tickedBackground(ticked == true)).combinedClickable(
+            onClick = { if (ticked != null) onTick() else if (unavailable) vm.tell(unavailableText) else vm.open(android.net.Uri.parse(item.uri)) },
+            onLongClickLabel = stringResource(R.string.selection_select), onLongClick = onTick,
+        ).tickState(ticked).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(item.color?.let { Color(0xFF000000 or it.toLong()) } ?: Color.Transparent))
@@ -279,7 +332,8 @@ private fun ItemRow(vm: AppViewModel, item: LibraryItem, onMenu: () -> Unit) {
             }.joinToString("  ")
             if (line.isNotEmpty()) Text(line, color = if (unavailable) c.red else c.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.common_more_options), onMenu, size = 40.dp)
+        if (ticked != null) Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { SelectBox(ticked) }
+        else BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.common_more_options), onMenu, size = 40.dp)
     }
 }
 
@@ -310,6 +364,21 @@ internal fun HitRow(vm: AppViewModel, hit: SearchHit, query: String) {
                 pop()
                 append(s.substring(end))
             }, color = c.textSecondary, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Every collection with a checkbox: whether the file or files are [inIt], and [onChange] to put them in or take them out. */
+@Composable
+private fun CollectionChoices(data: LibraryData, inIt: (String) -> Boolean, onChange: (String, Boolean) -> Unit) {
+    for (col in data.collections.sortedBy { data.path(it.id).joinToString("/") { p -> p.name.lowercase() } }) {
+        val on = inIt(col.id)
+        Row(
+            Modifier.fillMaxWidth().toggleable(value = on, role = Role.Checkbox) { onChange(col.id, it) }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.Checkbox(checked = on, onCheckedChange = null, modifier = Modifier.padding(12.dp))
+            Text(data.path(col.id).joinToString(" / ") { it.name }, color = pdfColors.text, fontSize = 15.sp)
         }
     }
 }
@@ -346,17 +415,7 @@ private fun LibraryItemSheet(vm: AppViewModel, item: LibraryItem, onDismiss: () 
             PdfField(tags, { tags = it.take(300) }, stringResource(R.string.library_tags_hint), Modifier.padding(horizontal = 16.dp))
             if (data.collections.isNotEmpty()) {
                 Text(stringResource(R.string.library_collections), color = c.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp))
-                for (col in data.collections.sortedBy { data.path(it.id).joinToString("/") { p -> p.name.lowercase() } }) {
-                    val inIt = col.id in item.collections
-                    Row(
-                        Modifier.fillMaxWidth().clickable(role = Role.Checkbox) { vm.study.setItemCollections(item.uri, if (inIt) item.collections - col.id else item.collections + col.id) }
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        androidx.compose.material3.Checkbox(checked = inIt, onCheckedChange = { vm.study.setItemCollections(item.uri, if (inIt) item.collections - col.id else item.collections + col.id) })
-                        Text(data.path(col.id).joinToString(" / ") { it.name }, color = c.text, fontSize = 15.sp)
-                    }
-                }
+                CollectionChoices(data, { it in item.collections }) { id, inIt -> vm.study.setItemCollections(item.uri, if (inIt) item.collections + id else item.collections - id) }
             }
             SheetDivider()
             SheetRow(LucideIcons.X, stringResource(R.string.library_remove), { vm.study.removeFromLibrary(item.uri); onDismiss() }, tint = c.red)

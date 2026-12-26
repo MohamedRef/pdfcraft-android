@@ -71,7 +71,7 @@ internal object PenDiag {
     fun lassoTransform(handle: String, scale: Float, angle: Float, drafts: Int, saved: Int, notTurned: Int, side: String? = null) =
         Diag.event(DiagArea.Ink, "lasso_transform", "handle" to handle, "scale" to scale, "angle" to Math.round(angle), "drafts" to drafts, "saved" to saved, "not_turned" to notTurned, "side" to side)
 
-    /** The lasso copied, duplicated or pasted (#1218): how many drafts and saved comments. */
+    /** The lasso copied, duplicated, pasted (#1218) or took the whole page (#1271): how many drafts and saved comments. */
     fun lassoClip(action: String, drafts: Int, saved: Int, otherPage: Boolean = false) =
         Diag.event(DiagArea.Ink, "lasso_clip", "action" to action, "drafts" to drafts, "saved" to saved, "other_page" to otherPage)
 

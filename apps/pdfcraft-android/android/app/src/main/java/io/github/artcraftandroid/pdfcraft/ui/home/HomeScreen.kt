@@ -78,8 +78,15 @@ import io.github.artcraftandroid.pdfcraft.ui.BarIcon
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import io.github.artcraftandroid.pdfcraft.ui.PdfBadge
 import io.github.artcraftandroid.pdfcraft.ui.PdfSheet
+import io.github.artcraftandroid.pdfcraft.ui.SelectBox
+import io.github.artcraftandroid.pdfcraft.ui.SelectionAction
+import io.github.artcraftandroid.pdfcraft.ui.SelectionActions
+import io.github.artcraftandroid.pdfcraft.ui.SelectionTopBar
 import io.github.artcraftandroid.pdfcraft.ui.SheetDivider
 import io.github.artcraftandroid.pdfcraft.ui.SheetRow
+import io.github.artcraftandroid.pdfcraft.ui.allTicked
+import io.github.artcraftandroid.pdfcraft.ui.tickState
+import io.github.artcraftandroid.pdfcraft.ui.tickedBackground
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import io.github.artcraftandroid.pdfcraft.ui.viewer.ToolHues
 import io.github.artcraftandroid.pdfcraft.ui.viewer.QuickTool
@@ -285,12 +292,18 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     LaunchedEffect(tab) { if (tab == 2) vm.home.scanLocal(); vm.home.clearSelected() }
+    val rows = when (tab) {
+        0 -> vm.home.recentRows()
+        1 -> vm.home.starredRows()
+        else -> vm.home.localRows().take(10)
+    }
+    val selecting = vm.home.selectedFiles.isNotEmpty()
     val settingsLabel = stringResource(R.string.home_settings)
     // named for what it does (#539)
     val toolsLabel = stringResource(R.string.home_new_or_open)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeTopPadding()) {
-            if (vm.home.selectedFiles.isNotEmpty()) SelectionBar(vm, recent = tab == 0) else
+            if (selecting) SelectionBar(vm, rows) else
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.ic_launcher_tile), null, modifier = Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)))
                 Spacer(Modifier.width(10.dp))
@@ -355,6 +368,7 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
                             Box {
                                 BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.common_more_options), { menu = true })
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.surface) {
+                                    SelectAllItem(vm, rows) { menu = false }
                                     DropdownMenuItem(text = { Text(stringResource(if (vm.home.gridView) R.string.home_list_view else R.string.home_grid_view)) }, onClick = { menu = false; vm.home.gridView = !vm.home.gridView })
                                     if (tab == 0 && vm.recentList.isNotEmpty()) DropdownMenuItem(text = { Text(stringResource(R.string.home_clear_recent)) }, onClick = { menu = false; confirmClear = true })
                                     if (tab == 1) {
@@ -366,11 +380,6 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
                         }
                         SheetDivider(inset = 0.dp)
                     }
-                }
-                val rows = when (tab) {
-                    0 -> vm.home.recentRows()
-                    1 -> vm.home.starredRows()
-                    else -> vm.home.localRows().take(10)
                 }
                 if (rows.isEmpty() && tab != 2 && !vm.recentsLoaded) {
                     // Recent and Starred are still being read
@@ -403,8 +412,10 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
                 }
                 item { Spacer(Modifier.height(88.dp)) }
             }
+            FileSelectionActions(vm, recent = tab == 0)
         }
-        FloatingActionButton(
+        // while files are ticked, what can be done with them takes its place
+        if (!selecting) FloatingActionButton(
             onClick = { fabMenu = true },
             containerColor = c.button,
             contentColor = Color.White,
@@ -546,8 +557,9 @@ fun FileListRow(vm: AppViewModel, r: FileRow, recent: Boolean = false, showFolde
     // a long press ticks the file (several can then be shared, combined or deleted together)
     Row(
         Modifier.fillMaxWidth()
-            .background(if (ticked || preview?.key == r.key) c.toolAccent.copy(alpha = 0.12f) else Color.Transparent)
-            .combinedClickable(onClick = { if (selecting) vm.home.toggleSelected(r) else preview.tap(r) }, onLongClick = { vm.home.toggleSelected(r) })
+            .background(tickedBackground(ticked || preview?.key == r.key))
+            .combinedClickable(onClick = { if (selecting) vm.home.toggleSelected(r) else preview.tap(r) }, onLongClickLabel = stringResource(R.string.selection_select), onLongClick = { vm.home.toggleSelected(r) })
+            .tickState(ticked.takeIf { selecting })
             .padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -579,63 +591,71 @@ fun FileListRow(vm: AppViewModel, r: FileRow, recent: Boolean = false, showFolde
     }
 }
 
-/** A round tick for a ticked file, an empty ring for the others. */
-@Composable
-private fun SelectBox(ticked: Boolean) {
-    val c = pdfColors
-    Box(
-        Modifier.size(22.dp).clip(CircleShape).background(if (ticked) c.toolAccent else Color.Transparent)
-            .border(2.dp, if (ticked) c.toolAccent else c.textSecondary, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) { if (ticked) Icon(LucideIcons.Check, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
-}
-
 /**
  * The bar while files are ticked, in place of a list's own (Home, On this device, Search #1247):
- * how many, Share, Combine, and the rest in a menu. Back unticks them.
+ * how many, and Select all of [shown], the files the list shows (#1271). Back unticks them.
  */
 @Composable
-internal fun SelectionBar(vm: AppViewModel, recent: Boolean) {
-    val c = pdfColors
+internal fun SelectionBar(vm: AppViewModel, shown: List<FileRow>) {
+    val n = vm.home.selectedFiles.size
+    SelectionTopBar(
+        pluralStringResource(R.plurals.home_files_selected, n, n),
+        allTicked = allTicked(vm.home.selectedFiles.keys, shown.map { it.key }),
+        onAll = { vm.home.toggleAll(shown) }, onClear = { vm.home.clearSelected() },
+    )
+}
+
+/** What can be done with the ticked files, under their list; [recent] also offers to take them off Recent. */
+@Composable
+internal fun FileSelectionActions(vm: AppViewModel, recent: Boolean) {
     val rows = vm.home.selectedFiles.values.toList()
-    var menu by remember { mutableStateOf(false) }
+    if (rows.isEmpty()) return
     var confirmDelete by remember { mutableStateOf(false) }
-    androidx.activity.compose.BackHandler { vm.home.clearSelected() }
+    fun act(f: () -> Unit): () -> Unit = { f(); vm.home.clearSelected() }
+    val starred = rows.all { it.starred }
+    SelectionActions(listOfNotNull(
+        SelectionAction(LucideIcons.Share2, stringResource(R.string.common_share), onClick = act { vm.home.shareFiles(rows) }),
+        SelectionAction(LucideIcons.Combine, stringResource(R.string.common_tool_combine), enabled = rows.size >= 2, onClick = act { vm.home.combineSelected(rows) }),
+        SelectionAction(LucideIcons.Star, stringResource(if (starred) R.string.home_unstar else R.string.home_star), onClick = act { vm.settings.setStarred(rows, !starred) }),
+        if (recent) SelectionAction(LucideIcons.CircleX, stringResource(R.string.home_remove_from_recent), onClick = act { vm.home.removeRecents(rows) }) else null,
+        SelectionAction(LucideIcons.Trash2, stringResource(R.string.common_delete), destructive = true) { confirmDelete = true },
+    ))
     if (confirmDelete) {
         io.github.artcraftandroid.pdfcraft.ui.PdfDialog(
             onDismiss = { confirmDelete = false },
             title = pluralStringResource(R.plurals.home_delete_files_title, rows.size, rows.size),
             confirm = stringResource(R.string.common_delete), destructive = true,
             onConfirm = { confirmDelete = false; vm.home.deleteFiles(rows); vm.home.clearSelected() },
-        ) { Text(stringResource(R.string.home_delete_files_body), color = c.text, fontSize = 14.sp) }
-    }
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        BarIcon(LucideIcons.X, stringResource(R.string.home_clear_selection), { vm.home.clearSelected() })
-        Text(pluralStringResource(R.plurals.home_files_selected, rows.size, rows.size), color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 8.dp))
-        BarIcon(LucideIcons.Share2, stringResource(R.string.common_share), { vm.home.shareFiles(rows); vm.home.clearSelected() })
-        if (rows.size >= 2) BarIcon(LucideIcons.Combine, stringResource(R.string.common_tool_combine), { vm.home.combineSelected(rows); vm.home.clearSelected() })
-        Box {
-            BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.common_more_options), { menu = true })
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.surface) {
-                if (recent) DropdownMenuItem(text = { Text(stringResource(R.string.home_remove_from_recent)) }, onClick = { menu = false; vm.home.removeRecents(rows); vm.home.clearSelected() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.common_delete), color = c.red) }, onClick = { menu = false; confirmDelete = true })
-            }
-        }
+        ) { Text(stringResource(R.string.home_delete_files_body), color = pdfColors.text, fontSize = 14.sp) }
     }
 }
 
+/** Select all [rows] of a list, in its menu (#1271). */
 @Composable
+internal fun SelectAllItem(vm: AppViewModel, rows: List<FileRow>, onDone: () -> Unit) {
+    if (rows.isNotEmpty()) DropdownMenuItem(text = { Text(stringResource(R.string.pages_select_all)) }, onClick = { onDone(); vm.home.toggleAll(rows) })
+}
+
+@Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun FileGridCell(vm: AppViewModel, r: FileRow, modifier: Modifier, recent: Boolean) {
     val c = pdfColors
     val preview = LocalFilePreview.current
-    Column(modifier.clip(RoundedCornerShape(8.dp)).background(if (preview?.key == r.key) c.toolAccent.copy(alpha = 0.12f) else Color.Transparent).clickable { preview.tap(r) }.padding(vertical = 8.dp)) {
+    val selecting = vm.home.selectedFiles.isNotEmpty()
+    val ticked = r.key in vm.home.selectedFiles
+    Column(
+        modifier.clip(RoundedCornerShape(8.dp)).background(tickedBackground(ticked || preview?.key == r.key))
+            .combinedClickable(onClick = { if (selecting) vm.home.toggleSelected(r) else preview.tap(r) }, onLongClickLabel = stringResource(R.string.selection_select), onLongClick = { vm.home.toggleSelected(r) })
+            .tickState(ticked.takeIf { selecting }).padding(vertical = 8.dp),
+    ) {
         Box(Modifier.fillMaxWidth().heightIn(min = 160.dp), contentAlignment = Alignment.Center) { FileThumb(vm, r.thumbPath, 120, 156) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
                 Text(r.name.removeSuffix(".pdf"), color = c.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(whenLabel(r.date), color = c.textSecondary, fontSize = 12.sp)
             }
-            BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.home_more_options_for, r.name), { vm.home.fileSheet = r to recent }, size = 40.dp)
+            if (selecting) Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { SelectBox(ticked) }
+            else BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.home_more_options_for, r.name), { vm.home.fileSheet = r to recent }, size = 40.dp)
         }
     }
 }

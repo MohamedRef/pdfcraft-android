@@ -744,6 +744,10 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         }
     }
 
+    /** The saved comments of [page] that the lasso can take. */
+    fun lassoTargets(page: Int): List<io.github.artcraftandroid.pdfcraft.core.CommentInfo> =
+        doc.comments.filter { it.page.toInt() == page && !it.hidden && savedLassoTarget(it.subtype, it.locked, it.fillSign, it.replyTo) }
+
     /** Selects the drafts and saved comments [polygon] (page points on [page]) encloses or crosses. */
     fun selectInLoop(page: Int, polygon: List<Offset>) {
         selected.clear()
@@ -751,13 +755,20 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         if (polygon.size >= 3) {
             selected.addAll(strokes.filter { it.page == page && inkLassoHitsStroke(polygon, it.points.toList()) })
             savedSelected.addAll(
-                doc.comments.filter { c ->
-                    c.page.toInt() == page && !c.hidden && savedLassoTarget(c.subtype, c.locked, c.fillSign, c.replyTo) && inkLassoHitsRect(polygon, c.rect)
-                },
+                lassoTargets(page).filter { inkLassoHitsRect(polygon, it.rect) },
             )
         }
         if (selected.isEmpty() && savedSelected.isEmpty()) clearSelection()
         else lassoPoints.clear()
+    }
+
+    /** Selects every draft and saved comment on [page] that the lasso can take (#1271). */
+    fun selectAllOnPage(page: Int) {
+        clearSelection()
+        selected.addAll(strokes.filter { it.page == page })
+        savedSelected.addAll(lassoTargets(page))
+        if (selected.isNotEmpty() || savedSelected.isNotEmpty()) lassoPage = page
+        PenDiag.lassoClip("select_all", selected.size, savedSelected.size)
     }
 
     /**
@@ -866,16 +877,16 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         }
     }
 
-    /** Selects what the finished [loop] on [page] encloses; a tap on nothing offers Paste. */
+    /** Selects what the finished [loop] on [page] encloses; a tap on nothing offers Paste and Select all. */
     fun selectLoop(page: Int, loop: List<Offset>) {
         // How long finding what a loop encloses takes on the phone (#85).
         io.github.artcraftandroid.pdfcraft.engine.Diag.measure(
             io.github.artcraftandroid.pdfcraft.engine.DiagArea.Ink, "lasso_select",
             "points" to loop.size, "drafts" to strokes.size, "saved_comments" to doc.comments.size,
         ) { selectInLoop(page, loop) }
-        // a tap on an empty spot offers Paste there (#1218)
+        // a tap on an empty spot offers Paste there (#1218), and Select all of the page (#1271)
         val tapped = loop.firstOrNull()
-        if (vm.commenting.inkClip != null && selected.isEmpty() && savedSelected.isEmpty() && tapped != null) {
+        if ((vm.commenting.inkClip != null || strokes.any { it.page == page } || lassoTargets(page).isNotEmpty()) && selected.isEmpty() && savedSelected.isEmpty() && tapped != null) {
             val reach = PASTE_TAP_DP * density.density / (doc.viewer.pixelsPerPoint(page).takeIf { it > 0f } ?: 1f)
             if (loop.all { (it - tapped).getDistance() <= reach }) pasteAt = PagePoint(page, tapped.x, tapped.y)
         }
@@ -1608,7 +1619,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         }
         val spot = pasteAt
         val clip = vm.commenting.inkClip
-        if (doc.controller.lassoMode && spot != null && clip != null && doc.info.allowsAnnotation) {
+        if (doc.controller.lassoMode && spot != null && doc.info.allowsAnnotation) {
             val anchor = doc.viewer.pageToScreen(spot.page, spot.x, spot.y)
             DisposableEffect(Unit) { onDispose { lassoMenuBounds = null } }
             Row(
@@ -1619,7 +1630,10 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SubTool(LucideIcons.ClipboardPaste, stringResource(R.string.ink_lasso_paste), false, {
+                if (strokes.any { it.page == spot.page } || lassoTargets(spot.page).isNotEmpty()) {
+                    SubTool(LucideIcons.ListChecks, stringResource(R.string.pages_select_all), false, { selectAllOnPage(spot.page) })
+                }
+                if (clip != null) SubTool(LucideIcons.ClipboardPaste, stringResource(R.string.ink_lasso_paste), false, {
                     PenDiag.lassoClip("paste", clip.strokes.size, clip.savedCount, otherPage = clip.strokes.firstOrNull()?.page != spot.page)
                     placeClip(clip, spot.page, Offset(spot.x, spot.y))
                 })

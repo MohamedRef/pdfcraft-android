@@ -280,9 +280,16 @@ class StudyController internal constructor(private val vm: AppViewModel) {
     fun setItemTags(uri: String, tags: Set<String>) = libraryEdit { l -> l.setItem(uri) { i -> i.copy(tags = tags.map(io.github.artcraftandroid.pdfcraft.engine.Library::cleanTag).filter { it.isNotEmpty() }.toSet()) } }
     fun setItemColor(uri: String, color: Int?) = libraryEdit { it.setItem(uri) { i -> i.copy(color = color) } }
 
-    fun removeFromLibrary(uri: String) = libraryEdit { l ->
-        l.removeItem(uri)
-        libraryIndex.remove(uri)
+    /** Put every one of [uris] in collection [id], or take them all out of it (#1271). */
+    fun setInCollection(uris: Collection<String>, id: String, inIt: Boolean) = libraryEdit { l ->
+        l.update { d -> d.copy(items = d.items.map { if (it.uri in uris) it.copy(collections = if (inIt) it.collections + id else it.collections - id) else it }) }
+    }
+
+    fun removeFromLibrary(uri: String) = removeFromLibrary(listOf(uri))
+
+    fun removeFromLibrary(uris: Collection<String>) = libraryEdit { l ->
+        l.update { d -> d.copy(items = d.items.filter { it.uri !in uris }) }
+        uris.forEach(libraryIndex::remove)
     }
 
     /** Add a file that is already open or in Recent (its grant is kept) to the library. */

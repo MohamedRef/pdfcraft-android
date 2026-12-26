@@ -3,7 +3,7 @@
 //! Geometry follows the automation convention: points from the top-left of the displayed page,
 //! y down. It is converted to PDF user space (crop box, `/Rotate`) here.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use pdfcraft_engine::{
     BorderShape, Edit, LineEnding, Markup, NewAnnotation, NoteIcon, ReviewState, Rgb, Shape, StampGroup, StampKind, Style, SummarySort,
@@ -17,6 +17,52 @@ use crate::{Args, Automation, Content, DEFAULT_DPI, MAX_DPI, Result, ToolError, 
 pub(crate) const DEFAULT_AUTHOR: &str = "PdfCraft";
 /// The largest side of a stamp's box, in points: the largest page PDF allows (ISO 32000-2 Annex C).
 const MAX_STAMP_SIDE: f64 = 14_400.0;
+
+/// The `comments` argument: 1-based [page, index] pairs, as 0-based ones, each of them `known`.
+fn comment_pairs(a: &Args, known: impl Fn((usize, usize)) -> bool) -> Result<Vec<(usize, usize)>> {
+    let shape = || ToolError::InvalidArgs("comments: [[page, index], …] (1-based, as comment_list reports)".into());
+    let list = a.get("comments").and_then(Value::as_array).ok_or_else(shape)?;
+    let mut which = Vec::with_capacity(list.len());
+    for item in list {
+        let pair = item.as_array().filter(|p| p.len() == 2).and_then(|p| Some((p.first()?.as_u64()?, p.get(1)?.as_u64()?)));
+        let Some((page, index)) = pair.filter(|(p, i)| *p >= 1 && *i >= 1) else { return Err(shape()) };
+        let (page, index) = (usize::try_from(page - 1).map_err(|_| shape())?, usize::try_from(index - 1).map_err(|_| shape())?);
+        if !known((page, index)) {
+            return Err(failed(format!("there is no comment {} on page {} (see comment_list)", index + 1, page + 1)));
+        }
+        which.push((page, index));
+    }
+    Ok(which)
+}
+
+/// Android adaptation (#1271): the deletions of the comments at `wanted` (0-based page and index),
+/// how many of them go, and the ones that can't be deleted. A comment takes its replies and pop-ups
+/// with it: a chosen reply that went with its comment is not deleted again, and each later place
+/// counts what went before it.
+#[allow(clippy::type_complexity)]
+fn plan_deletions(doc: &pdfcraft_engine::Document, wanted: impl IntoIterator<Item = (usize, usize)>) -> (Vec<Edit>, usize, Vec<(usize, usize)>) {
+    let mut gone: HashMap<usize, BTreeSet<usize>> = HashMap::new();
+    let (mut edits, mut refused) = (Vec::new(), Vec::new());
+    let mut deleted = 0;
+    let wanted: BTreeSet<_> = wanted.into_iter().collect();
+    // the last first, so that few places have moved
+    for (page, index) in wanted.into_iter().rev() {
+        let on_page = gone.entry(page).or_default();
+        if on_page.contains(&index) {
+            deleted += 1;
+            continue;
+        }
+        match doc.annotations_deleted_with(page, index) {
+            None => refused.push((page, index)),
+            Some(going) => {
+                edits.push(Edit::DeleteAnnotation { page, index: index - on_page.range(..index).count() });
+                on_page.extend(going);
+                deleted += 1;
+            }
+        }
+    }
+    (edits, deleted, refused)
+}
 
 pub(crate) fn parse_color(s: &str) -> Result<Rgb> {
     let named = match s.to_ascii_lowercase().as_str() {
@@ -1068,6 +1114,19 @@ impl Automation {
         if indices.is_empty() {
             return Ok(json!({ "changed": 0, "skipped": skipped }));
         }
+        // Android adaptation (#1271): each deletion takes its replies and pop-ups along, which moves
+        // the places after them, so the places are planned together
+        if delete {
+            let (edits, deleted, refused) = plan_deletions(self.doc(a)?, indices.into_iter().map(|index| (page, index)));
+            skipped.extend(refused.into_iter().map(|(_, index)| index + 1));
+            if edits.is_empty() {
+                return Ok(json!({ "changed": 0, "skipped": skipped }));
+            }
+            let mut out = self.apply(a, Edit::Batch { label: "Delete comments".into(), edits })?;
+            out["changed"] = json!(deleted);
+            out["skipped"] = json!(skipped);
+            return Ok(out);
+        }
         let changed = indices.len();
         let (label, edits): (&str, Vec<Edit>) = if let Some([x, y, scale, angle]) = transform {
             if !(x.is_finite() && y.is_finite() && angle.is_finite()) || !(0.02..=50.0).contains(&scale) || angle.abs() > 3600.0 {
@@ -1077,8 +1136,6 @@ impl Automation {
             let anchor = to_user(&info, x, y);
             let label = if angle != 0.0 { "Turn comments" } else { "Resize comments" };
             (label, indices.into_iter().map(|index| Edit::TransformAnnotation { page, index, anchor, scale, angle: -angle }).collect())
-        } else if delete {
-            ("Delete comments", indices.into_iter().map(|index| Edit::DeleteAnnotation { page, index }).collect())
         } else if let Some([dx, dy]) = shift {
             if !(dx.is_finite() && dy.is_finite()) || dx.abs() > 20_000.0 || dy.abs() > 20_000.0 {
                 return Err(ToolError::InvalidArgs("move must be two finite distances in points".into()));
@@ -1203,22 +1260,29 @@ impl Automation {
         self.apply(a, Edit::DeleteAnnotation { page, index })
     }
 
+    /// Android adaptation (#1271): delete comments of any pages (`comments`: 1-based [page, index]
+    /// pairs) as one undo step. Locked and Fill & Sign ones stay and are listed in `skipped`.
+    pub(crate) fn comments_delete(&mut self, a: &Args) -> Result<Value> {
+        let doc = self.doc(a)?;
+        let known: HashMap<_, _> = doc.info.annotations.iter().map(|c| ((c.page, c.index), c.locked || c.fill_sign)).collect();
+        let wanted = comment_pairs(a, |at| known.contains_key(&at))?;
+        let (kept, going): (Vec<_>, Vec<_>) = wanted.into_iter().partition(|at| known.get(at).copied().unwrap_or(true));
+        let (edits, deleted, refused) = plan_deletions(doc, going);
+        let skipped: Vec<[usize; 2]> = kept.into_iter().chain(refused).map(|(page, index)| [page + 1, index + 1]).collect();
+        if edits.is_empty() {
+            return Ok(json!({ "changed": 0, "skipped": skipped }));
+        }
+        let mut out = self.apply(a, Edit::Batch { label: "Delete comments".into(), edits })?;
+        out["changed"] = json!(deleted);
+        out["skipped"] = json!(skipped);
+        Ok(out)
+    }
+
     /// The XFDF of the listed comments and their replies (`comments`: 1-based [page, index] pairs).
     pub(crate) fn comments_copy(&self, a: &Args) -> Result<Value> {
         let id = self.doc(a)?.id;
         let all = self.comments(a)?;
-        let shape = || ToolError::InvalidArgs("comments: [[page, index], …] (1-based, as comment_list reports)".into());
-        let list = a.get("comments").and_then(Value::as_array).ok_or_else(shape)?;
-        let mut which = Vec::with_capacity(list.len());
-        for item in list {
-            let pair = item.as_array().filter(|p| p.len() == 2).and_then(|p| Some((p.first()?.as_u64()?, p.get(1)?.as_u64()?)));
-            let Some((page, index)) = pair.filter(|(p, i)| *p >= 1 && *i >= 1) else { return Err(shape()) };
-            let (page, index) = (usize::try_from(page - 1).map_err(|_| shape())?, usize::try_from(index - 1).map_err(|_| shape())?);
-            if !all.iter().any(|c| c.page == page && c.index == index) {
-                return Err(failed(format!("there is no comment {} on page {} (see comment_list)", index + 1, page + 1)));
-            }
-            which.push((page, index));
-        }
+        let which = comment_pairs(a, |(page, index)| all.iter().any(|c| c.page == page && c.index == index))?;
         // XFDF carries these annotation kinds but not their embedded recording/file bytes.
         // Follow reply positions, not possibly duplicate names, to refuse a whole affected
         // selection before returning a clipboard payload that would silently lose its data.
