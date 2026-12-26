@@ -275,13 +275,13 @@ jobs:
   # and the experimental 32-bit armeabi-v7a one (#1090). publish-release takes both.
   signed-apk:
     name: Signed APK (${{ matrix.abi }})
-    # One-time owner-approved 2026.12.18 (2026120182) release on the exact squash-merge commit.
+    # One-time owner-approved 2026.12.19 (2026120192) release on the exact squash-merge commit.
     # Keep manual dispatch for all other batches; normal main pushes never sign.
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, 'chore(release): publish 2026.12.18 (2026120182)')))
+      startsWith(github.event.head_commit.message, 'chore(release): publish 2026.12.19 (2026120192)')))
     needs: [repo-checks, rust-tests, rust-scan, rust-checks, android-tests]
     strategy:
       fail-fast: false
@@ -310,9 +310,9 @@ jobs:
         run: |
           set -euo pipefail
           prop=apps/pdfcraft-android/android/gradle.properties
-          grep -Fxq 'pdfcraft.version=2026.12.18' "$prop"
-          grep -Fxq 'pdfcraft.versionCode=202612018' "$prop"
-          echo 'Exact approved 2026.12.18 (2026120182) release properties verified.' >> "$GITHUB_STEP_SUMMARY"
+          grep -Fxq 'pdfcraft.version=2026.12.19' "$prop"
+          grep -Fxq 'pdfcraft.versionCode=202612019' "$prop"
+          echo 'Exact approved 2026.12.19 (2026120192) release properties verified.' >> "$GITHUB_STEP_SUMMARY"
       - name: Refuse to re-sign a version that is already tagged
         if: github.event_name == 'push'
         run: |
@@ -451,7 +451,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, 'chore(release): publish 2026.12.18 (2026120182)')))
+      startsWith(github.event.head_commit.message, 'chore(release): publish 2026.12.19 (2026120192)')))
     needs: [signed-apk]
     concurrency:
       # One signed publication at a time across runs; never cancel one in progress.
