@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Choosing several rows of a list, and what can be done with them (#1271) -->
+<resources>
+    <string name="selection_select">تحديد</string>
+    <string name="selection_count">المحدّد: %1$d</string>
+    <string name="selection_move_to_folder">نقل إلى مجلد</string>
+    <string name="selection_delete_scans_body">ستُحذف صفحاتها من الماسح. تبقى ملفات PDF المحفوظة أو المتزامنة كما هي.</string>
+    <string name="selection_scans_not_deleted">تعذّر حذف بعض المستندات الممسوحة.</string>
+    <string name="selection_remove_library_body">لن تُحذف الملفات نفسها.</string>
+    <string name="selection_comments_locked">لا يمكن حذف التعليقات المقفلة.</string>
+    <string name="edit_label_delete_bookmarks">حذف الإشارات المرجعية</string>
+    <string name="edit_label_delete_attachments">حذف المرفقات</string>
+    <plurals name="selection_delete_scans_title">
+        <item quantity="zero">حذف المستندات؟</item>
+        <item quantity="one">حذف مستند واحد؟</item>
+        <item quantity="two">حذف مستندين؟</item>
+        <item quantity="few">حذف %1$d مستندات؟</item>
+        <item quantity="many">حذف %1$d مستندًا؟</item>
+        <item quantity="other">حذف %1$d مستند؟</item>
+    </plurals>
+    <plurals name="selection_scans_deleted">
+        <item quantity="zero">تم حذف %1$d مستند</item>
+        <item quantity="one">تم حذف مستند واحد</item>
+        <item quantity="two">تم حذف مستندين</item>
+        <item quantity="few">تم حذف %1$d مستندات</item>
+        <item quantity="many">تم حذف %1$d مستندًا</item>
+        <item quantity="other">تم حذف %1$d مستند</item>
+    </plurals>
+    <plurals name="selection_remove_library_title">
+        <item quantity="zero">إزالة الملفات من المكتبة؟</item>
+        <item quantity="one">إزالة ملف واحد من المكتبة؟</item>
+        <item quantity="two">إزالة ملفين من المكتبة؟</item>
+        <item quantity="few">إزالة %1$d ملفات من المكتبة؟</item>
+        <item quantity="many">إزالة %1$d ملفًا من المكتبة؟</item>
+        <item quantity="other">إزالة %1$d ملف من المكتبة؟</item>
+    </plurals>
+    <plurals name="selection_delete_bookmarks_title">
+        <item quantity="zero">حذف الإشارات المرجعية؟</item>
+        <item quantity="one">حذف إشارة مرجعية واحدة؟</item>
+        <item quantity="two">حذف إشارتين مرجعيتين؟</item>
+        <item quantity="few">حذف %1$d إشارات مرجعية؟</item>
+        <item quantity="many">حذف %1$d إشارة مرجعية؟</item>
+        <item quantity="other">حذف %1$d إشارة مرجعية؟</item>
+    </plurals>
+    <plurals name="selection_comments_deleted">
+        <item quantity="zero">تم حذف %1$d تعليق</item>
+        <item quantity="one">تم حذف تعليق واحد</item>
+        <item quantity="two">تم حذف تعليقين</item>
+        <item quantity="few">تم حذف %1$d تعليقات</item>
+        <item quantity="many">تم حذف %1$d تعليقًا</item>
+        <item quantity="other">تم حذف %1$d تعليق</item>
+    </plurals>
+    <plurals name="selection_attachments_removed">
+        <item quantity="zero">تمت إزالة %1$d مرفق</item>
+        <item quantity="one">تمت إزالة مرفق واحد</item>
+        <item quantity="two">تمت إزالة مرفقين</item>
+        <item quantity="few">تمت إزالة %1$d مرفقات</item>
+        <item quantity="many">تمت إزالة %1$d مرفقًا</item>
+        <item quantity="other">تمت إزالة %1$d مرفق</item>
+    </plurals>
+</resources>

@@ -103,6 +103,7 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
         fun isBookmarked(doc: OpenDocument, page: Int) = bookmarkStore.has(docKey(doc), page)
         fun rename(doc: OpenDocument, b: UserBookmark, name: String) = bookmarkStore.rename(docKey(doc), b, name)
         fun remove(doc: OpenDocument, b: UserBookmark) = bookmarkStore.remove(docKey(doc), b)
+        fun remove(doc: OpenDocument, gone: Set<UserBookmark>) = bookmarkStore.remove(docKey(doc), gone)
         fun clear(doc: OpenDocument) = bookmarkStore.clear(docKey(doc))
     }
 
@@ -132,11 +133,15 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
         }
     }
 
-    fun setStarred(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow, starred: Boolean) {
+    fun setStarred(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow, starred: Boolean) = setStarred(listOf(row), starred)
+
+    fun setStarred(rows: List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow>, starred: Boolean) {
         vm.viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                val entry = io.github.artcraftandroid.pdfcraft.engine.RecentFile(row.key, row.name, System.currentTimeMillis(), 0, row.size)
-                vm.recents.setStarred(entry, row.starSources, starred)
+                for (row in rows) {
+                    val entry = io.github.artcraftandroid.pdfcraft.engine.RecentFile(row.key, row.name, System.currentTimeMillis(), 0, row.size)
+                    vm.recents.setStarred(entry, row.starSources, starred)
+                }
             }
             vm.refreshRecents()
         }

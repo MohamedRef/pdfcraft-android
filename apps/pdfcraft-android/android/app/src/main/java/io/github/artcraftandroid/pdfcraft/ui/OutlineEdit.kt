@@ -94,3 +94,14 @@ val OUTLINE_COLORS: List<List<Float>> = listOf(
     listOf(0f, 0.3f, 0.8f),
     listOf(0.5f, 0f, 0.6f),
 )
+
+/** Whether [path] is [top] or under it. */
+private fun isUnder(path: List<Int>, top: List<Int>): Boolean = path.size >= top.size && path.subList(0, top.size) == top
+
+/**
+ * [ticked] after a tap on [row] in Edit contents (#1271). Deleting a bookmark deletes those under
+ * it, so ticking one ticks them too, and unticking one unticks what it is under.
+ */
+internal fun outlineToggled(all: List<OutlineRow>, ticked: Set<List<Int>>, row: List<Int>): Set<List<Int>> =
+    if (row in ticked) ticked.filterTo(LinkedHashSet()) { !isUnder(it, row) && !isUnder(row, it) }
+    else ticked + all.map { it.path }.filter { isUnder(it, row) }

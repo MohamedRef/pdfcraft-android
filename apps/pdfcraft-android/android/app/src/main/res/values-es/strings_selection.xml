@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Choosing several rows of a list, and what can be done with them (#1271) -->
+<resources>
+    <string name="selection_select">Seleccionar</string>
+    <string name="selection_count">Seleccionados: %1$d</string>
+    <string name="selection_move_to_folder">Mover a carpeta</string>
+    <string name="selection_delete_scans_body">Sus páginas se eliminan del escáner. Los PDF ya guardados o sincronizados se conservan.</string>
+    <string name="selection_scans_not_deleted">No se pudieron eliminar algunos escaneos.</string>
+    <string name="selection_remove_library_body">Los archivos no se eliminan.</string>
+    <string name="selection_comments_locked">Los comentarios bloqueados no se pueden eliminar.</string>
+    <string name="edit_label_delete_bookmarks">Eliminar marcadores</string>
+    <string name="edit_label_delete_attachments">Eliminar adjuntos</string>
+    <plurals name="selection_delete_scans_title">
+        <item quantity="one">¿Eliminar %1$d escaneo?</item>
+        <item quantity="other">¿Eliminar %1$d escaneos?</item>
+    </plurals>
+    <plurals name="selection_scans_deleted">
+        <item quantity="one">%1$d escaneo eliminado</item>
+        <item quantity="other">%1$d escaneos eliminados</item>
+    </plurals>
+    <plurals name="selection_remove_library_title">
+        <item quantity="one">¿Quitar %1$d archivo de la biblioteca?</item>
+        <item quantity="other">¿Quitar %1$d archivos de la biblioteca?</item>
+    </plurals>
+    <plurals name="selection_delete_bookmarks_title">
+        <item quantity="one">¿Eliminar %1$d marcador?</item>
+        <item quantity="other">¿Eliminar %1$d marcadores?</item>
+    </plurals>
+    <plurals name="selection_comments_deleted">
+        <item quantity="one">%1$d comentario eliminado</item>
+        <item quantity="other">%1$d comentarios eliminados</item>
+    </plurals>
+    <plurals name="selection_attachments_removed">
+        <item quantity="one">%1$d adjunto quitado</item>
+        <item quantity="other">%1$d adjuntos quitados</item>
+    </plurals>
+</resources>

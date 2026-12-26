@@ -122,8 +122,11 @@ private fun OnThisDevice(vm: AppViewModel) {
     LaunchedEffect(Unit) { vm.home.clearSelected(); vm.home.scanLocal() }
     var sort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var menu by remember { mutableStateOf(false) }
+    // sorted and grouped once for each change of the files or the order, not on every redraw
+    val all = vm.home.localRows()
+    val rows = remember(all, sort) { if (sort == 1) all.sortedBy { r -> r.name.lowercase() } else all }
     Column(Modifier.fillMaxSize().safeTopPadding()) {
-        if (vm.home.selectedFiles.isNotEmpty()) SelectionBar(vm, recent = false) else
+        if (vm.home.selectedFiles.isNotEmpty()) SelectionBar(vm, rows) else
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) { BarIcon(LucideIcons.ArrowLeft, stringResource(R.string.common_back), { vm.home.filesShowLocal = false }) }
             Text(stringResource(R.string.home_on_this_device), color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -131,6 +134,7 @@ private fun OnThisDevice(vm: AppViewModel) {
             Box {
                 BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.common_more_options), { menu = true })
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.surface) {
+                    SelectAllItem(vm, rows) { menu = false }
                     DropdownMenuItem(text = { Text(stringResource(R.string.home_sort_by_name)) }, onClick = { sort = 1; menu = false }, trailingIcon = { if (sort == 1) Icon(LucideIcons.Check, null, tint = c.accent) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.home_sort_by_date)) }, onClick = { sort = 0; menu = false }, trailingIcon = { if (sort == 0) Icon(LucideIcons.Check, null, tint = c.accent) })
                     HorizontalDivider(color = c.divider)
@@ -142,9 +146,6 @@ private fun OnThisDevice(vm: AppViewModel) {
                 }
             }
         }
-        // sorted and grouped once for each change of the files or the order, not on every redraw
-        val all = vm.home.localRows()
-        val rows = remember(all, sort) { if (sort == 1) all.sortedBy { r -> r.name.lowercase() } else all }
         val groups = remember(rows) { rows.groupBy { it.location } }
         // what PdfCraft saved itself shows before any folder is added
         if (!vm.home.hasFileAccess && rows.isEmpty()) {
@@ -169,6 +170,7 @@ private fun OnThisDevice(vm: AppViewModel) {
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
+        FileSelectionActions(vm, recent = false)
     }
 }
 
@@ -267,8 +269,14 @@ fun SearchTab(vm: AppViewModel) {
     val searchHint = stringResource(R.string.home_search_your_files)
     // the orders results can be sorted in, by [sort]
     val sorts = listOf(R.string.home_sort_relevant, R.string.home_sort_name_az, R.string.home_sort_name_za, R.string.home_sort_oldest, R.string.home_sort_newest)
+    // files by name, found off the main thread; the last ones stay until the next are ready
+    var found by remember { mutableStateOf<List<FileRow>?>(null) }
+    LaunchedEffect(query, sort, vm.home.localRows(), vm.recentList, vm.home.recentPlaces, vm.home.recentUnreachable) {
+        found = if (query.isBlank()) null else vm.home.searchRows(query, sort)
+    }
+    val results = found.orEmpty()
     Column(Modifier.fillMaxSize().safeTopPadding()) {
-        if (vm.home.selectedFiles.isNotEmpty()) SelectionBar(vm, recent = false) else
+        if (vm.home.selectedFiles.isNotEmpty()) SelectionBar(vm, results) else
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(CircleShape).background(c.surfaceRaised).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(LucideIcons.Search, null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
@@ -305,11 +313,6 @@ fun SearchTab(vm: AppViewModel) {
             }
             return@Column
         }
-        // files by name, found off the main thread; the last ones stay until the next are ready
-        var found by remember { mutableStateOf<List<FileRow>?>(null) }
-        LaunchedEffect(query, sort, vm.home.localRows(), vm.recentList, vm.home.recentPlaces, vm.home.recentUnreachable) {
-            found = vm.home.searchRows(query, sort)
-        }
         // the same words inside the documents and saved scans (#1230); null until looked for
         var inside by remember { mutableStateOf<List<io.github.artcraftandroid.pdfcraft.engine.SearchHit>?>(null) }
         LaunchedEffect(query, vm.study.libraryIndexing, vm.study.indexingName == null, vm.home.localFiles) {
@@ -321,9 +324,9 @@ fun SearchTab(vm: AppViewModel) {
             kotlinx.coroutines.delay(2000)
             if (!found.isNullOrEmpty() || !inside.isNullOrEmpty()) vm.settings.addRecentSearch(query)
         }
-        val results = found.orEmpty()
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (found == null) "" else pluralStringResource(R.plurals.home_search_results, results.size, results.size), color = c.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            if (results.isNotEmpty() && vm.home.selectedFiles.isEmpty()) BarIcon(LucideIcons.ListChecks, stringResource(R.string.pages_select_all), { vm.home.toggleAll(results) })
             Box {
                 Row(Modifier.clickable { menu = true }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(sorts[sort]), color = c.label, fontSize = 15.sp)
@@ -354,5 +357,6 @@ fun SearchTab(vm: AppViewModel) {
             items(inside.orEmpty(), key = { "in|${it.uri}|${it.page}|${it.kind}|${it.start}|${it.snippet.hashCode()}" }) { hit -> HitRow(vm, hit, query) }
             item(key = "end") { Spacer(Modifier.height(24.dp)) }
         }
+        FileSelectionActions(vm, recent = false)
     }
 }

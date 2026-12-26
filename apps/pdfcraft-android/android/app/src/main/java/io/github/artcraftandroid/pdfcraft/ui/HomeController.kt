@@ -342,6 +342,11 @@ class HomeController internal constructor(private val vm: AppViewModel) {
         selectedFiles = if (row.key in selectedFiles) selectedFiles - row.key else selectedFiles + (row.key to row)
     }
 
+    /** Tick every one of [rows], the files the list shows, or untick them all when they are all ticked (#1271). */
+    fun toggleAll(rows: List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow>) {
+        selectedFiles = if (allTicked(selectedFiles.keys, rows.map { it.key })) emptyMap() else rows.associateBy { it.key }
+    }
+
     fun clearSelected() {
         selectedFiles = emptyMap()
     }

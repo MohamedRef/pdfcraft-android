@@ -60,8 +60,10 @@ class UserBookmarks(file: File, private val disk: Executor = Executor { it.run()
         save()
     }
 
-    fun remove(key: String, b: UserBookmark) = synchronized(lock) {
-        byDoc[key] = byDoc[key].orEmpty() - b
+    fun remove(key: String, b: UserBookmark) = remove(key, setOf(b))
+
+    fun remove(key: String, gone: Set<UserBookmark>) = synchronized(lock) {
+        byDoc[key] = byDoc[key].orEmpty() - gone
         save()
     }
 

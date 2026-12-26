@@ -43,6 +43,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -70,6 +71,16 @@ import io.github.artcraftandroid.pdfcraft.ui.GroupDivider
 import io.github.artcraftandroid.pdfcraft.ui.SheetDivider
 import io.github.artcraftandroid.pdfcraft.ui.SheetRow
 import io.github.artcraftandroid.pdfcraft.ui.SheetTitle
+import io.github.artcraftandroid.pdfcraft.ui.PdfDialog
+import io.github.artcraftandroid.pdfcraft.ui.SelectBox
+import io.github.artcraftandroid.pdfcraft.ui.SelectionAction
+import io.github.artcraftandroid.pdfcraft.ui.SelectionActions
+import io.github.artcraftandroid.pdfcraft.ui.SelectionTopBar
+import io.github.artcraftandroid.pdfcraft.ui.Ticks
+import io.github.artcraftandroid.pdfcraft.ui.allTicked
+import io.github.artcraftandroid.pdfcraft.ui.tickState
+import io.github.artcraftandroid.pdfcraft.ui.tickedBackground
+import io.github.artcraftandroid.pdfcraft.engine.UserBookmark
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import java.text.DateFormat
 import java.util.Date
@@ -486,8 +497,13 @@ internal fun BookmarksTabBody(vm: AppViewModel, doc: OpenDocument, modifier: Mod
     val list = vm.settings.bookmarks.list(doc)
     var renaming by remember { mutableStateOf<Int?>(null) }
     val here = vm.settings.bookmarks.isBookmarked(doc, doc.viewer.currentPage)
+    val ticks = remember(doc) { Ticks<UserBookmark>() }
+    LaunchedEffect(list) { ticks.keepOnly(list) }
     // the page in view, bookmarked or not, from where the list is (#647)
-    Row(
+    if (ticks.active) SelectionTopBar(
+        stringResource(R.string.selection_count, ticks.keys.size), allTicked(ticks.keys, list),
+        onAll = { ticks.toggleAll(list) }, onClear = ticks::clear,
+    ) else Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button) { vm.settings.toggleBookmark(doc) }.padding(start = 20.dp, end = 16.dp).heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -518,21 +534,35 @@ internal fun BookmarksTabBody(vm: AppViewModel, doc: OpenDocument, modifier: Mod
                     },
                     onDelete = { vm.settings.bookmarks.remove(doc, b); vm.tell(text(R.string.sheet_bookmark_removed, b.name)) },
                     onDeleteAll = { vm.settings.confirmDeleteAllBookmarks = doc },
+                    ticked = (b in ticks).takeIf { ticks.active },
+                    onTick = { ticks.toggle(b) },
                 )
             }
+        }
+        if (ticks.active) {
+            var confirming by remember { mutableStateOf(false) }
+            val n = ticks.keys.size
+            SelectionActions(listOf(SelectionAction(LucideIcons.Trash2, stringResource(R.string.common_delete), destructive = true) { confirming = true }))
+            if (confirming) PdfDialog(
+                onDismiss = { confirming = false }, title = pluralStringResource(R.plurals.selection_delete_bookmarks_title, n, n),
+                confirm = stringResource(R.string.common_delete), destructive = true,
+                onConfirm = { confirming = false; vm.settings.bookmarks.remove(doc, ticks.keys); ticks.clear() },
+            )
         }
     }
 }
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun UserBookmarkRow(name: String, page: Int, renaming: Boolean, onOpen: () -> Unit, onRename: () -> Unit, onRenamed: (String) -> Unit, onDelete: () -> Unit, onDeleteAll: () -> Unit) {
+private fun UserBookmarkRow(name: String, page: Int, renaming: Boolean, onOpen: () -> Unit, onRename: () -> Unit, onRenamed: (String) -> Unit, onDelete: () -> Unit, onDeleteAll: () -> Unit, ticked: Boolean?, onTick: () -> Unit) {
     val c = pdfColors
     var menu by remember { mutableStateOf(false) }
     var text by remember(renaming) { mutableStateOf(name) }
-    // a long press opens Rename / Delete / Delete all, as the reference's list does
+    // a long press ticks it, as in the app's other lists (#1271); ⋮ has Rename, Delete and Delete all
     Row(
-        Modifier.fillMaxWidth().combinedClickable(enabled = !renaming, onClick = onOpen, onLongClick = { menu = true })
+        Modifier.fillMaxWidth().background(tickedBackground(ticked == true))
+            .combinedClickable(enabled = !renaming, onClick = { if (ticked != null) onTick() else onOpen() }, onLongClickLabel = stringResource(R.string.selection_select), onLongClick = onTick)
+            .tickState(ticked)
             .padding(start = 20.dp, end = 4.dp).heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -550,7 +580,9 @@ private fun UserBookmarkRow(name: String, page: Int, renaming: Boolean, onOpen: 
                 Text(stringResource(R.string.sheet_page, page + 1), color = c.textSecondary, fontSize = 13.sp)
             }
         }
-        Box {
+        if (ticked != null) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { SelectBox(ticked) }
+        else Box {
+            BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.common_more_options), { menu = true }, size = 44.dp)
             androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.menu) {
                 androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(R.string.common_rename), color = c.text) }, onClick = { menu = false; onRename() })
                 androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(R.string.common_delete), color = c.text) }, onClick = { menu = false; onDelete() })

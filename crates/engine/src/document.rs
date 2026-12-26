@@ -596,6 +596,13 @@ impl Document {
         self.editor.as_ref().is_some_and(|e| pdfcraft_annot::deletable(&e.cos, page, index).is_ok())
     }
 
+    /// Android adaptation (#1271): the annotation places on `page` that go when
+    /// `Edit::DeleteAnnotation` deletes `index` (it, its replies and pop-ups); `None` when it would
+    /// be refused.
+    pub fn annotations_deleted_with(&self, page: usize, index: usize) -> Option<Vec<usize>> {
+        self.editor.as_ref().and_then(|e| pdfcraft_annot::deleted_places(&e.cos, page, index).ok())
+    }
+
     pub fn can_undo(&self) -> Option<&str> {
         self.undo_label().map(Label::as_str)
     }

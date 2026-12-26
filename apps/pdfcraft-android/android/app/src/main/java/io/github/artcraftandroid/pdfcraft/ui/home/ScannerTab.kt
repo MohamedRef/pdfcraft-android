@@ -2,9 +2,11 @@ package io.github.artcraftandroid.pdfcraft.ui.home
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,8 +58,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
+import io.github.artcraftandroid.pdfcraft.ui.BarIcon
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
+import io.github.artcraftandroid.pdfcraft.ui.PdfDialog
+import io.github.artcraftandroid.pdfcraft.ui.SelectBox
+import io.github.artcraftandroid.pdfcraft.ui.SelectionAction
+import io.github.artcraftandroid.pdfcraft.ui.SelectionActions
+import io.github.artcraftandroid.pdfcraft.ui.SelectionTopBar
+import io.github.artcraftandroid.pdfcraft.ui.Ticks
+import io.github.artcraftandroid.pdfcraft.ui.allTicked
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
+import io.github.artcraftandroid.pdfcraft.ui.tickState
+import io.github.artcraftandroid.pdfcraft.ui.tickedBackground
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,6 +80,7 @@ import io.github.artcraftandroid.pdfcraft.scanner.ScanArchive
 import java.text.DateFormat
 import java.util.Date
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ScannerTab(vm: AppViewModel) {
     BackHandler { vm.home.leaveScanner() }
@@ -81,6 +94,9 @@ internal fun ScannerTab(vm: AppViewModel) {
     var folderFilter by remember { mutableStateOf<ScanFolderFilter>(ScanFolderFilter.All) }
     var syncSheet by remember { mutableStateOf(false) }
     var placeOf by remember { mutableStateOf<ScanArchive.Entry?>(null) }
+    val ticks = remember { Ticks<Long>() }
+    var foldersOf by remember { mutableStateOf<List<Long>?>(null) }
+    var deleting by remember { mutableStateOf<List<Long>?>(null) }
     fun refresh() {
         scope.launch {
             entries = withContext(Dispatchers.IO) { ScanArchive.entries(context.applicationContext) }
@@ -123,10 +139,31 @@ internal fun ScannerTab(vm: AppViewModel) {
             ScanSyncRow(vm) { syncSheet = true }
         }
     }
+    val needle = query.trim()
+    val shelf = vm.scanShelf
+    val used = entries.map { shelf.folderOf(it.id) }.toSet()
+    val filteredEntries = entries.filter { e ->
+        (needle.isEmpty() || e.title.contains(needle, ignoreCase = true)) && when (val f = folderFilter) {
+            ScanFolderFilter.All -> true
+            ScanFolderFilter.None -> shelf.folderOf(e.id) == null
+            is ScanFolderFilter.In -> shelf.folderOf(e.id) == f.id
+        }
+    }
+    val shownIds = filteredEntries.map { it.id }
+    // a search, a folder chip or a deletion leaves only what is still in sight ticked (#1271)
+    LaunchedEffect(shownIds) { ticks.keepOnly(shownIds) }
+    fun tap(entry: ScanArchive.Entry) {
+        if (ticks.active) ticks.toggle(entry.id) else launchScanner(ScanActivity.ACTION_EDIT_DRAFT, entry.id)
+    }
+    val selectLabel = stringResource(R.string.selection_select)
+    fun rowClicks(entry: ScanArchive.Entry): Modifier = Modifier
+        .combinedClickable(onClick = { tap(entry) }, onLongClickLabel = selectLabel, onLongClick = { ticks.toggle(entry.id) })
+        .tickState((entry.id in ticks).takeIf { ticks.active })
     val archiveHeader = @Composable {
         Column {
             Row(Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.scanner_archive_title), color = c.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (shownIds.isNotEmpty() && !ticks.active) Text(stringResource(R.string.pages_select_all), color = c.accent, fontSize = 13.sp, modifier = Modifier.clickable { ticks.toggleAll(shownIds) }.padding(8.dp))
                 Text(stringResource(R.string.scanner_refresh), color = c.accent, fontSize = 13.sp, modifier = Modifier.clickable(onClick = ::refresh).padding(8.dp))
             }
             OutlinedTextField(
@@ -137,16 +174,6 @@ internal fun ScannerTab(vm: AppViewModel) {
                 label = { Text(stringResource(R.string.scanner_search_hint)) },
                 leadingIcon = { Icon(LucideIcons.Search, null) },
             )
-        }
-    }
-    val needle = query.trim()
-    val shelf = vm.scanShelf
-    val used = entries.map { shelf.folderOf(it.id) }.toSet()
-    val filteredEntries = entries.filter { e ->
-        (needle.isEmpty() || e.title.contains(needle, ignoreCase = true)) && when (val f = folderFilter) {
-            ScanFolderFilter.All -> true
-            ScanFolderFilter.None -> shelf.folderOf(e.id) == null
-            is ScanFolderFilter.In -> shelf.folderOf(e.id) == f.id
         }
     }
     val empty = @Composable {
@@ -182,92 +209,129 @@ internal fun ScannerTab(vm: AppViewModel) {
         }
     }
 
-    if (io.github.artcraftandroid.pdfcraft.ui.useSidePanels()) {
-        // Studio (#1095): the ways to scan in a column of their own, the saved scans as a grid of pages beside it
-        // the column's width is the person's: its divider drags (#1095)
-        val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
-        val sideMax = screen - 80.dp - io.github.artcraftandroid.pdfcraft.ui.PaneDividerTouch - 380.dp
-        val side = io.github.artcraftandroid.pdfcraft.ui.rememberPaneWidth("scanner_actions", 360.dp, 260.dp, sideMax)
-        Row(Modifier.fillMaxSize().background(c.home).statusBarsPadding()) {
-            Column(Modifier.width(side.value).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp)) {
-                title()
-                Spacer(Modifier.height(12.dp))
-                actions()
-            }
-            io.github.artcraftandroid.pdfcraft.ui.PaneDivider(side, "scanner_actions", 360.dp, 260.dp, sideMax)
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(168.dp),
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                item(span = { GridItemSpan(maxLineSpan) }) { archiveHeader() }
-                if (entries.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { ScanFolderChips(vm, used, folderFilter) { folderFilter = it } }
-                if (loaded && filteredEntries.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { empty() }
-                items(filteredEntries, key = { "draft-${it.id}" }) { entry ->
-                    val thumbnail = thumbnailOf(entry)
-                    Column(
-                        Modifier.clip(RoundedCornerShape(14.dp)).background(c.surface)
-                            .clickable { launchScanner(ScanActivity.ACTION_EDIT_DRAFT, entry.id) }
-                            .padding(10.dp),
+    @Composable
+    fun optionsOf(entry: ScanArchive.Entry, size: androidx.compose.ui.unit.Dp, iconSize: androidx.compose.ui.unit.Dp) {
+        if (ticks.active) Box(Modifier.size(size), contentAlignment = Alignment.Center) { SelectBox(entry.id in ticks) }
+        else BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.scan_options), { placeOf = entry }, size = size, iconSize = iconSize)
+    }
+
+    Column(Modifier.fillMaxSize().background(c.home)) {
+        Box(Modifier.weight(1f)) {
+            if (io.github.artcraftandroid.pdfcraft.ui.useSidePanels()) {
+                // Studio (#1095): the ways to scan in a column of their own, the saved scans as a grid of pages beside it
+                // the column's width is the person's: its divider drags (#1095)
+                val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+                val sideMax = screen - 80.dp - io.github.artcraftandroid.pdfcraft.ui.PaneDividerTouch - 380.dp
+                val side = io.github.artcraftandroid.pdfcraft.ui.rememberPaneWidth("scanner_actions", 360.dp, 260.dp, sideMax)
+                Row(Modifier.fillMaxSize().background(c.home).statusBarsPadding()) {
+                    Column(Modifier.width(side.value).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp)) {
+                        title()
+                        Spacer(Modifier.height(12.dp))
+                        actions()
+                    }
+                    io.github.artcraftandroid.pdfcraft.ui.PaneDivider(side, "scanner_actions", 360.dp, 260.dp, sideMax)
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(168.dp),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(0.77f).clip(RoundedCornerShape(6.dp)).background(c.surfaceRaised), contentAlignment = Alignment.Center) {
-                            if (thumbnail != null) {
-                                Image(thumbnail.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            } else {
-                                Icon(LucideIcons.FileText, null, tint = c.icon, modifier = Modifier.size(28.dp))
+                        item(span = { GridItemSpan(maxLineSpan) }) { archiveHeader() }
+                        if (entries.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { ScanFolderChips(vm, used, folderFilter) { folderFilter = it } }
+                        if (loaded && filteredEntries.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { empty() }
+                        items(filteredEntries, key = { "draft-${it.id}" }) { entry ->
+                            val thumbnail = thumbnailOf(entry)
+                            Column(
+                                Modifier.clip(RoundedCornerShape(14.dp)).background(c.surface).background(tickedBackground(entry.id in ticks))
+                                    .then(rowClicks(entry))
+                                    .padding(10.dp),
+                            ) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(0.77f).clip(RoundedCornerShape(6.dp)).background(c.surfaceRaised), contentAlignment = Alignment.Center) {
+                                    if (thumbnail != null) {
+                                        Image(thumbnail.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    } else {
+                                        Icon(LucideIcons.FileText, null, tint = c.icon, modifier = Modifier.size(28.dp))
+                                    }
+                                }
+                                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(entry.title.takeIf { it.isNotBlank() } ?: stringResource(R.string.scanner_untitled), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(lineOf(entry), color = c.textSecondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    syncMark(entry)
+                                    optionsOf(entry, 36.dp, 18.dp)
+                                }
                             }
-                        }
-                        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(entry.title.takeIf { it.isNotBlank() } ?: stringResource(R.string.scanner_untitled), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(lineOf(entry), color = c.textSecondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                            syncMark(entry)
-                            io.github.artcraftandroid.pdfcraft.ui.BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.scan_options), { placeOf = entry }, size = 36.dp, iconSize = 18.dp)
                         }
                     }
                 }
-            }
-        }
-    } else LazyColumn(
-        modifier = Modifier.fillMaxSize().background(c.home).statusBarsPadding(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item { title() }
-        item { actions() }
-        item { archiveHeader() }
-        if (entries.isNotEmpty()) item { ScanFolderChips(vm, used, folderFilter) { folderFilter = it } }
-        if (loaded && filteredEntries.isEmpty()) {
-            item { empty() }
-        }
-        items(filteredEntries, key = { "draft-${it.id}" }) { entry ->
-            val thumbnail = thumbnailOf(entry)
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
-                    .clickable { launchScanner(ScanActivity.ACTION_EDIT_DRAFT, entry.id) }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            } else LazyColumn(
+                modifier = Modifier.fillMaxSize().background(c.home).statusBarsPadding(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (thumbnail != null) {
-                    Image(thumbnail.asImageBitmap(), null, modifier = Modifier.size(48.dp, 62.dp).clip(RoundedCornerShape(5.dp)))
-                } else {
-                    Icon(LucideIcons.FileText, null, tint = c.icon, modifier = Modifier.size(23.dp))
+                item { title() }
+                item { actions() }
+                item { archiveHeader() }
+                if (entries.isNotEmpty()) item { ScanFolderChips(vm, used, folderFilter) { folderFilter = it } }
+                if (loaded && filteredEntries.isEmpty()) {
+                    item { empty() }
                 }
-                Column(Modifier.weight(1f).padding(start = 13.dp)) {
-                    Text(entry.title.takeIf { it.isNotBlank() } ?: stringResource(R.string.scanner_untitled), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(3.dp))
-                    Text(lineOf(entry), color = c.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                items(filteredEntries, key = { "draft-${it.id}" }) { entry ->
+                    val thumbnail = thumbnailOf(entry)
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).background(tickedBackground(entry.id in ticks))
+                            .then(rowClicks(entry))
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (thumbnail != null) {
+                            Image(thumbnail.asImageBitmap(), null, modifier = Modifier.size(48.dp, 62.dp).clip(RoundedCornerShape(5.dp)))
+                        } else {
+                            Icon(LucideIcons.FileText, null, tint = c.icon, modifier = Modifier.size(23.dp))
+                        }
+                        Column(Modifier.weight(1f).padding(start = 13.dp)) {
+                            Text(entry.title.takeIf { it.isNotBlank() } ?: stringResource(R.string.scanner_untitled), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(3.dp))
+                            Text(lineOf(entry), color = c.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        syncMark(entry)
+                        optionsOf(entry, 40.dp, 20.dp)
+                    }
                 }
-                syncMark(entry)
-                io.github.artcraftandroid.pdfcraft.ui.BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.scan_options), { placeOf = entry }, size = 40.dp, iconSize = 20.dp)
             }
+            // over the list rather than above it, so that the held scan stays under the finger (#1271)
+            if (ticks.active) SelectionTopBar(
+                stringResource(R.string.selection_count, ticks.keys.size), allTicked(ticks.keys, shownIds),
+                onAll = { ticks.toggleAll(shownIds) }, onClear = ticks::clear, modifier = Modifier.background(c.home).statusBarsPadding(),
+            )
+        }
+        if (ticks.active) {
+            val untitled = stringResource(R.string.scanner_untitled)
+            SelectionActions(listOf(
+                SelectionAction(LucideIcons.Share2, stringResource(R.string.common_share)) {
+                    shelf.shareScans(ticks.keys.toList(), entries.associate { e -> e.id to e.title.ifBlank { untitled } })
+                    ticks.clear()
+                },
+                SelectionAction(LucideIcons.Folder, stringResource(R.string.selection_move_to_folder)) { foldersOf = ticks.keys.toList() },
+                SelectionAction(LucideIcons.Trash2, stringResource(R.string.common_delete), destructive = true) { deleting = ticks.keys.toList() },
+            ))
         }
     }
     if (syncSheet) ScanSyncSheet(vm) { syncSheet = false }
-    placeOf?.let { e -> ScanPlaceSheet(vm, e.id, e.title.takeIf { it.isNotBlank() } ?: stringResource(R.string.scanner_untitled)) { placeOf = null } }
+    placeOf?.let { e ->
+        ScanPlaceSheet(vm, listOf(e.id), e.title.takeIf { it.isNotBlank() } ?: stringResource(R.string.scanner_untitled), onDelete = { placeOf = null; deleting = listOf(e.id) }) { placeOf = null }
+    }
+    foldersOf?.let { ids -> ScanPlaceSheet(vm, ids, stringResource(R.string.selection_count, ids.size)) { foldersOf = null; ticks.clear() } }
+    deleting?.let { ids ->
+        PdfDialog(
+            onDismiss = { deleting = null },
+            title = pluralStringResource(R.plurals.selection_delete_scans_title, ids.size, ids.size),
+            confirm = stringResource(R.string.common_delete), destructive = true,
+            onConfirm = { deleting = null; ticks.clear(); shelf.deleteScans(ids) { refresh() } },
+        ) { Text(stringResource(R.string.selection_delete_scans_body), color = c.text, fontSize = 14.sp) }
+    }
 }
 
 @Composable

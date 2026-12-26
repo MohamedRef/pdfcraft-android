@@ -19,6 +19,16 @@ Found by reading the code and covered by host tests; none of it has been tried o
 - **Forms (#1276):** anything that leaves the front document calls `editor.commitField(doc)` first, so what is typed in the open field is kept.
 - **Pictures and files (#1277):** files the engine makes pages from are read with `copyInForEngine`, which converts HEIC, HEIF, AVIF and WebP. Word, Excel and PowerPoint are no longer offered for Create PDF and Combine: converting them needs LibreOffice.
 
+## Choosing several rows and Select all (#1271, 2026-12-26)
+
+Every list that holds files, scans or marks now chooses rows the same way (`ui/Selection.kt`): a long press ticks a row, a tap ticks more, the bar at the top counts them with **Select all / Select none**, and the actions sit along the bottom with their names. Select all covers what the list shows (its tab, search, folder or filter), and a row that leaves the list is unticked, so no action reaches a row out of sight.
+
+- Home (Recent, Starred, On device; list and grid), On this device and Search: Share, Combine, Star, Remove from recent, Delete. The list's ⋮ also has Select all.
+- Scanner tab: Share, Move to folder, Delete (see the scan handover). Library: Share, Collections, Remove from library.
+- In a document: Comments (Copy, Delete; locked ones stay), Bookmarks, Attachments and Edit contents (Delete). The lasso's tap on an empty spot offers Select all for the page. Detected form fields have Select all / none.
+- Engine tools `comments_delete`, `bookmarks_delete` and `attachments_delete` delete several as **one Undo step**. Deleting a comment takes its replies and pop-ups with it and moves the places after it, so `plan_deletions` works the places out together; `comments_edit_many` with `delete` uses it too (it could delete the wrong comment before).
+- A new list should use `Ticks`, `SelectionTopBar` and `SelectionActions` rather than its own.
+
 ## Read aloud, flashcards and Find corrections (#1253, #1254, #1255, 2026-12-25)
 
 - `ReadAloud`: every change of place (next paragraph, skip, a tapped word) goes through `move`, one after another, and speaks at its end only if reading is still on. Don't call `speakCurrent` after a page load any other way: a pause pressed meanwhile would be undone. A run longer than a voice takes is cut by `VoiceScripts.fitting`. The place is kept at every paragraph. Reading holds audio focus and pauses when headphones come off.

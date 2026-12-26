@@ -77,14 +77,23 @@ import io.github.artcraftandroid.pdfcraft.ui.PdfDialog
 import io.github.artcraftandroid.pdfcraft.ui.PdfField
 import io.github.artcraftandroid.pdfcraft.ui.PdfSheet
 import io.github.artcraftandroid.pdfcraft.ui.PdfSwitch
+import io.github.artcraftandroid.pdfcraft.ui.SelectBox
+import io.github.artcraftandroid.pdfcraft.ui.SelectionAction
+import io.github.artcraftandroid.pdfcraft.ui.SelectionActions
+import io.github.artcraftandroid.pdfcraft.ui.SelectionTopBar
 import io.github.artcraftandroid.pdfcraft.ui.SheetBackHeader
 import io.github.artcraftandroid.pdfcraft.ui.SheetDivider
 import io.github.artcraftandroid.pdfcraft.ui.SheetRow
+import io.github.artcraftandroid.pdfcraft.ui.Ticks
+import io.github.artcraftandroid.pdfcraft.ui.allTicked
 import io.github.artcraftandroid.pdfcraft.ui.outlineDropArgs
 import io.github.artcraftandroid.pdfcraft.ui.outlineDropDepths
 import io.github.artcraftandroid.pdfcraft.ui.outlineMoveArgs
 import io.github.artcraftandroid.pdfcraft.ui.outlineRowsWithout
+import io.github.artcraftandroid.pdfcraft.ui.outlineToggled
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
+import io.github.artcraftandroid.pdfcraft.ui.tickState
+import io.github.artcraftandroid.pdfcraft.ui.tickedBackground
 
 /** Why the document can't take edits to its attachments or bookmarks, or null when it can. */
 @Composable
@@ -166,8 +175,8 @@ fun LayersSheet(vm: AppViewModel, doc: OpenDocument) {
 }
 
 /**
- * Attachments: the embedded files with their sizes. A tap opens one; a long press offers Delete
- * (Undo in the snackbar). Add file attaches any file, with an optional description.
+ * Attachments: the embedded files with their sizes. A tap opens one; a long press ticks it, for
+ * deleting several together (#1271; Undo in the snackbar). Add file attaches any file, with an optional description.
  */
 @Composable
 fun AttachmentsPanel(vm: AppViewModel, doc: OpenDocument) {
@@ -177,8 +186,13 @@ fun AttachmentsPanel(vm: AppViewModel, doc: OpenDocument) {
     LaunchedEffect(doc.info.generation) { list = vm.attachments(doc) }
     val files = list?.filter { !it.onPage }
     val locked = lockedReason(doc)
+    val ticks = remember(doc.info.generation) { Ticks<String>() }
+    val names = files.orEmpty().map { it.name }
     PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }, maxHeightFraction = 0.7f) {
-        SheetBackHeader(stringResource(R.string.sheet_attachments), onBack = { ctl.sheet = ViewerSheet.More })
+        if (ticks.active) SelectionTopBar(
+            stringResource(R.string.selection_count, ticks.keys.size), allTicked(ticks.keys, names),
+            onAll = { ticks.toggleAll(names) }, onClear = ticks::clear,
+        ) else SheetBackHeader(stringResource(R.string.sheet_attachments), onBack = { ctl.sheet = ViewerSheet.More })
         SheetRow(LucideIcons.Paperclip, stringResource(R.string.attachments_add), { vm.docTools.pickAttachment(doc) }, enabled = locked == null)
         if (locked != null) {
             Text(locked, color = c.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
@@ -187,23 +201,30 @@ fun AttachmentsPanel(vm: AppViewModel, doc: OpenDocument) {
         when {
             files == null -> Text("…", color = c.textSecondary, modifier = Modifier.padding(20.dp))
             files.isEmpty() -> Text(stringResource(R.string.attachments_empty), color = c.textSecondary, fontSize = 15.sp, modifier = Modifier.padding(20.dp))
-            else -> LazyColumn {
-                items(files) { a -> AttachmentRow(vm, doc, a, canDelete = locked == null) }
+            else -> LazyColumn(Modifier.weight(1f, fill = false)) {
+                items(files) { a -> AttachmentRow(vm, doc, a, canDelete = locked == null, ticked = (a.name in ticks).takeIf { ticks.active }) { ticks.toggle(a.name) } }
             }
         }
+        if (ticks.active) SelectionActions(listOf(
+            SelectionAction(LucideIcons.Trash2, stringResource(R.string.common_delete), destructive = true) { vm.docTools.deleteAttachments(doc, ticks.keys); ticks.clear() },
+        ))
         Spacer(Modifier.height(8.dp))
     }
 }
 
 @Composable
-private fun AttachmentRow(vm: AppViewModel, doc: OpenDocument, a: AttachmentInfo, canDelete: Boolean) {
+private fun AttachmentRow(vm: AppViewModel, doc: OpenDocument, a: AttachmentInfo, canDelete: Boolean, ticked: Boolean?, onTick: () -> Unit) {
     val c = pdfColors
     val ctl = doc.controller
     var menu by remember { mutableStateOf(false) }
     val deleteLabel = stringResource(R.string.common_delete)
     Row(
-        Modifier.fillMaxWidth()
-            .combinedClickable(onClick = { ctl.sheet = ViewerSheet.None; vm.openAttachment(doc, a.name) }, onLongClick = { if (canDelete) menu = true })
+        Modifier.fillMaxWidth().background(tickedBackground(ticked == true))
+            .combinedClickable(
+                onClick = { if (ticked != null) onTick() else { ctl.sheet = ViewerSheet.None; vm.openAttachment(doc, a.name) } },
+                onLongClickLabel = if (canDelete) stringResource(R.string.selection_select) else null, onLongClick = if (canDelete) onTick else null,
+            )
+            .tickState(ticked)
             .semantics {
                 if (canDelete) customActions = listOf(CustomAccessibilityAction(deleteLabel) { vm.docTools.deleteAttachment(doc, a.name); true })
             }
@@ -217,7 +238,8 @@ private fun AttachmentRow(vm: AppViewModel, doc: OpenDocument, a: AttachmentInfo
             val details = listOfNotNull(a.size?.let { formatSize(it.toLong()) }, a.description?.takeIf { it.isNotBlank() }).joinToString(" • ")
             if (details.isNotEmpty()) Text(details, color = c.textSecondary, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (canDelete) Box {
+        if (ticked != null) Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) { SelectBox(ticked) }
+        else if (canDelete) Box {
             BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.attachments_options, a.name), { menu = true })
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.menu) {
                 DropdownMenuItem(text = { Text(deleteLabel, color = c.text) }, onClick = { menu = false; vm.docTools.deleteAttachment(doc, a.name) })
@@ -267,8 +289,15 @@ fun EditContentsSheet(vm: AppViewModel, doc: OpenDocument) {
     LaunchedEffect(doc.info.generation) { rows = vm.docTools.outlineRows(doc) }
     var prompt by remember { mutableStateOf<OutlinePrompt?>(null) }
     val locked = lockedReason(doc)
+    // the chosen bookmarks (#1271), by place: an edit moves the places, so none stays chosen after one,
+    // nor when the list is read again
+    val ticks = remember(doc.info.generation, rows) { Ticks<List<Int>>() }
+    val paths = rows.orEmpty().map { it.path }
     PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }, maxHeightFraction = 0.85f, fill = true) {
-        SheetBackHeader(stringResource(R.string.contents_edit_title), onBack = { ctl.sheet = ViewerSheet.Bookmarks }, trailing = {
+        if (ticks.active) SelectionTopBar(
+            stringResource(R.string.selection_count, ticks.keys.size), allTicked(ticks.keys, paths),
+            onAll = { ticks.toggleAll(paths) }, onClear = ticks::clear,
+        ) else SheetBackHeader(stringResource(R.string.contents_edit_title), onBack = { ctl.sheet = ViewerSheet.Bookmarks }, trailing = {
             UndoMenuButton(doc.info.undo != null, doc.info.redo != null, { vm.undo(doc) }, { vm.redo(doc) }, doc.info.undo, doc.info.redo, ready = { doc.stepsSettled() })
         })
         if (locked != null) {
@@ -315,9 +344,16 @@ fun EditContentsSheet(vm: AppViewModel, doc: OpenDocument) {
                                 if (args != null) vm.docTools.editBookmark(doc, "bookmark_move", null, args)
                             },
                             onDragCancel = { drag = null },
+                            ticked = (row.path in ticks).takeIf { ticks.active },
+                            onTick = { ticks.set(outlineToggled(all, ticks.keys, row.path)) },
                         ) { prompt = it }
                     }
                 }
+                if (ticks.active) SelectionActions(listOf(
+                    SelectionAction(LucideIcons.Trash2, stringResource(R.string.common_delete), destructive = true) {
+                        if (doc.stepsSettled()) { vm.docTools.deleteOutlineRows(doc, ticks.keys); ticks.clear() }
+                    },
+                ))
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -353,6 +389,7 @@ private fun OutlineEditRow(
     vm: AppViewModel, doc: OpenDocument, all: List<OutlineRow>, row: OutlineRow, enabled: Boolean,
     dragOffset: Float?, faded: Boolean, dropLineDepth: Int?, dropLineAfterDepth: Int?,
     onDragStart: () -> Unit, onDrag: (Float, Float) -> Unit, onDragEnd: () -> Unit, onDragCancel: () -> Unit,
+    ticked: Boolean?, onTick: () -> Unit,
     onPrompt: (OutlinePrompt) -> Unit,
 ) {
     val c = pdfColors
@@ -376,7 +413,7 @@ private fun OutlineEditRow(
                 if (dragOffset != null) { translationY = dragOffset; shadowElevation = 8f }
                 alpha = if (faded) 0.35f else 1f
             }
-            .background(if (dragOffset != null) c.menu else Color.Transparent)
+            .background(if (dragOffset != null) c.menu else tickedBackground(ticked == true))
             .drawWithContent {
                 drawContent()
                 // where a dragged bookmark will go: a line above (or below the last row), at its level
@@ -389,12 +426,16 @@ private fun OutlineEditRow(
                     drawRect(accent, topLeft = Offset(if (layoutDirection == LayoutDirection.Rtl) end else x, y), size = Size((size.width - x - end).coerceAtLeast(0f), h))
                 }
             }
-            .clickable {
-                row.page?.let { p ->
+            .combinedClickable(
+                onLongClickLabel = if (enabled) stringResource(R.string.selection_select) else null, onLongClick = if (enabled) onTick else null,
+            ) {
+                if (ticked != null) onTick()
+                else row.page?.let { p ->
                     doc.controller.rememberJump(doc.viewer)
                     doc.viewer.goToPage(p)
                 }
             }
+            .tickState(ticked)
             .semantics {
                 if (enabled) customActions = moves.map { (m, args) -> CustomAccessibilityAction(moveLabels.getValue(m)) { vm.docTools.editBookmark(doc, "bookmark_move", null, args); true } }
             }
@@ -408,7 +449,8 @@ private fun OutlineEditRow(
             )
             row.page?.let { Text(stringResource(R.string.sheet_page, it + 1), color = c.textSecondary, fontSize = 13.sp) }
         }
-        if (enabled) Box(
+        if (ticked != null) Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) { SelectBox(ticked) }
+        else if (enabled) Box(
             // the grip: TalkBack users have Move up / down / in / out instead
             Modifier.size(44.dp).clearAndSetSemantics {}.pointerInput(row.path) {
                 detectDragGestures(
@@ -419,7 +461,7 @@ private fun OutlineEditRow(
             },
             contentAlignment = Alignment.Center,
         ) { Icon(LucideIcons.GripVertical, null, tint = c.icon, modifier = Modifier.size(20.dp)) }
-        if (enabled) Box {
+        if (enabled && ticked == null) Box {
             BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.contents_options, row.title), { menu = true })
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.menu) {
                 @Composable
