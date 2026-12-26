@@ -786,6 +786,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val doc = document ?: return
         // Close pressed again while this close is still saving: one save is enough (#440)
         if (closingDoc === doc) return
+        editor.commitField(doc)
         study.pauseStudy()
         study.studyDoc = null
         val eng = engine ?: return
@@ -1122,6 +1123,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val doc = document ?: return
         if (Diag.enabled()) Diag.event(DiagArea.Save, "pause_with_document", "doc" to doc.diagNumber, "dirty" to doc.info.dirty, "not_written_back" to doc.notWrittenBack, "preparing" to doc.info.preparing, "bytes" to doc.file.length())
         if (doc.controller.tool == ViewerTool.Draw) doc.commitTool?.invoke()
+        // the text typed in a form field so far is saved too; the field stays open (#1276)
+        editor.commitField(doc, close = false)
         viewModelScope.launch {
             // A paused Activity must not save a closed/replaced engine document.
             // Use the same lock as Open with and Close before touching native handles.
@@ -2141,7 +2144,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             }
             FilePickKind.Open -> open(uris.first())
             FilePickKind.MarkImage -> viewModelScope.launch {
-                val f = withContext(Dispatchers.IO) { runCatching { copyIn(uris.first()) }.getOrNull() }
+                val f = withContext(Dispatchers.IO) { runCatching { copyInForEngine(uris.first()) }.getOrNull() }
                 if (f == null) { fail(text(R.string.msg_that_file_unreadable)); return@launch }
                 docTools.clearMarkImage()
                 docTools.markImage = f
@@ -2214,6 +2217,31 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         return out
     }
 
+    /** [copyIn] for a file the engine makes pages from: a HEIC, WebP or AVIF picture is converted first (#1277). */
+    internal fun copyInForEngine(uri: Uri): File {
+        val file = copyIn(uri)
+        try {
+            return io.github.artcraftandroid.pdfcraft.engine.Pictures.forEngine(file)
+        } catch (e: Exception) {
+            file.parentFile?.deleteRecursively()
+            throw java.io.IOException(text(R.string.msg_named_file_unreadable, file.name), e)
+        }
+    }
+
+    /** [uri] as it is now when it is open here with changes its file doesn't have yet, else null (#1277). */
+    private suspend fun openedCopy(uri: Uri): File? {
+        val eng = engine ?: return null
+        val doc = (listOfNotNull(document) + tabs.tabs.mapNotNull { it.doc }).firstOrNull { (it.source ?: Uri.fromFile(it.file)) == uri } ?: return null
+        if (!doc.info.dirty && !doc.notWrittenBack && doc.pendingEdits.value <= 0) return null
+        kotlinx.coroutines.withTimeoutOrNull(PENDING_EDITS_WAIT_MS) { doc.pendingEdits.first { it <= 0 } }
+        val out = withContext(Dispatchers.IO) {
+            val dir = File(getApplication<Application>().cacheDir, "picked/${System.nanoTime()}").apply { mkdirs() }
+            File(dir, files.displayNameRaw(uri))
+        }
+        saveMutex.withLock { eng.tool("doc_save", mapOf("doc" to doc.id, "path" to out.absolutePath, "copy" to true)) }
+        return out
+    }
+
     /**
      * Run [block] with the busy dialog showing [message]; failures are told in a snackbar. The
      * dialog shows the time that has passed after a few seconds (#614); [fileBytes], the size of
@@ -2261,7 +2289,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         for ((i, u) in uris.withIndex()) {
             if (stop.asked) return null
             tools.busyProgress = i to uris.size
-            paths += withContext(Dispatchers.IO) { copyIn(u).also(copies::add).absolutePath }
+            val copy = openedCopy(u) ?: withContext(Dispatchers.IO) { copyInForEngine(u) }
+            copies += copy
+            paths += copy.absolutePath
         }
         tools.busyProgress = uris.size to uris.size
         return paths
@@ -2416,7 +2446,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 }
 
 /** The most files Create PDF converts at once. */
-internal const val MAX_CREATE_FILES = 12
+internal const val MAX_CREATE_FILES = 50
 
 /** A green banner saying a job worked, with the way to undo it. */
 class SuccessBanner(val text: String, val undo: (() -> Unit)?)
@@ -2476,7 +2506,7 @@ internal fun writeBackWaits(deferWriteBack: Boolean, scheme: String?, sourcePath
 private const val PENDING_EDITS_WAIT_MS = 15_000L
 
 /** One edit on its way to [doc]'s engine (#597): counted from now until [done], once. */
-private class PendingEdit(private val doc: OpenDocument) {
+internal class PendingEdit(private val doc: OpenDocument) {
     private var open = true
 
     init {

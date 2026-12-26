@@ -563,7 +563,7 @@ fun ToolScreenHost(vm: AppViewModel, screen: ToolScreen) {
 /**
  * Combine files, as the reference's: "Combine files" with an outlined Add files at the top, the
  * files in order (the open document first when there is one; hold the grip to reorder, the minus to
- * remove), and Combine across the bottom once there are two to twelve of them.
+ * remove), and Combine across the bottom once there are two of them, up to [MAX_CREATE_FILES].
  */
 @Composable
 fun CombineScreen(vm: AppViewModel) {
@@ -575,7 +575,7 @@ fun CombineScreen(vm: AppViewModel) {
     // two lines of text fit in the row at any font size, and a drag steps by the same height
     val rowHeight = 58.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     val rowPx = with(LocalDensity.current) { rowHeight.toPx() }
-    val ok = files.size in 2..12
+    val ok = files.size in 2..MAX_CREATE_FILES
     val back = { vm.tools.toolScreen = null; vm.combineFiles.clear() }
     val dragLabel = stringResource(R.string.tools_drag_to_reorder)
     val removedMessage = stringResource(R.string.tools_file_removed)
@@ -598,7 +598,7 @@ fun CombineScreen(vm: AppViewModel) {
                 contentAlignment = Alignment.Center,
             ) { Text(stringResource(R.string.tools_add_files), color = c.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         }
-        if (files.size > 12) Text(stringResource(R.string.tools_combine_too_many), color = c.red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        if (files.size > MAX_CREATE_FILES) Text(stringResource(R.string.tools_combine_too_many, MAX_CREATE_FILES), color = c.red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         LazyColumn(Modifier.align(Alignment.CenterHorizontally).widthIn(max = ReadableMaxWidth).fillMaxWidth().weight(1f).padding(horizontal = 8.dp)) {
             itemsIndexed(files, key = { _, f -> f.uri.toString() }) { i, f ->
                 Row(
@@ -643,11 +643,12 @@ fun CombineScreen(vm: AppViewModel) {
             contentAlignment = Alignment.Center,
         ) { Text(stringResource(R.string.tools_combine_as_pdf), color = if (ok) Color.White else c.textSecondary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
         if (naming) {
-            var name by remember { mutableStateOf("Combine " + java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG).format(java.util.Date())) }
+            val suggested = stringResource(R.string.tools_combine_name, java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG).format(java.util.Date()))
+            var name by remember { mutableStateOf(suggested) }
             val focus = remember { androidx.compose.ui.focus.FocusRequester() }
             PdfDialog(
                 onDismiss = { naming = false }, title = stringResource(R.string.tools_combine_name_title), confirm = stringResource(R.string.common_save),
-                onConfirm = { naming = false; vm.combine(name.trim().ifEmpty { "Combine" }) },
+                onConfirm = { naming = false; vm.combine(name.trim().ifEmpty { suggested }) },
                 confirmEnabled = name.isNotBlank(),
             ) { PdfField(name, { name = it }, stringResource(R.string.common_file_name), focus = focus) }
         }

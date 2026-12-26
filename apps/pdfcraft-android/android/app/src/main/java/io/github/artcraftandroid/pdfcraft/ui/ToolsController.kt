@@ -533,7 +533,7 @@ class ToolsController internal constructor(private val vm: AppViewModel) {
 
     /** Create PDF from picked files (images, text, Office documents, PDFs), combined in order, then open it. */
     internal fun createFrom(picked: List<Uri>) = vm.job(text(R.string.msg_busy_creating_pdf)) { eng ->
-        // at most 12 files at once, as the reference allows
+        // a limit, so one tap on a whole gallery doesn't fill the phone
         if (picked.size > MAX_CREATE_FILES) vm.tell(plural(R.plurals.msg_create_first_files, MAX_CREATE_FILES, MAX_CREATE_FILES))
         val uris = picked.take(MAX_CREATE_FILES)
         val copies = mutableListOf<File>()
@@ -579,7 +579,7 @@ class ToolsController internal constructor(private val vm: AppViewModel) {
             out.delete()
             return@docJob
         }
-        vm.deliver(out, "Pages from ${doc.title}.pdf")
+        vm.deliver(out, DocumentFiles.safeName(text(R.string.tools_pages_from, doc.title) + ".pdf"))
     }
 }
 

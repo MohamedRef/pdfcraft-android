@@ -238,7 +238,10 @@
         <item quantity="other">%d archivos</item>
     </plurals>
     <string name="tools_add_files">Agregar archivos</string>
-    <string name="tools_combine_too_many">Quita algunos archivos: se pueden combinar hasta 12.</string>
+    <string name="tools_combine_too_many">Quita algunos archivos: se pueden combinar hasta %1$d.</string>
+    <string name="tools_combine_name">Combinado %1$s</string>
+    <string name="tools_pages_from">Páginas de %1$s</string>
+    <string name="forms_type_or_pick">Escribe aquí o elige abajo</string>
     <string name="tools_drag_to_reorder">Arrastra para reordenar</string>
     <string name="tools_remove_file">Quitar %1$s</string>
     <string name="tools_file_removed">Archivo quitado</string>

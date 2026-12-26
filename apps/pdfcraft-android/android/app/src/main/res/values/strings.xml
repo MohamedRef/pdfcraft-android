@@ -334,7 +334,10 @@
         <item quantity="other">%d files</item>
     </plurals>
     <string name="tools_add_files">Add files</string>
-    <string name="tools_combine_too_many">Remove some files: up to 12 can be combined.</string>
+    <string name="tools_combine_too_many">Remove some files: up to %1$d can be combined.</string>
+    <string name="tools_combine_name">Combine %1$s</string>
+    <string name="tools_pages_from">Pages from %1$s</string>
+    <string name="forms_type_or_pick">Type here, or pick below</string>
     <string name="tools_drag_to_reorder">Drag to reorder</string>
     <!-- Accessibility label; %1$s is the file name -->
     <string name="tools_remove_file">Remove %1$s</string>

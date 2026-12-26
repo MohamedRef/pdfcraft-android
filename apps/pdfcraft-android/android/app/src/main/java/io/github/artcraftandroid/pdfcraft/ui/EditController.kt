@@ -350,15 +350,20 @@ class EditController internal constructor(private val vm: AppViewModel) {
         imageFor = null
         if (uri == null) return
         vm.viewModelScope.launch {
+            var copy: File? = null
             try {
                 val name = vm.files.displayName(uri).removeSuffix(".pdf")
-                val f = File(app.cacheDir, "image-${System.nanoTime()}-${name}")
+                var f = File(app.cacheDir, "image-${System.nanoTime()}-${name}")
+                copy = f
                 withContext(Dispatchers.IO) {
                     app.contentResolver.openInputStream(uri).use { input ->
                         requireNotNull(input) { text(R.string.msg_picture_unreadable) }
                         f.outputStream().use { input.copyTo(it) }
                     }
+                    // HEIC, WebP and AVIF pictures are made into ones the engine reads (#1277)
+                    f = io.github.artcraftandroid.pdfcraft.engine.Pictures.forEngine(f)
                 }
+                copy = f
                 if (name.lowercase().endsWith(".gif")) {
                     vm.fail(text(R.string.msg_gif_not_supported))
                     return@launch
@@ -386,6 +391,8 @@ class EditController internal constructor(private val vm: AppViewModel) {
                 vm.refresh(doc)
             } catch (e: Exception) {
                 vm.fail(e.userMessage)
+            } finally {
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { copy?.delete() }
             }
         }
     }
@@ -453,17 +460,32 @@ class EditController internal constructor(private val vm: AppViewModel) {
         }
     }
 
+    /**
+     * Put what is typed in [doc]'s open field into the document, before the document closes, goes
+     * behind another tab or the app is left (#1276). [close] false keeps the field open.
+     */
+    internal fun commitField(doc: OpenDocument, close: Boolean = true) {
+        if (fieldEdit?.doc !== doc) return
+        fieldActions?.commit?.invoke()
+        if (close) fieldEdit = null
+    }
+
     fun fillField(doc: OpenDocument, field: String, value: Any) {
         val eng = vm.engine ?: return
+        // counted, so a save made meanwhile waits for it, as for any other edit (#597)
+        val pending = PendingEdit(doc)
         vm.viewModelScope.launch {
             try {
                 val r = eng.tool("form_fill", mapOf("doc" to doc.id, "values" to mapOf(field to value)))
                 vm.refresh(doc)
+                pending.done()
                 scriptOutput(doc, r)
             } catch (e: MobileException) {
                 // the field refused the value (its format, or its own script's check): said in a
                 // dialog, in the form's own words
                 showScriptAlert(e.userMessage)
+            } finally {
+                pending.done()
             }
         }
     }
