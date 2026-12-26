@@ -571,6 +571,10 @@ private fun DetectDialog(vm: AppViewModel, doc: OpenDocument, all: List<Detected
         onConfirm = { vm.addDetected(doc, all, keep) },
     ) {
         Text(stringResource(R.string.form_detect_body), color = c.textSecondary, fontSize = 13.sp)
+        // a page can have dozens; the few wanted are quicker to tick from none (#1271)
+        if (all.size > 1) TextButton(onClick = { keep = if (keep.size == all.size) emptySet() else all.indices.toSet() }) {
+            Text(stringResource(if (keep.size == all.size) R.string.pages_select_none else R.string.pages_select_all), color = c.accent)
+        }
         Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(top = 6.dp)) {
             for ((i, d) in all.withIndex()) {
                 val on = i in keep

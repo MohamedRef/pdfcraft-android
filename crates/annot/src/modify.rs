@@ -130,6 +130,18 @@ pub fn deletable(doc: &Document, page: usize, index: usize) -> Result<(), AnnotE
     deleted_index(doc, page, index).map(|_| ())
 }
 
+/// Android adaptation (#1271): the places in the page's `/Annots` that go when
+/// [`delete_annotation`] deletes the annotation at `(page, index)`: its own, its replies' and its
+/// pop-ups'. Refused as the deletion would be. For deleting many comments at once, where each
+/// deletion moves the places after it.
+pub fn deleted_places(doc: &Document, page: usize, index: usize) -> Result<Vec<usize>, AnnotError> {
+    let index = deleted_index(doc, page, index)?;
+    let list = annots(doc, page_ref(doc, page)?);
+    let target = list.get(index).ok_or(AnnotError::NoSuchAnnotation { page, index })?;
+    let doomed = with_replies_and_popups(doc, &list, seed(doc, target));
+    Ok(list.iter().enumerate().filter(|(i, e)| *i == index || goes_with(doc, e, &doomed)).map(|(i, _)| i).collect())
+}
+
 /// [`deletable`], returning the index [`delete_annotation`] deletes from: the caret for Replace
 /// Text's strikeout, else `index`.
 fn deleted_index(doc: &Document, page: usize, index: usize) -> Result<usize, AnnotError> {

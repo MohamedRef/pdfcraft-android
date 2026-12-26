@@ -235,6 +235,26 @@ impl Automation {
                 let path = a.path("path")?;
                 self.apply(&a, Edit::DeleteBookmark { path })?
             }
+            // Android adaptation (#1271)
+            "bookmarks_delete" => {
+                let shape = || ToolError::InvalidArgs("paths: [[1], [2, 3], …] (1-based positions, as bookmark_list reports)".into());
+                let list = a.get("paths").and_then(Value::as_array).filter(|l| !l.is_empty()).ok_or_else(shape)?;
+                let mut paths = std::collections::BTreeSet::new();
+                for item in list {
+                    let path = item.as_array().filter(|p| !p.is_empty()).ok_or_else(shape)?;
+                    let step = |v: &Value| v.as_u64().filter(|i| *i >= 1).and_then(|i| usize::try_from(i - 1).ok());
+                    paths.insert(path.iter().map(step).collect::<Option<Vec<usize>>>().ok_or_else(shape)?);
+                }
+                // one under another chosen one goes with it; the last first, so no place has moved
+                let mut tops: Vec<Vec<usize>> = Vec::new();
+                for path in paths {
+                    if !tops.last().is_some_and(|top| path.starts_with(top)) {
+                        tops.push(path);
+                    }
+                }
+                let edits = tops.into_iter().rev().map(|path| Edit::DeleteBookmark { path }).collect();
+                self.apply(&a, Edit::Batch { label: "Delete bookmarks".into(), edits })?
+            }
             "bookmark_move" => {
                 let from = a.path("path")?;
                 let to_parent = a.opt_path("parent")?.unwrap_or_default();
@@ -822,6 +842,15 @@ impl Automation {
                 let edit = Edit::DeleteAttachment { key: a.str("name")?.into() };
                 self.apply(&a, edit)?
             }
+            // Android adaptation (#1271)
+            "attachments_delete" => {
+                let keys: std::collections::BTreeSet<&str> = a.strs("names")?.into_iter().collect();
+                if keys.is_empty() {
+                    return Err(ToolError::InvalidArgs("names must list at least one attachment".into()));
+                }
+                let edits = keys.into_iter().map(|key| Edit::DeleteAttachment { key: key.into() }).collect();
+                self.apply(&a, Edit::Batch { label: "Delete attachments".into(), edits })?
+            }
             "doc_convert_colours" => self.convert_colours(&a)?,
             "attachment_edit" => {
                 let key = a.opt_str("key")?;
@@ -985,6 +1014,7 @@ impl Automation {
             "comment_add_steps" => self.comment_add_steps(&a)?,
             "comments_to_layer" => self.comments_to_layer(&a)?,
             "comment_delete" => self.comment_delete(&a)?,
+            "comments_delete" => self.comments_delete(&a)?,
             "comments_copy" => self.comments_copy(&a)?,
             "comments_paste" => self.comments_paste(&a)?,
             other => return Err(ToolError::UnknownTool(other.into())),

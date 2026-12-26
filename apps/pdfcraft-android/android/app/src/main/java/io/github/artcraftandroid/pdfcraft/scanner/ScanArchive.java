@@ -60,6 +60,25 @@ public final class ScanArchive {
     }
   }
 
+  /**
+   * Delete the drafts [ids] with their pages (#1271), as the page grid's own Delete does. PDFs
+   * saved or synced from them stay. Returns how many are gone. Call off the UI thread.
+   */
+  public static int delete(Context context, java.util.Collection<Long> ids) {
+    int deleted = 0;
+    try (Store store = new Store(context.getApplicationContext())) {
+      for (long id : ids) {
+        try {
+          store.removeDoc(id);
+          deleted++;
+        } catch (RuntimeException failure) {
+          android.util.Log.w("PdfCraftScan", "Cannot delete a saved scan", failure);
+        }
+      }
+    }
+    return deleted;
+  }
+
   public static final class Entry {
     private final Store.Doc document;
 

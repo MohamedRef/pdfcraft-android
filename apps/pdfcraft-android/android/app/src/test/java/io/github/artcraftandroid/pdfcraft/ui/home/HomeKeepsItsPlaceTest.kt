@@ -11,7 +11,6 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -111,7 +110,7 @@ class HomeKeepsItsPlaceTest {
         rule.onNodeWithText("Report 2").performClick()
         rule.waitForIdle()
         assertEquals(listOf("Report 3.pdf", "Report 1.pdf", "Report 2.pdf"), vm.home.selectedFiles.values.map { it.name })
-        rule.onNodeWithContentDescription(context.getString(R.string.common_share)).assertIsDisplayed()
+        rule.onNodeWithText(context.getString(R.string.common_share)).assertIsDisplayed()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
         assertTrue(vm.home.selectedFiles.isEmpty())

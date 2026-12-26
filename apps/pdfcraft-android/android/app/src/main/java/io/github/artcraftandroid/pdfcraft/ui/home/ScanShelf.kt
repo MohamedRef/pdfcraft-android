@@ -33,6 +33,7 @@ import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.BarIcon
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import io.github.artcraftandroid.pdfcraft.ui.PdfSheet
+import io.github.artcraftandroid.pdfcraft.ui.SheetRow
 import io.github.artcraftandroid.pdfcraft.ui.SwitchRow
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import java.text.DateFormat
@@ -122,33 +123,35 @@ internal fun ScanSyncSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     }
 }
 
-/** A scan's sheet: its folder and whether it is synced. */
+/** The folder of the scans [ids] and whether they are synced; one scan's sheet also has [onDelete]. */
 @Composable
-internal fun ScanPlaceSheet(vm: AppViewModel, id: Long, title: String, onDismiss: () -> Unit) {
+internal fun ScanPlaceSheet(vm: AppViewModel, ids: List<Long>, title: String, onDelete: (() -> Unit)? = null, onDismiss: () -> Unit) {
     val c = pdfColors
     val shelf = vm.scanShelf
     var editing by remember { mutableStateOf(false) }
     PdfSheet(onDismiss = onDismiss, dim = true) {
         Text(title, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
         Text(stringResource(R.string.scan_folder_label), color = c.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 24.dp, top = 8.dp))
-        val current = shelf.folderOf(id)
+        // several scans have a folder here when they are all in it
+        val current = ids.map { shelf.folderOf(it) }.distinct().singleOrNull()
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             for (cat in vm.study.libraryData.categories) {
                 val on = cat.id == current
-                CategoryChip(categoryName(cat), on) { shelf.setFolder(id, if (on) null else cat.id) }
+                CategoryChip(categoryName(cat), on) { shelf.setFolder(ids, if (on) null else cat.id) }
             }
             BarIcon(LucideIcons.Pencil, stringResource(R.string.scan_folders_edit), { editing = true }, size = 40.dp, iconSize = 20.dp)
         }
         Text(stringResource(R.string.scan_folders_shared), color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 24.dp))
         Spacer(Modifier.size(8.dp))
         if (shelf.syncTree != null) {
-            SwitchRow(stringResource(R.string.scan_sync_file), shelf.data.syncs(id)) { shelf.setSync(id, it) }
+            if (ids.size == 1) SwitchRow(stringResource(R.string.scan_sync_file), shelf.data.syncs(ids.first())) { shelf.setSync(ids.first(), it) }
         } else {
             Text(stringResource(R.string.scan_sync_turn_on_first), color = c.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
         }
+        if (onDelete != null) SheetRow(LucideIcons.Trash2, stringResource(R.string.common_delete), onDelete, tint = c.red)
         Spacer(Modifier.size(16.dp))
     }
     if (editing) ManageCategories(vm, stringResource(R.string.scan_folders_edit)) { editing = false }

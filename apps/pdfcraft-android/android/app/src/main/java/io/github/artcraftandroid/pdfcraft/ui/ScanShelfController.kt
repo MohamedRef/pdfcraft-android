@@ -12,11 +12,13 @@ import io.github.artcraftandroid.pdfcraft.engine.BackupFolder
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 import io.github.artcraftandroid.pdfcraft.engine.DocCategory
+import io.github.artcraftandroid.pdfcraft.engine.DocumentFiles
 import io.github.artcraftandroid.pdfcraft.engine.LocalFiles
 import io.github.artcraftandroid.pdfcraft.engine.ScanDraft
 import io.github.artcraftandroid.pdfcraft.engine.ScanShelfData
 import io.github.artcraftandroid.pdfcraft.engine.ScanShelfStore
 import io.github.artcraftandroid.pdfcraft.engine.ScanSync
+import io.github.artcraftandroid.pdfcraft.plural
 import io.github.artcraftandroid.pdfcraft.text
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -58,11 +60,43 @@ class ScanShelfController internal constructor(private val vm: AppViewModel) {
     /** The scan's folder, when it still exists. */
     fun folderOf(id: Long): String? = data.folderOf(id)?.takeIf { f -> vm.study.libraryData.categories.any { it.id == f } }
 
-    fun setFolder(id: Long, folder: String?) {
-        Diag.event(DiagArea.Scan, "scan_folder", "folder" to DocCategory.diagWord(folder))
+    fun setFolder(ids: Collection<Long>, folder: String?) {
+        Diag.event(DiagArea.Scan, "scan_folder", "folder" to DocCategory.diagWord(folder), "scans" to ids.size)
         vm.viewModelScope.launch {
-            data = withContext(Dispatchers.IO) { store.update { d -> d.withPlace(id) { it.copy(folder = folder) } } }
+            data = withContext(Dispatchers.IO) { store.update { d -> ids.fold(d) { all, id -> all.withPlace(id) { it.copy(folder = folder) } } } }
             sync("folder")
+        }
+    }
+
+    /** Delete the scans [ids] from the phone (#1271), then [onDone]; the PDFs saved or synced from them stay. */
+    fun deleteScans(ids: Collection<Long>, onDone: () -> Unit) {
+        vm.viewModelScope.launch {
+            val deleted = withContext(Dispatchers.IO) { ScanArchive.delete(app, ids) }
+            Diag.event(DiagArea.Scan, "scans_deleted", "asked" to ids.size, "deleted" to deleted)
+            if (deleted == ids.size) vm.tell(plural(R.plurals.selection_scans_deleted, deleted, deleted))
+            else vm.fail(text(R.string.selection_scans_not_deleted))
+            onDone()
+        }
+    }
+
+    /** Share the scans [ids], each as a PDF under its name in [titles]; those without pages are left out (#1271). */
+    fun shareScans(ids: List<Long>, titles: Map<Long, String>) = vm.sharing.handOut {
+        withContext(Dispatchers.IO) {
+            val made = ArrayList<Pair<File, String>>()
+            try {
+                for (id in ids) {
+                    val f = vm.tempFile("pdf")
+                    made += f to DocumentFiles.safeName(titles.getValue(id) + ".pdf")
+                    if (!f.outputStream().buffered().use { ScanArchive.writePdf(app, id, it) }) {
+                        made.removeAt(made.lastIndex)
+                        f.delete()
+                    }
+                }
+                if (made.isEmpty()) error(text(R.string.msg_files_unreadable))
+                vm.sharing.sendIntent(vm.files.shareableAll(made, owned = made.map { it.first }.toSet()))
+            } finally {
+                made.forEach { it.first.delete() }
+            }
         }
     }
 

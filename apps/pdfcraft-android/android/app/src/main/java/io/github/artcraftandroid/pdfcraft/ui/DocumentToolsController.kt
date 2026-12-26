@@ -174,6 +174,19 @@ class DocumentToolsController internal constructor(private val vm: AppViewModel)
         }
     }
 
+    /** Remove the document-level attachments [names] as one undo step (#1271). */
+    fun deleteAttachments(doc: OpenDocument, names: Collection<String>) {
+        if (names.isEmpty()) return
+        vm.runTool(doc, "attachments_delete", mapOf("names" to names.toList())) {
+            vm.tellUndoable(plural(R.plurals.selection_attachments_removed, names.size, names.size), doc)
+        }
+    }
+
+    /** Delete the embedded bookmarks at [paths], each with those under it, as one undo step (#1271). */
+    fun deleteOutlineRows(doc: OpenDocument, paths: Collection<List<Int>>) {
+        if (paths.isNotEmpty()) vm.runTool(doc, "bookmarks_delete", mapOf("paths" to paths.toList()))
+    }
+
     /** Every embedded bookmark with its path and style (`bookmark_list`, page by page; at most [cap]). */
     suspend fun outlineRows(doc: OpenDocument, cap: Int = 5000): List<OutlineRow>? {
         val eng = vm.engine ?: return null

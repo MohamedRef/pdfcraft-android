@@ -509,6 +509,11 @@ fn attachments_pdf() -> String {
         "<< /Type /Filespec /F (data.csv) /EF << /F 9 0 R >> >>",
         "<< /Type /EmbeddedFile /Length 3 >>\nstream\na,b\nendstream",
     ];
+    written_pdf("attachments.pdf", &objects)
+}
+
+/// A PDF of `objects` (1 0 obj the catalog) written to `name` in the scratch folder.
+fn written_pdf(name: &str, objects: &[&str]) -> String {
     let mut pdf = String::from("%PDF-1.7\n");
     let mut offsets = Vec::new();
     for (i, body) in objects.iter().enumerate() {
@@ -521,7 +526,7 @@ fn attachments_pdf() -> String {
         pdf.push_str(&format!("{o:010} 00000 n \n"));
     }
     pdf.push_str(&format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1));
-    let path = scratch().join("attachments.pdf");
+    let path = scratch().join(name);
     std::fs::write(&path, pdf).unwrap();
     path.to_string_lossy().into_owned()
 }
@@ -902,7 +907,7 @@ fn upgraded_tool_table_preserves_mobile_tools_and_adds_stable_022_schemas() {
     let tools = session.tools();
     let names: std::collections::HashSet<_> = tools.iter().map(|t| t.name.as_str()).collect();
     assert_eq!(names.len(), tools.len(), "tool names must remain unique");
-    assert_eq!(names.len(), 222);
+    assert_eq!(names.len(), 225);
     for name in [
         "photo_find_document",
         "comments_add",
@@ -930,6 +935,9 @@ fn upgraded_tool_table_preserves_mobile_tools_and_adds_stable_022_schemas() {
         "object_paste",
         "text_prepare",
         "comments_edit_many",
+        "comments_delete",
+        "bookmarks_delete",
+        "attachments_delete",
         "comments_to_layer",
         // Upstream 0.21 tools.
         "attachment_edit",
@@ -1792,4 +1800,88 @@ fn searching_pages_at_once_finds_what_page_by_page_search_finds() {
     assert!(!s.find_in_pages(doc, vec![0], "Page".into(), false, false, false).is_empty());
     assert!(s.find_in_pages(doc, vec![], "fox".into(), false, false, false).is_empty());
     assert!(s.find_in_pages(doc, vec![pages + 3], "fox".into(), false, false, false).is_empty(), "a page out of range gives no hits");
+}
+
+/// Select all, then Delete, in the comments list (#1271): comments of several pages go as one undo
+/// step. A comment takes its replies along, also ones placed before it on the page, and a locked
+/// one stays.
+#[test]
+fn chosen_comments_of_all_pages_are_deleted_in_one_step() {
+    let s = MobileSession::new();
+    let source = written_pdf(
+        "replies-first.pdf",
+        &[
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            // the reply (5) and the pop-up (9) come before the comment they belong to (7)
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [5 0 R 9 0 R 6 0 R 7 0 R 8 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [10 0 R] >>",
+            "<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /Contents (reply) /IRT 7 0 R >>",
+            "<< /Type /Annot /Subtype /Square /Rect [40 10 60 30] /Contents (other) >>",
+            "<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /Contents (parent) /Popup 9 0 R >>",
+            "<< /Type /Annot /Subtype /Square /Rect [80 10 90 30] /Contents (locked) /F 128 >>",
+            "<< /Type /Annot /Subtype /Popup /Rect [100 100 150 150] /Parent 7 0 R >>",
+            "<< /Type /Annot /Subtype /Circle /Rect [10 10 30 30] /Contents (second page) >>",
+        ],
+    );
+    let left = |doc| s.comments(doc).unwrap().iter().filter_map(|c| c.contents.clone()).collect::<Vec<_>>();
+    let run = |name: &str, args: Value| -> Value { serde_json::from_str(&s.execute(name.into(), args.to_string()).unwrap()).unwrap() };
+
+    let doc = s.open(source.clone(), None).unwrap().id;
+    let all = s.comments(doc).unwrap();
+    assert_eq!(all.len(), 5, "{all:?}");
+    let pairs: Vec<_> = all.iter().map(|c| [c.page + 1, c.index + 1]).collect();
+    let out = run("comments_delete", json!({"doc": doc, "comments": pairs}));
+    assert_eq!(out["changed"], 4);
+    assert_eq!(out["skipped"].as_array().unwrap().len(), 1);
+    assert_eq!(left(doc), ["locked"]);
+    assert_eq!(s.document(doc).unwrap().undo.as_deref(), Some("Delete comments"));
+    run("edit_undo", json!({"doc": doc}));
+    assert_eq!(left(doc).len(), 5, "one undo brings them all back");
+
+    // the lasso's tool on one page: the comment and the one before it, its reply lower still
+    let at = |text: &str| all.iter().find(|c| c.contents.as_deref() == Some(text)).unwrap().index + 1;
+    run("comments_edit_many", json!({"doc": doc, "page": 1, "comments": [at("parent"), at("other")], "delete": true}));
+    assert_eq!(left(doc), ["locked", "second page"]);
+    assert!(s.execute("comments_delete".into(), json!({"doc": doc, "comments": [[1, 99]]}).to_string()).is_err());
+}
+
+/// Chosen bookmarks and attachments go as one undo step each (#1271).
+#[test]
+fn chosen_bookmarks_and_attachments_are_deleted_in_one_step() {
+    let s = MobileSession::new();
+    let run = |name: &str, args: Value| -> Value { serde_json::from_str(&s.execute(name.into(), args.to_string()).unwrap()).unwrap() };
+    let doc = s.open(blank_pdf(1), None).unwrap().id;
+    for title in ["A", "B", "C", "D"] {
+        run("bookmark_add", json!({"doc": doc, "title": title, "page": 1}));
+    }
+    for title in ["B1", "B2"] {
+        run("bookmark_add", json!({"doc": doc, "title": title, "page": 1, "parent": [2]}));
+    }
+    let titles = |doc| s.outline(doc).unwrap().iter().map(|e| e.title.clone()).collect::<Vec<_>>();
+    assert_eq!(titles(doc), ["A", "B", "B1", "B2", "C", "D"]);
+    run("bookmarks_delete", json!({"doc": doc, "paths": [[1], [2, 1], [4]]}));
+    assert_eq!(titles(doc), ["B", "B2", "C"]);
+    run("edit_undo", json!({"doc": doc}));
+    // a bookmark and one under it: they go together, once
+    run("bookmarks_delete", json!({"doc": doc, "paths": [[2, 2], [2], [3]]}));
+    assert_eq!(titles(doc), ["A", "D"]);
+    run("edit_undo", json!({"doc": doc}));
+    run("bookmarks_delete", json!({"doc": doc, "paths": [[1], [2], [2, 1], [2, 2], [3], [4]]}));
+    assert!(titles(doc).is_empty());
+    run("edit_undo", json!({"doc": doc}));
+    assert_eq!(titles(doc).len(), 6);
+    assert!(s.execute("bookmarks_delete".into(), json!({"doc": doc, "paths": [[9]]}).to_string()).is_err());
+    assert_eq!(titles(doc).len(), 6);
+
+    let doc = s.open(attachments_pdf(), None).unwrap().id;
+    let extra = scratch().join("extra.txt");
+    std::fs::write(&extra, b"extra").unwrap();
+    run("attachment_add", json!({"doc": doc, "path": extra}));
+    let names = |doc| s.attachments(doc).unwrap().into_iter().filter(|a| !a.on_page).map(|a| a.name).collect::<Vec<_>>();
+    assert_eq!(names(doc).len(), 2);
+    run("attachments_delete", json!({"doc": doc, "names": names(doc)}));
+    assert!(names(doc).is_empty());
+    run("edit_undo", json!({"doc": doc}));
+    assert_eq!(names(doc).len(), 2);
 }

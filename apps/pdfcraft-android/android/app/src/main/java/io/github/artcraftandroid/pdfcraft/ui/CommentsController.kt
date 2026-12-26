@@ -383,6 +383,30 @@ class CommentsController internal constructor(private val vm: AppViewModel) {
         vm.runTool(doc, "comment_delete", commentArgs(c))
     }
 
+    /** Delete [list] with their replies as one undo step (#1271); locked ones stay, and are told of. */
+    fun deleteComments(doc: OpenDocument, list: List<io.github.artcraftandroid.pdfcraft.core.CommentInfo>) {
+        val going = list.filter { !it.locked }
+        if (going.isEmpty()) {
+            if (list.isNotEmpty()) vm.tell(text(R.string.selection_comments_locked))
+            return
+        }
+        selectedComment = null
+        vm.runTool(doc, "comments_delete", mapOf("comments" to going.map { listOf(it.page.toInt() + 1, it.index.toInt() + 1) })) { r ->
+            // the crash journal must not bring the deleted drawings back (#703)
+            val skipped = r.optJSONArray("skipped")?.length() ?: 0
+            if (skipped == 0) for ((page, ink) in going.filter { it.subtype == "Ink" }.groupBy { it.page.toInt() }) {
+                doc.inkJournal?.savedInkChanged(page, ink.map { it.rect }) { null }
+            }
+            val deleted = r.optInt("changed", going.size)
+            io.github.artcraftandroid.pdfcraft.engine.Diag.event(
+                io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "comments_deleted", "doc" to doc.diagNumber, "asked" to list.size, "deleted" to deleted,
+            )
+            val message = plural(R.plurals.selection_comments_deleted, deleted, deleted)
+            if (deleted == 0) vm.tell(text(R.string.selection_comments_locked))
+            else vm.tellUndoable(if (deleted < list.size) message + "\n" + text(R.string.selection_comments_locked) else message, doc)
+        }
+    }
+
     // ---- Comments: review, sharing and import (#169, #158) ----------------------------------
 
     /** The saved author name (what Mine in the Comments list filters by), or null. */
