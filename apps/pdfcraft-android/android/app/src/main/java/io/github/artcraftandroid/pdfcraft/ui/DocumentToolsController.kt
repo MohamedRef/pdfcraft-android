@@ -31,17 +31,21 @@ class DocumentToolsController internal constructor(private val vm: AppViewModel)
     // ---- Organize: duplicate, replace, reverse, split, page labels (#165) ---------------------
 
     /** Copies of [pages] (0-based), placed right after the last of them; one undo step. */
-    fun duplicatePages(doc: OpenDocument, pages: List<Int>) {
+    fun duplicatePages(doc: OpenDocument, pages: List<Int>, onDone: () -> Unit = {}) {
         if (pages.isEmpty()) return
         vm.runTool(doc, "page_duplicate", mapOf("pages" to pages.map { it + 1 })) {
-            vm.tell(plural(R.plurals.msg_pages_duplicated, pages.size, pages.size))
+            onDone()
+            vm.tellUndoable(plural(R.plurals.msg_pages_duplicated, pages.size, pages.size), doc)
         }
     }
 
     /** Reverse the order of [pages] (0-based) among their positions, or of every page when fewer than two are picked. */
-    fun reversePages(doc: OpenDocument, pages: List<Int>) {
+    fun reversePages(doc: OpenDocument, pages: List<Int>, onDone: () -> Unit = {}) {
         val args = if (pages.size >= 2) mapOf("pages" to pages.map { it + 1 }) else emptyMap()
-        vm.runTool(doc, "page_reverse", args) { vm.tell(text(R.string.msg_pages_reversed)) }
+        vm.runTool(doc, "page_reverse", args) {
+            onDone()
+            vm.tellUndoable(text(R.string.msg_pages_reversed), doc)
+        }
     }
 
     /** Label pages [from]..[to] (0-based, inclusive) as the viewer's page indicator then shows them. */
