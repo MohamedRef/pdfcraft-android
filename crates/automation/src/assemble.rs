@@ -124,13 +124,37 @@ impl Automation {
                 })
                 .transpose()
         };
+        if let Some(f) = nums("fractions")? {
+            if a.get("margins").is_some() || a.get("rect").is_some() {
+                return Err(ToolError::InvalidArgs("pass margins, rect or fractions, not several".into()));
+            }
+            if !(f.iter().all(|v| (0.0..=1.0).contains(v)) && f[0] < f[2] && f[1] < f[3]) {
+                return Err(ToolError::InvalidArgs("fractions: left, top, right, bottom between 0 and 1, left < right, top < bottom".into()));
+            }
+            // The same part of every displayed page, whatever each one's size and turn.
+            let mut edits: Vec<Edit> = pages
+                .iter()
+                .map(|&i| {
+                    let p = &doc.info.pages[i];
+                    let (w, h) = (f64::from(p.width), f64::from(p.height));
+                    let (u0, u1) = (p.view_to_user_f64(f[0] * w, f[1] * h), p.view_to_user_f64(f[2] * w, f[3] * h));
+                    let rect = [u0[0].min(u1[0]), u0[1].min(u1[1]), u0[0].max(u1[0]), u0[1].max(u1[1])];
+                    Edit::SetPageBox { pages: vec![i], which, spec: BoxSpec::Rect(rect) }
+                })
+                .collect();
+            let label = if which == PageBox::Crop { "Crop pages" } else { "Set page boxes" };
+            let edit = if edits.len() == 1 { edits.remove(0) } else { Edit::Batch { label: label.into(), edits } };
+            let mut out = self.apply(a, edit)?;
+            out["page_sizes"] = json!(self.doc(a)?.info.pages.iter().map(|p| [p.width, p.height]).collect::<Vec<_>>());
+            return Ok(out);
+        }
         let spec = match (nums("margins")?, nums("rect")?) {
             (Some(_), Some(_)) => return Err(ToolError::InvalidArgs("pass margins or rect, not both".into())),
             (Some(m), None) => BoxSpec::Margins(m),
             (None, Some(r)) => {
                 // Top-left-origin points on the displayed page → user space (one page at a time).
                 if pages.len() != 1 {
-                    return Err(ToolError::InvalidArgs("rect applies to a single page; use margins for several".into()));
+                    return Err(ToolError::InvalidArgs("rect applies to a single page; use margins or fractions for several".into()));
                 }
                 let p = &doc.info.pages[pages[0]];
                 let (u0, u1) = (p.view_to_user(r[0] as f32, r[1] as f32), p.view_to_user(r[2] as f32, r[3] as f32));

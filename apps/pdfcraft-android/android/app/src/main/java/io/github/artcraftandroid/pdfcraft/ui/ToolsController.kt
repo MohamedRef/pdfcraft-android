@@ -138,13 +138,13 @@ class ToolsController internal constructor(private val vm: AppViewModel) {
         }
     }
 
-    /** Crop [page] (or every page) to [rect] (points from the page's top-left). */
+    /** Crop [page] (or every page) to [rect]: left, top, right and bottom as fractions of the page as shown. */
     fun crop(doc: OpenDocument, page: Int?, rect: FloatArray) {
-        val args = mutableMapOf<String, Any?>("rect" to rect.map { it.toDouble() })
+        val args = mutableMapOf<String, Any?>("fractions" to rect.map { it.toDouble() })
         if (page != null) args["pages"] = listOf(page + 1)
         vm.runTool(doc, "page_set_box", args) {
             toolScreen = null
-            vm.tell(text(if (page == null) R.string.msg_crop_all else R.string.msg_crop_page))
+            vm.tellUndoable(text(if (page == null) R.string.msg_crop_all else R.string.msg_crop_page), doc)
         }
     }
 

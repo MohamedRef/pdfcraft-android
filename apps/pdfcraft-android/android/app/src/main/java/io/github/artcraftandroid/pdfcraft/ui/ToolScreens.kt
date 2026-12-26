@@ -689,8 +689,7 @@ fun CropScreen(vm: AppViewModel, doc: OpenDocument) {
             Text(
                 stringResource(R.string.common_save), color = if (changed) c.label else c.textSecondary.copy(alpha = 0.5f), fontSize = 17.sp,
                 modifier = Modifier.clickable(enabled = changed) {
-                    val info = p ?: return@clickable
-                    vm.tools.crop(doc, if (allPages) null else page, floatArrayOf(rect[0] * info.width, rect[1] * info.height, rect[2] * info.width, rect[3] * info.height))
+                    vm.tools.crop(doc, if (allPages) null else page, rect)
                 }.padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }) {
@@ -707,48 +706,10 @@ fun CropScreen(vm: AppViewModel, doc: OpenDocument) {
             val mPx = with(density) { margin.dp.toPx() }
             Box(
                 Modifier.size((boxW + 2 * margin).dp, (boxH + 2 * margin).dp).pointerInput(page, wPx, hPx) {
-                    var mode = -1
-                    detectDragGestures(
-                        onDragStart = { o ->
-                            val x = (o.x - mPx) / wPx
-                            val y = (o.y - mPx) / hPx
-                            val near = 0.08f
-                            val l = kotlin.math.abs(x - rect[0]) < near
-                            val r = kotlin.math.abs(x - rect[2]) < near
-                            val t = kotlin.math.abs(y - rect[1]) < near
-                            val b = kotlin.math.abs(y - rect[3]) < near
-                            mode = when {
-                                l && t -> 0; r && t -> 1; r && b -> 2; l && b -> 3
-                                l -> 4; t -> 5; r -> 6; b -> 7
-                                x in rect[0]..rect[2] && y in rect[1]..rect[3] -> 8
-                                else -> -1
-                            }
-                        },
-                    ) { change, d ->
+                    var grip: CropGrip? = null
+                    detectDragGestures(onDragStart = { o -> grip = cropGrip(rect, (o.x - mPx) / wPx, (o.y - mPx) / hPx) }) { change, d ->
                         change.consume()
-                        val dx = d.x / wPx
-                        val dy = d.y / hPx
-                        val n = rect.copyOf()
-                        val min = 0.1f
-                        when (mode) {
-                            0 -> { n[0] += dx; n[1] += dy }
-                            1 -> { n[2] += dx; n[1] += dy }
-                            2 -> { n[2] += dx; n[3] += dy }
-                            3 -> { n[0] += dx; n[3] += dy }
-                            4 -> n[0] += dx
-                            5 -> n[1] += dy
-                            6 -> n[2] += dx
-                            7 -> n[3] += dy
-                            8 -> {
-                                val mx = dx.coerceIn(-n[0], 1f - n[2])
-                                val my = dy.coerceIn(-n[1], 1f - n[3])
-                                n[0] += mx; n[2] += mx; n[1] += my; n[3] += my
-                            }
-                            else -> return@detectDragGestures
-                        }
-                        n[0] = n[0].coerceIn(0f, n[2] - min); n[1] = n[1].coerceIn(0f, n[3] - min)
-                        n[2] = n[2].coerceIn(n[0] + min, 1f); n[3] = n[3].coerceIn(n[1] + min, 1f)
-                        rect = n
+                        grip?.let { rect = cropDrag(rect, it, d.x / wPx, d.y / hPx) }
                     }
                 },
             ) {
