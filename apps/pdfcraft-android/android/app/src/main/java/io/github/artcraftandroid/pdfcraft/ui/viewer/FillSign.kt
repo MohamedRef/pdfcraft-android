@@ -2,15 +2,20 @@ package io.github.artcraftandroid.pdfcraft.ui.viewer
 
 import androidx.compose.foundation.selection.toggleable
 import io.github.artcraftandroid.pdfcraft.ui.safeTopPadding
-import android.graphics.Bitmap
 import androidx.annotation.StringRes
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,15 +50,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
@@ -227,25 +227,34 @@ private fun SignBox(onClick: () -> Unit, content: @Composable androidx.compose.f
 class SignaturePad(val initials: Boolean, val doc: OpenDocument?, val at: PagePoint?)
 
 /**
- * Making a signature or initials: draw it with a finger (Clear starts over) or take it from an
+ * Making a signature or initials: draw it with a finger (Undo takes the last stroke off, Clear starts over) or take it from an
  * image, then Done saves it (Save to device) and places it if a spot was tapped.
  */
 @Composable
 fun SignaturePadScreen(vm: AppViewModel, pad: SignaturePad, onPickImage: () -> Unit) {
     val c = pdfColors
-    val strokes = remember { mutableStateListOf<MutableList<Offset>>() }
-    var size by remember { mutableStateOf(IntSize.Zero) }
+    val strokes = remember { mutableStateListOf<List<Offset>>() }
+    // the stroke being drawn, a new list for each move
+    var drawing by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var save by remember { mutableStateOf(true) }
     val ink = Color(vm.settings.toolPrefs.fillColor)
     val imported = vm.signing.importedSignature
+    val density = LocalDensity.current
+    val pen = remember(ink, density) { SignatureInk(with(density) { 3.dp.toPx() }, ink.toArgb()) }
+    fun leave() {
+        vm.signing.signaturePad = null
+        vm.signing.importedSignature = null
+    }
+    // Back leaves the pad, not the screen beneath it (#1275)
+    BackHandler { leave() }
     val drawFirst = stringResource(if (pad.initials) R.string.fill_draw_initials_first else R.string.fill_draw_signature_first)
     Column(Modifier.fillMaxSize().background(c.surface).safeTopPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { vm.signing.signaturePad = null; vm.signing.importedSignature = null }) { Text(stringResource(R.string.common_cancel), color = c.accent) }
+            TextButton(onClick = ::leave) { Text(stringResource(R.string.common_cancel), color = c.accent) }
             Text(stringResource(if (pad.initials) R.string.fill_create_initials else R.string.fill_create_signature), color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             TextButton(
                 onClick = {
-                    val bmp = imported ?: renderStrokes(strokes, size, ink)
+                    val bmp = imported ?: pen.render(strokes)
                     if (bmp == null) {
                         vm.tell(drawFirst)
                     } else {
@@ -259,36 +268,50 @@ fun SignaturePadScreen(vm: AppViewModel, pad: SignaturePad, onPickImage: () -> U
             TabChip(stringResource(R.string.fill_tab_image), imported != null) { onPickImage() }
         }
         Box(
-            Modifier.fillMaxWidth().weight(1f).padding(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White).border(1.dp, c.divider, RoundedCornerShape(8.dp))
-                .onSizeChanged { size = it },
+            Modifier.fillMaxWidth().weight(1f).padding(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White).border(1.dp, c.divider, RoundedCornerShape(8.dp)),
         ) {
             if (imported != null) {
                 Image(imported.asImageBitmap(), null, modifier = Modifier.fillMaxSize().padding(16.dp))
             } else {
                 Canvas(
                     Modifier.fillMaxSize().pointerInput(Unit) {
-                        detectDragGestures(
-                            onDragStart = { strokes.add(mutableStateListOf(it)) },
-                        ) { change, _ ->
-                            change.consume()
-                            strokes.lastOrNull()?.add(change.position)
+                        // from the touch itself: a drag gesture starts only after some way, and a dot never does
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            down.consume()
+                            drawing = listOf(down.position)
+                            try {
+                                while (true) {
+                                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) break
+                                    drawing = drawing + change.historical.map { it.position } + change.position
+                                    change.consume()
+                                }
+                            } finally {
+                                // a gesture taken away by the system keeps what it drew
+                                strokes.add(drawing)
+                                drawing = emptyList()
+                            }
                         }
                     },
                 ) {
                     // the line to sign on
                     drawLine(Color(0xFFBBBBBB), Offset(32f, size.height * 0.7f), Offset(this.size.width - 32f, this.size.height * 0.7f), 2f)
-                    for (s in strokes) {
-                        if (s.size < 2) continue
-                        val p = Path()
-                        s.forEachIndexed { i, o -> if (i == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y) }
-                        drawPath(p, ink, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawIntoCanvas { canvas ->
+                        for (s in strokes) pen.draw(canvas.nativeCanvas, s)
+                        pen.draw(canvas.nativeCanvas, drawing)
                     }
                 }
-                if (strokes.isEmpty()) {
+                if (strokes.isEmpty() && drawing.isEmpty()) {
                     Text(stringResource(if (pad.initials) R.string.fill_draw_initials_here else R.string.fill_draw_signature_here), color = Color(0xFF8A8A8A), modifier = Modifier.align(Alignment.Center))
                 }
             }
-            Text(stringResource(R.string.common_clear), color = c.accent, modifier = Modifier.align(Alignment.TopEnd).clickable { strokes.clear(); vm.signing.importedSignature = null }.padding(12.dp))
+            Row(Modifier.align(Alignment.TopEnd)) {
+                if (imported == null && strokes.isNotEmpty()) {
+                    TextButton(onClick = { strokes.removeAt(strokes.lastIndex) }) { Text(stringResource(R.string.common_undo), color = c.accent) }
+                }
+                TextButton(onClick = { strokes.clear(); vm.signing.importedSignature = null }) { Text(stringResource(R.string.common_clear), color = c.accent) }
+            }
         }
         Row(Modifier.fillMaxWidth().toggleable(value = save, role = Role.Switch) { save = it }.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.fill_save_to_device), color = c.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
@@ -308,36 +331,6 @@ private fun TabChip(label: String, selected: Boolean, onClick: () -> Unit) {
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(if (selected) c.pressed else Color.Transparent).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
     )
-}
-
-/** The drawn strokes as a transparent PNG-ready bitmap, cropped to the ink; null when nothing was drawn. */
-private fun renderStrokes(strokes: List<List<Offset>>, size: IntSize, color: Color): Bitmap? {
-    val pts = strokes.flatten()
-    if (pts.size < 2 || size.width == 0) return null
-    val pad = 12f
-    val minX = (pts.minOf { it.x } - pad).coerceAtLeast(0f)
-    val minY = (pts.minOf { it.y } - pad).coerceAtLeast(0f)
-    val maxX = (pts.maxOf { it.x } + pad).coerceAtMost(size.width.toFloat())
-    val maxY = (pts.maxOf { it.y } + pad).coerceAtMost(size.height.toFloat())
-    val w = (maxX - minX).toInt().coerceAtLeast(1)
-    val h = (maxY - minY).toInt().coerceAtLeast(1)
-    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val canvas = android.graphics.Canvas(bmp)
-    val paint = android.graphics.Paint().apply {
-        isAntiAlias = true
-        style = android.graphics.Paint.Style.STROKE
-        strokeWidth = 6f
-        strokeCap = android.graphics.Paint.Cap.ROUND
-        strokeJoin = android.graphics.Paint.Join.ROUND
-        this.color = android.graphics.Color.argb((color.alpha * 255).toInt(), (color.red * 255).toInt(), (color.green * 255).toInt(), (color.blue * 255).toInt())
-    }
-    for (s in strokes) {
-        if (s.size < 2) continue
-        val p = android.graphics.Path()
-        s.forEachIndexed { i, o -> if (i == 0) p.moveTo(o.x - minX, o.y - minY) else p.lineTo(o.x - minX, o.y - minY) }
-        canvas.drawPath(p, paint)
-    }
-    return bmp
 }
 
 /**
