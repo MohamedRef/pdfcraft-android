@@ -764,6 +764,13 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
 
     /** Selects every draft and saved comment on [page] that the lasso can take (#1271). */
     fun selectAllOnPage(page: Int) {
+        if (!doc.commentsCurrent(page)) {
+            // an edit just before this is still under way: what is on the page is known after it (#1250)
+            vm.viewModelScope.launch {
+                if (doc.awaitComments(page) && vm.document === doc && doc.controller.lassoMode) selectAllOnPage(page)
+            }
+            return
+        }
         clearSelection()
         selected.addAll(strokes.filter { it.page == page })
         savedSelected.addAll(lassoTargets(page))

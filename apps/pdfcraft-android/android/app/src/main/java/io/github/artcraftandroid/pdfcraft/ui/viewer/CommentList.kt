@@ -238,8 +238,9 @@ fun CommentListScreen(vm: AppViewModel, doc: OpenDocument) {
     var searching by remember { mutableStateOf(false) }
     var filters by ctl::commentFilters
     var exporting by remember { mutableStateOf(false) }
-    // the chosen threads (#1271), by page and place: an edit moves the places, so none stays chosen after one
-    val ticks = remember(doc.info.generation) { Ticks<Pair<Int, Int>>() }
+    // the chosen threads (#1271), by page and place: an edit moves the places, so none stays chosen after one,
+    // nor when the list is read again
+    val ticks = remember(doc.info.generation, list) { Ticks<Pair<Int, Int>>() }
     fun close() {
         ctl.sheet = ViewerSheet.None
     }
@@ -449,7 +450,10 @@ fun CommentListScreen(vm: AppViewModel, doc: OpenDocument) {
             val chosen = shown.map { it.first() }.filter { tickKey(it) in ticks }
             SelectionActions(listOf(
                 SelectionAction(LucideIcons.Copy, stringResource(R.string.ink_lasso_copy)) { vm.commenting.copyComments(doc, chosen); ticks.clear() },
-                SelectionAction(LucideIcons.Trash2, stringResource(R.string.common_delete), destructive = true, enabled = canEdit) { vm.commenting.deleteComments(doc, chosen); ticks.clear() },
+                SelectionAction(LucideIcons.Trash2, stringResource(R.string.common_delete), destructive = true, enabled = canEdit) {
+                    // while an edit is under way the places are about to move: nothing goes, and the choice stays (#1250)
+                    if (doc.stepsSettled()) { vm.commenting.deleteComments(doc, chosen); ticks.clear() }
+                },
             ))
         }
     }

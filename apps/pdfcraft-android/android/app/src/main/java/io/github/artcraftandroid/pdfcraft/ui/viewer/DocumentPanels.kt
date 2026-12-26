@@ -289,8 +289,9 @@ fun EditContentsSheet(vm: AppViewModel, doc: OpenDocument) {
     LaunchedEffect(doc.info.generation) { rows = vm.docTools.outlineRows(doc) }
     var prompt by remember { mutableStateOf<OutlinePrompt?>(null) }
     val locked = lockedReason(doc)
-    // the chosen bookmarks (#1271), by place: an edit moves the places, so none stays chosen after one
-    val ticks = remember(doc.info.generation) { Ticks<List<Int>>() }
+    // the chosen bookmarks (#1271), by place: an edit moves the places, so none stays chosen after one,
+    // nor when the list is read again
+    val ticks = remember(doc.info.generation, rows) { Ticks<List<Int>>() }
     val paths = rows.orEmpty().map { it.path }
     PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }, maxHeightFraction = 0.85f, fill = true) {
         if (ticks.active) SelectionTopBar(
@@ -349,7 +350,9 @@ fun EditContentsSheet(vm: AppViewModel, doc: OpenDocument) {
                     }
                 }
                 if (ticks.active) SelectionActions(listOf(
-                    SelectionAction(LucideIcons.Trash2, stringResource(R.string.common_delete), destructive = true) { vm.docTools.deleteOutlineRows(doc, ticks.keys); ticks.clear() },
+                    SelectionAction(LucideIcons.Trash2, stringResource(R.string.common_delete), destructive = true) {
+                        if (doc.stepsSettled()) { vm.docTools.deleteOutlineRows(doc, ticks.keys); ticks.clear() }
+                    },
                 ))
             }
         }
