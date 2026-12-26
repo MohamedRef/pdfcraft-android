@@ -54,16 +54,25 @@ class SelectAllScreensTest {
         vm.recents.clear()
         for (i in 3 downTo 1) vm.recents.touch(RecentFile("content://t/r$i", "Report $i.pdf", i * 60_000L, 12, 1_000L + i))
         rule.runOnUiThread { vm.home.homeTab = tab }
-        // a read begun before the files were added can land last, so it is asked again
-        settled { vm.refreshRecents(); vm.recentList.size == 3 }
+        settled(ask = { vm.refreshRecents() }) { vm.recentList.size == 3 }
         rule.waitForIdle()
     }
 
-    /** Waits for [done], asked on the main thread, while the app's own work goes on there and off it. */
-    private fun settled(done: () -> Boolean) {
+    /**
+     * Waits for [done], asked on the main thread, while the app's own work goes on there and off it.
+     * [ask] starts a read; it is asked again only now and then, because a newer read of Recent
+     * replaces the one under way: asked at every look, on a slow machine none would ever land.
+     */
+    private fun settled(ask: () -> Unit = {}, done: () -> Boolean) {
         val until = System.currentTimeMillis() + 20_000
+        var next = 0L
         while (!rule.runOnUiThread(done)) {
-            check(System.currentTimeMillis() < until) { "still waiting" }
+            val now = System.currentTimeMillis()
+            check(now < until) { "still waiting" }
+            if (now >= next) {
+                rule.runOnUiThread(ask)
+                next = now + 2_000
+            }
             rule.waitForIdle()
             Thread.sleep(50)
         }
@@ -159,7 +168,7 @@ class SelectAllScreensTest {
     fun libraryFilesAreAllTickedAndRemovedAfterAsking() {
         show(HomeTab.Library)
         rule.runOnUiThread { for (i in 1..3) vm.study.addToLibrary("content://t/r$i", "Report $i.pdf") }
-        settled { vm.study.refreshLibrary(); vm.study.libraryData.items.size == 3 }
+        settled(ask = { vm.study.refreshLibrary() }) { vm.study.libraryData.items.size == 3 }
         rule.waitForIdle()
         rule.onNodeWithText("Report 2").performTouchInput { longClick() }
         rule.onNodeWithText(text(R.string.pages_select_all)).performClick()
