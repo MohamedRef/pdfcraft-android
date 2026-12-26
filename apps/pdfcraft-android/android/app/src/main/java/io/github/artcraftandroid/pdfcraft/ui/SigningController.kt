@@ -123,27 +123,18 @@ class SigningController internal constructor(private val vm: AppViewModel) {
         }
     }
 
-    /** An image chosen for a signature: made transparent where it is near white, then shown on the pad. */
+    /** An image chosen for a signature: its paper made transparent and the rest cropped off, then shown on the pad. */
     fun importSignatureImage(uri: Uri?) {
         if (uri == null) return
         vm.viewModelScope.launch {
             importedSignature = withContext(Dispatchers.IO) {
                 runCatching {
-                    val src = app.contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it) } ?: return@runCatching null
-                    val scale = minOf(1f, 1200f / maxOf(src.width, src.height))
-                    val bmp = android.graphics.Bitmap.createScaledBitmap(src, (src.width * scale).toInt().coerceAtLeast(1), (src.height * scale).toInt().coerceAtLeast(1), true)
-                        .copy(android.graphics.Bitmap.Config.ARGB_8888, true)
-                    val px = IntArray(bmp.width * bmp.height)
-                    bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-                    for (i in px.indices) {
-                        val p = px[i]
-                        val l = (((p shr 16) and 0xFF) * 3 + ((p shr 8) and 0xFF) * 6 + (p and 0xFF)) / 10
-                        // paper becomes transparent, ink keeps its strength
-                        val a = ((235 - l) * 255 / 120).coerceIn(0, 255)
-                        px[i] = (a shl 24) or (p and 0xFFFFFF)
+                    val src = io.github.artcraftandroid.pdfcraft.engine.Pictures.decode(android.graphics.ImageDecoder.createSource(app.contentResolver, uri), SIGNATURE_PIXELS)
+                    val px = IntArray(src.width * src.height)
+                    src.getPixels(px, 0, src.width, 0, 0, src.width, src.height)
+                    io.github.artcraftandroid.pdfcraft.ui.viewer.cutOutSignature(px, src.width, src.height)?.let {
+                        android.graphics.Bitmap.createBitmap(it.pixels, it.width, it.height, android.graphics.Bitmap.Config.ARGB_8888)
                     }
-                    bmp.setPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-                    bmp
                 }.getOrNull()
             }
             if (importedSignature == null) vm.fail(text(R.string.msg_image_unreadable))
@@ -509,3 +500,6 @@ class SigningController internal constructor(private val vm: AppViewModel) {
         eng.tool("sign_trust", mapOf("clear" to true, "paths" to paths))
     }
 }
+
+/** The most pixels a picture of a signature is read at: the paper around it is cropped off after. */
+private const val SIGNATURE_PIXELS = 3_000_000L

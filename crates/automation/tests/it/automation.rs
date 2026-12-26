@@ -4009,6 +4009,28 @@ fn duplicating_and_cropping_through_tools() {
     assert!(matches!(a.call("page_set_box", &json!({ "doc": doc, "rect": [0, 0, 10, 10] })), Err(ToolError::InvalidArgs(_))));
 }
 
+/// The same part of every page as displayed, whatever its size and turn, as one undo step (#1273).
+#[test]
+fn cropping_every_page_to_the_same_part() {
+    let dir = workdir("crop_fractions");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "a.pdf" }))["doc"].as_u64().unwrap();
+    // Pages 200 x 300: page 2 turned (seen 300 x 200), page 3 already cropped to 100 x 150.
+    ok(&mut a, "page_rotate", json!({ "doc": doc, "pages": [2], "degrees": 90 }));
+    ok(&mut a, "page_set_box", json!({ "doc": doc, "pages": [3], "rect": [0, 0, 100, 150] }));
+    let r = ok(&mut a, "page_set_box", json!({ "doc": doc, "fractions": [0.0, 0.0, 0.5, 1.0] }));
+    assert_eq!(r["page_sizes"], json!([[100.0, 300.0], [150.0, 200.0], [50.0, 150.0]]));
+    assert_eq!(ok(&mut a, "edit_undo", json!({ "doc": doc }))["undone"], "Crop pages", "one step for all of them");
+    let sizes = |r: &Value| r["page_sizes"].clone();
+    let r = ok(&mut a, "page_set_box", json!({ "doc": doc, "pages": [2], "fractions": [0.0, 0.0, 1.0, 0.25] }));
+    assert_eq!(sizes(&r), json!([[200.0, 300.0], [300.0, 50.0], [100.0, 150.0]]), "all three were put back first");
+    for bad in [json!([0.5, 0, 0.5, 1]), json!([0, 0, 1.5, 1]), json!([0, 0, 1])] {
+        assert!(matches!(a.call("page_set_box", &json!({ "doc": doc, "fractions": bad })), Err(ToolError::InvalidArgs(_))));
+    }
+    let both = json!({ "doc": doc, "fractions": [0, 0, 0.5, 1], "margins": [1, 1, 1, 1] });
+    assert!(matches!(a.call("page_set_box", &both), Err(ToolError::InvalidArgs(_))));
+}
+
 #[test]
 fn note_margins_through_tools() {
     let dir = workdir("margins");

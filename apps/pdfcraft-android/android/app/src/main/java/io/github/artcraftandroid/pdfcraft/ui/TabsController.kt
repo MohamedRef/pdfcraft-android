@@ -541,6 +541,7 @@ class TabsController internal constructor(private val vm: AppViewModel) {
 
     /** Leave [doc] as the front document: what the viewer held for it alone stops. */
     private fun leaveFront(doc: OpenDocument, tab: DocTab) {
+        vm.editor.commitField(doc)
         tab.reading = vm.settings.readingMode
         tab.tool = doc.controller.tool
         vm.noteTaking.closeLecturePlayback()

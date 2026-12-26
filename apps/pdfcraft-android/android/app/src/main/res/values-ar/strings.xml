@@ -256,7 +256,10 @@
         <item quantity="other">%1$d ملف</item>
     </plurals>
     <string name="tools_add_files">إضافة ملفات</string>
-    <string name="tools_combine_too_many">أزل بعض الملفات؛ يمكن دمج ١٢ ملفًا كحد أقصى.</string>
+    <string name="tools_combine_too_many">أزل بعض الملفات؛ يمكن دمج %1$d ملفًا كحد أقصى.</string>
+    <string name="tools_combine_name">دمج %1$s</string>
+    <string name="tools_pages_from">صفحات من %1$s</string>
+    <string name="forms_type_or_pick">اكتب هنا أو اختر من القائمة</string>
     <string name="tools_drag_to_reorder">اسحب لإعادة الترتيب</string>
     <string name="tools_remove_file">إزالة %1$s</string>
     <string name="tools_file_removed">تمت إزالة الملف</string>

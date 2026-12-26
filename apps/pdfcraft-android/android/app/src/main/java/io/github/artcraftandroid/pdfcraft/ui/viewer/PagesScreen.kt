@@ -1,6 +1,7 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import io.github.artcraftandroid.pdfcraft.ui.undoLabel
 import io.github.artcraftandroid.pdfcraft.ui.redoLabel
 import io.github.artcraftandroid.pdfcraft.ui.safeTopPadding
@@ -95,8 +96,8 @@ import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import kotlinx.coroutines.withContext
 
 /**
- * Pages: the document's pages as a grid (two across upright, four sideways). Viewing, a tap goes
- * to the page. Organizing, pages are picked with their check boxes and turned, deleted,
+ * Pages: the document's pages as a grid (two across upright, four sideways, more on a
+ * wider screen). Viewing, a tap goes to the page. Organizing, pages are picked with their check boxes and turned, deleted,
  * extracted or added to, and moved by holding and dragging: one page, or every selected page when
  * the held one is selected, with a marker in the gap they would drop into (#1099).
  */
@@ -115,7 +116,6 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
     var labelsOpen by remember { mutableStateOf(false) }
     val customLabels = remember(doc.info.generation) { io.github.artcraftandroid.pdfcraft.ui.hasCustomLabels(doc.info.pages.map { it.label }) }
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
-    val columns = if (landscape) 4 else 2
     val grid = rememberLazyGridState(initialFirstVisibleItemIndex = doc.viewer.currentPage)
     // #95: keep the thumbnails of the pages near the ones in view only, not one bitmap (about
     // 465 KB) for every page ever scrolled past; pages scrolled back to render again.
@@ -164,6 +164,27 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
     // holding and dragging moves pages, which nothing on screen shows: said the first few times (#199)
     LaunchedEffect(Unit) {
         if (exporting == null && doc.info.allowsAssembly && doc.pageCount > 1 && vm.settings.toolPrefs.takeToolHint("pages.drag.several")) vm.tell(text(R.string.pages_drag_hint))
+    }
+    // #1274: the ticks stay on their pages as the document changes under them. [ticked] is the state
+    // they belong to; pages being put in go to [insertedAt] (0-based).
+    var ticked by remember { mutableStateOf(PagesState(doc.info)) }
+    var insertedAt by remember { mutableStateOf<Int?>(null) }
+    fun tick(pages: Set<Int>) {
+        selected.clear()
+        pages.forEach { selected[it] = true }
+        ticked = PagesState(doc.info)
+    }
+    LaunchedEffect(doc.info.generation) {
+        val now = PagesState(doc.info)
+        // only saved, as while a file to put in is being picked: the ticks and [insertedAt] stand
+        if (now.copy(generation = ticked.generation) == ticked) {
+            ticked = now
+            return@LaunchedEffect
+        }
+        val was = selected.filterValues { it }.keys.toSet()
+        val kept = ticksAfter(was, ticked, now, insertedAt)
+        insertedAt = null
+        if (kept != was) tick(kept) else ticked = now
     }
     // organizing starts with the page being read ticked, as the reference's does
     LaunchedEffect(organizing) { if (organizing && selected.isEmpty()) selected[doc.viewer.currentPage] = true }
@@ -229,6 +250,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
         }
         // while pages are lifted the grid scrolls by itself with the finger near its top or bottom,
         // and the marker follows whatever is under the finger then
+        var scrubbing by remember { mutableStateOf(false) }
         var scrolled by remember { mutableStateOf(false) }
         LaunchedEffect(lifted.isNotEmpty()) {
             if (lifted.isEmpty()) return@LaunchedEffect
@@ -255,6 +277,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                                 // a scroll before the hold ends cancels it, so the grid still scrolls
                                 val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
                                 val at = held.position
+                                if (scrubbing) return@awaitEachGesture
                                 val page = visibleCards().entries.firstOrNull { it.value.contains(at) }?.key ?: return@awaitEachGesture
                                 // holding a selected page lifts every selected page with it
                                 val group = if (organizing && selected[page] == true) selected.filterValues { it }.keys.sorted() else listOf(page)
@@ -285,13 +308,11 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                                 val to = if (dropped && slot != null) PageDrag.moveTo(group, slot, doc.pageCount) else null
                                 PageDrag.logMoved(group, slot ?: -1, doc.pageCount, android.os.SystemClock.uptimeMillis() - started, scrolled, moved = to != null)
                                 if (to != null) {
-                                    vm.runTool(doc, "page_move", mapOf("pages" to group.map { it + 1 }, "to" to to))
+                                    val was = selected.filterValues { it }.keys.toSet()
+                                    val order = PageDrag.moved((0 until doc.pageCount).toList(), group, to - 1)
                                     // the picked pages stay picked, where they are now
-                                    if (organizing) {
-                                        val was = selected.filterValues { it }.keys
-                                        val order = PageDrag.moved((0 until doc.pageCount).toList(), group, to - 1)
-                                        selected.clear()
-                                        order.forEachIndexed { k, from -> if (from in was) selected[k] = true }
+                                    vm.runTool(doc, "page_move", mapOf("pages" to group.map { it + 1 }, "to" to to)) {
+                                        if (organizing) tick(ticksInOrder(was, order))
                                     }
                                 }
                             }
@@ -303,6 +324,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
         ) {
             val side = if (landscape) 54.dp else 24.dp
             val gap = if (landscape) 22.dp else 24.dp
+            val columns = pageColumns(maxWidth.value, side.value, gap.value, 136f, least = if (landscape) 4 else 2)
             val cardW = minOf(136.dp, (maxWidth - side * 2 - gap * (columns - 1)) / columns)
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
@@ -332,14 +354,17 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                             .onGloballyPositioned {
                                 cards[i] = Rect(it.positionInRoot(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))
                             }
-                            .clickable {
+                            .then(
+                                // TalkBack says whether the page is ticked, and what a tap does
                                 if (organizing) {
-                                    selected[i] = !isSel
+                                    Modifier.toggleable(value = isSel, role = Role.Checkbox) { selected[i] = it }
                                 } else {
-                                    doc.viewer.goToPage(i)
-                                    close()
-                                }
-                            }
+                                    Modifier.clickable {
+                                        doc.viewer.goToPage(i)
+                                        close()
+                                    }
+                                },
+                            )
                             .semantics { contentDescription = pageLabel },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -371,6 +396,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                     }
                 }
             }
+            if (lifted.isEmpty()) PageGridScrubber(grid, doc.pageCount) { scrubbing = it }
             // #1099 the marker: a bar in the gap the lifted pages would drop into, as tall as a card
             val shownMark = mark
             if (lifted.isNotEmpty() && shownMark != null) {
@@ -441,7 +467,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                 OrganizeBarItem.Save -> exporting?.let { vm.tools.writeImages(doc, it, picked, share = false) }
                 OrganizeBarItem.Share -> exporting?.let { vm.tools.writeImages(doc, it, picked, share = true) }
                 OrganizeBarItem.Insert -> insertMenu = true
-                OrganizeBarItem.Duplicate -> vm.docTools.duplicatePages(doc, picked)
+                OrganizeBarItem.Duplicate -> vm.docTools.duplicatePages(doc, picked) { tick(picked.toSet()) }
                 OrganizeBarItem.Delete -> {
                     // no confirmation step: the deletion says what it did and offers Undo at once (#199)
                     val count = picked.size
@@ -471,7 +497,10 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
             SheetRow(LucideIcons.FileUp, stringResource(R.string.pages_extract), { moreMenu = false; vm.tools.extractPages(doc, picked) }, enabled = picked.isNotEmpty())
             val assemble = doc.info.allowsAssembly
             SheetRow(LucideIcons.Replace, stringResource(R.string.pages_replace_with), { moreMenu = false; vm.docTools.pickReplaceFile(doc, picked) }, enabled = assemble && picked.isNotEmpty())
-            SheetRow(LucideIcons.ArrowUpDown, stringResource(R.string.pages_reverse_order), { moreMenu = false; vm.docTools.reversePages(doc, picked) }, enabled = assemble && doc.pageCount > 1)
+            SheetRow(LucideIcons.ArrowUpDown, stringResource(R.string.pages_reverse_order), { moreMenu = false; vm.docTools.reversePages(doc, picked) {
+                // the picked ones change places among themselves; else every page did
+                tick(if (picked.size >= 2) picked.toSet() else ticksInOrder(picked.toSet(), (0 until doc.pageCount).reversed().toList()))
+            } }, enabled = assemble && doc.pageCount > 1)
             SheetRow(LucideIcons.Tag, stringResource(R.string.pages_labels), { moreMenu = false; labelsOpen = true }, enabled = assemble)
             SheetRow(LucideIcons.Split, stringResource(R.string.pages_split), { moreMenu = false; vm.docTools.splitOpen = true }, enabled = doc.pageCount > 1)
             Spacer(Modifier.height(12.dp))
@@ -511,10 +540,10 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                 }
             }
             io.github.artcraftandroid.pdfcraft.ui.SheetDivider()
-            SheetRow(LucideIcons.File, stringResource(R.string.pages_blank_page), { insertMenu = false; vm.runTool(doc, "page_insert_blank", mapOf("at" to at)) })
+            SheetRow(LucideIcons.File, stringResource(R.string.pages_blank_page), { insertMenu = false; insertedAt = at - 1; vm.runTool(doc, "page_insert_blank", mapOf("at" to at)) })
             SheetRow(LucideIcons.LayoutTemplate, stringResource(R.string.notebook_template_page), { insertMenu = false; templateAt = at })
-            SheetRow(LucideIcons.FileStack, stringResource(R.string.pages_from_file), { insertMenu = false; vm.pickInsertFile(doc, at) })
-            SheetRow(LucideIcons.Camera, stringResource(R.string.pages_from_scan), { insertMenu = false; vm.insertScanAt = doc to at; vm.startScan() })
+            SheetRow(LucideIcons.FileStack, stringResource(R.string.pages_from_file), { insertMenu = false; insertedAt = at - 1; vm.pickInsertFile(doc, at) })
+            SheetRow(LucideIcons.Camera, stringResource(R.string.pages_from_scan), { insertMenu = false; insertedAt = at - 1; vm.insertScanAt = doc to at; vm.startScan() })
             if (first != null && first == last) {
                 io.github.artcraftandroid.pdfcraft.ui.SheetDivider()
                 SheetRow(LucideIcons.BookmarkPlus, stringResource(R.string.notebook_save_as_template, first + 1), { insertMenu = false; savingTemplate = first })
@@ -525,6 +554,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
     templateAt?.let { at ->
         io.github.artcraftandroid.pdfcraft.ui.home.TemplatePageSheet(vm, io.github.artcraftandroid.pdfcraft.engine.NotebookTemplate(), onDismiss = { templateAt = null }) { page ->
             templateAt = null
+            insertedAt = at - 1
             vm.study.insertNotebookPage(doc, page, at)
         }
     }

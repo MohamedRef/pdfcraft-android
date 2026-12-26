@@ -215,8 +215,9 @@ class MainActivity : ComponentActivity() {
                 pickKind = kind
                 launchSafely(onFail = { vm.onFilesPicked(kind, emptyList()) }) {
                     when (kind) {
-                        FilePickKind.Combine -> pickMany.launch(arrayOf("application/pdf", "image/*", "text/plain") + OFFICE_TYPES)
-                        FilePickKind.Create -> pickMany.launch(arrayOf("image/*", "text/plain", "application/pdf") + OFFICE_TYPES)
+                        // no Word, Excel or PowerPoint: converting them needs LibreOffice, which no phone has (#1277)
+                        FilePickKind.Combine -> pickMany.launch(arrayOf("application/pdf", "image/*", "text/plain"))
+                        FilePickKind.Create -> pickMany.launch(arrayOf("image/*", "text/plain", "application/pdf"))
                         FilePickKind.Insert, FilePickKind.Open, FilePickKind.Replace -> pickOne.launch(arrayOf("application/pdf"))
                         FilePickKind.Attach -> pickOne.launch(arrayOf("*/*"))
                         FilePickKind.Library -> pickMany.launch(arrayOf("application/pdf"))
@@ -532,18 +533,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
-/**
- * Office documents Create PDF and Combine accept: Word, Excel and PowerPoint (the engine converts
- * the current formats; the older binary ones are offered so it can say to resave them), and RTF.
- */
-private val OFFICE_TYPES = arrayOf(
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint",
-    "application/rtf", "text/rtf",
-)
 
 /** Create a document of a type chosen per request: input is (file name, MIME type). */
 private class CreateTypedDocument : androidx.activity.result.contract.ActivityResultContract<Pair<String, String>, Uri?>() {

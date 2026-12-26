@@ -1,5 +1,6 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -39,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -73,27 +77,9 @@ fun BoxScope.FieldEditor(vm: AppViewModel, edit: FieldEdit) {
     val doc = edit.doc
     LaunchedEffect(doc.id, doc.info.generation) { vm.loadAllWidgets(doc) }
     if (w.kind == "combo" || w.kind == "list") {
-        // as the reference: a dialog of radio choices that closes on a pick
-        val options = w.options.chunked(2).filter { it.size == 2 }
-        io.github.artcraftandroid.pdfcraft.ui.PdfDialog(onDismiss = { vm.editor.fieldEdit = null }, title = null, confirm = null, dismiss = null, list = true) {
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                items(options) { (value, label) ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable {
-                            vm.editor.fieldEdit = null
-                            vm.editor.fillField(doc, w.field, value)
-                        }.height(48.dp).padding(start = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        androidx.compose.material3.RadioButton(
-                            selected = w.value == value, onClick = { vm.editor.fieldEdit = null; vm.editor.fillField(doc, w.field, value) },
-                            colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Color(0xFF1473E6), unselectedColor = c.icon),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(label.ifBlank { value }, color = c.text, fontSize = 17.sp)
-                    }
-                }
-            }
+        ChoiceEditor(w, onDismiss = { vm.editor.fieldEdit = null }) { value ->
+            vm.editor.fieldEdit = null
+            vm.editor.fillField(doc, w.field, value)
         }
         return
     }
@@ -113,12 +99,17 @@ fun BoxScope.FieldEditor(vm: AppViewModel, edit: FieldEdit) {
     val heightPx = (b.y - a.y).coerceAtLeast(with(density) { 14.dp.toPx() })
     // the field's own text size on the page (most forms set about 60 % of a one-line box)
     val fontSize = with(density) { (if (w.multiline) minOf(heightPx * 0.25f, 12f * doc.viewer.pixelsPerPoint(page)) else heightPx * 0.6f).toSp() }
+    // what the document has, or is being given: leaving the app and then the field fills it once
+    var given by remember(w) { mutableStateOf(w.value.orEmpty()) }
     fun commit() {
-        if (text != w.value.orEmpty()) {
+        if (text != given) {
+            given = text
             vm.editor.fillField(doc, w.field, text)
             if (!w.password) vm.editor.rememberSuggestion(text)
         }
     }
+    // Back keeps what was typed and leaves the field, not the document (#1276)
+    BackHandler { commit(); vm.editor.fieldEdit = null }
     // a tap off the field commits it
     Box(Modifier.fillMaxSize().pointerInput(w) { detectTapGestures { commit(); vm.editor.fieldEdit = null } })
     Box(Modifier.atScreen { IntOffset(a.x.roundToInt(), a.y.roundToInt()) }) {
@@ -160,13 +151,76 @@ fun BoxScope.FieldEditor(vm: AppViewModel, edit: FieldEdit) {
             step = { forward -> commit(); vm.editor.nextField(doc, w, forward) },
             canBack = i > 0,
             canForward = i in 0 until fillable.size - 1,
+            commit = ::commit,
         )
         onDispose { vm.editor.fieldActions = null }
     }
 }
 
-/** What the field top bar's buttons do for the field being filled. */
-class FieldActions(val reset: () -> Unit, val step: (Boolean) -> Unit, val canBack: Boolean = true, val canForward: Boolean = true)
+/** The options of choice field [w] as (export value, label). */
+internal fun choicesOf(w: WidgetInfo): List<Pair<String, String>> =
+    w.options.chunked(2).filter { it.size == 2 }.map { (value, label) -> value to label.ifBlank { value } }
+
+/** What typing [typed] in an editable combo box gives the field: the option of that name, else the words themselves. */
+internal fun typedChoice(choices: List<Pair<String, String>>, typed: String): String =
+    choices.firstOrNull { it.second == typed }?.first ?: typed
+
+/**
+ * The choices of a combo box or a list. One choice closes on a pick, as the reference's; a box that
+ * takes typed text has a line for it above, and a list of several choices has check boxes (#1276).
+ * [onPick] gets a value, or a list of them.
+ */
+@Composable
+internal fun ChoiceEditor(w: WidgetInfo, onDismiss: () -> Unit, onPick: (Any) -> Unit) {
+    val c = pdfColors
+    val choices = choicesOf(w)
+    val several = w.kind == "list" && w.multiSelect
+    val typing = w.kind == "combo" && w.editable
+    var ticked by remember(w) { mutableStateOf(w.values.toSet()) }
+    var typed by remember(w) { mutableStateOf(choices.firstOrNull { it.first == w.value }?.second ?: w.value.orEmpty()) }
+    io.github.artcraftandroid.pdfcraft.ui.PdfDialog(
+        onDismiss = onDismiss, title = null, list = !several && !typing,
+        confirm = if (several || typing) stringResource(R.string.common_done) else null,
+        onConfirm = { onPick(if (several) choices.map { it.first }.filter { it in ticked } else typedChoice(choices, typed)) },
+        dismiss = if (several || typing) stringResource(R.string.common_cancel) else null,
+    ) {
+        if (typing) {
+            io.github.artcraftandroid.pdfcraft.ui.PdfField(typed, { typed = it }, stringResource(R.string.forms_type_or_pick))
+            Spacer(Modifier.height(8.dp))
+        }
+        LazyColumn(Modifier.heightIn(max = 420.dp).weight(1f, fill = false)) {
+            items(choices) { (value, label) ->
+                val on = if (several) value in ticked else w.value == value
+                Row(
+                    Modifier.fillMaxWidth().then(
+                        if (several) Modifier.toggleable(value = on, role = Role.Checkbox) { ticked = if (it) ticked + value else ticked - value }
+                        else Modifier.selectable(selected = on, role = Role.RadioButton) { onPick(value) },
+                    ).heightIn(min = 48.dp).padding(start = 12.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (several) {
+                        androidx.compose.material3.Checkbox(
+                            checked = on, onCheckedChange = null,
+                            colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = Color(0xFF1473E6), uncheckedColor = c.icon),
+                        )
+                    } else {
+                        androidx.compose.material3.RadioButton(
+                            selected = on, onClick = null,
+                            colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Color(0xFF1473E6), unselectedColor = c.icon),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(label, color = c.text, fontSize = 17.sp)
+                }
+            }
+        }
+    }
+}
+
+/** What the field top bar's buttons do for the field being filled; [commit] puts what is typed into the document. */
+class FieldActions(
+    val reset: () -> Unit, val step: (Boolean) -> Unit, val canBack: Boolean = true, val canForward: Boolean = true, val commit: () -> Unit = {},
+)
 
 /** The top bar while a field is filled, as the reference's: Reset at the left, previous and next at the right. */
 @Composable

@@ -471,6 +471,9 @@ pub struct WidgetInfo {
     pub on: bool,
     /// The field's value (text, or the chosen option's export value).
     pub value: Option<String>,
+    /// A list with several choices made: every chosen option's export value; else empty.
+    #[uniffi(default = [])]
+    pub values: Vec<String>,
     /// Choices: (export value, label) flattened in pairs.
     pub options: Vec<String>,
     pub read_only: bool,
@@ -2066,6 +2069,7 @@ fn widget_records(snapshot: &pdfcraft_engine::OverlaySnapshot, selected: Option<
                 export: f.export_of(i).map(str::to_string),
                 on,
                 value: f.value.first().cloned(),
+                values: if f.has(fl::MULTI_SELECT) { f.value.clone() } else { Vec::new() },
                 options: f.options.iter().flat_map(|(e, l)| [e.clone(), l.clone()]).collect(),
                 read_only: f.read_only(),
                 multiline: f.has(fl::MULTILINE),

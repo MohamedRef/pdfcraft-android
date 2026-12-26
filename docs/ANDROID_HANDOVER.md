@@ -9,6 +9,16 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Everyday basics: crop, Organize pages, signature, forms, Create PDF (#1273 to #1277, 2026-12-26)
+
+Found by reading the code and covered by host tests; none of it has been tried on a phone yet.
+
+- **Crop (#1273):** the app sends the frame as `fractions` of the page as shown, and `page_set_box` applies them to pages of any size and rotation in one Undo step. The frame's drag is `cropDrag` in `CropFrame.kt`: only the held sides move.
+- **Organize pages (#1274):** ticks are page numbers, so any new page tool on that screen must keep them right: `ticksAfter` in `PageTicks.kt` handles every change of the document, and a tool that reorders pages calls `tick(...)` from its `onDone`. A step that can't be followed clears the ticks. Columns follow the width; documents of 30 pages or more get a handle to drag.
+- **Signature (#1275):** the pad and the saved picture draw with the same `SignatureInk`. A signature from a picture goes through `cutOutSignature`, which measures the paper's brightness around each spot.
+- **Forms (#1276):** anything that leaves the front document calls `editor.commitField(doc)` first, so what is typed in the open field is kept.
+- **Pictures and files (#1277):** files the engine makes pages from are read with `copyInForEngine`, which converts HEIC, HEIF, AVIF and WebP. Word, Excel and PowerPoint are no longer offered for Create PDF and Combine: converting them needs LibreOffice.
+
 ## Choosing several rows and Select all (#1271, 2026-12-26)
 
 Every list that holds files, scans or marks now chooses rows the same way (`ui/Selection.kt`): a long press ticks a row, a tap ticks more, the bar at the top counts them with **Select all / Select none**, and the actions sit along the bottom with their names. Select all covers what the list shows (its tab, search, folder or filter), and a row that leaves the list is unticked, so no action reaches a row out of sight.

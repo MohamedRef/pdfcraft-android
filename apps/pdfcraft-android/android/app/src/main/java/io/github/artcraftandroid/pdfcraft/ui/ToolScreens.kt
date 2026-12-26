@@ -563,7 +563,7 @@ fun ToolScreenHost(vm: AppViewModel, screen: ToolScreen) {
 /**
  * Combine files, as the reference's: "Combine files" with an outlined Add files at the top, the
  * files in order (the open document first when there is one; hold the grip to reorder, the minus to
- * remove), and Combine across the bottom once there are two to twelve of them.
+ * remove), and Combine across the bottom once there are two of them, up to [MAX_CREATE_FILES].
  */
 @Composable
 fun CombineScreen(vm: AppViewModel) {
@@ -575,7 +575,7 @@ fun CombineScreen(vm: AppViewModel) {
     // two lines of text fit in the row at any font size, and a drag steps by the same height
     val rowHeight = 58.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     val rowPx = with(LocalDensity.current) { rowHeight.toPx() }
-    val ok = files.size in 2..12
+    val ok = files.size in 2..MAX_CREATE_FILES
     val back = { vm.tools.toolScreen = null; vm.combineFiles.clear() }
     val dragLabel = stringResource(R.string.tools_drag_to_reorder)
     val removedMessage = stringResource(R.string.tools_file_removed)
@@ -598,7 +598,7 @@ fun CombineScreen(vm: AppViewModel) {
                 contentAlignment = Alignment.Center,
             ) { Text(stringResource(R.string.tools_add_files), color = c.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         }
-        if (files.size > 12) Text(stringResource(R.string.tools_combine_too_many), color = c.red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        if (files.size > MAX_CREATE_FILES) Text(stringResource(R.string.tools_combine_too_many, MAX_CREATE_FILES), color = c.red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         LazyColumn(Modifier.align(Alignment.CenterHorizontally).widthIn(max = ReadableMaxWidth).fillMaxWidth().weight(1f).padding(horizontal = 8.dp)) {
             itemsIndexed(files, key = { _, f -> f.uri.toString() }) { i, f ->
                 Row(
@@ -643,11 +643,12 @@ fun CombineScreen(vm: AppViewModel) {
             contentAlignment = Alignment.Center,
         ) { Text(stringResource(R.string.tools_combine_as_pdf), color = if (ok) Color.White else c.textSecondary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
         if (naming) {
-            var name by remember { mutableStateOf("Combine " + java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG).format(java.util.Date())) }
+            val suggested = stringResource(R.string.tools_combine_name, java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG).format(java.util.Date()))
+            var name by remember { mutableStateOf(suggested) }
             val focus = remember { androidx.compose.ui.focus.FocusRequester() }
             PdfDialog(
                 onDismiss = { naming = false }, title = stringResource(R.string.tools_combine_name_title), confirm = stringResource(R.string.common_save),
-                onConfirm = { naming = false; vm.combine(name.trim().ifEmpty { "Combine" }) },
+                onConfirm = { naming = false; vm.combine(name.trim().ifEmpty { suggested }) },
                 confirmEnabled = name.isNotBlank(),
             ) { PdfField(name, { name = it }, stringResource(R.string.common_file_name), focus = focus) }
         }
@@ -689,8 +690,7 @@ fun CropScreen(vm: AppViewModel, doc: OpenDocument) {
             Text(
                 stringResource(R.string.common_save), color = if (changed) c.label else c.textSecondary.copy(alpha = 0.5f), fontSize = 17.sp,
                 modifier = Modifier.clickable(enabled = changed) {
-                    val info = p ?: return@clickable
-                    vm.tools.crop(doc, if (allPages) null else page, floatArrayOf(rect[0] * info.width, rect[1] * info.height, rect[2] * info.width, rect[3] * info.height))
+                    vm.tools.crop(doc, if (allPages) null else page, rect)
                 }.padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }) {
@@ -707,48 +707,10 @@ fun CropScreen(vm: AppViewModel, doc: OpenDocument) {
             val mPx = with(density) { margin.dp.toPx() }
             Box(
                 Modifier.size((boxW + 2 * margin).dp, (boxH + 2 * margin).dp).pointerInput(page, wPx, hPx) {
-                    var mode = -1
-                    detectDragGestures(
-                        onDragStart = { o ->
-                            val x = (o.x - mPx) / wPx
-                            val y = (o.y - mPx) / hPx
-                            val near = 0.08f
-                            val l = kotlin.math.abs(x - rect[0]) < near
-                            val r = kotlin.math.abs(x - rect[2]) < near
-                            val t = kotlin.math.abs(y - rect[1]) < near
-                            val b = kotlin.math.abs(y - rect[3]) < near
-                            mode = when {
-                                l && t -> 0; r && t -> 1; r && b -> 2; l && b -> 3
-                                l -> 4; t -> 5; r -> 6; b -> 7
-                                x in rect[0]..rect[2] && y in rect[1]..rect[3] -> 8
-                                else -> -1
-                            }
-                        },
-                    ) { change, d ->
+                    var grip: CropGrip? = null
+                    detectDragGestures(onDragStart = { o -> grip = cropGrip(rect, (o.x - mPx) / wPx, (o.y - mPx) / hPx) }) { change, d ->
                         change.consume()
-                        val dx = d.x / wPx
-                        val dy = d.y / hPx
-                        val n = rect.copyOf()
-                        val min = 0.1f
-                        when (mode) {
-                            0 -> { n[0] += dx; n[1] += dy }
-                            1 -> { n[2] += dx; n[1] += dy }
-                            2 -> { n[2] += dx; n[3] += dy }
-                            3 -> { n[0] += dx; n[3] += dy }
-                            4 -> n[0] += dx
-                            5 -> n[1] += dy
-                            6 -> n[2] += dx
-                            7 -> n[3] += dy
-                            8 -> {
-                                val mx = dx.coerceIn(-n[0], 1f - n[2])
-                                val my = dy.coerceIn(-n[1], 1f - n[3])
-                                n[0] += mx; n[2] += mx; n[1] += my; n[3] += my
-                            }
-                            else -> return@detectDragGestures
-                        }
-                        n[0] = n[0].coerceIn(0f, n[2] - min); n[1] = n[1].coerceIn(0f, n[3] - min)
-                        n[2] = n[2].coerceIn(n[0] + min, 1f); n[3] = n[3].coerceIn(n[1] + min, 1f)
-                        rect = n
+                        grip?.let { rect = cropDrag(rect, it, d.x / wPx, d.y / hPx) }
                     }
                 },
             ) {
