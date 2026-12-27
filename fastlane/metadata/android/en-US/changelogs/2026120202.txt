@@ -1,0 +1,1 @@
+Lectures and voice comments show a waveform you can tap or drag, and a recording survives if the app closes. Redaction can find Arabic however it is written. Backups of documents with the same name stay apart. Print and Compare ask for a file's password. Number fields accept Arabic digits. About links to the project on GitHub.
