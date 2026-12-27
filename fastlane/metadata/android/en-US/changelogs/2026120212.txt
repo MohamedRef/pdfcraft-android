@@ -1,0 +1,1 @@
+Split landscape pages of a scanned book in half in Organize pages. Hold and slide to select many pages, or pick landscape, odd, even or a range with one tap. Fixes for redaction, numbers on Arabic lines, copy and search, deleting pages, Compress and page labels. Older documents with bitmap fonts are clearer when shown small.
