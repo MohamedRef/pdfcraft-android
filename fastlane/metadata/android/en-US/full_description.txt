@@ -37,7 +37,7 @@ Study
 * Notebooks, flashcards and lecture recordings tied to your notes
 
 Make new files
-* Compress, combine, set a password, create PDFs from images, text or office documents
+* Compress, combine, set a password, create PDFs from images, text files or other PDFs
 * Export to Word, RTF, Excel, PowerPoint, JPEG or PNG
 * Recognize text on scanned pages
 
