@@ -30,7 +30,10 @@
   <a href="#navigate-long-documents">Navigate</a> ·
   <a href="#comments">Comments</a> ·
   <a href="#forms--fill--sign">Forms &amp; Fill &amp; Sign</a> ·
+  <a href="#edit-and-redact">Edit &amp; redact</a> ·
   <a href="#document-scanner">Scanner</a> ·
+  <a href="#study-tools">Study</a> ·
+  <a href="#3d-models">3D models</a> ·
   <a href="#tablet-layout">Tablet</a> ·
   <a href="#right-to-left-languages">Right-to-left</a> ·
   <a href="#large-pdfs">Large PDFs</a> ·
@@ -62,6 +65,8 @@
 <td align="center" width="50%"><sub>Six pens, eraser, lasso, shapes and guides</sub></td>
 </tr>
 </table>
+
+The **lasso** moves handwriting, and copies or duplicates it: tap an empty spot on any page to paste. With nothing copied, tapping an empty spot selects everything on the page. The **zoom writing box** gives small notes more room, and can write from right to left.
 
 <br>
 
@@ -116,6 +121,18 @@ Open **View settings** to read one page at a time or switch to Night mode.
 
 </details>
 
+**Read aloud** uses the voices installed on the phone, picks one that matches the language of the text, and pauses for calls or when headphones are unplugged.
+
+<br>
+
+## Search
+
+- **In a document:** Find moves from match to match, and Find and Replace changes the text.
+- **In every file:** the Search tab also looks inside saved scans and, with **Search inside documents** turned on, inside the PDFs on the device. Each result opens at its page.
+- **In Arabic:** a word is found with or without vowel marks, tatweel or hamza, and Arabic and Western digits match each other.
+
+<sub>Search reads text that is already in the file. Locked files and files over 300 MB are found by name only. Find and Replace matches Arabic letters exactly.</sub>
+
 <br>
 
 ## Navigate long documents
@@ -132,6 +149,13 @@ Open **View settings** to read one page at a time or switch to Night mode.
 </table>
 
 <p align="center"><sub>Contents from the outline or suggested from headings, and bookmarks of your own.</sub></p>
+
+**Organize pages** moves, turns, inserts, extracts and deletes pages:
+
+- Hold a page and slide to tick a range, or pick odd, even or landscape pages, or a typed range.
+- **Split pages in half** cuts the landscape pages of a scanned book in two, where the preview shows the cut.
+
+**Select all** works in every list: Home, Search, Scanner, Library, comments, bookmarks and attachments.
 
 Each tab keeps its own reading position. **On device** shows folder names so you can tell files with the same name apart. You can select individual folders without granting access to all files.
 
@@ -154,6 +178,18 @@ Each tab keeps its own reading position. **On device** shows folder names so you
   <br>
   <sub>Form filling, a drawn signature, and digital signatures with a .p12 / .pfx ID.</sub>
 </p>
+
+<br>
+
+## Edit and redact
+
+- **Edit PDF** changes text, adds text and images, and moves, resizes and turns pictures.
+- **Redaction** removes text and images for good. **Find and mark** covers a word, or patterns such as phone numbers, dates and cards, and can match Arabic however it is written. Every mark can be reviewed before it is applied.
+- **Check for fake redactions** looks for boxes that only hide text which can still be read.
+- **Compare files** shows what changed between two versions of a PDF.
+- **Bates numbering** numbers the pages of several PDFs in one sequence, as new copies.
+
+<sub>Redaction can miss text. Check the pages after applying it and before sharing the file.</sub>
 
 <br>
 
@@ -180,7 +216,36 @@ Share pictures from your gallery to **Scan to PDF**, or choose **Scan from photo
   <sub>A photo and its Pro Scan page, made by the app's own scanner code and models, on the device.</sub>
 </p>
 
-For an open book, rotate the photo until the pages sit side by side. Tap **Auto** to find the fold, then drag the guides along the edges to adjust the split.
+- **Searchable PDF** reads Arabic and English on the device and adds the text to the saved PDF. It is off by default, because each page takes time.
+- **Open books:** rotate the photo until the pages sit side by side. Tap **Auto** to find the fold, then drag the guides along the edges to adjust the split.
+- **Recovery:** if the app closes before the camera pages are saved, Scan offers to bring them back.
+- **PDF pages** imported into a scan stay as they are, with no crop or filter.
+
+<br>
+
+## Study tools
+
+- **Notebooks** with ruled, grid, dotted, Cornell, music or engineering paper, or a page saved as a template.
+- **Flashcards** made from selected text and reviewed on a schedule.
+- **Lecture recordings** tied to the notes: tap a comment during playback to hear what was said when it was written. A live waveform shows the sound, and a recording survives if the app closes.
+- **Study time**, counted and kept on the device.
+- **Backup folder:** after each save, a dated copy of the PDF goes to a folder of your choice, with the library, flashcards and notebooks.
+
+<br>
+
+## 3D models
+
+PDF pages with PRC or U3D models, such as engineering drawings, open as live 3D. Drag to turn, pinch to zoom, move with two fingers and double-tap for the first view.
+
+In full screen:
+
+- choose a saved view, and show or hide parts and engineering annotations
+- change the light and the drawing style, or cut through the model
+- measure distances, edges and radii
+- play the animations of supported U3D models
+- export to GLB, OBJ or STL
+
+<sub>Measurements are approximate. Some models open with only part of their geometry or scripts, and the viewer says so when it detects this.</sub>
 
 <br>
 
@@ -215,6 +280,8 @@ For an open book, rotate the photo until the pages sit side by side. Tap **Auto*
 ## Right-to-left languages
 
 Choose **English**, **العربية** or **Español** in **Settings › App › Language**. Arabic paragraphs keep their right-to-left direction in Continuous reading, whichever interface language you choose.
+
+Pages can turn from right to left too. Most Arabic documents that contain text are detected, and **View settings › Pages right to left** covers the rest, such as a scanned book.
 
 <table align="center" width="100%">
 <tr>
@@ -265,18 +332,23 @@ The same work timed on a computer (4-core Linux, release build) with a 331 MB, 8
 | Area | Status |
 |---|---|
 | Open PDFs in place from files and other apps, and save back into the same file; a copy for files shared from chat apps, with Save to Downloads | ✅ |
-| Pens: six pens with stylus pressure and hover, an oval nib that follows the pen's lean, Tip and Steady lines, three favourite pens, lasso, shapes and guides | ✅ |
+| Pens: six pens with stylus pressure and hover, an oval nib that follows the pen's lean, Tip and Steady lines, three favourite pens, lasso with copy and paste, zoom writing box, shapes and guides | ✅ |
 | [Reading](#reading) with original pages or reflowed text, Night mode, Find and Replace, links, attachments, tabs and Read aloud | ✅ |
-| Navigation: Pages, the outline, Suggest headings, bookmarks of your own | ✅ |
+| [Search](#search) inside documents and saved scans, with Arabic found however it is written | ✅ |
+| Pages that turn from right to left | ✅ |
+| Navigation: Pages, the outline, Suggest headings, bookmarks of your own; Select all in every list | ✅ |
 | Comments: highlight, underline, strikethrough, notes, voice comments, text boxes; the Comment List and threads | ✅ |
 | Forms, Fill & Sign, digital signatures with a .p12 / .pfx ID | ✅ |
-| Edit PDF: edit text, add text and images, move, resize and turn pictures; organize, rotate, crop, split, insert and extract pages | ✅ |
+| Edit PDF: edit text, add text and images, move, resize and turn pictures; organize, rotate, crop, split, insert and extract pages; split scanned spreads in half | ✅ |
+| [Redaction, Compare files, Bates numbering](#edit-and-redact); measuring on drawings | ✅ |
 | Compress, combine, set password, create PDFs; export to Word, RTF, Excel, PowerPoint, JPEG and PNG | ✅ |
-| Recognize text | ✅ Latin script in documents; English in the scanner, other languages from an imported Tesseract file |
-| Document scanner: live page tracking, trained corner finder, curved-page flattening, finger removal, looks, Markup, page grid, folders, optional sync | ✅ |
+| Recognize text | ✅ Latin script in documents; Arabic and English in the scanner, other languages from an imported Tesseract file |
+| Document scanner: live page tracking, trained corner finder, curved-page flattening, finger removal, looks, Markup, page grid, folders, optional sync, searchable PDFs, recovery of unsaved pages | ✅ |
+| [Study tools](#study-tools): notebooks, flashcards, lecture recordings, study time, backup folder | ✅ |
+| [3D models](#3d-models) (PRC and U3D): views, parts, cuts, measuring, animations, export | ✅ |
 | Tablet layout: three columns, file preview, floating pen case, side panels, resizable columns | ✅ |
 | Diagnostics log of open, render and save timings, exportable from Settings | ✅ |
-| Direct installs verify the APK’s SHA-256 and signing certificate before updating | ✅ |
+| Direct installs verify the APK’s SHA-256 and signing certificate before updating; a version history in Settings | ✅ |
 | 32-bit ARM (armeabi-v7a) APK, available for testing on phones with 32-bit Android | 🚧 Experimental |
 | [Interface languages](#right-to-left-languages) · [Add a language](#translating) | ✅ |
 | AI assistant, cloud storage, accounts | 🚫 a local, private app |
