@@ -203,3 +203,12 @@ fn page_labels_run_on_through_the_new_pages() {
     split_pages(&mut doc, &[0], 0.5, false).unwrap();
     assert_eq!(crate::page_labels(&doc).unwrap(), ["A-1", "A-2", "B-1"]);
 }
+
+/// Label styles and starts given by reference (#1292) follow a split page (#1290).
+#[test]
+fn labels_given_by_reference_follow_a_split_page() {
+    let mut doc = spread("", "/PageLabels << /Nums [0 << /S 6 0 R >> 1 << /S 7 0 R /St 8 0 R >>] >>", &["/r", "/D", "5"]);
+    split_pages(&mut doc, &[0], 0.5, false).unwrap();
+    let labels = crate::page_labels(&doc).unwrap();
+    assert_eq!(labels, ["i", "ii", "5"]);
+}

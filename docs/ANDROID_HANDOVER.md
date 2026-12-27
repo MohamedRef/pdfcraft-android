@@ -2,12 +2,26 @@
 
 ## CURRENT STATE — 2026-12-12
 
-- Engine: upstream PdfCraft v0.23.0 ([`ANDROID_ENGINE_0.23.0_UPGRADE.md`](ANDROID_ENGINE_0.23.0_UPGRADE.md)). Upstream v0.23.2 is out; whether to sync is #1025.
+- Engine: upstream PdfCraft v0.23.0 ([`ANDROID_ENGINE_0.23.0_UPGRADE.md`](ANDROID_ENGINE_0.23.0_UPGRADE.md)). Eight fixes from upstream main are taken early (#1292); the full sync waits for upstream 0.24 (#1025).
 - Release target: 2026.12.20 (2026120202), stable channel. Next release: 2026.12.21, or 2027.1.1 in January.
 - APKs: each release publishes the main `arm64-v8a` APK (`pdfcraft-android-<version>.apk`, build `base*10+2`) and, since #1090, an **experimental** 32-bit `armeabi-v7a` APK (`pdfcraft-android-<version>-armeabi-v7a.apk`, build `base*10+1`), each with a `.sha256`. The in-app updater offers each install only its own ABI's asset. Release notes' Installing section names both; their Known limits say the 32-bit APK has a smaller memory space (very large books, big saves and the scanner's models fail sooner) and has not run on a real 32-bit phone unless a document says so.
 - Scanner: the scanner in `io.github.artcraftandroid.pdfcraft.scanner` (app code under `apps/pdfcraft-android/android/app/src/main/java/io/github/artcraftandroid/pdfcraft/scanner`, Rust in `apps/pdfcraft-android/scan`). The old Compose scanner was deleted in #898, and its tracking issue #286 was closed on 2026-11-30; it stays only as history. Scanner state and rules: [`ANDROID_SCAN_HANDOVER.md`](ANDROID_SCAN_HANDOVER.md).
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
+
+## Engine fixes taken early from upstream main (#1292, 2026-12-27)
+
+The engine stays on v0.23.0. Eight defects fixed on upstream main after it were shown here with upstream's own tests, then fixed by taking those commits. Each changed file names its commits in `android-engine-provenance-lock.json`; at the 0.24 sync, drop these entries and take upstream's files. None of it has run on a phone yet.
+
+- **Redaction:** a drawing with a colour operator inside its path, or split across content streams, no longer survives under an applied mark.
+- **Edit text:** sizes and ranges on Arabic and Hebrew lines (`900 × 2100`, `1.5-2.5`) read back in the order typed.
+- **Copy and search:** a stamp or label over text of another size no longer mixes its letters into it.
+- **Delete pages:** bookmarks of deleted pages go, headings with other children stay; a field or signature another page still shows stays in the form.
+- **Compress:** a resized image gets its own transparency mask instead of changing one that another image shares.
+- **Viewer:** bitmap (1-bit Type 3) fonts are averaged when shown small, so thin strokes stay.
+- **Page labels:** a style or start given by reference is kept.
+
+Old and new builds were compared on the 1,135 PDFs of the pdf.js test set, the first three pages of each at 100%: 1,269 pages. 12 pages draw differently, all of them bitmap-font pages. 11 pages read differently: most separate a stamp or label from the text under it, but two put a small part of a word or a formula on a line of its own (`perf_text_transformed`, `issue13211`).
 
 ## Redaction in Arabic, lectures, backups, printing (#1281 to #1286, 2026-12-27)
 
