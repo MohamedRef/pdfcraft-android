@@ -17,6 +17,10 @@ import kotlinx.coroutines.flow.first
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 
+/** How often the bar on screen follows the voice. */
+private const val LEVEL_EVERY_MS = 100L
+private const val LEVEL_MS = io.github.artcraftandroid.pdfcraft.engine.Lectures.LEVEL_MS
+
 class NoteTakingController internal constructor(private val vm: AppViewModel) {
     private val app: Application get() = vm.getApplication()
 
@@ -139,6 +143,16 @@ class NoteTakingController internal constructor(private val vm: AppViewModel) {
 
     val lectures = io.github.artcraftandroid.pdfcraft.engine.Lectures(File(app.filesDir, "lectures"))
 
+    private val startedAt = System.currentTimeMillis()
+
+    init {
+        // a lecture the app was closed in the middle of (#1282)
+        vm.viewModelScope.launch(Dispatchers.IO) {
+            val back = runCatching { lectures.recover(startedAt) }.onFailure { Diag.failure(DiagArea.Study, "lecture_recover", it) }.getOrDefault(0)
+            if (back > 0) Diag.event(DiagArea.Study, "lecture_recovered", "count" to back)
+        }
+    }
+
     /** A recording in progress beside one document (by URI, so it goes on across pages and reopening). */
     class LectureSession(
         val uri: String, val title: String, val id: String, val file: File, val started: Long,
@@ -146,6 +160,33 @@ class NoteTakingController internal constructor(private val vm: AppViewModel) {
     ) {
         var marks: List<io.github.artcraftandroid.pdfcraft.engine.LectureMark> = emptyList()
         val known = HashSet<String>()
+        /** How loud the last moments were, for the waveform. */
+        val levels = androidx.compose.runtime.mutableStateListOf<Float>()
+    }
+
+    /** Follow how loud [s] is until it ends: for the bar on screen, and kept beside the sound for playing it. */
+    private fun watchLevels(s: LectureSession) = vm.viewModelScope.launch {
+        val kept = lectures.levelsFile(s.id)
+        val waiting = java.io.ByteArrayOutputStream()
+        var written = 0L
+        suspend fun keep() {
+            val bytes = waiting.toByteArray()
+            waiting.reset()
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { runCatching { java.io.FileOutputStream(kept, true).use { it.write(bytes) } } }
+        }
+        while (lectureRecording === s) {
+            kotlinx.coroutines.delay(LEVEL_EVERY_MS)
+            if (lectureRecording !== s) break
+            if (lecturePaused) continue
+            val level = runCatching { s.recorder.maxAmplitude }.getOrDefault(0).coerceIn(0, 32767) / 32767f
+            s.levels.add(level)
+            if (s.levels.size > 400) s.levels.removeRange(0, 200)
+            // one byte for each LEVEL_MS of sound, however late this loop runs
+            val due = s.clock.elapsed() / LEVEL_MS
+            while (written < due) { waiting.write((level * 255).toInt()); written++ }
+            if (waiting.size() >= 20) keep()
+        }
+        keep()
     }
 
     var lectureRecording by mutableStateOf<LectureSession?>(null)
@@ -172,12 +213,17 @@ class NoteTakingController internal constructor(private val vm: AppViewModel) {
             val recorder = if (android.os.Build.VERSION.SDK_INT >= 31) android.media.MediaRecorder(app) else android.media.MediaRecorder()
             try {
                 recorder.setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
-                recorder.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+                recorder.setOutputFormat(android.media.MediaRecorder.OutputFormat.AAC_ADTS)
                 recorder.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
                 recorder.setAudioChannels(1)
                 recorder.setAudioSamplingRate(44_100)
                 recorder.setAudioEncodingBitRate(64_000)
                 recorder.setOutputFile(file.absolutePath)
+                // the microphone taken away, or the sound system failing: what was recorded is kept
+                recorder.setOnErrorListener { _, what, extra ->
+                    Diag.event(DiagArea.Study, "lecture_error", "what" to what, "extra" to extra)
+                    if (lectureRecording?.id == id) stopLecture()
+                }
                 recorder.prepare()
                 recorder.start()
             } catch (e: Exception) {
@@ -196,6 +242,7 @@ class NoteTakingController internal constructor(private val vm: AppViewModel) {
             vm.study.suggestStudy(doc, "lecture")
             lectureRecording = session
             lecturePaused = false
+            watchLevels(session)
             withContext(Dispatchers.IO) { lectures.put(uri, io.github.artcraftandroid.pdfcraft.engine.Lecture(id, now, 0, emptyList())) }
             io.github.artcraftandroid.pdfcraft.LectureRecordService.onStop = { vm.viewModelScope.launch { stopLecture() } }
             io.github.artcraftandroid.pdfcraft.LectureRecordService.show(app, doc.title, now)
@@ -226,17 +273,20 @@ class NoteTakingController internal constructor(private val vm: AppViewModel) {
         lecturePaused = false
         io.github.artcraftandroid.pdfcraft.LectureRecordService.onStop = null
         io.github.artcraftandroid.pdfcraft.LectureRecordService.hide(app)
-        val duration = s.clock.elapsed().also { s.clock.pause() }
-        // stop() fails when nothing was recorded: then nothing is kept
+        val clocked = s.clock.elapsed().also { s.clock.pause() }
+        // stop() fails when nothing was recorded, or after an error: what the file holds decides
         val ok = runCatching { s.recorder.stop() }.isSuccess
         s.recorder.release()
         vm.viewModelScope.launch(Dispatchers.IO) {
             val bytes = s.file.length()
+            // a file that can't be finished now is kept as it is, and played from there
+            val length = runCatching { lectures.finish(s.id) }.getOrElse { Diag.failure(DiagArea.Study, "lecture_finish", it); clocked }
+            val duration = length ?: clocked
             Diag.event(
                 DiagArea.Study, "lecture_stop", "ok" to ok, "duration_ms" to duration, "bytes" to bytes, "marks" to s.marks.size,
                 "kbps" to (if (duration > 0) bytes * 8 / duration else 0L), "wall_ms" to System.currentTimeMillis() - s.started,
             )
-            if (ok && s.file.length() > 0) {
+            if (length != null) {
                 lectures.put(s.uri, io.github.artcraftandroid.pdfcraft.engine.Lecture(s.id, s.started, duration, s.marks))
                 withContext(Dispatchers.Main) { vm.tell(text(R.string.lecture_saved, io.github.artcraftandroid.pdfcraft.ui.viewer.timerClock(duration))) }
             } else {
@@ -265,7 +315,11 @@ class NoteTakingController internal constructor(private val vm: AppViewModel) {
 
     // Playback
 
-    class LecturePlayback(val uri: String, val lecture: io.github.artcraftandroid.pdfcraft.engine.Lecture, val player: android.media.MediaPlayer)
+    class LecturePlayback(val uri: String, val lecture: io.github.artcraftandroid.pdfcraft.engine.Lecture, val player: android.media.MediaPlayer) {
+        /** How loud it is over its length; empty while it is read, and for one made before this was kept. */
+        var levels by mutableStateOf<List<Float>>(emptyList())
+            internal set
+    }
 
     var lecturePlayback by mutableStateOf<LecturePlayback?>(null)
         internal set
@@ -299,7 +353,9 @@ class NoteTakingController internal constructor(private val vm: AppViewModel) {
         }
         Diag.event(DiagArea.Study, "lecture_play", "doc" to doc.diagNumber, "from_ms" to fromMs, "duration_ms" to player.duration, "marks" to l.marks.size)
         player.setOnCompletionListener { lecturePlaying = false }
-        lecturePlayback = LecturePlayback(uri, l, player)
+        val playback = LecturePlayback(uri, l, player)
+        lecturePlayback = playback
+        vm.viewModelScope.launch { playback.levels = withContext(Dispatchers.IO) { lectures.levels(l) } }
         applySpeed(player)
         player.seekTo(fromMs.toInt())
         player.start()

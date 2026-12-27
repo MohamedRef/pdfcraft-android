@@ -75,7 +75,8 @@ enum class RedactPattern(val arg: String, val label: Int) {
 
 /** What Find & mark looks for: typed text (one phrase, or several separated by commas), a pattern, or a regular expression. */
 sealed class RedactSearch {
-    data class Text(val text: String, val wholeWords: Boolean, val caseSensitive: Boolean) : RedactSearch()
+    /** [anyArabic]: Arabic written another way (vowel marks, hamza, joined forms, digits) is found too (#1281). */
+    data class Text(val text: String, val wholeWords: Boolean, val caseSensitive: Boolean, val anyArabic: Boolean = false) : RedactSearch()
     data class Pattern(val pattern: RedactPattern) : RedactSearch()
     data class Regex(val expression: String) : RedactSearch()
 }
@@ -99,12 +100,16 @@ fun redactSearchArgs(search: RedactSearch, look: RedactLook): Map<String, Any?>?
             }
             args["whole_words"] = search.wholeWords
             args["case_sensitive"] = search.caseSensitive
+            if (search.anyArabic && hasArabic(search.text)) args["plain_arabic"] = true
         }
         is RedactSearch.Pattern -> args["pattern"] = search.pattern.arg
         is RedactSearch.Regex -> args["regex"] = search.expression.takeIf { it.isNotBlank() } ?: return null
     }
     return args + lookArgs(look)
 }
+
+/** Whether [text] has Arabic script, which can be written in more than one way. */
+internal fun hasArabic(text: String): Boolean = text.any { it in '\u0600'..'\u06FF' || it in '\uFB50'..'\uFDFF' || it in '\uFE70'..'\uFEFC' }
 
 /** The box's look, as every `redact_mark` call takes it. */
 fun lookArgs(look: RedactLook): Map<String, Any?> =
@@ -167,7 +172,7 @@ fun AppViewModel.loadRedactMarks(doc: OpenDocument) {
 
 /** Mark with [args] (one `redact_mark` call, one undo step) and say how many marks it made. */
 fun AppViewModel.markRedaction(doc: OpenDocument, args: Map<String, Any?>) {
-    runTool(doc, "redact_mark", args) { r ->
+    runTool(doc, "redact_mark", args + ("allow_none" to true)) { r ->
         val n = r.optInt("marked")
         editEvent(doc, "redact_mark", "how" to redactHow(args), "marked" to n)
         if (n == 0) tell(appText(R.string.redact_no_matches)) else tellUndoable(plural(R.plurals.redact_marked, n, n), doc)
@@ -336,12 +341,14 @@ private fun FindAndMarkDialog(vm: AppViewModel, doc: OpenDocument, onClose: () -
     var text by remember { mutableStateOf("") }
     var whole by remember { mutableStateOf(false) }
     var case by remember { mutableStateOf(false) }
+    // on to begin with: a name left readable is worse than a mark to delete before Apply
+    var anyArabic by remember { mutableStateOf(true) }
     var pattern by remember { mutableStateOf<RedactPattern?>(null) }
     var regex by remember { mutableStateOf(false) }
     val search = when {
         pattern != null -> RedactSearch.Pattern(pattern!!)
         regex -> RedactSearch.Regex(text)
-        else -> RedactSearch.Text(text, whole, case)
+        else -> RedactSearch.Text(text, whole, case, anyArabic)
     }
     val args = redactSearchArgs(search, vm.tools.redact.look)
     PdfDialog(
@@ -354,6 +361,7 @@ private fun FindAndMarkDialog(vm: AppViewModel, doc: OpenDocument, onClose: () -
                 if (!regex) {
                     Toggle(stringResource(R.string.redact_whole_words), whole) { whole = it }
                     Toggle(stringResource(R.string.redact_match_case), case) { case = it }
+                    if (hasArabic(text)) Toggle(stringResource(R.string.redact_any_arabic), anyArabic) { anyArabic = it }
                 }
                 Toggle(stringResource(R.string.redact_use_regex), regex) { regex = it }
             }

@@ -5,6 +5,23 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BackupNamesTest {
+    @Test
+    fun documentsOfOneNameKeepTheirVersionsApart() {
+        var kept: String? = null
+        val owners = BackupOwners({ kept }, { kept = it })
+        assertEquals("only looking", "Notes", owners.folderFor("content://b", "Notes", claim = false))
+        assertEquals("the folder made before goes to the first", "Notes", owners.folderFor("content://a", "Notes"))
+        assertEquals("Notes (2)", owners.folderFor("content://b", "Notes"))
+        assertEquals("notes (3)", owners.folderFor("content://c", "notes"))
+        assertEquals("Notes (2)", BackupOwners({ kept }, { kept = it }).folderFor("content://b", "Notes"))
+        // renamed: its versions stay where they are, under the new address
+        owners.move("content://b", "content://b2")
+        assertEquals("Notes (2)", owners.folderFor("content://b2", "Summary"))
+        // a file shared again has a new address, and the old one can't be reached
+        assertEquals("Notes", owners.folderFor("content://a-again", "Notes") { it == "content://a" })
+        assertEquals("Notes", owners.folderFor(null, "Notes"))
+    }
+
     private val day = 24 * 60 * 60 * 1000L
     private val t0 = 1_700_000_000_000L
 

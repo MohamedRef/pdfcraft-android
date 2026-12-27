@@ -135,6 +135,46 @@ class VoiceRecorder(private val file: File, private val scope: CoroutineScope) {
     }
 }
 
+/** How loud a WAV [file] of 8- or 16-bit samples is over its length (0 to 1), in at most [count] steps; empty for any other. */
+internal fun wavLevels(file: File, count: Int = 200): List<Float> = java.io.DataInputStream(file.inputStream().buffered(1 shl 16)).use { input ->
+    fun le16() = input.readUnsignedByte() or (input.readUnsignedByte() shl 8)
+    fun le32() = le16().toLong() or (le16().toLong() shl 16)
+    fun tag() = String(ByteArray(4).also(input::readFully), Charsets.US_ASCII)
+    if (tag() != "RIFF") return emptyList()
+    le32()
+    if (tag() != "WAVE") return emptyList()
+    var bits = 0
+    while (true) {
+        val name = tag()
+        val size = le32()
+        if (name == "fmt " && size >= 16) {
+            if (le16() != 1) return emptyList()
+            input.readFully(ByteArray(12))
+            bits = le16()
+            input.readFully(ByteArray((size - 16).coerceAtMost(4096).toInt()))
+        } else if (name == "data") {
+            val width = bits / 8
+            // the size is what was meant to be written; the file says what was
+            val samples = size.coerceAtMost(file.length()) / width.coerceAtLeast(1)
+            if (width !in 1..2 || samples == 0L) return emptyList()
+            val peaks = FloatArray(samples.coerceAtMost(count.toLong()).toInt())
+            try {
+                for (i in 0 until samples) {
+                    val v = if (width == 2) abs(le16().toShort().toInt()) / 32768f else abs(input.readUnsignedByte() - 128) / 128f
+                    val at = (i * peaks.size / samples).toInt()
+                    if (v > peaks[at]) peaks[at] = v
+                }
+            } catch (_: java.io.EOFException) {
+                // cut short: what was read is shown
+            }
+            return peaks.toList()
+        } else {
+            input.readFully(ByteArray((size + (size and 1)).coerceAtMost(1 shl 20).toInt()))
+        }
+    }
+    @Suppress("UNREACHABLE_CODE") emptyList()
+}
+
 /** Plays a recording, with its position for the progress bar. */
 class VoicePlayer(private val scope: CoroutineScope) {
     var playing by mutableStateOf(false)

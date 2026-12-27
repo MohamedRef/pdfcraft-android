@@ -26,6 +26,64 @@ class LecturesTest {
         assertEquals(1, store.list("content://b").size)
     }
 
+    /** One ADTS frame of [body] bytes: AAC LC, 44.1 kHz, one channel. */
+    private fun frame(body: Int): ByteArray {
+        val length = body + 7
+        return byteArrayOf(
+            0xFF.toByte(), 0xF1.toByte(), 0x50, (0x40 or (length shr 11)).toByte(), (length shr 3).toByte(), ((length and 7 shl 5) or 0x1F).toByte(), 0xFC.toByte(),
+        ) + ByteArray(body) { it.toByte() }
+    }
+
+    @Test
+    fun soundCutShortIsReadToItsLastWholeFrame() {
+        val whole = (1..100).fold(ByteArray(0)) { all, i -> all + frame(100 + i * 5) }
+        val sizes = mutableListOf<Int>()
+        val (format, frames) = AdtsAudio.read((whole + frame(300).copyOf(120)).inputStream()) { _, f -> sizes += f.size }!!
+        assertEquals(AdtsAudio.Format(2, 4, 1), format)
+        assertEquals(44_100, format.rate)
+        // AudioSpecificConfig for AAC LC, 44.1 kHz, mono
+        assertEquals(listOf(0x12, 0x08), format.config().map { it.toInt() })
+        assertEquals(100L, frames)
+        assertEquals(listOf(105, 600), listOf(sizes.first(), sizes.last()))
+        assertEquals(2_321L, AdtsAudio.lengthMs(format, frames))
+        assertNull(AdtsAudio.read("not sound".byteInputStream()) { _, _ -> })
+        assertNull(AdtsAudio.read(ByteArray(0).inputStream()) { _, _ -> })
+    }
+
+    @Test
+    fun aRecordingTheAppWasClosedInComesBack() {
+        val dir = Files.createTempDirectory("lectures").toFile()
+        val mp4 = { raw: java.io.File, out: java.io.File ->
+            AdtsAudio.read(raw.inputStream()) { _, _ -> }?.let { (f, n) -> out.writeText("mp4"); AdtsAudio.lengthMs(f, n) }
+        }
+        val before = Lectures(dir, mp4)
+        val (cut, sound) = before.newFile(1_000)
+        sound.writeBytes(frame(50) + frame(50) + byteArrayOf(-1, -15))
+        before.levelsFile(cut).writeBytes(byteArrayOf(0, -1))
+        before.put("content://a", Lecture(cut, 1_000, 0, listOf(LectureMark("c1", 0, 20))))
+        val (empty, nothing) = before.newFile(2_000)
+        nothing.writeBytes(ByteArray(0))
+        before.put("content://a", Lecture(empty, 2_000, 0, emptyList()))
+        val (running, live) = before.newFile(9_000)
+        live.writeBytes(frame(50))
+
+        val store = Lectures(dir, mp4)
+        assertEquals(1, store.recover(begun = 5_000))
+        val back = store.list("content://a").first { it.id == cut }
+        assertEquals(46L, back.durationMs)
+        assertEquals("c1", back.marks.single().comment)
+        assertEquals("mp4", store.audio(back).readText())
+        assertEquals(listOf(0f, 1f), store.levels(back))
+        assertTrue(!sound.exists() && !nothing.exists())
+        assertTrue("one begun since is left alone", live.exists())
+        assertEquals(0, store.recover(begun = 5_000))
+
+        // no room for the finished file: the sound itself is kept
+        val full = Lectures(dir) { _, _ -> throw java.io.IOException("no space") }
+        assertEquals(23L, full.finish(running))
+        assertTrue(java.io.File(dir, "$running.m4a").isFile)
+    }
+
     @Test
     fun idsCannotLeaveTheFolder() {
         assertTrue(Lectures.validId("lecture-123"))

@@ -37,6 +37,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.pdfcraft.R
+import io.github.artcraftandroid.pdfcraft.engine.decimalOf
+import io.github.artcraftandroid.pdfcraft.engine.isDecimalSign
 import io.github.artcraftandroid.pdfcraft.ui.ActionPill
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.HairlineFix
@@ -109,7 +111,7 @@ fun StandardsScreen(vm: AppViewModel, doc: OpenDocument) {
     var running by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val c = pdfColors
-    val fix = HairlineFix(narrower.toDoubleOrNull() ?: -1.0, width.toDoubleOrNull() ?: -1.0)
+    val fix = HairlineFix(decimalOf(narrower) ?: -1.0, decimalOf(width) ?: -1.0)
     val pages = if (allPages) null else parsePageRange(range, doc.info.pages.size)
     val editable = canEditDocument(doc)
     val (action, actionEnabled) = when (tab) {
@@ -176,12 +178,12 @@ fun StandardsScreen(vm: AppViewModel, doc: OpenDocument) {
                     Para(stringResource(R.string.std_hairlines_explain))
                     if (!editable) Para(stringResource(R.string.std_read_only), c.red)
                     SectionTitle(stringResource(R.string.std_hairlines_narrower))
-                    PdfField(narrower, { narrower = it.filter { ch -> ch.isDigit() || ch == '.' }.take(6) }, "0.216",
-                        modifier = Modifier.padding(horizontal = 24.dp), error = narrower.toDoubleOrNull()?.let { it in 0.0..10.0 } != true,
+                    PdfField(narrower, { narrower = it.filter { ch -> ch.isDigit() || isDecimalSign(ch) }.take(6) }, "0.216",
+                        modifier = Modifier.padding(horizontal = 24.dp), error = decimalOf(narrower)?.let { it in 0.0..10.0 } != true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     SectionTitle(stringResource(R.string.std_hairlines_width))
-                    PdfField(width, { width = it.filter { ch -> ch.isDigit() || ch == '.' }.take(6) }, "0.72",
-                        modifier = Modifier.padding(horizontal = 24.dp), error = width.toDoubleOrNull()?.let { it > 0 && it <= 10 } != true,
+                    PdfField(width, { width = it.filter { ch -> ch.isDigit() || isDecimalSign(ch) }.take(6) }, "0.72",
+                        modifier = Modifier.padding(horizontal = 24.dp), error = decimalOf(width)?.let { it > 0 && it <= 10 } != true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     SectionTitle(stringResource(R.string.marks_pages))
                     ToolChoice(allPages, stringResource(R.string.tools_all_pages), null) { allPages = true }

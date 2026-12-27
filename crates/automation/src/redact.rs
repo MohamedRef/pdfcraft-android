@@ -70,6 +70,11 @@ impl Automation {
         if (case_sensitive || whole_words) && a.get("find").is_none() && a.get("words").is_none() {
             return Err(ToolError::InvalidArgs("case_sensitive and whole_words apply only to find or words".into()));
         }
+        // Android adaptation (#1281): `find` and `words` also match Arabic written another way.
+        let plain_arabic = a.opt_bool("plain_arabic")?.unwrap_or(false);
+        if plain_arabic && a.get("find").is_none() && a.get("words").is_none() {
+            return Err(ToolError::InvalidArgs("plain_arabic applies only to find or words".into()));
+        }
         if a.get("validate").is_some() && a.get("regex").is_none() {
             return Err(ToolError::InvalidArgs("validate applies only to regex".into()));
         }
@@ -148,7 +153,14 @@ impl Automation {
                     (None, None) => needles
                         .iter()
                         .enumerate()
-                        .flat_map(|(i, w)| text.find_opts(w, case_sensitive, whole_words).into_iter().map(move |h| (Some(i), h)))
+                        .flat_map(|(i, w)| {
+                            let found = if plain_arabic {
+                                text.find_plain_arabic(w, case_sensitive, whole_words)
+                            } else {
+                                text.find_opts(w, case_sensitive, whole_words)
+                            };
+                            found.into_iter().map(move |h| (Some(i), h))
+                        })
                         .collect(),
                 };
                 for (word, h) in hits {
@@ -160,6 +172,10 @@ impl Automation {
                         }
                     }
                 }
+            }
+            if marks.is_empty() && a.opt_bool("allow_none")?.unwrap_or(false) {
+                // Android adaptation (#1281): the app says it in the reader's language.
+                return Ok(json!({ "marked": 0 }));
             }
             if marks.is_empty() {
                 return Err(failed("nothing matched, so nothing was marked"));

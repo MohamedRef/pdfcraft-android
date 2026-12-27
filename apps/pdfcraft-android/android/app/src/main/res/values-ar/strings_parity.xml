@@ -98,6 +98,7 @@
     <string name="redact_find_hint">نص، أو عدة نصوص مفصولة بفواصل</string>
     <string name="redact_regex_hint">تعبير نمطي</string>
     <string name="redact_whole_words">كلمات كاملة فقط</string>
+    <string name="redact_any_arabic">العربية بأي رسم إملائي</string>
     <string name="redact_match_case">مطابقة حالة الأحرف</string>
     <string name="redact_use_regex">استخدام تعبير نمطي</string>
     <string name="redact_patterns">أو كل ما يطابق نمطًا</string>

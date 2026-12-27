@@ -157,7 +157,8 @@ fun AppRoot(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () -> 
                     .padding(horizontal = 8.dp),
             )
 
-            vm.passwordRequest?.let { PasswordDialog(vm, it) }
+            vm.passwordRequest?.let { req -> PasswordDialog(req, req.file.name, req.wrong, vm::answerPassword) }
+            vm.filePassword?.let { ask -> PasswordDialog(ask, ask.name, ask.wrong, ask::reply) }
             vm.signing.idImport?.let { IdPasswordDialog(vm, it) }
             vm.signing.signFieldChoice?.let { (d, w) -> SignFieldChoiceDialog(vm, d, w) }
             if (vm.tipsOpen) FirstRunTipsDialog(onClose = { vm.tipsOpen = false })
@@ -295,29 +296,29 @@ fun AppRoot(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () -> 
 
 /** "Enter password": the file's name, a masked field with an eye, OK and Cancel; wrong turns it red. */
 @Composable
-private fun PasswordDialog(vm: AppViewModel, req: PasswordRequest) {
+private fun PasswordDialog(req: Any, name: String, wrong: Boolean, answer: (String?) -> Unit) {
     val c = pdfColors
     var pw by remember(req) { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(req) { runCatching { focus.requestFocus() } }
     // the sentence with the file's name in italics where its %1$s is
     val body = stringResource(R.string.root_password_body)
-    PdfDialog(onDismiss = { vm.answerPassword(null) }, title = stringResource(R.string.root_enter_password), confirm = stringResource(R.string.common_ok), onConfirm = { vm.answerPassword(pw) }) {
+    PdfDialog(onDismiss = { answer(null) }, title = stringResource(R.string.root_enter_password), confirm = stringResource(R.string.common_ok), onConfirm = { answer(pw) }) {
         Text(buildAnnotatedString {
             val at = body.indexOf("%1\$s")
             if (at < 0) {
                 append(body)
             } else {
                 append(body.substring(0, at))
-                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(req.file.name) }
+                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(name) }
                 append(body.substring(at + "%1\$s".length))
             }
         }, color = c.text, fontSize = 14.sp)
         Spacer(Modifier.height(14.dp))
         PdfField(
-            pw, { pw = it }, stringResource(R.string.common_password), error = req.wrong && pw.isEmpty(), password = true, focus = focus,
+            pw, { pw = it }, stringResource(R.string.common_password), error = wrong && pw.isEmpty(), password = true, focus = focus,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (pw.isNotEmpty()) vm.answerPassword(pw) }),
+            keyboardActions = KeyboardActions(onDone = { if (pw.isNotEmpty()) answer(pw) }),
         )
     }
 }

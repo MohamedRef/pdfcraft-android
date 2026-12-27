@@ -82,8 +82,10 @@ fun LectureBar(vm: AppViewModel, doc: OpenDocument, bottom: Dp, modifier: Modifi
                     Spacer(Modifier.width(8.dp))
                     Text(
                         stringResource(if (vm.noteTaking.lecturePaused) R.string.lecture_paused else R.string.lecture_recording) + " " + timerClock(now),
-                        color = c.label, fontSize = 14.sp, modifier = Modifier.weight(1f),
+                        color = c.label, fontSize = 14.sp,
                     )
+                    // the voice as it is recorded, the newest at the end
+                    Waveform(rec.levels, null, if (vm.noteTaking.lecturePaused) c.textSecondary else c.accent, c.divider, Modifier.weight(1f).padding(horizontal = 10.dp), height = 32.dp)
                     if (vm.noteTaking.lecturePaused) BarIcon(LucideIcons.Mic, stringResource(R.string.lecture_resume), { vm.noteTaking.resumeLecture() })
                     else BarIcon(LucideIcons.Pause, stringResource(R.string.lecture_pause), { vm.noteTaking.pauseLecture() })
                     BarIcon(LucideIcons.CircleStop, stringResource(R.string.lecture_stop), { vm.noteTaking.stopLecture() })
@@ -101,8 +103,15 @@ fun LectureBar(vm: AppViewModel, doc: OpenDocument, bottom: Dp, modifier: Modifi
                     )
                     BarIcon(LucideIcons.X, stringResource(R.string.lecture_close_player), { vm.noteTaking.closeLecturePlayback() })
                 }
-                Slider(
-                    value = (now.toFloat() / duration).coerceIn(0f, 1f), onValueChange = { vm.noteTaking.seekLecture((it * duration).toLong()) },
+                val progress = (now.toFloat() / duration).coerceIn(0f, 1f)
+                if (play.levels.isNotEmpty()) SeekWaveform(
+                    play.levels, progress, stringResource(R.string.voice_seek), timerClock(now) + " / " + timerClock(duration),
+                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp), height = 40.dp,
+                ) {
+                    now = (it * duration).toLong()
+                    vm.noteTaking.seekLecture(now)
+                } else Slider(
+                    value = progress, onValueChange = { vm.noteTaking.seekLecture((it * duration).toLong()) },
                     colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent),
                     modifier = Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 8.dp),
                 )

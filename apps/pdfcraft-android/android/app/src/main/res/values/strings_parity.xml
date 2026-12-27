@@ -102,6 +102,7 @@
     <string name="redact_find_hint">Text, or several separated by commas</string>
     <string name="redact_regex_hint">Regular expression</string>
     <string name="redact_whole_words">Whole words only</string>
+    <string name="redact_any_arabic">Arabic however it is written</string>
     <string name="redact_match_case">Match case</string>
     <string name="redact_use_regex">Use a regular expression</string>
     <string name="redact_patterns">Or every match of a pattern</string>

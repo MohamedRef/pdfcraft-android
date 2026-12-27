@@ -378,8 +378,61 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     fun printFile(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow) {
         vm.viewModelScope.launch {
             val f = runCatching { localFileOf(row) }.getOrElse { return@launch vm.fail(it.userMessage) }
-            // a temporary copy of a file from another app goes when the print job is done
-            vm.prints.trySend(PrintJob(f, row.name, deleteWhenDone = temporary(row)))
+            var handed: File? = null
+            try {
+                val unlocked = try {
+                    unlockedForPrint(f, row.name)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Diag.failure(DiagArea.Home, "print_file", e)
+                    return@launch vm.fail(e.userMessage)
+                }
+                handed = when (unlocked) {
+                    PrintCopy.Refused -> return@launch
+                    PrintCopy.AsItIs -> f
+                    is PrintCopy.Unlocked -> unlocked.file
+                }
+                // a temporary copy (of a file from another app, or without its password) goes when the print job is done
+                vm.prints.trySend(PrintJob(handed, row.name, deleteWhenDone = handed !== f || temporary(row)))
+            } finally {
+                if (handed !== f && temporary(row)) withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { f.delete() }
+            }
+        }
+    }
+
+    private sealed class PrintCopy {
+        object AsItIs : PrintCopy()
+        /** No password was given, or the file doesn't allow printing (which was said). */
+        object Refused : PrintCopy()
+        class Unlocked(val file: File) : PrintCopy()
+    }
+
+    /** What to print for [file] (#1284): Android's printing can't open one with a password, so that one is asked for it and copied without. */
+    private suspend fun unlockedForPrint(file: File, name: String): PrintCopy {
+        val eng = vm.engine ?: return PrintCopy.AsItIs
+        val info = vm.withPassword(name) { password ->
+            withContext(kotlinx.coroutines.NonCancellable) { eng.command { open(file.absolutePath, password) } }
+        } ?: return PrintCopy.Refused
+        try {
+            if (!info.allowsPrinting) {
+                vm.fail(text(R.string.msg_print_disabled))
+                return PrintCopy.Refused
+            }
+            if (!info.encrypted) return PrintCopy.AsItIs
+            val out = File(app.cacheDir, "print-${System.nanoTime()}.pdf")
+            try {
+                eng.tool("doc_unprotect", mapOf("doc" to info.id.toLong()))
+                eng.tool("doc_save", mapOf("doc" to info.id.toLong(), "path" to out.absolutePath, "full" to true))
+            } catch (e: Exception) {
+                out.delete()
+                throw e
+            }
+            return PrintCopy.Unlocked(out)
+        } finally {
+            withContext(kotlinx.coroutines.NonCancellable) {
+                runCatching { eng.tool("doc_close", mapOf("doc" to info.id.toLong(), "discard_changes" to true)) }
+            }
         }
     }
 
@@ -470,6 +523,7 @@ class HomeController internal constructor(private val vm: AppViewModel) {
                 "cards" to { vm.study.flashcards.moveDeck(key, now, name) },
                 "study_time" to { vm.study.studyStats.move(key, now, oldName, name) },
                 "notebook" to { vm.notebooks.move(key, now) },
+                "backups" to { vm.backups.documentMoved(key, now) },
                 "lectures" to { vm.noteTaking.lectures.move(key, now) },
                 "keep_awake" to { vm.documentAwakePreferences.move(key, now) },
                 "read_aloud" to { io.github.artcraftandroid.pdfcraft.ui.viewer.ReadAloud.movePosition(app, key, now) },

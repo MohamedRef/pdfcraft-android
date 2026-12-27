@@ -703,6 +703,8 @@ pub fn tools() -> Vec<ToolDef> {
                 "words": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "maxItems": 1000 },
                 "case_sensitive": { "type": "boolean", "description": "Match letter case for find or words (default false)." },
                 "whole_words": { "type": "boolean", "description": "Match whole words for find or words (default false)." },
+                "plain_arabic": { "type": "boolean", "description": "For find or words: match Arabic however it is written (vowel marks, hamza forms, presentation forms, digits; default false)." },
+                "allow_none": { "type": "boolean", "description": "Answer marked: 0 instead of failing when nothing matches (default false)." },
                 "pattern": pattern_enum(),
                 "regex": { "type": "string", "minLength": 1, "maxLength": 1024, "description": "Regular expression (Rust regex syntax), at most 1024 bytes (maxLength counts characters, the limit is bytes); every match is marked." },
                 "validate": { "type": "string", "enum": ["luhn", "mod97", "iban"], "description": "With regex: keep a match only if its checksum is valid (spaces and hyphens ignored)." },

@@ -91,6 +91,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.annotation.StringRes
 import io.github.artcraftandroid.pdfcraft.R
+import io.github.artcraftandroid.pdfcraft.engine.decimalOf
+import io.github.artcraftandroid.pdfcraft.engine.isDecimalSign
 import io.github.artcraftandroid.pdfcraft.engine.toBitmap
 import io.github.artcraftandroid.pdfcraft.ui.viewer.formatSize
 import kotlin.math.roundToInt
@@ -258,8 +260,8 @@ fun CompressScreen(vm: AppViewModel, doc: OpenDocument) {
         stringResource(R.string.tools_compress_medium) to stringResource(R.string.tools_compress_medium_desc),
         stringResource(R.string.tools_compress_low) to stringResource(R.string.tools_compress_low_desc),
     )
-    val targetOk = target.isEmpty() || target.toDoubleOrNull()?.let { it > 0 } == true
-    fun options() = o.copy(targetMb = target.toDoubleOrNull()?.takeIf { it > 0 })
+    val targetOk = target.isEmpty() || decimalOf(target)?.let { it > 0 } == true
+    fun options() = o.copy(targetMb = decimalOf(target)?.takeIf { it > 0 })
     ToolPage(stringResource(R.string.common_tool_compress), { vm.tools.toolScreen = null }, stringResource(R.string.tools_compress_action), targetOk, {
         val chosen = options()
         vm.updateCompressOptions(chosen)
@@ -280,7 +282,7 @@ fun CompressScreen(vm: AppViewModel, doc: OpenDocument) {
             if (o.enabled) {
                 Text(stringResource(R.string.compress_target_size), color = c.label, fontSize = 15.sp, modifier = Modifier.padding(start = 24.dp, top = 8.dp, bottom = 4.dp))
                 io.github.artcraftandroid.pdfcraft.ui.PdfField(
-                    target, { v -> target = v.filter { it.isDigit() || it == '.' }.take(7) }, stringResource(R.string.compress_target_hint),
+                    target, { v -> target = v.filter { it.isDigit() || isDecimalSign(it) }.take(7) }, stringResource(R.string.compress_target_hint),
                     modifier = Modifier.padding(horizontal = 24.dp), error = !targetOk,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
