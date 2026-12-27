@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.engine.BackupFolder
 import io.github.artcraftandroid.pdfcraft.engine.BackupNames
+import io.github.artcraftandroid.pdfcraft.engine.BackupOwners
 import io.github.artcraftandroid.pdfcraft.engine.BackupVersion
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
@@ -49,6 +50,19 @@ class BackupController internal constructor(private val vm: AppViewModel) {
     /** Snapshots saved but not yet copied out, by document folder name: the newest wins. */
     private val pendingBackups = java.util.concurrent.ConcurrentHashMap<String, PendingBackup>()
     private class PendingBackup(val base: String, val time: Long, val pdf: File, val xfdf: File?)
+
+    private val owners = BackupOwners(
+        read = { vm.settings.appPrefs.getString("backupOwners", null) },
+        write = { vm.settings.appPrefs.edit().putString("backupOwners", it).apply() },
+    )
+
+    /** The folder (and the start of the file names) [doc]'s versions are kept under; [claim]: it is the document's from now on. */
+    private suspend fun folderOf(doc: OpenDocument, claim: Boolean): String = withContext(Dispatchers.IO) {
+        owners.folderFor(doc.source?.toString(), BackupNames.base(doc.info.name), claim) { vm.files.unreachable(listOf(it)).isNotEmpty() }
+    }
+
+    /** The document at [from] was renamed and is at [to] now. */
+    internal fun documentMoved(from: String, to: String) = owners.move(from, to)
 
     fun chooseBackupFolder() { backupFolderRequests.trySend(Unit) }
 
@@ -99,7 +113,7 @@ class BackupController internal constructor(private val vm: AppViewModel) {
     internal suspend fun snapshotForBackup(eng: Engine, doc: OpenDocument) {
         backupTree ?: return
         if (doc.info.preparing) return
-        val base = BackupNames.base(doc.info.name)
+        val base = folderOf(doc, claim = true)
         val time = System.currentTimeMillis()
         val dir = backupDir()
         val pdf = File(dir, "${time}-${base.hashCode()}.pdf")
@@ -192,7 +206,7 @@ class BackupController internal constructor(private val vm: AppViewModel) {
     fun loadBackupVersions(doc: OpenDocument) {
         backupVersions = null
         vm.viewModelScope.launch {
-            val base = BackupNames.base(doc.info.name)
+            val base = folderOf(doc, claim = false)
             val started = System.nanoTime()
             val found = withContext(Dispatchers.IO) {
                 runCatching { backupFolder()?.let { BackupNames.versions(base, it.list(base)) } }
@@ -206,8 +220,8 @@ class BackupController internal constructor(private val vm: AppViewModel) {
     /** Open version [v] as a new copy in Downloads; the document and the backup stay as they are. */
     fun restoreBackupCopy(doc: OpenDocument, v: BackupVersion) {
         val folder = backupFolder() ?: return
-        val base = BackupNames.base(doc.info.name)
         vm.viewModelScope.launch {
+            val base = folderOf(doc, claim = false)
             vm.tools.busy = text(R.string.backup_restoring)
             try {
                 val tmp = File(backupDir(), "restore-${System.nanoTime()}.pdf")
@@ -230,9 +244,9 @@ class BackupController internal constructor(private val vm: AppViewModel) {
     fun restoreBackupComments(doc: OpenDocument, v: BackupVersion) {
         val name = v.xfdf ?: return
         val folder = backupFolder() ?: return
-        val base = BackupNames.base(doc.info.name)
         val eng = vm.engine ?: return
         vm.viewModelScope.launch {
+            val base = folderOf(doc, claim = false)
             val tmp = File(backupDir(), "restore-${System.nanoTime()}.xfdf")
             try {
                 withContext(Dispatchers.IO) { folder.read(base, name, tmp) }

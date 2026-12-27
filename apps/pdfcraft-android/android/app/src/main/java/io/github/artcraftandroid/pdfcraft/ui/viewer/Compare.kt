@@ -48,6 +48,7 @@ import io.github.artcraftandroid.pdfcraft.ui.copyIntoCache
 import io.github.artcraftandroid.pdfcraft.ui.copyOut
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import java.io.File
+import io.github.artcraftandroid.pdfcraft.ui.withPassword
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -142,10 +143,15 @@ fun AppViewModel.startCompare(doc: OpenDocument) {
             try {
                 file = copyIntoCache(ctx, uri, "compare", ".pdf")
                 val path = file.absolutePath
-                val id = withContext(NonCancellable) { eng.command { open(path, null).id } }
+                val name = files.displayName(uri)
+                val id = withPassword(name) { password -> withContext(NonCancellable) { eng.command { open(path, password).id } } }
+                if (id == null) {
+                    tools.busy = null
+                    return@launch
+                }
                 tools.compare.newer = doc
                 tools.compare.olderId = id
-                tools.compare.olderName = files.displayName(uri)
+                tools.compare.olderName = name
                 runCompare(doc)
             } catch (e: Exception) {
                 fail(e.userMessage)

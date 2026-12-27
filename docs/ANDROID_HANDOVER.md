@@ -9,6 +9,17 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Redaction in Arabic, lectures, backups, printing (#1281 to #1286, 2026-12-27)
+
+Found by reading the code and covered by host tests; none of it has been tried on a phone yet.
+
+- **Redaction (#1281):** Find and mark shows **Arabic however it is written** when the words typed have Arabic (on to begin with; `plain_arabic` of `redact_mark`). The marks are looked over before Apply as always. Patterns (phone, date, card) read Arabic and Persian digits too. `allow_none` lets the app say "no matches" in the reader's language.
+- **Lectures (#1282):** sound is recorded as ADTS AAC (`<id>.aac`), which can be read however recording ends, and `Lectures.finish` puts it in an `.m4a` as it is. `Lectures.recover` finishes at the next start what the app was closed in the middle of. Never record straight into an MPEG-4 file again: it is unreadable until `stop()`.
+- **Waveforms (#1286):** `<id>.levels` keeps a byte of loudness for each quarter second of a lecture. `SeekWaveform` draws and seeks lectures and voice comments; lectures from before have no levels and keep the slider. Settings > About shows the GitHub page near the top.
+- **Backups (#1283):** `BackupOwners` says which document each backup folder belongs to, so two files of one name keep their versions apart. Anything that needs a document's folder asks `BackupController.folderOf`, not `BackupNames.base`.
+- **Print and Compare (#1284):** `AppViewModel.withPassword` asks for the password of a file that isn't being opened. Print from Home asks for it, respects "printing not allowed" and prints an unlocked temporary copy. The copy for Android's print system is made off the main thread.
+- **Numbers (#1285):** decimal fields are read with `decimalOf`, never `toDoubleOrNull`: people type Arabic digits, `٫` and commas.
+
 ## Everyday basics: crop, Organize pages, signature, forms, Create PDF (#1273 to #1277, 2026-12-26)
 
 Found by reading the code and covered by host tests; none of it has been tried on a phone yet.

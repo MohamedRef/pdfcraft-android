@@ -6224,6 +6224,33 @@ fn adding_a_field_table_through_tools() {
     assert_eq!(count(&mut a), 8, "one undo takes back the whole last table");
 }
 
+/// Android adaptation (#1281): a name is marked however its Arabic is written when asked, digits
+/// are found in either script, and a search that finds nothing can say so without failing.
+#[test]
+fn redact_mark_finds_arabic_written_another_way() {
+    let dir = workdir("redact-plain-arabic");
+    let draw = |codes: &str, y: u32| {
+        codes.chars().enumerate().map(|(i, c)| format!("BT /F1 12 Tf {} {y} Td ({c}) Tj ET ", 500 - i * 12)).collect::<String>()
+    };
+    // the name with its hamza, then a phone number in Arabic digits set left to right
+    let content = format!("{}BT /F1 12 Tf 72 600 Td (010-1234-5678) Tj ET", draw("abcd", 700));
+    let digits: String = (0..10).map(|d| format!("<3{d}> <066{d}> ")).collect();
+    let map = format!("<61> <0623> <62> <062D> <63> <0645> <64> <062F> {digits}");
+    std::fs::write(dir.join("name.pdf"), standard_fonts_pdf(&content, &[("Helvetica", Some(&map))])).unwrap();
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "name.pdf" }))["doc"].as_u64().unwrap();
+    let name = json!({ "doc": doc, "find": "احمد" });
+    assert!(a.call("redact_mark", &name).is_err(), "exact unless asked");
+    let mut quiet = name.clone();
+    quiet["allow_none"] = json!(true);
+    assert_eq!(ok(&mut a, "redact_mark", quiet.clone())["marked"], 0);
+    quiet["plain_arabic"] = json!(true);
+    assert_eq!(ok(&mut a, "redact_mark", quiet)["marked"], 1);
+    assert_eq!(ok(&mut a, "redact_mark", json!({ "doc": doc, "pattern": "phone" }))["marked"], 1);
+    let wrong = json!({ "doc": doc, "pattern": "phone", "plain_arabic": true });
+    assert!(matches!(a.call("redact_mark", &wrong), Err(ToolError::InvalidArgs(_))));
+}
+
 #[test]
 fn redact_mark_respects_single_page_and_rejects_conflicting_selectors() {
     let dir = workdir("redact-single-page");

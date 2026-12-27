@@ -510,9 +510,20 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onWrite(pages: Array<out PageRange>?, destination: ParcelFileDescriptor, cancel: CancellationSignal?, callback: WriteResultCallback) {
+                // off the main thread: a large file takes seconds (#1284)
+                kotlin.concurrent.thread(name = "print") { write(destination, cancel, callback) }
+            }
+
+            private fun write(destination: ParcelFileDescriptor, cancel: CancellationSignal?, callback: WriteResultCallback) {
                 val start = System.nanoTime()
                 try {
-                    file.inputStream().use { input -> FileOutputStream(destination.fileDescriptor).use { input.copyTo(it) } }
+                    val whole = file.inputStream().use { input ->
+                        FileOutputStream(destination.fileDescriptor).use { copyUnless(input, it) { cancel?.isCanceled == true } }
+                    }
+                    if (!whole) {
+                        callback.onWriteCancelled()
+                        return
+                    }
                     callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
                     Diag.event(DiagArea.Pages, "print_write", "bytes" to file.length(), "ms" to (System.nanoTime() - start) / 1_000_000, "temporary" to deleteWhenDone)
                 } catch (e: Exception) {
@@ -532,6 +543,17 @@ class MainActivity : ComponentActivity() {
             vm.tell(getString(R.string.main_error_print_not_allowed))
         }
     }
+}
+
+/** Copies [input] to [output] until [stopped] says so; whether all of it was copied. */
+internal fun copyUnless(input: java.io.InputStream, output: java.io.OutputStream, stopped: () -> Boolean): Boolean {
+    val buffer = ByteArray(256 * 1024)
+    while (!stopped()) {
+        val n = input.read(buffer)
+        if (n < 0) return true
+        output.write(buffer, 0, n)
+    }
+    return false
 }
 
 /** Create a document of a type chosen per request: input is (file name, MIME type). */

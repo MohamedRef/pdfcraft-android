@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.pdfcraft.R
+import io.github.artcraftandroid.pdfcraft.engine.decimalOf
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import io.github.artcraftandroid.pdfcraft.ui.OpenDocument
@@ -81,8 +82,8 @@ internal fun calibrationScaleArgs(page: Int, a: Offset, b: Offset, distance: Dou
     )
 }
 
-/** A typed positive number (a comma as the decimal point too), or null. */
-internal fun parseMeasureNumber(raw: String): Double? = raw.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+/** A typed positive number, or null. */
+internal fun parseMeasureNumber(raw: String): Double? = decimalOf(raw)?.takeIf { it > 0.0 }
 
 /** A measurement being placed: the mode, its page and points (page points), and the live reading. */
 @Stable

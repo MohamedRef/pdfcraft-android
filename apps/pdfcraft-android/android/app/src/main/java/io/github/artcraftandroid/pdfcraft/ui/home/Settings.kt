@@ -621,6 +621,8 @@ private fun AboutPage(vm: AppViewModel, open: (SettingsPage) -> Unit) = Group {
     }
     SheetDivider()
     SettingsRow(stringResource(R.string.updater_title), { open(SettingsPage.Updates) }, icon = LucideIcons.CircleFadingArrowUp, chevron = true)
+    // the project's page (#1286); its name is the same in every language
+    SettingsRow("GitHub", { leave(APP_REPO) }, stringResource(R.string.home_source_code), LucideIcons.CodeXml, trailing = { LinkOut() })
     // Settings > About > Diagnostics, the path the owner shares logs with
     SettingsRow(
         stringResource(R.string.home_section_diagnostics), { open(SettingsPage.Diagnostics) },
@@ -628,7 +630,6 @@ private fun AboutPage(vm: AppViewModel, open: (SettingsPage) -> Unit) = Group {
     )
     SettingsHeader(stringResource(R.string.home_section_legal))
     SettingsRow(stringResource(R.string.home_licences), { vm.home.showLicences = true }, chevron = true)
-    SettingsRow(stringResource(R.string.home_source_code), { leave(APP_REPO) }, trailing = { LinkOut() })
     SettingsRow(stringResource(R.string.home_engine), { leave("https://github.com/storytold/pdfcraft") }, trailing = { LinkOut() })
     SettingsNote(stringResource(R.string.home_legal_notice))
 }

@@ -57,6 +57,54 @@ object BackupNames {
     }
 }
 
+/**
+ * Which document each backup folder belongs to (#1283): two documents called Notes.pdf keep their
+ * versions apart, the second in "Notes (2)", and a renamed document keeps its own. [read] and
+ * [write] keep the list as JSON, a folder's name to the document's address.
+ */
+class BackupOwners(private val read: () -> String?, private val write: (String) -> Unit) {
+    private fun owners(): LinkedHashMap<String, String> {
+        val o = runCatching { org.json.JSONObject(read().orEmpty()) }.getOrNull() ?: return LinkedHashMap()
+        return o.keys().asSequence().associateWithTo(LinkedHashMap()) { o.getString(it) }
+    }
+
+    private fun save(owners: Map<String, String>) = write(org.json.JSONObject(owners).toString())
+
+    /**
+     * The folder of the document at [key] (null: it has no address), whose name gives [base]. A
+     * folder nobody has yet, as every one made before this list was kept, goes to the first
+     * document that asks, as does one whose document [gone] says can't be reached any more (a file
+     * shared again by another app has a new address each time). With [claim] false nothing changes.
+     */
+    @Synchronized
+    fun folderFor(key: String?, base: String, claim: Boolean = true, gone: (String) -> Boolean = { false }): String {
+        if (key == null) return base
+        val owners = owners()
+        owners.entries.firstOrNull { it.value == key }?.let { return it.key }
+        // on a phone's storage "notes" and "Notes" are one folder
+        fun owner(folder: String) = owners.entries.firstOrNull { it.key.equals(folder, ignoreCase = true) }
+        val folder = generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base ($it)" }
+            .first { name -> owner(name)?.let { gone(it.value) } ?: true }
+        if (claim) {
+            owner(folder)?.let { owners.remove(it.key) }
+            owners[folder] = key
+            save(owners)
+        }
+        return folder
+    }
+
+    /** The document at [from] was renamed and is at [to] now: its versions go with it. */
+    @Synchronized
+    fun move(from: String, to: String) {
+        val owners = owners()
+        val folder = owners.entries.firstOrNull { it.value == from }?.key ?: return
+        // what was kept for a file [to] replaced stays in its folder, for whoever asks next
+        owners.entries.removeAll { it.value == to }
+        owners[folder] = to
+        save(owners)
+    }
+}
+
 /** The backup folder: a tree the user picked through the system's folder picker. */
 class BackupFolder(private val resolver: ContentResolver, private val tree: Uri) {
     private val rootId = DocumentsContract.getTreeDocumentId(tree)

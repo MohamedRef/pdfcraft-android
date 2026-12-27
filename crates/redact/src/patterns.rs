@@ -93,7 +93,7 @@ fn run_continues(s: &[char], k: usize, step: isize, seps: &[char]) -> bool {
 }
 
 /// Words that label the number after them as a phone number, lowercased ("Tel.", "cell.", "Fax:").
-const PHONE_LABELS: [&str; 24] = [
+const PHONE_LABELS: [&str; 31] = [
     "tel",
     "tél",
     "tele",
@@ -118,6 +118,14 @@ const PHONE_LABELS: [&str; 24] = [
     "tlf",
     "telf",
     "gsm",
+    // Android adaptation (#1281)
+    "هاتف",
+    "تليفون",
+    "تلفون",
+    "موبايل",
+    "محمول",
+    "جوال",
+    "فاكس",
 ];
 
 /// Whether the text before `i` is a phone label, with one to four spaces, colons or dots between.
@@ -571,6 +579,17 @@ fn iban_length(country: &str) -> Option<usize> {
     IBAN_LENGTHS.iter().find(|(code, _)| *code == country).map(|&(_, len)| len)
 }
 
+/// The ASCII digit for an Arabic or Persian one; any other character as it is.
+fn ascii_digit(c: char) -> char {
+    let code = u32::from(c);
+    let value = match code {
+        0x0660..=0x0669 => code - 0x0660,
+        0x06F0..=0x06F9 => code - 0x06F0,
+        _ => return c,
+    };
+    char::from_digit(value, 10).unwrap_or(c)
+}
+
 /// Character ranges of `text` matching `pattern`.
 pub fn find(pattern: Pattern, text: &[char]) -> Vec<Range<usize>> {
     let f: fn(&[char], usize) -> Option<usize> = match pattern {
@@ -580,6 +599,15 @@ pub fn find(pattern: Pattern, text: &[char]) -> Vec<Range<usize>> {
         Pattern::Ssn => ssn,
         Pattern::Date => date,
         Pattern::Iban => iban,
+    };
+    // Android adaptation (#1281): Arabic and Persian digits count as the digits they are. Each
+    // character stays one character, so the ranges are those of `text`.
+    let plain: Vec<char>;
+    let text = if text.iter().copied().any(|c| ascii_digit(c) != c) {
+        plain = text.iter().copied().map(ascii_digit).collect();
+        plain.as_slice()
+    } else {
+        text
     };
     let mut out = Vec::new();
     let mut i = 0;
@@ -614,6 +642,18 @@ pub fn word_list(text: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arabic_and_persian_digits_are_digits() {
+        let found = |pattern, text: &str| {
+            let chars: Vec<char> = text.chars().collect();
+            find(pattern, &chars).into_iter().map(|r| chars[r].iter().collect::<String>()).collect::<Vec<_>>()
+        };
+        assert_eq!(found(Pattern::Phone, "الرقم ٠١٠ ١٢٣٤ ٥٦٧٨ للتواصل"), ["٠١٠ ١٢٣٤ ٥٦٧٨"]);
+        assert_eq!(found(Pattern::Phone, "موبايل: ٠١٠١٢٣٤٥٦٧٨"), ["٠١٠١٢٣٤٥٦٧٨"]);
+        assert_eq!(found(Pattern::Date, "بتاريخ ٢٧/١٢/٢٠٢٦."), ["٢٧/١٢/٢٠٢٦"]);
+        assert_eq!(found(Pattern::CreditCard, "۴۱۱۱ ۱۱۱۱ ۱۱۱۱ ۱۱۱۱"), ["۴۱۱۱ ۱۱۱۱ ۱۱۱۱ ۱۱۱۱"]);
+    }
 
     #[test]
     fn word_lists_are_trimmed_unique_and_bounded() {

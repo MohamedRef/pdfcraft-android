@@ -28,6 +28,14 @@ class RedactArgsTest {
     }
 
     @Test
+    fun otherArabicSpellingsAreAskedForOnlyWithArabic() {
+        val arabic = redactSearchArgs(RedactSearch.Text("أحمد", wholeWords = false, caseSensitive = false, anyArabic = true), look)!!
+        assertEquals(true, arabic["plain_arabic"])
+        assertFalse("plain_arabic" in redactSearchArgs(RedactSearch.Text("Ahmed", false, false, anyArabic = true), look)!!)
+        assertFalse("plain_arabic" in redactSearchArgs(RedactSearch.Text("أحمد", false, false, anyArabic = false), look)!!)
+    }
+
+    @Test
     fun patternsUseTheEngineNames() {
         assertEquals(listOf("phone", "email", "credit-card", "ssn", "date", "iban"), RedactPattern.entries.map { it.arg })
         assertEquals("credit-card", redactSearchArgs(RedactSearch.Pattern(RedactPattern.Card), look)!!["pattern"])

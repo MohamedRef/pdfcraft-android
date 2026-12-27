@@ -30,6 +30,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.pdfcraft.R
+import io.github.artcraftandroid.pdfcraft.engine.decimalOf
+import io.github.artcraftandroid.pdfcraft.engine.isDecimalSign
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.LabelStyle
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
@@ -60,7 +62,7 @@ internal fun Choice(selected: Boolean, label: String, onClick: () -> Unit) {
 internal fun NumberField(value: String, onValue: (String) -> Unit, hint: String, decimal: Boolean = false, modifier: Modifier = Modifier) {
     PdfField(
         value,
-        { v -> onValue(v.filter { it.isDigit() || decimal && it == '.' }.take(6)) },
+        { v -> onValue(v.filter { it.isDigit() || decimal && isDecimalSign(it) }.take(6)) },
         hint,
         modifier = modifier,
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
@@ -95,7 +97,7 @@ fun SplitSheet(vm: AppViewModel, doc: OpenDocument, picked: List<Int>, onDismiss
         0 -> every.toIntOrNull()?.let { SplitMode.Every(it) }
         1 -> SplitMode.Before(picked)
         2 -> SplitMode.AtBookmarks
-        else -> mb.toDoubleOrNull()?.let { SplitMode.MaxSize(it) }
+        else -> decimalOf(mb)?.let { SplitMode.MaxSize(it) }
     }
     val ok = mode?.usable(doc.pageCount) == true
     PdfSheet(onDismiss = onDismiss, dim = true) {

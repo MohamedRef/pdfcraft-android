@@ -3,6 +3,7 @@ package io.github.artcraftandroid.pdfcraft.ui.viewer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -144,15 +145,8 @@ fun VoiceSheet(vm: AppViewModel, prompt: VoicePrompt) {
         } else {
             val progress = if (player.durationMs > 0) player.positionMs / player.durationMs.toFloat() else 0f
             val seekLabel = stringResource(R.string.voice_seek)
-            // The waveform is drawn left to right in every layout direction, so taps are not mirrored.
             val time = "${clock(player.positionMs.toLong())} / ${clock(player.durationMs.toLong())}"
-            Waveform(
-                recorder.levels, progress, c.accent, c.divider,
-                Modifier.padding(horizontal = 20.dp)
-                    .pointerInput(Unit) { detectTapGestures { p -> player.seekTo(seekFraction(p.x, size.width, rtl = false)) } }
-                    .semantics { contentDescription = seekLabel }
-                    .rangeSemantics(progress, 0f..1f, steps = 0, state = time) { player.seekTo(it) },
-            )
+            SeekWaveform(recorder.levels, progress, seekLabel, time, Modifier.padding(horizontal = 20.dp)) { player.seekTo(it) }
             Spacer(Modifier.height(8.dp))
             Text(time, color = c.text, fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
             Spacer(Modifier.height(12.dp))
@@ -175,8 +169,8 @@ fun VoiceSheet(vm: AppViewModel, prompt: VoicePrompt) {
  * afterwards the whole recording squeezed to the width, the part played so far in [played].
  */
 @Composable
-private fun Waveform(levels: List<Float>, progress: Float?, played: Color, rest: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.fillMaxWidth().height(56.dp)) {
+internal fun Waveform(levels: List<Float>, progress: Float?, played: Color, rest: Color, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 56.dp) {
+    Canvas(modifier.fillMaxWidth().height(height)) {
         val step = 4.dp.toPx()
         val n = (size.width / step).toInt().coerceAtLeast(1)
         val bars: List<Float> = when {
@@ -196,6 +190,30 @@ private fun Waveform(levels: List<Float>, progress: Float?, played: Color, rest:
             drawLine(color, Offset(x, mid - h / 2), Offset(x, mid + h / 2), 2.dp.toPx(), StrokeCap.Round)
         }
     }
+}
+
+/**
+ * A recording's waveform with the part played filled in; a tap or a drag goes to that place.
+ * Drawn left to right in every layout direction, so touches are not mirrored.
+ */
+@Composable
+internal fun SeekWaveform(levels: List<Float>, progress: Float, label: String, time: String, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 56.dp, onSeek: (Float) -> Unit) {
+    val c = pdfColors
+    val seek by androidx.compose.runtime.rememberUpdatedState(onSeek)
+    Waveform(
+        levels, progress, c.accent, c.divider,
+        modifier
+            .pointerInput(Unit) { detectTapGestures { p -> seek(seekFraction(p.x, size.width, rtl = false)) } }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    seek(seekFraction(change.position.x, size.width, rtl = false))
+                }
+            }
+            .semantics { contentDescription = label }
+            .rangeSemantics(progress, 0f..1f, steps = 0, state = time) { seek(it) },
+        height,
+    )
 }
 
 @Composable
@@ -226,8 +244,10 @@ fun VoiceCommentPlayer(vm: AppViewModel, doc: OpenDocument, comment: CommentInfo
     val scope = rememberCoroutineScope()
     val player = remember(comment.page, comment.index) { VoicePlayer(scope) }
     var ready by remember(comment.page, comment.index) { mutableStateOf<Boolean?>(null) }
+    var levels by remember(comment.page, comment.index) { mutableStateOf<List<Float>>(emptyList()) }
     LaunchedEffect(comment.page, comment.index, doc.info.generation) {
         val f = vm.commenting.voiceRecording(doc, comment)
+        levels = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { f?.let { runCatching { wavLevels(it) }.getOrNull() }.orEmpty() }
         ready = f != null && player.load(f)
         // the player keeps the file open once loaded; the decoded copy needn't stay on disk (#105)
         f?.delete()
@@ -249,9 +269,10 @@ fun VoiceCommentPlayer(vm: AppViewModel, doc: OpenDocument, comment: CommentInfo
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val seekLabel = stringResource(R.string.voice_seek)
         val time = "${clock(player.positionMs.toLong())} / ${clock(player.durationMs.toLong())}"
+        if (levels.isNotEmpty()) SeekWaveform(levels, progress, seekLabel, time, Modifier.weight(1f), height = 48.dp) { player.seekTo(it) }
         // The fill grows from the start (the right edge in Arabic), so a tap is mirrored there to match.
         // 48 dp tall for a comfortable touch target; the drawn bar stays 4 dp.
-        Box(
+        else Box(
             Modifier.weight(1f).height(48.dp)
                 .pointerInput(rtl) { detectTapGestures { p -> player.seekTo(seekFraction(p.x, size.width, rtl)) } }
                 .semantics { contentDescription = seekLabel }

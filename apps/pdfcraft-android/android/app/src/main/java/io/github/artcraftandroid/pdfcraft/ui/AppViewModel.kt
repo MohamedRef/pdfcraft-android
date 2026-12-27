@@ -126,6 +126,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     var recentList by mutableStateOf<List<RecentFile>>(emptyList())
         private set
 
+    /** A password asked for a file being printed or compared, not opened. */
+    internal var filePassword by mutableStateOf<FilePassword?>(null)
+
     var passwordRequest by mutableStateOf<PasswordRequest?>(null)
         private set
 

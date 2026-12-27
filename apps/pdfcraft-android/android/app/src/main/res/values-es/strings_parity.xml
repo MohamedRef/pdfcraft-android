@@ -97,6 +97,7 @@
     <string name="redact_find_hint">Texto, o varios separados por comas</string>
     <string name="redact_regex_hint">Expresión regular</string>
     <string name="redact_whole_words">Solo palabras completas</string>
+    <string name="redact_any_arabic">Árabe escrito de cualquier forma</string>
     <string name="redact_match_case">Coincidir mayúsculas y minúsculas</string>
     <string name="redact_use_regex">Usar una expresión regular</string>
     <string name="redact_patterns">O cada coincidencia de un patrón</string>
