@@ -15,6 +15,7 @@ pub(crate) fn check_permission(edit: &Edit, p: &pdfcraft_cos::Permissions) -> Re
         | Edit::ReversePages { .. }
         | Edit::InsertBlankPage { .. }
         | Edit::DuplicatePages { .. }
+        | Edit::SplitPages { .. }
         | Edit::SpawnTemplate { .. }
         | Edit::SetTemplateHidden { .. }
         | Edit::ReplacePages { .. }
@@ -578,6 +579,16 @@ pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut E
                 ));
             }
             pdfcraft_organize::duplicate_pages(doc, pages, *at)?
+        }
+        Edit::SplitPages { pages, at, right_first } => {
+            // The second half is a copy of the page, as above.
+            if !cx.redaction_marks.is_empty() {
+                return Err(EditError::Invalid(
+                    "a batch that applies redactions can't also split pages: the halves can't be checked against the marks; the document was not changed"
+                        .into(),
+                ));
+            }
+            pdfcraft_organize::split_pages(doc, pages, *at, *right_first)?;
         }
         Edit::SpawnTemplate { name, at, rename } => {
             pdfcraft_organize::spawn_template(doc, name, *at, *rename)?;

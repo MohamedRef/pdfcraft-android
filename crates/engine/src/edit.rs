@@ -45,6 +45,13 @@ pub enum Edit {
         pages: Vec<usize>,
         at: Option<usize>,
     },
+    /// Each of `pages` that is shown wider than tall cut into two pages, `at` (0 to 1) of the way
+    /// across; the right half comes first with `right_first`.
+    SplitPages {
+        pages: Vec<usize>,
+        at: f64,
+        right_first: bool,
+    },
     /// A copy of page template `name` inserted at `at` (clamped to the end), as JavaScript's
     /// `Template.spawn` adds it (#1429). `rename` puts the copy's fields under `P<at>.<name>`;
     /// without it they are more widgets of the template's fields.

@@ -24,6 +24,8 @@ internal val EditLabelResources: Map<String, Int> = mapOf(
     "Hide template {name}" to R.string.edit_label_hide_template,
     "Duplicate page" to R.string.edit_label_duplicate_page,
     "Duplicate pages" to R.string.edit_label_duplicate_pages,
+    "Split page in half" to R.string.edit_label_split_page_in_half,
+    "Split pages in half" to R.string.edit_label_split_pages_in_half,
     "Replace page" to R.string.edit_label_replace_page,
     "Replace pages" to R.string.edit_label_replace_pages,
     "Crop page" to R.string.edit_label_crop_page,

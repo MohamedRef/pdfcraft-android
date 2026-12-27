@@ -98,8 +98,9 @@ import kotlinx.coroutines.withContext
 /**
  * Pages: the document's pages as a grid (two across upright, four sideways, more on a
  * wider screen). Viewing, a tap goes to the page. Organizing, pages are picked with their check boxes and turned, deleted,
- * extracted or added to, and moved by holding and dragging: one page, or every selected page when
- * the held one is selected, with a marker in the gap they would drop into (#1099).
+ * extracted or added to. Holding a page that isn't selected and sliding selects the pages up to the
+ * finger (#1290); holding a selected one and dragging moves every selected page, with a marker in
+ * the gap they would drop into (#1099). Viewing, holding and dragging moves the held page.
  */
 @Composable
 fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
@@ -161,14 +162,25 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
         logBack("pages", doc, "organizing" to organizing, "exporting" to (exporting != null))
         back()
     }
-    // holding and dragging moves pages, which nothing on screen shows: said the first few times (#199)
-    LaunchedEffect(Unit) {
-        if (exporting == null && doc.info.allowsAssembly && doc.pageCount > 1 && vm.settings.toolPrefs.takeToolHint("pages.drag.several")) vm.tell(text(R.string.pages_drag_hint))
+    // holding moves pages, or selects them, which nothing on screen shows: said the first few times (#199)
+    LaunchedEffect(organizing) {
+        val prefs = vm.settings.toolPrefs
+        when {
+            exporting != null || doc.pageCount < 2 -> {}
+            organizing -> if (prefs.takeToolHint("pages.slide")) vm.tell(text(R.string.pages_slide_hint))
+            doc.info.allowsAssembly && prefs.takeToolHint("pages.drag.several") -> vm.tell(text(R.string.pages_drag_hint))
+        }
     }
     // #1274: the ticks stay on their pages as the document changes under them. [ticked] is the state
     // they belong to; pages being put in go to [insertedAt] (0-based).
     var ticked by remember { mutableStateOf(PagesState(doc.info)) }
     var insertedAt by remember { mutableStateOf<Int?>(null) }
+    // #1290: the page last tapped or slid to, which "to end" and "1 to" count from, and the quick
+    // choice that is on, with the pages it ticked: it is off again once the ticks are others
+    var touched by remember { mutableStateOf<Int?>(null) }
+    var quick by remember { mutableStateOf<Pair<QuickPick, Set<Int>>?>(null) }
+    var rangeOpen by remember { mutableStateOf(false) }
+    var halvesOpen by remember { mutableStateOf(false) }
     fun tick(pages: Set<Int>) {
         selected.clear()
         pages.forEach { selected[it] = true }
@@ -184,12 +196,26 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
         val was = selected.filterValues { it }.keys.toSet()
         val kept = ticksAfter(was, ticked, now, insertedAt)
         insertedAt = null
-        if (kept != was) tick(kept) else ticked = now
+        if (kept != was) {
+            tick(kept)
+            touched = null
+        } else {
+            ticked = now
+        }
     }
     // organizing starts with the page being read ticked, as the reference's does
     LaunchedEffect(organizing) { if (organizing && selected.isEmpty()) selected[doc.viewer.currentPage] = true }
     val picked = selected.filterValues { it }.keys.sorted()
     val canDrag = doc.info.allowsAssembly && doc.pageCount > 1
+    val canSlide = organizing && doc.pageCount > 1
+    val quickPick = quick?.takeIf { it.second == picked.toSet() }?.first
+    val sideways = remember(doc.info.generation) { doc.info.pages.map { it.isLandscape } }
+    val countFrom = touched?.takeIf { it < doc.pageCount } ?: picked.lastOrNull()
+    fun pickQuick(pick: QuickPick, pages: Set<Int>) {
+        tick(pages)
+        quick = pick to pages
+        PageSelect.logPicked(pick, on = true, ticked = pages.size)
+    }
     // black where the camera is (the status bar stays hidden) and the viewer's band behind the
     // navigation buttons, as the reference's Pages has
     Column(
@@ -233,6 +259,25 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                 Spacer(Modifier.width(6.dp))
             }
         }
+        if (canSlide) {
+            QuickPickRow(sideways, countFrom, quickPick) { pick ->
+                when {
+                    // a second tap on the choice that is on takes it off
+                    pick == quickPick -> {
+                        // the page it counted from stays the one to count from
+                        touched = countFrom
+                        tick(emptySet())
+                        quick = null
+                        PageSelect.logPicked(pick, on = false, ticked = 0)
+                    }
+                    pick == QuickPick.Range -> rangeOpen = true
+                    else -> {
+                        touched = countFrom
+                        pickQuick(pick, PageSelect.pages(pick, sideways, countFrom))
+                    }
+                }
+            }
+        }
         // the reference's grid: two 136 x 162 dp cards across (four sideways), 24 dp apart, each
         // holding its page fitted into 100 x 116 dp, with the page number under it
         val density = LocalDensity.current
@@ -248,19 +293,32 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
             if (mark != null && next != null && next.slot != mark?.slot) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             mark = next
         }
-        // while pages are lifted the grid scrolls by itself with the finger near its top or bottom,
-        // and the marker follows whatever is under the finger then
+        // #1290: the page a slide started on and the ticks from before it, while the finger selects
+        var slide by remember { mutableStateOf<Pair<Int, Set<Int>>?>(null) }
+        var slidTo by remember { mutableStateOf(0) }
+        // the ticks run to the page nearest the finger; a tick of the phone as they change
+        fun slideTo(at: Offset) {
+            finger = at
+            val (from, before) = slide ?: return
+            val to = PageDrag.dropAt(visibleCards(), at)?.index ?: return
+            if (to == slidTo) return
+            slidTo = to
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            tick(PageSelect.slide(before, from, to))
+        }
+        // while pages are lifted or slid over the grid scrolls by itself with the finger near its top
+        // or bottom, and the marker or the ticks follow whatever is under the finger then
         var scrubbing by remember { mutableStateOf(false) }
         var scrolled by remember { mutableStateOf(false) }
-        LaunchedEffect(lifted.isNotEmpty()) {
-            if (lifted.isEmpty()) return@LaunchedEffect
+        LaunchedEffect(lifted.isNotEmpty(), slide != null) {
+            if (lifted.isEmpty() && slide == null) return@LaunchedEffect
             val edge = with(density) { 72.dp.toPx() }
             val fastest = with(density) { 18.dp.toPx() }
             while (true) {
                 withFrameNanos { }
                 val step = PageDrag.edgeStep(finger.y, gridSize.height.toFloat(), edge, fastest)
                 if (step != 0f && grid.scrollBy(step) != 0f) scrolled = true
-                aim(finger)
+                if (slide != null) slideTo(finger) else aim(finger)
             }
         }
         androidx.compose.foundation.layout.BoxWithConstraints(
@@ -270,8 +328,8 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                     gridSize = it.size
                 }
                 .then(
-                    if (canDrag) {
-                        Modifier.pointerInput(organizing, doc.info.generation) {
+                    if (canDrag || canSlide) {
+                        Modifier.pointerInput(organizing, canDrag, doc.info.generation) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 // a scroll before the hold ends cancels it, so the grid still scrolls
@@ -279,6 +337,33 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                                 val at = held.position
                                 if (scrubbing) return@awaitEachGesture
                                 val page = visibleCards().entries.firstOrNull { it.value.contains(at) }?.key ?: return@awaitEachGesture
+                                if (organizing && selected[page] != true) {
+                                    held.consume()
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    val started = android.os.SystemClock.uptimeMillis()
+                                    scrolled = false
+                                    finger = at
+                                    slidTo = page
+                                    val before = selected.filterValues { it }.keys.toSet()
+                                    tick(PageSelect.slide(before, page, page))
+                                    slide = page to before
+                                    try {
+                                        while (true) {
+                                            // first in line, so neither the grid scrolls nor the card takes it for a tap
+                                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                            event.changes.forEach { it.consume() }
+                                            if (!change.pressed) break
+                                            slideTo(change.position)
+                                        }
+                                    } finally {
+                                        slide = null
+                                        touched = slidTo
+                                    }
+                                    PageSelect.logSlid(page, slidTo, selected.count { it.value }, android.os.SystemClock.uptimeMillis() - started, scrolled)
+                                    return@awaitEachGesture
+                                }
+                                if (!canDrag) return@awaitEachGesture
                                 // holding a selected page lifts every selected page with it
                                 val group = if (organizing && selected[page] == true) selected.filterValues { it }.keys.sorted() else listOf(page)
                                 held.consume()
@@ -329,7 +414,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
                 state = grid,
-                userScrollEnabled = lifted.isEmpty(),
+                userScrollEnabled = lifted.isEmpty() && slide == null,
                 contentPadding = PaddingValues(start = side, end = side, top = 12.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -357,7 +442,10 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                             .then(
                                 // TalkBack says whether the page is ticked, and what a tap does
                                 if (organizing) {
-                                    Modifier.toggleable(value = isSel, role = Role.Checkbox) { selected[i] = it }
+                                    Modifier.toggleable(value = isSel, role = Role.Checkbox) {
+                                        selected[i] = it
+                                        touched = i
+                                    }
                                 } else {
                                     Modifier.clickable {
                                         doc.viewer.goToPage(i)
@@ -396,7 +484,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                     }
                 }
             }
-            if (lifted.isEmpty()) PageGridScrubber(grid, doc.pageCount) { scrubbing = it }
+            if (lifted.isEmpty() && slide == null) PageGridScrubber(grid, doc.pageCount) { scrubbing = it }
             // #1099 the marker: a bar in the gap the lifted pages would drop into, as tall as a card
             val shownMark = mark
             if (lifted.isNotEmpty() && shownMark != null) {
@@ -494,6 +582,8 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
     if (moreMenu) {
         PdfSheet(onDismiss = { moreMenu = false }, dim = true) {
             SheetTitle(stringResource(R.string.pages_more))
+            SheetRow(LucideIcons.SquareSplitHorizontal, stringResource(R.string.pages_split_half), { moreMenu = false; halvesOpen = true }, enabled = doc.info.allowsAssembly && picked.isNotEmpty())
+            io.github.artcraftandroid.pdfcraft.ui.SheetDivider()
             SheetRow(LucideIcons.FileUp, stringResource(R.string.pages_extract), { moreMenu = false; vm.tools.extractPages(doc, picked) }, enabled = picked.isNotEmpty())
             val assemble = doc.info.allowsAssembly
             SheetRow(LucideIcons.Replace, stringResource(R.string.pages_replace_with), { moreMenu = false; vm.docTools.pickReplaceFile(doc, picked) }, enabled = assemble && picked.isNotEmpty())
@@ -507,6 +597,17 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
         }
     }
     if (labelsOpen) PageLabelsSheet(vm, doc, picked) { labelsOpen = false }
+    if (halvesOpen) {
+        val was = picked.toSet()
+        SplitHalfSheet(vm, doc, picked, onDismiss = { halvesOpen = false }) { split -> tick(ticksAfterSplit(was, split)) }
+    }
+    if (rangeOpen) {
+        PageRangeSheet(doc.pageCount, onDismiss = { rangeOpen = false }) { pages ->
+            rangeOpen = false
+            touched = null
+            pickQuick(QuickPick.Range, pages)
+        }
+    }
     if (vm.docTools.splitOpen) SplitSheet(vm, doc, picked) { vm.docTools.splitOpen = false }
     vm.docTools.replacePrompt?.takeIf { it.doc === doc }?.let { ReplacePagesDialog(vm, it) }
     if (insertMenu) {

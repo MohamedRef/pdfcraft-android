@@ -7363,3 +7363,37 @@ fn a_layer_a_view_rule_turns_off_is_hidden() {
     let c = content(&doc, 0);
     assert!(!c.contains("ScreenOff") && c.contains("(PrintOff)"), "{c}");
 }
+
+/// A page split in half leaves two pages that draw one content stream, each cropped to its side
+/// (#1290): redacting a place on one half also takes it from the other, where it is out of
+/// sight. A page that shows the place too, a plain copy, keeps it.
+#[test]
+fn a_mark_on_half_a_page_also_clears_the_half_that_hides_the_place() {
+    let halves = |second_crop: &str| {
+        let page = |crop: &str| {
+            format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /CropBox {crop} /Contents 5 0 R /Resources << /Font << /F1 6 0 R >> >> >>")
+                .into_bytes()
+        };
+        pdf(vec![
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".to_vec(),
+            page("[0 0 200 300]"),
+            page(second_crop),
+            stream("", b"BT /F1 10 Tf 10 50 Td (Secret) Tj ET BT /F1 10 Tf 210 50 Td (Public) Tj ET"),
+            FONT.replace("95 0 R", "7 0 R").into_bytes(),
+            widths(),
+        ])
+    };
+    let mut doc = halves("[200 0 400 300]");
+    mark(&mut doc, 0, &[[0.0, 40.0, 100.0, 70.0]], "");
+    let report = apply(&mut doc, None).unwrap();
+    assert_eq!((report.marks, report.pages), (1, 1));
+    for page in 0..2 {
+        let c = content(&doc, page);
+        assert!(!c.contains("Secret") && c.contains("Public"), "page {page}: {c}");
+    }
+    let mut doc = halves("[0 0 400 300]");
+    mark(&mut doc, 0, &[[0.0, 40.0, 100.0, 70.0]], "");
+    apply(&mut doc, None).unwrap();
+    assert!(!content(&doc, 0).contains("Secret") && content(&doc, 1).contains("Secret"));
+}
