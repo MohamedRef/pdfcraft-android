@@ -401,6 +401,31 @@ fn a_path_split_across_content_streams_goes_whole_under_a_mark() {
     assert!(c.contains("260 220 l") && c.contains("rg") && c.contains('f'), "{c}");
 }
 
+/// The two halves of a split page (#1290) draw one content: a path with a colour operator inside it,
+/// or split across content streams (#1292), goes from the half that hides it as from the marked one.
+#[test]
+fn a_path_under_a_mark_goes_from_both_halves_of_a_split_page() {
+    for (first, second) in [("100 100 m 160 100 l 160 120 l h 1 0 0 rg f", "q Q"), ("100 100 m 160 100 l 160 120 l h", "1 0 0 rg f")] {
+        let half = |crop: &str| {
+            format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /CropBox {crop} /Contents [5 0 R 6 0 R] /Resources << >> >>").into_bytes()
+        };
+        let mut doc = pdf(vec![
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".to_vec(),
+            half("[0 0 200 300]"),
+            half("[200 0 400 300]"),
+            stream("", first.as_bytes()),
+            stream("", second.as_bytes()),
+        ]);
+        mark(&mut doc, 0, &[[90.0, 95.0, 170.0, 125.0]], "");
+        apply(&mut doc, None).unwrap();
+        for page in 0..2 {
+            let c = content(&doc, page);
+            assert!(!c.contains("160 100 l") && !c.contains("160 120 l"), "{first} | {second}, page {page}: {c}");
+        }
+    }
+}
+
 fn content_of(doc: &Document) -> String {
     content(doc, 0)
 }

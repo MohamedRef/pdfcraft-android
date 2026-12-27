@@ -411,6 +411,58 @@
     <string name="pages_select_all">تحديد الكل</string>
     <string name="pages_select_none">إلغاء التحديد</string>
     <string name="pages_drag_hint">اضغط مطولًا على صفحة واسحبها لنقلها. حدّد عدة صفحات ثم اضغط مطولًا على إحداها لنقلها معًا</string>
+    <string name="pages_slide_hint">اضغط مطولًا على صفحة وحرّك إصبعك لتحديد المزيد. اضغط مطولًا على صفحة محددة لنقلها</string>
+    <string name="pages_quick_to_end">من %1$d إلى النهاية</string>
+    <string name="pages_quick_from_start">من 1 إلى %1$d</string>
+    <string name="pages_quick_landscape">العرضية</string>
+    <string name="pages_quick_range">نطاق…</string>
+    <string name="pages_quick_odd">الفردية</string>
+    <string name="pages_quick_even">الزوجية</string>
+    <string name="pages_range_title">تحديد الصفحات</string>
+    <string name="pages_range_example">1-3, 6, 9-</string>
+    <string name="pages_range_help">أرقام صفحات ونطاقات تفصل بينها فواصل. ‎9-‎ تعني من الصفحة 9 إلى النهاية.</string>
+    <plurals name="pages_range_count">
+        <item quantity="zero">لا صفحات من %2$d</item>
+        <item quantity="one">صفحة واحدة من %2$d</item>
+        <item quantity="two">صفحتان من %2$d</item>
+        <item quantity="few">%1$d صفحات من %2$d</item>
+        <item quantity="many">%1$d صفحة من %2$d</item>
+        <item quantity="other">%1$d صفحة من %2$d</item>
+    </plurals>
+    <string name="pages_split_half">تقسيم الصفحات إلى نصفين…</string>
+    <string name="pages_split_half_title">تقسيم الصفحات إلى نصفين</string>
+    <string name="pages_split_half_cut">مكان القطع</string>
+    <string name="pages_split_half_percent">%1$d%% من اليسار</string>
+    <string name="pages_split_half_first">أي نصف يأتي أولًا</string>
+    <string name="pages_split_half_left">النصف الأيسر</string>
+    <string name="pages_split_half_right">النصف الأيمن</string>
+    <string name="pages_split_half_none">لا توجد صفحة عرضية بين الصفحات المحددة، فلا شيء لتقسيمه.</string>
+    <plurals name="pages_split_half_stay">
+        <item quantity="zero">لا توجد صفحات طولية بين الصفحات المحددة.</item>
+        <item quantity="one">صفحة محددة واحدة طولية أصلًا وستبقى كما هي.</item>
+        <item quantity="two">صفحتان محددتان طوليتان أصلًا وستبقيان كما هما.</item>
+        <item quantity="few">%1$d صفحات محددة طولية أصلًا وستبقى كما هي.</item>
+        <item quantity="many">%1$d صفحة محددة طولية أصلًا وستبقى كما هي.</item>
+        <item quantity="other">%1$d صفحة محددة طولية أصلًا وستبقى كما هي.</item>
+    </plurals>
+    <plurals name="pages_split_half_action">
+        <item quantity="zero">تقسيم الصفحات</item>
+        <item quantity="one">تقسيم صفحة واحدة إلى %2$d</item>
+        <item quantity="two">تقسيم صفحتين إلى %2$d</item>
+        <item quantity="few">تقسيم %1$d صفحات إلى %2$d</item>
+        <item quantity="many">تقسيم %1$d صفحة إلى %2$d</item>
+        <item quantity="other">تقسيم %1$d صفحة إلى %2$d</item>
+    </plurals>
+    <plurals name="msg_pages_split_in_half">
+        <item quantity="zero">لم تُقسَّم أي صفحة</item>
+        <item quantity="one">قُسّمت صفحة واحدة إلى %2$d</item>
+        <item quantity="two">قُسّمت صفحتان إلى %2$d</item>
+        <item quantity="few">قُسّمت %1$d صفحات إلى %2$d</item>
+        <item quantity="many">قُسّمت %1$d صفحة إلى %2$d</item>
+        <item quantity="other">قُسّمت %1$d صفحة إلى %2$d</item>
+    </plurals>
+    <string name="edit_label_split_page_in_half">تقسيم الصفحة إلى نصفين</string>
+    <string name="edit_label_split_pages_in_half">تقسيم الصفحات إلى نصفين</string>
     <plurals name="pages_deleted">
         <item quantity="zero">لم تُحذف أي صفحة</item>
         <item quantity="one">حُذفت صفحة واحدة</item>
@@ -2096,7 +2148,7 @@
     <string name="pages_replace_with">استبدال بـ…</string>
     <string name="pages_reverse_order">عكس الترتيب</string>
     <string name="pages_labels">تسميات الصفحات…</string>
-    <string name="pages_split">تقسيم…</string>
+    <string name="pages_split">تقسيم إلى ملفات…</string>
     <string name="pages_split_short">تقسيم</string>
     <string name="pages_replace_title">استبدال الصفحات</string>
     <plurals name="pages_replace_explain">

@@ -436,6 +436,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("page.insert_blank", "Insert blank page", PAGES, None, Assembly, "new_file"),
     c("page.rotate_dialog", "Rotate pages…", PAGES, None, Assembly, "rotate_cw"),
     c("page.duplicate", "Duplicate pages", PAGES, None, Assembly, "copy-plus"),
+    c("page.split_half", "Split pages in half…", PAGES, None, Assembly, "scissors"),
     c("page.reverse", "Reverse pages", PAGES, None, Assembly, "swap_vertical"),
     c("page.crop", "Crop pages", PAGES, None, Assembly, "crop"),
     c("page.boxes", "Set page boxes…", PAGES, None, Assembly, "square-dashed-mouse-pointer"),

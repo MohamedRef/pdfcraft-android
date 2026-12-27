@@ -565,6 +565,45 @@
     <string name="pages_select_all">Select all</string>
     <string name="pages_select_none">Select none</string>
     <string name="pages_drag_hint">Hold a page and drag it to move it. Select several pages, then hold one, to move them together</string>
+    <string name="pages_slide_hint">Hold a page and slide to select more. Hold a selected page to move it</string>
+    <!-- Translator note: chips that select pages at once. %1$d is a page number: "3 to end" selects page 3 and every page after it, "1 to 3" the first three. -->
+    <string name="pages_quick_to_end">%1$d to end</string>
+    <string name="pages_quick_from_start">1 to %1$d</string>
+    <!-- Translator note: the pages that are wider than tall. -->
+    <string name="pages_quick_landscape">Landscape</string>
+    <string name="pages_quick_range">Range…</string>
+    <string name="pages_quick_odd">Odd</string>
+    <string name="pages_quick_even">Even</string>
+    <string name="pages_range_title">Select pages</string>
+    <!-- Translator note: an example of what can be typed; keep the digits and signs. -->
+    <string name="pages_range_example">1-3, 6, 9-</string>
+    <string name="pages_range_help">Page numbers and ranges, with commas between them. 9- is page 9 to the end.</string>
+    <plurals name="pages_range_count">
+        <item quantity="one">%1$d page of %2$d</item>
+        <item quantity="other">%1$d pages of %2$d</item>
+    </plurals>
+    <string name="pages_split_half">Split pages in half…</string>
+    <string name="pages_split_half_title">Split pages in half</string>
+    <string name="pages_split_half_cut">Where to cut</string>
+    <string name="pages_split_half_percent">%1$d%% from the left</string>
+    <string name="pages_split_half_first">Which half comes first</string>
+    <string name="pages_split_half_left">Left half</string>
+    <string name="pages_split_half_right">Right half</string>
+    <string name="pages_split_half_none">None of the selected pages is landscape, so there is nothing to split.</string>
+    <plurals name="pages_split_half_stay">
+        <item quantity="one">%1$d selected page is already portrait and stays as it is.</item>
+        <item quantity="other">%1$d selected pages are already portrait and stay as they are.</item>
+    </plurals>
+    <plurals name="pages_split_half_action">
+        <item quantity="one">Split %1$d page into %2$d</item>
+        <item quantity="other">Split %1$d pages into %2$d</item>
+    </plurals>
+    <plurals name="msg_pages_split_in_half">
+        <item quantity="one">%1$d page split into %2$d</item>
+        <item quantity="other">%1$d pages split into %2$d</item>
+    </plurals>
+    <string name="edit_label_split_page_in_half">Split page in half</string>
+    <string name="edit_label_split_pages_in_half">Split pages in half</string>
     <plurals name="pages_deleted">
         <item quantity="one">Deleted %1$d page</item>
         <item quantity="other">Deleted %1$d pages</item>
@@ -603,7 +642,7 @@
     <string name="pages_replace_with">Replace with…</string>
     <string name="pages_reverse_order">Reverse order</string>
     <string name="pages_labels">Page labels…</string>
-    <string name="pages_split">Split…</string>
+    <string name="pages_split">Split into files…</string>
     <!-- Translator note: short label under the Split icon in the Pages bar. -->
     <string name="pages_split_short">Split</string>
     <string name="pages_replace_title">Replace pages</string>

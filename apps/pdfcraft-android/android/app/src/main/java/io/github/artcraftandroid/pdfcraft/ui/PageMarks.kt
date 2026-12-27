@@ -117,7 +117,7 @@ fun markPreviewArgs(spec: Any, index: Int, count: Int, replace: Boolean, date: L
  */
 fun parsePageRange(text: String, count: Int): List<Int>? {
     val out = LinkedHashSet<Int>()
-    for (part in text.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }) {
+    for (part in text.split(',', ';', '،', '؛').map { it.trim() }.filter { it.isNotEmpty() }) {
         val dash = part.indexOfAny(charArrayOf('-', '–'))
         if (dash < 0) {
             val p = part.toIntOrNull()?.takeIf { it in 1..count } ?: return null

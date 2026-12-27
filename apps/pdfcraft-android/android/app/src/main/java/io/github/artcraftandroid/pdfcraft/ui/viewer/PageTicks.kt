@@ -32,6 +32,12 @@ internal fun ticksAfter(ticks: Set<Int>, before: PagesState, after: PagesState, 
 internal fun ticksInOrder(ticks: Set<Int>, order: List<Int>): Set<Int> =
     order.indices.filterTo(HashSet()) { order[it] in ticks }
 
+/** The [ticks] after each of the [split] pages became two: both halves are ticked, and the others stay on their pages (#1290). */
+internal fun ticksAfterSplit(ticks: Set<Int>, split: Set<Int>): Set<Int> = ticks.flatMapTo(LinkedHashSet()) { page ->
+    val first = page + split.count { it < page }
+    if (page in split) listOf(first, first + 1) else listOf(first)
+}
+
 /** How many [card]-wide pages, [gap] apart, fit across [width] with [side] at each end, and never fewer than [least]. */
 internal fun pageColumns(width: Float, side: Float, gap: Float, card: Float, least: Int): Int =
     ((width - 2 * side + gap) / (card + gap)).toInt().coerceAtLeast(least)

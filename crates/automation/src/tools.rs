@@ -1264,6 +1264,9 @@ pub fn tools() -> Vec<ToolDef> {
         t("page_duplicate", "Duplicate pages", "Insert copies of pages so the first copy becomes page `at`, or after the last of them when `at` is left out (fonts and images are shared, not copied). Undoable.")
             .cmd("page.duplicate")
             .with(schema(json!({ "doc": doc(), "pages": pages("to duplicate"), "at": { "type": "integer", "minimum": 1 } }), &["doc", "pages"])),
+        t("page_split_half", "Split pages in half", "Cut landscape pages (a scanned book or two-up sheet) from top to bottom into two pages each: both draw the same content, cropped to their own half, so nothing is recompressed. Pages that are not wider than tall as shown stay as they are. Comments, links and form fields go to the half they are on, and bookmarks follow their place. As with Crop, what a half doesn't show stays in the file. Undoable.")
+            .cmd("page.split_half")
+            .with(schema(json!({ "doc": doc(), "pages": pages("to split (default: all)"), "at": { "type": "number", "minimum": 0.05, "maximum": 0.95, "description": "Where to cut, as a part of the shown page's width from its left edge (default 0.5)." }, "right_first": { "type": "boolean", "description": "The right half comes first, for a right-to-left book (default false)." } }), &["doc"])),
         t("page_templates", "List page templates", "The document's page templates (ISO 32000-2 §7.7.4: the name dictionary's /Templates, pages kept out of the document, then /Pages, named visible pages): each name, and whether it is hidden. A form's JavaScript adds pages from them (Template.spawn) or shows them (Template.hidden = false).")
             .ro()
             .with(schema(json!({ "doc": doc() }), &["doc"])),

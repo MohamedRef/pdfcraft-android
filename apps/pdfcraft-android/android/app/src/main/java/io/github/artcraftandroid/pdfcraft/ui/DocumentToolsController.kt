@@ -39,6 +39,19 @@ class DocumentToolsController internal constructor(private val vm: AppViewModel)
         }
     }
 
+    /**
+     * Cut each of [pages] (0-based, all landscape) into two pages, [at] of the way across from the
+     * left; the right half comes first with [rightFirst]. One undo step (#1290).
+     */
+    fun splitInHalf(doc: OpenDocument, pages: List<Int>, at: Float, rightFirst: Boolean, onDone: () -> Unit = {}) {
+        if (pages.isEmpty()) return
+        if (Diag.enabled()) Diag.event(DiagArea.Pages, "split_half", "doc" to doc.diagNumber, "pages" to pages.size, "at" to at, "right_first" to rightFirst)
+        vm.runTool(doc, "page_split_half", mapOf("pages" to pages.map { it + 1 }, "at" to at.toDouble(), "right_first" to rightFirst)) {
+            onDone()
+            vm.tellUndoable(plural(R.plurals.msg_pages_split_in_half, pages.size, pages.size, pages.size * 2), doc)
+        }
+    }
+
     /** Reverse the order of [pages] (0-based) among their positions, or of every page when fewer than two are picked. */
     fun reversePages(doc: OpenDocument, pages: List<Int>, onDone: () -> Unit = {}) {
         val args = if (pages.size >= 2) mapOf("pages" to pages.map { it + 1 }) else emptyMap()

@@ -449,6 +449,17 @@ pub(crate) fn drop_deleted_pages(doc: &mut Document, deleted: &[usize]) -> Resul
     set_page_label_ranges(doc, &ranges)
 }
 
+/// After each of the `doubled` pages (0-based, sorted, as they were numbered before) became two, move
+/// the label ranges with the pages they label. Numbering runs on through the new pages.
+pub(crate) fn follow_doubled_pages(doc: &mut Document, doubled: &[usize]) -> Result<(), OrganizeError> {
+    let Ok(old) = checked_ranges(doc) else { return Ok(()) };
+    let ranges: Vec<LabelRange> = old.iter().map(|r| LabelRange { start: r.start + doubled.partition_point(|d| *d < r.start), ..r.clone() }).collect();
+    if ranges == old {
+        return Ok(());
+    }
+    set_page_label_ranges(doc, &ranges)
+}
+
 /// Acrobat's "Number pages": label pages `from..=to` (0-based) with `style`, `prefix` and
 /// starting number `first`; pages after `to` keep the labels they had.
 pub fn number_pages(doc: &mut Document, from: usize, to: usize, style: LabelStyle, prefix: &str, first: u32) -> Result<(), OrganizeError> {

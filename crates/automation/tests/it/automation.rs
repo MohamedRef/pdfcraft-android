@@ -4009,6 +4009,25 @@ fn duplicating_and_cropping_through_tools() {
     assert!(matches!(a.call("page_set_box", &json!({ "doc": doc, "rect": [0, 0, 10, 10] })), Err(ToolError::InvalidArgs(_))));
 }
 
+/// Landscape pages become two each, as one undo step; the others stay (#1290).
+#[test]
+fn splitting_pages_in_half_through_tools() {
+    let dir = workdir("split-half");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "a.pdf" }))["doc"].as_u64().unwrap();
+    // Pages 200 x 300: page 2 turned, so it is seen 300 x 200.
+    ok(&mut a, "page_rotate", json!({ "doc": doc, "pages": [2], "degrees": 90 }));
+    let r = ok(&mut a, "page_split_half", json!({ "doc": doc, "at": 0.4, "right_first": true }));
+    assert_eq!(r["pages"], 4);
+    let sizes = ok(&mut a, "page_set_box", json!({ "doc": doc, "pages": [1], "box": "art" }))["page_sizes"].clone();
+    assert_eq!(sizes, json!([[200.0, 300.0], [180.0, 200.0], [120.0, 200.0], [200.0, 300.0]]));
+    ok(&mut a, "edit_undo", json!({ "doc": doc }));
+    assert_eq!(ok(&mut a, "edit_undo", json!({ "doc": doc }))["undone"], "Split pages in half", "one step");
+    assert_eq!(page_text(&mut a, doc), ["Page 1", "Page 2", "Page 3"]);
+    assert!(matches!(a.call("page_split_half", &json!({ "doc": doc, "pages": [1] })), Err(ToolError::Failed(_))), "nothing is landscape");
+    assert!(a.call("page_split_half", &json!({ "doc": doc, "pages": [2], "at": 0.01 })).is_err());
+}
+
 /// The same part of every page as displayed, whatever its size and turn, as one undo step (#1273).
 #[test]
 fn cropping_every_page_to_the_same_part() {
