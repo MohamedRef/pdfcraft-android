@@ -20,6 +20,12 @@ Found by reading the code and covered by host tests; none of it has been tried o
 - **Print and Compare (#1284):** `AppViewModel.withPassword` asks for the password of a file that isn't being opened. Print from Home asks for it, respects "printing not allowed" and prints an unlocked temporary copy. The copy for Android's print system is made off the main thread.
 - **Numbers (#1285):** decimal fields are read with `decimalOf`, never `toDoubleOrNull`: people type Arabic digits, `٫` and commas.
 
+## Organize pages: split in half, slide to select, quick selection (#1290, 2026-12-27)
+
+- **Split pages in half** (More): engine tool `page_split_half` (`Edit::SplitPages`, `crates/organize/src/halves.rs`). Both halves draw the same content with a crop box each, so a scan isn't recompressed; the hidden side stays in the file, as with Crop. Comments, links and fields go to the half they are on (a shape across the cut is on both), and bookmarks, links and page labels follow. Applying redactions on one half also clears the marked place from the other half, where it is hidden, unless that half's content was edited since the split.
+- **Slide to select:** while organizing, holding a page that isn't ticked selects from it to the finger; holding a ticked one moves the ticked pages as before. **Quick choices:** `PageSelect.kt`; a second tap on the lit one clears the selection (owner's request).
+- `PagesSelectScreenTest` drives the real screen with touches and no engine. Set `PDFCRAFT_PICTURES=<folder>` to have it save pictures.
+
 ## Everyday basics: crop, Organize pages, signature, forms, Create PDF (#1273 to #1277, 2026-12-26)
 
 Found by reading the code and covered by host tests; none of it has been tried on a phone yet.

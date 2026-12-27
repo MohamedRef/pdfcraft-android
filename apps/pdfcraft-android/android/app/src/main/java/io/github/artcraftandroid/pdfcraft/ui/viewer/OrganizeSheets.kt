@@ -1,6 +1,34 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
+import io.github.artcraftandroid.pdfcraft.engine.toBitmap
+import kotlin.math.roundToInt
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -70,7 +98,7 @@ internal fun NumberField(value: String, onValue: (String) -> Unit, hint: String,
 }
 
 @Composable
-private fun SheetButtons(primary: String, enabled: Boolean, onPrimary: () -> Unit, secondary: String? = null, onSecondary: () -> Unit = {}) {
+internal fun SheetButtons(primary: String, enabled: Boolean, onPrimary: () -> Unit, secondary: String? = null, onSecondary: () -> Unit = {}) {
     val c = pdfColors
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
         if (secondary != null) {
@@ -117,6 +145,99 @@ fun SplitSheet(vm: AppViewModel, doc: OpenDocument, picked: List<Int>, onDismiss
                 stringResource(R.string.pages_save_to_folder), ok, { mode?.let { vm.docTools.split(doc, it, share = false) } },
                 stringResource(R.string.common_share), { mode?.let { vm.docTools.split(doc, it, share = true) } },
             )
+        }
+    }
+}
+
+/** Where the cut can go, as a part of the page's width. */
+private val CUT_RANGE = 0.35f..0.65f
+
+/** The cut for a slider at [value]: the middle when near it, else in whole percents. */
+internal fun cutAt(value: Float): Float =
+    if (kotlin.math.abs(value - 0.5f) < 0.015f) 0.5f else (value * 100).roundToInt().coerceIn(35, 65) / 100f
+
+/**
+ * Split pages in half (#1290): each landscape page of [picked] becomes two, a scanned book's two
+ * pages for one. The first of them is shown with the cut, which the slider moves, and the halves
+ * numbered in the order they will have. [onSplit] gets the pages that were split.
+ */
+@Composable
+internal fun SplitHalfSheet(vm: AppViewModel, doc: OpenDocument, picked: List<Int>, onDismiss: () -> Unit, onSplit: (Set<Int>) -> Unit) {
+    val c = pdfColors
+    val pages = picked.filter { doc.info.pages.getOrNull(it)?.isLandscape == true }
+    val stay = picked.size - pages.size
+    var at by remember { mutableStateOf(0.5f) }
+    var rightFirst by remember { mutableStateOf(doc.viewer.rightToLeft) }
+    PdfSheet(onDismiss = onDismiss, dim = true) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            SheetTitle(stringResource(R.string.pages_split_half_title))
+            pages.firstOrNull()?.let { page ->
+                // left is left on the page, whatever way the interface reads
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    CutPreview(vm, doc, page, at, rightFirst)
+                    val where = stringResource(R.string.pages_split_half_cut)
+                    val percent = stringResource(R.string.pages_split_half_percent, (at * 100).roundToInt())
+                    Slider(
+                        value = at, onValueChange = { at = cutAt(it) }, valueRange = CUT_RANGE,
+                        colors = SliderDefaults.colors(thumbColor = c.toolAccent, activeTrackColor = c.toolAccent, inactiveTrackColor = c.divider, inactiveTickColor = c.toolAccent),
+                        modifier = Modifier.padding(horizontal = 24.dp).semantics {
+                            contentDescription = where
+                            stateDescription = percent
+                        },
+                    )
+                }
+                Text(stringResource(R.string.pages_split_half_first), color = c.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(start = 20.dp, top = 4.dp))
+                Choice(!rightFirst, stringResource(R.string.pages_split_half_left)) { rightFirst = false }
+                Choice(rightFirst, stringResource(R.string.pages_split_half_right)) { rightFirst = true }
+            }
+            val note = when {
+                pages.isEmpty() -> stringResource(R.string.pages_split_half_none)
+                stay > 0 -> pluralStringResource(R.plurals.pages_split_half_stay, stay, stay)
+                else -> null
+            }
+            if (note != null) Text(note, color = c.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            SheetDivider(vertical = 8.dp)
+            SheetButtons(
+                if (pages.isEmpty()) stringResource(R.string.pages_split_short) else pluralStringResource(R.plurals.pages_split_half_action, pages.size, pages.size, pages.size * 2),
+                enabled = pages.isNotEmpty(),
+                onPrimary = {
+                    onDismiss()
+                    vm.docTools.splitInHalf(doc, pages, at, rightFirst) { onSplit(pages.toSet()) }
+                },
+            )
+        }
+    }
+}
+
+/** Page [page] with the cut [at] of the way across, and each half's place in the new order. */
+@Composable
+private fun CutPreview(vm: AppViewModel, doc: OpenDocument, page: Int, at: Float, rightFirst: Boolean) {
+    val c = pdfColors
+    val info = doc.info.pages[page]
+    val ratio = (info.width / info.height.coerceAtLeast(1f)).coerceIn(1f, 5f)
+    var picture by remember(page, doc.info.generation) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(page, doc.info.generation) {
+        val eng = vm.engine ?: return@LaunchedEffect
+        val scale = 900f / maxOf(info.width, info.height).coerceAtLeast(1f)
+        picture = runCatching { withContext(eng.thumbnails) { eng.session.renderPage(doc.id, page.toUInt(), scale, null).toBitmap().asImageBitmap() } }.getOrNull()
+    }
+    Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.widthIn(max = 420.dp).heightIn(max = 260.dp).aspectRatio(ratio).background(Color.White).border(1.dp, c.divider)) {
+            picture?.let { Image(it, null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+            Row(Modifier.fillMaxSize()) {
+                HalfNumber(if (rightFirst) 2 else 1, Modifier.weight(at))
+                Box(Modifier.width(2.dp).fillMaxHeight().background(c.toolAccent))
+                HalfNumber(if (rightFirst) 1 else 2, Modifier.weight(1f - at))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HalfNumber(number: Int, modifier: Modifier) {
+    Box(modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(32.dp).clip(CircleShape).background(pdfColors.toolAccent), contentAlignment = Alignment.Center) {
+            Text("$number", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

@@ -270,7 +270,7 @@ The same work timed on a computer (4-core Linux, release build) with a 331 MB, 8
 | Navigation: Pages, the outline, Suggest headings, bookmarks of your own | ✅ |
 | Comments: highlight, underline, strikethrough, notes, voice comments, text boxes; the Comment List and threads | ✅ |
 | Forms, Fill & Sign, digital signatures with a .p12 / .pfx ID | ✅ |
-| Edit PDF: edit text, add text and images, move, resize and turn pictures; organize, rotate, crop, insert and extract pages | ✅ |
+| Edit PDF: edit text, add text and images, move, resize and turn pictures; organize, rotate, crop, split, insert and extract pages | ✅ |
 | Compress, combine, set password, create PDFs; export to Word, RTF, Excel, PowerPoint, JPEG and PNG | ✅ |
 | Recognize text | ✅ Latin script in documents; English in the scanner, other languages from an imported Tesseract file |
 | Document scanner: live page tracking, trained corner finder, curved-page flattening, finger removal, looks, Markup, page grid, folders, optional sync | ✅ |

@@ -383,6 +383,46 @@
     <string name="pages_select_all">Seleccionar todo</string>
     <string name="pages_select_none">No seleccionar ninguna</string>
     <string name="pages_drag_hint">Mantén presionada una página y arrástrala para moverla</string>
+    <string name="pages_slide_hint">Mantén presionada una página y desliza para seleccionar más. Mantén presionada una página seleccionada para moverla</string>
+    <string name="pages_quick_to_end">De la %1$d al final</string>
+    <string name="pages_quick_from_start">De la 1 a la %1$d</string>
+    <string name="pages_quick_landscape">Horizontales</string>
+    <string name="pages_quick_range">Intervalo…</string>
+    <string name="pages_quick_odd">Impares</string>
+    <string name="pages_quick_even">Pares</string>
+    <string name="pages_range_title">Seleccionar páginas</string>
+    <string name="pages_range_example">1-3, 6, 9-</string>
+    <string name="pages_range_help">Números de página e intervalos, separados por comas. 9- es de la página 9 al final.</string>
+    <plurals name="pages_range_count">
+        <item quantity="one">%1$d página de %2$d</item>
+        <item quantity="many">%1$d páginas de %2$d</item>
+        <item quantity="other">%1$d páginas de %2$d</item>
+    </plurals>
+    <string name="pages_split_half">Dividir páginas por la mitad…</string>
+    <string name="pages_split_half_title">Dividir páginas por la mitad</string>
+    <string name="pages_split_half_cut">Dónde cortar</string>
+    <string name="pages_split_half_percent">%1$d %% desde la izquierda</string>
+    <string name="pages_split_half_first">Qué mitad va primero</string>
+    <string name="pages_split_half_left">Mitad izquierda</string>
+    <string name="pages_split_half_right">Mitad derecha</string>
+    <string name="pages_split_half_none">Ninguna de las páginas seleccionadas es horizontal, así que no hay nada que dividir.</string>
+    <plurals name="pages_split_half_stay">
+        <item quantity="one">%1$d página seleccionada ya es vertical y se queda como está.</item>
+        <item quantity="many">%1$d páginas seleccionadas ya son verticales y se quedan como están.</item>
+        <item quantity="other">%1$d páginas seleccionadas ya son verticales y se quedan como están.</item>
+    </plurals>
+    <plurals name="pages_split_half_action">
+        <item quantity="one">Dividir %1$d página en %2$d</item>
+        <item quantity="many">Dividir %1$d páginas en %2$d</item>
+        <item quantity="other">Dividir %1$d páginas en %2$d</item>
+    </plurals>
+    <plurals name="msg_pages_split_in_half">
+        <item quantity="one">%1$d página dividida en %2$d</item>
+        <item quantity="many">%1$d páginas divididas en %2$d</item>
+        <item quantity="other">%1$d páginas divididas en %2$d</item>
+    </plurals>
+    <string name="edit_label_split_page_in_half">Dividir página por la mitad</string>
+    <string name="edit_label_split_pages_in_half">Dividir páginas por la mitad</string>
     <plurals name="pages_deleted">
         <item quantity="one">Se eliminó %1$d página</item>
         <item quantity="other">Se eliminaron %1$d páginas</item>
@@ -409,7 +449,7 @@
     <string name="pages_replace_with">Reemplazar con…</string>
     <string name="pages_reverse_order">Invertir orden</string>
     <string name="pages_labels">Etiquetas de página…</string>
-    <string name="pages_split">Dividir…</string>
+    <string name="pages_split">Dividir en archivos…</string>
     <string name="pages_split_short">Dividir</string>
     <string name="pages_replace_title">Reemplazar páginas</string>
     <plurals name="pages_replace_explain">

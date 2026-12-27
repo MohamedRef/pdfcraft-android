@@ -565,6 +565,49 @@ pub fn apply(doc: &mut Document, pages: Option<&[usize]>) -> Result<Report, Reda
     Ok(report)
 }
 
+/// The marks again, for the pages that draw the same content with the marked place cropped away:
+/// the other half of a page split in two. What a mark covers would otherwise stay in the file
+/// there, where nobody sees it. A page that shows the place (a duplicate) is left as it is, and so
+/// is one whose content was edited since, which no longer shares it.
+fn hidden_twins(doc: &Document, chosen: &[&Mark]) -> Vec<Mark> {
+    let pages = pdfcraft_model::pages(doc);
+    let streams = |page: &pdfcraft_model::Page| -> HashSet<ObjRef> {
+        match page.dict.get(b"Contents") {
+            Some(Object::Ref(r)) => match &*doc.get(*r) {
+                Object::Array(list) => list.iter().filter_map(Object::as_ref).collect(),
+                _ => HashSet::from([*r]),
+            },
+            Some(Object::Array(list)) => list.iter().filter_map(Object::as_ref).collect(),
+            _ => HashSet::new(),
+        }
+    };
+    let mut drawn_by: HashMap<ObjRef, Vec<usize>> = HashMap::new();
+    for (i, page) in pages.iter().enumerate() {
+        for stream in streams(page) {
+            drawn_by.entry(stream).or_default().push(i);
+        }
+    }
+    let mut out = Vec::new();
+    for mark in chosen {
+        let Some(page) = pages.get(mark.page) else { continue };
+        let twins: std::collections::BTreeSet<usize> = streams(page).iter().filter_map(|s| drawn_by.get(s)).flatten().copied().collect();
+        for twin in twins {
+            let Some(other) = pages.get(twin).filter(|other| other.obj != page.obj) else { continue };
+            let shown = other.crop(doc);
+            let rects: Vec<[f64; 4]> = mark
+                .rects
+                .iter()
+                .filter(|r| r[2].min(shown[2]) <= r[0].max(shown[0]) || r[3].min(shown[3]) <= r[1].max(shown[1]))
+                .copied()
+                .collect();
+            if !rects.is_empty() {
+                out.push(Mark { page: twin, rects, fill: None, overlay: String::new(), ..(*mark).clone() });
+            }
+        }
+    }
+    out
+}
+
 // Shared appearance stream references can keep a removed annotation's pattern cell reachable
 // from an unselected page. Collect only the appearance map and its state streams, not unrelated
 // annotation data such as fonts or metadata.
@@ -626,6 +669,11 @@ fn apply_within(doc: &mut Document, pages: Option<&[usize]>, images: pdfcraft_co
     }
     let kept_before = globals::kept(doc)?;
     let mut report = Report { marks: chosen.len(), ..Report::default() };
+    let seen_pages: HashSet<usize> = chosen.iter().map(|m| m.page).collect();
+    let out_of_sight = hidden_twins(doc, &chosen);
+    let mut chosen = chosen;
+    chosen.extend(&out_of_sight);
+    chosen.sort_by_key(|m| m.page);
     // `marks` visits pages in order. Keep slices of that order for appearance generation,
     // content rewriting and verification instead of scanning all marks for every page.
     let groups: Vec<_> = chosen.chunk_by(|a, b| a.page == b.page).filter_map(|group| group.first().map(|mark| (mark.page, group))).collect();
@@ -646,7 +694,7 @@ fn apply_within(doc: &mut Document, pages: Option<&[usize]>, images: pdfcraft_co
         .iter()
         .map(|&(pi, page_marks)| overlay::content(page_marks, &mut remaining).map(|content| (pi, content)))
         .collect::<Result<Vec<_>, _>>()?;
-    report.pages = by_page.len();
+    report.pages = seen_pages.len();
     localize_resources(doc, &by_page)?;
     let widget_owner: Vec<(ObjRef, ObjRef)> =
         pdfcraft_forms::fields(doc).into_iter().flat_map(|f| f.widgets.iter().map(|w| (w.obj, f.obj)).collect::<Vec<_>>()).collect();

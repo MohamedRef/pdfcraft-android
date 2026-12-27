@@ -364,6 +364,14 @@ impl Automation {
                 let at = self.opt_position(&a, "at")?;
                 self.apply(&a, Edit::DuplicatePages { pages, at })?
             }
+            "page_split_half" => {
+                let pages = match a.opt_ints("pages")? {
+                    Some(_) => self.pages(&a, "pages")?,
+                    None => (0..self.doc(&a)?.info.pages.len()).collect(),
+                };
+                let at = a.opt_num("at")?.unwrap_or(0.5);
+                self.apply(&a, Edit::SplitPages { pages, at, right_first: a.opt_bool("right_first")?.unwrap_or(false) })?
+            }
             "page_templates" => {
                 let templates: Vec<Value> = self.doc(&a)?.templates().into_iter().map(|t| json!({ "name": t.name, "hidden": t.hidden })).collect();
                 json!({ "templates": templates })

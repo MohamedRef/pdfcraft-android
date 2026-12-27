@@ -14633,6 +14633,10 @@ fn a_batch_that_applies_redactions_and_copies_a_page_is_refused() {
     let copy = Edit::DuplicatePages { pages: vec![0], at: None };
     let refused = s.apply(id, Edit::Batch { label: "x".into(), edits: vec![apply.clone(), copy.clone()] });
     assert!(matches!(&refused, Err(EditError::Invalid(m)) if m.contains("copy pages")), "{refused:?}");
+    // The second half of a split page is such a copy (#1290).
+    let split = Edit::SplitPages { pages: vec![0], at: 0.5, right_first: false };
+    let halves = s.apply(id, Edit::Batch { label: "x".into(), edits: vec![apply.clone(), split] });
+    assert!(matches!(&halves, Err(EditError::Invalid(m)) if m.contains("split pages")), "{halves:?}");
     assert!(page_texts(&s, id)[0].contains("SECRET42"), "nothing changed");
     assert_eq!(s.get(id).unwrap().redaction_marks(), 1);
     // Copying before the redaction is applied puts the mark on the copy too, and both are checked.
