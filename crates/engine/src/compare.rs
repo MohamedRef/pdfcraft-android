@@ -203,6 +203,7 @@ impl Session {
 pub enum OfficeFormat {
     Docx,
     Pptx,
+    Xlsx,
     Html,
     /// CSS-free HTML that preserves text and inline images but drops colours and layout styling.
     HtmlSimple,
@@ -215,6 +216,7 @@ impl OfficeFormat {
         match self {
             OfficeFormat::Docx => "docx",
             OfficeFormat::Pptx => "pptx",
+            OfficeFormat::Xlsx => "xlsx",
             OfficeFormat::Html => "html",
             OfficeFormat::HtmlSimple => "html",
             OfficeFormat::Rtf => "rtf",
@@ -226,6 +228,7 @@ impl OfficeFormat {
         match ext.to_ascii_lowercase().as_str() {
             "docx" => Some(OfficeFormat::Docx),
             "pptx" => Some(OfficeFormat::Pptx),
+            "xlsx" => Some(OfficeFormat::Xlsx),
             "html" | "htm" => Some(OfficeFormat::Html),
             "rtf" => Some(OfficeFormat::Rtf),
             "md" | "markdown" => Some(OfficeFormat::Markdown),
@@ -291,31 +294,36 @@ impl crate::Document {
         image_budget: usize,
         image_work: &mut pdfcraft_cos::ImageBudget,
     ) -> (Vec<pdfcraft_export::Page>, Vec<usize>) {
-        self.export_pages_watched(images, image_budget, image_work, &mut |_, _| true).unwrap_or_default()
+        self.export_pages_watched(None, images, image_budget, image_work, &mut |_, _| true).unwrap_or_default()
     }
 
-    /// [`Self::export_pages_within`] telling `step(page, pages)` before each page is read (#634);
+    /// [`Self::export_pages_within`] of `wanted` (0-based; every page when `None`, #1308), telling
+    /// `step(page, pages)` before each page is read (#634);
     /// `None` when `step` returned `false`.
     fn export_pages_watched(
         &self,
+        wanted: Option<&[usize]>,
         images: bool,
         image_budget: usize,
         image_work: &mut pdfcraft_cos::ImageBudget,
         step: &mut dyn FnMut(usize, usize) -> bool,
     ) -> Option<(Vec<pdfcraft_export::Page>, Vec<usize>)> {
         let Some(cos) = self.editor.as_ref().map(|e| &e.cos) else { return Some((Vec::new(), Vec::new())) };
-        let total = self.info.pages.len();
+        let wanted: Vec<usize> = match wanted {
+            Some(pages) => pages.iter().copied().filter(|p| *p < self.info.pages.len()).collect(),
+            None => (0..self.info.pages.len()).collect(),
+        };
+        let total = wanted.len();
         let mut truncated = Vec::new();
         // Each image object is encoded once and shared by every place that draws it.
         let mut encoded: HashMap<ObjRef, PreparedImage> = HashMap::new();
         let mut image_bytes = image_budget;
-        let pages = self
-            .info
-            .pages
+        let pages = wanted
             .iter()
             .enumerate()
-            .map(|(i, info)| {
-                if !step(i, total) {
+            .filter_map(|(k, &i)| self.info.pages.get(i).map(|info| (k, i, info)))
+            .map(|(k, i, info)| {
+                if !step(k, total) {
                     return None;
                 }
                 // Export uses the visible page in points, y up. Raw PDF coordinates include
@@ -385,7 +393,7 @@ impl crate::Document {
         Some((pages, truncated))
     }
 
-    /// The document as a Word, PowerPoint, HTML or RTF file.
+    /// The document as a Word, PowerPoint, Excel, HTML or RTF file.
     pub fn export_office(&self, format: OfficeFormat) -> Vec<u8> {
         self.export_office_checked(format).bytes
     }
@@ -393,22 +401,28 @@ impl crate::Document {
     /// [`Self::export_office`], and the pages whose text it had to leave out
     /// ([`OfficeExport::truncated_pages`]).
     pub fn export_office_checked(&self, format: OfficeFormat) -> OfficeExport {
-        match self.export_office_watched(format, &mut |_, _, _| true) {
+        match self.export_office_watched(format, None, &mut |_, _, _| true) {
             Ok(export) => export,
             // Nothing stops it without a watch.
             Err(_) => OfficeExport { bytes: Vec::new(), truncated_pages: Vec::new() },
         }
     }
 
-    /// [`Self::export_office_checked`] telling `step` how far it is (#634): `pages`, page `done` of
+    /// [`Self::export_office_checked`] of `wanted` (0-based, in that order; every page when `None`,
+    /// #1308), telling `step` how far it is (#634): `pages`, page `done` of
     /// `total` before each is read, then `writing` the file (0 of 0). `step` returning `false`
     /// stops it with [`EditError::Cancelled`]; the document is not changed either way.
-    pub fn export_office_watched(&self, format: OfficeFormat, step: &mut dyn FnMut(&'static str, usize, usize) -> bool) -> Result<OfficeExport, EditError> {
-        // Markdown leaves pictures out.
-        let images = !matches!(format, OfficeFormat::Markdown);
+    pub fn export_office_watched(
+        &self,
+        format: OfficeFormat,
+        wanted: Option<&[usize]>,
+        step: &mut dyn FnMut(&'static str, usize, usize) -> bool,
+    ) -> Result<OfficeExport, EditError> {
+        // Markdown and Excel leave pictures out.
+        let images = !matches!(format, OfficeFormat::Markdown | OfficeFormat::Xlsx);
         let (pages, mut truncated_pages) = match self.editor.as_ref() {
             Some(editor) => self
-                .export_pages_watched(images, MAX_EXPORT_IMAGE_BYTES, &mut pdfcraft_cos::ImageBudget::new(&editor.cos), &mut |p, n| step("pages", p, n))
+                .export_pages_watched(wanted, images, MAX_EXPORT_IMAGE_BYTES, &mut pdfcraft_cos::ImageBudget::new(&editor.cos), &mut |p, n| step("pages", p, n))
                 .ok_or(EditError::Cancelled)?,
             None => (Vec::new(), Vec::new()),
         };
@@ -421,11 +435,16 @@ impl crate::Document {
         let bytes = match format {
             OfficeFormat::Docx => pdfcraft_export::docx_with_language(&pages, &title, language.as_deref()),
             OfficeFormat::Pptx => pdfcraft_export::pptx(&pages, &title),
+            OfficeFormat::Xlsx => {
+                let numbers: Vec<usize> = wanted.unwrap_or_default().iter().filter(|p| **p < self.info.pages.len()).map(|p| p + 1).collect();
+                pdfcraft_export::xlsx(&pages, &numbers)
+            }
             OfficeFormat::Html => pdfcraft_export::html_with_language(&pages, &title, language.as_deref()).into_bytes(),
             OfficeFormat::HtmlSimple => pdfcraft_export::html_simple_with_language(&pages, &title, language.as_deref()).into_bytes(),
             OfficeFormat::Rtf => {
                 let (rtf, omitted) = pdfcraft_export::rtf_with_title_checked(&pages, &title);
-                truncated_pages.extend(omitted);
+                // The writer counts within the pages it was given.
+                truncated_pages.extend(omitted.into_iter().map(|k| wanted.and_then(|w| w.get(k).copied()).unwrap_or(k)));
                 truncated_pages.sort_unstable();
                 truncated_pages.dedup();
                 rtf.into_bytes()

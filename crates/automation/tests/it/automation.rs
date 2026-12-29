@@ -15920,6 +15920,111 @@ fn a_job_watch_follows_extract_and_can_stop_it() {
     assert_eq!(ok(&mut a, "doc_info", json!({ "doc": doc })), before);
 }
 
+/// #1308: doc_export_office takes the pages to export, in their order, and tells the job watch only those.
+#[test]
+fn exporting_chosen_pages_to_office_files() {
+    use pdfcraft_automation::JobStep;
+    use std::sync::{Arc, Mutex};
+    let dir = workdir("export-chosen");
+    let page = |n: usize, contents: usize| format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 300] /Contents {contents} 0 R /Resources << /Font << /F1 {n} 0 R >> >> >>");
+    let text = |word: &str| {
+        let content = format!("BT /F1 12 Tf 20 250 Td ({word} page) Tj ET");
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len())
+    };
+    let (p1, p2, p3) = (page(9, 6), page(9, 7), page(9, 8));
+    let (t1, t2, t3) = (text("First"), text("Second"), text("Third"));
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
+        &p1,
+        &p2,
+        &p3,
+        &t1,
+        &t2,
+        &t3,
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ];
+    std::fs::write(dir.join("three.pdf"), pdf_of(&objs)).unwrap();
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "three.pdf" }))["doc"].as_u64().unwrap();
+    for file in ["some.html", "some.md", "some.rtf"] {
+        let seen: Arc<Mutex<Vec<JobStep>>> = Arc::default();
+        let log = seen.clone();
+        a.set_job_watch(Some(Arc::new(move |s| {
+            log.lock().unwrap().push(s);
+            true
+        })));
+        ok(&mut a, "doc_export_office", json!({ "doc": doc, "path": file, "pages": [3, 1] }));
+        a.set_job_watch(None);
+        let pages: Vec<(usize, usize)> = seen.lock().unwrap().iter().filter(|s| s.stage == "pages").map(|s| (s.done, s.total)).collect();
+        assert_eq!(pages, vec![(0, 2), (1, 2)], "{file}");
+        let out = std::fs::read_to_string(dir.join(file)).unwrap();
+        let (third, first) = (out.find("Third page").unwrap(), out.find("First page").unwrap());
+        assert!(third < first, "{file}: {out}");
+        assert!(!out.contains("Second page"), "{file}: {out}");
+    }
+    // every page is the same file as naming them all
+    ok(&mut a, "doc_export_office", json!({ "doc": doc, "path": "all.html" }));
+    ok(&mut a, "doc_export_office", json!({ "doc": doc, "path": "named.html", "pages": [1, 2, 3] }));
+    assert_eq!(std::fs::read(dir.join("all.html")).unwrap(), std::fs::read(dir.join("named.html")).unwrap());
+    let e = err(&mut a, "doc_export_office", json!({ "doc": doc, "path": "none.html", "pages": [4] }));
+    assert!(matches!(&e, ToolError::InvalidArgs(m) if m.contains("page 4")), "{e}");
+    assert!(!dir.join("none.html").exists());
+}
+
+/// The parts of a zip whose sizes stand in its local headers, deflated or stored.
+fn zip_part(zip: &[u8], name: &str) -> String {
+    let mut at = 0;
+    while zip[at..].starts_with(b"PK\x03\x04") {
+        let size = u32::from_le_bytes(zip[at + 18..at + 22].try_into().unwrap()) as usize;
+        let len = u16::from_le_bytes(zip[at + 26..at + 28].try_into().unwrap()) as usize;
+        let data = at + 30 + len;
+        if &zip[at + 30..data] == name.as_bytes() {
+            let mut xml = String::new();
+            std::io::Read::read_to_string(&mut flate2::read::DeflateDecoder::new(&zip[data..data + size]), &mut xml).unwrap();
+            return xml;
+        }
+        at = data + size;
+    }
+    panic!("no {name}");
+}
+
+/// #1309: Excel gets a sheet per page, a table's cells in columns and its numbers as numbers.
+#[test]
+fn exporting_to_excel_writes_tables_as_cells() {
+    let dir = workdir("export-excel");
+    let content = "0.5 w 20 270 m 300 270 l S 20 245 m 300 245 l S 20 220 m 300 220 l S \
+20 220 m 20 270 l S 160 220 m 160 270 l S 300 220 m 300 270 l S \
+BT /F1 11 Tf 25 253 Td (Item) Tj 140 0 Td (Price) Tj -140 -25 Td (Pen & ink) Tj 140 0 Td (12.50) Tj ET \
+BT /F1 11 Tf 20 150 Td (A paragraph after the table.) Tj ET";
+    let stream = format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len());
+    let page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 300] /Contents 5 0 R /Resources << /Font << /F1 6 0 R >> >> >>";
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+        page,
+        page,
+        stream.as_str(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ];
+    std::fs::write(dir.join("table.pdf"), pdf_of(&objs)).unwrap();
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "table.pdf" }))["doc"].as_u64().unwrap();
+    ok(&mut a, "doc_export_office", json!({ "doc": doc, "path": "all.xlsx" }));
+    let zip = std::fs::read(dir.join("all.xlsx")).unwrap();
+    let book = zip_part(&zip, "xl/workbook.xml");
+    assert!(book.contains("name=\"Page 1\"") && book.contains("name=\"Page 2\""), "{book}");
+    ok(&mut a, "doc_export_office", json!({ "doc": doc, "path": "two.xlsx", "pages": [2] }));
+    let zip = std::fs::read(dir.join("two.xlsx")).unwrap();
+    let book = zip_part(&zip, "xl/workbook.xml");
+    assert!(book.contains("name=\"Page 2\"") && !book.contains("name=\"Page 1\""), "{book}");
+    let sheet = zip_part(&zip, "xl/worksheets/sheet1.xml");
+    for (cell, text) in [("A1", "Item"), ("B1", "Price"), ("A2", "Pen &amp; ink"), ("A3", "A paragraph after the table.")] {
+        assert!(sheet.contains(&format!("<c r=\"{cell}\" s=\"0\" t=\"inlineStr\"><is><t xml:space=\"preserve\">{text}</t>")), "{cell} is {text}: {sheet}");
+    }
+    assert!(sheet.contains("<c r=\"B2\" s=\"2\"><v>12.50</v></c>"), "{sheet}");
+}
+
 /// #634: doc_export_office and doc_export_text tell the job watch each page (and the office
 /// export its writing), and a stop writes no file and leaves the document as it was.
 #[test]

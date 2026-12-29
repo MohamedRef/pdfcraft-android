@@ -90,6 +90,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.annotation.StringRes
+import io.github.artcraftandroid.pdfcraft.ui.viewer.EXPORT_DPI
+import io.github.artcraftandroid.pdfcraft.ui.viewer.ExportKind
+import io.github.artcraftandroid.pdfcraft.ui.viewer.PageExport
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.engine.decimalOf
 import io.github.artcraftandroid.pdfcraft.engine.isDecimalSign
@@ -430,33 +433,28 @@ internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> U
 }
 
 /**
- * Export PDF: Document (Word, RTF, Excel, PowerPoint, web page, Markdown, plain text), Image of its
- * pages (JPEG, PNG, TIFF at a chosen resolution and quality), or Pictures in the PDF (#173).
+ * Export PDF: Document (Word, Excel, PowerPoint, RTF, web page, Markdown, plain text), Image of its
+ * pages (JPEG, PNG, WebP, TIFF at a chosen resolution and quality), or Pictures in the PDF (#173).
  */
 @Composable
 fun ExportScreen(vm: AppViewModel, doc: OpenDocument) {
     val c = pdfColors
     var tab by remember { mutableStateOf(0) }
     // the image format used last time comes first chosen
-    var format by remember(tab) { mutableStateOf(if (tab == 1) listOf("jpg", "png", "tif").indexOf(vm.tools.lastImageFormat).coerceAtLeast(0) else 0) }
+    var format by remember(tab) { mutableStateOf(if (tab == 1) PageExport.of(ExportKind.Image).indexOfFirst { it.id == vm.tools.lastImageFormat }.coerceAtLeast(0) else 0) }
     var dpi by remember { mutableStateOf(vm.tools.imageDpi) }
     var quality by remember { mutableStateOf(vm.tools.imageQuality) }
     var skipSmall by remember { mutableStateOf(true) }
     val formats = when (tab) {
-        0 -> listOf(
-            stringResource(R.string.tools_format_word) to "docx", stringResource(R.string.tools_format_rtf) to "rtf",
-            stringResource(R.string.tools_format_excel) to "xlsx", stringResource(R.string.tools_format_powerpoint) to "pptx",
-            stringResource(R.string.export_format_html) to "html", stringResource(R.string.export_format_markdown) to "md",
-            stringResource(R.string.export_format_text) to "txt",
-        )
-        1 -> listOf(stringResource(R.string.tools_format_jpeg) to "jpg", stringResource(R.string.tools_format_png) to "png", stringResource(R.string.export_format_tiff) to "tif")
+        0 -> PageExport.of(ExportKind.Document)
+        1 -> PageExport.of(ExportKind.Image)
         else -> emptyList()
     }
     val textBlocked = doc.info.encrypted && !doc.info.allowsCopying
     ToolPage(stringResource(R.string.common_tool_export), { vm.tools.toolScreen = null }, stringResource(if (tab == 2) R.string.pages_save_to_folder else R.string.tools_export_action), !(tab != 1 && textBlocked), {
         when (tab) {
-            0 -> vm.tools.exportDocument(doc, formats[format].second)
-            1 -> { vm.tools.updateImageSettings(dpi, quality); vm.tools.exportImages(doc, formats[format].second) }
+            0 -> vm.tools.exportDocument(doc, formats[format].id)
+            1 -> { vm.tools.updateImageSettings(dpi, quality); vm.tools.exportImages(doc, formats[format].id) }
             else -> vm.tools.exportAllImages(doc, skipSmall, share = false)
         }
     }) {
@@ -475,11 +473,11 @@ fun ExportScreen(vm: AppViewModel, doc: OpenDocument) {
             if (tab != 1 && textBlocked) {
                 Text(stringResource(R.string.tools_export_not_allowed), color = c.red, fontSize = 14.sp, modifier = Modifier.padding(20.dp))
             }
-            formats.forEachIndexed { i, (label, _) -> ToolChoice(format == i, label, null) { format = i } }
+            formats.forEachIndexed { i, f -> ToolChoice(format == i, stringResource(f.label), null) { format = i } }
             if (tab == 1) {
                 Text(stringResource(R.string.export_resolution), color = c.label, fontSize = 15.sp, modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp))
-                for (d in listOf(72, 150, 300, 600)) ToolChoice(dpi == d, stringResource(R.string.export_dpi, d), null) { dpi = d }
-                if (formats.getOrNull(format)?.second == "jpg") {
+                for (d in EXPORT_DPI) ToolChoice(dpi == d, stringResource(R.string.export_dpi, d), null) { dpi = d }
+                if (formats.getOrNull(format)?.lossy == true) {
                     Text(stringResource(R.string.compress_quality, quality), color = c.text, fontSize = 15.sp, modifier = Modifier.padding(start = 24.dp, top = 12.dp))
                     androidx.compose.material3.Slider(
                         value = quality.toFloat(), onValueChange = { quality = it.toInt() }, valueRange = 10f..100f,

@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
+import io.github.artcraftandroid.pdfcraft.ui.viewer.ExportKind
+import io.github.artcraftandroid.pdfcraft.ui.viewer.PageExport
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.plural
 import io.github.artcraftandroid.pdfcraft.text
@@ -379,13 +381,32 @@ class ToolsController internal constructor(private val vm: AppViewModel) {
         }
     }
 
-    /** Export [doc] as a Word, RTF, Excel or PowerPoint document. */
-    fun exportDocument(doc: OpenDocument, ext: String) = vm.docJob(doc, text(R.string.msg_busy_exporting_to, ext.uppercase())) { eng ->
+    /** What pages were last exported as in Organize pages, offered first next time (#1308). */
+    internal val lastPageExport: PageExport get() = PageExport.of(vm.settings.appPrefs.getString("pagesExport", null))
+
+    /** Organize pages, Export as (#1308): [pages] (0-based) of [doc] as [choice], saved or shared. */
+    internal fun exportPages(doc: OpenDocument, pages: List<Int>, choice: PageExport, share: Boolean) {
+        vm.settings.appPrefs.edit().putString("pagesExport", choice.id).apply()
+        Diag.event(DiagArea.Pages, "export_pages", "doc" to doc.diagNumber, "as" to choice.id, "pages" to pages.size, "share" to share)
+        when {
+            choice == PageExport.OnePdf -> extractPages(doc, pages, share)
+            choice == PageExport.PdfPerPage -> extractEachPage(doc, pages, share)
+            choice.kind == ExportKind.Image -> writeImages(doc, choice.id, pages, share)
+            else -> exportDocument(doc, choice.id, pages, share)
+        }
+    }
+
+    /**
+     * Export [doc], or only [pages] of it (0-based), as a Word, RTF, Excel or PowerPoint document,
+     * a web page or text: saved in Downloads, or handed to the share sheet.
+     */
+    fun exportDocument(doc: OpenDocument, ext: String, pages: List<Int>? = null, share: Boolean = false) = vm.docJob(doc, text(R.string.msg_busy_exporting_to, ext.uppercase())) { eng ->
         val out = vm.tempFile(ext)
         // How far it is, with Cancel (#634): the file is written last, so a stop leaves nothing.
         val tool = if (ext == "txt") "doc_export_text" else "doc_export_office"
-        vm.watchedTool(eng, doc, "export", tool, mapOf("doc" to doc.id, "path" to out.absolutePath),
-            text(R.string.busy_cancel_export), ::exportLine) ?: run {
+        val args = mutableMapOf<String, Any?>("doc" to doc.id, "path" to out.absolutePath)
+        if (pages != null) args["pages"] = pages.map { it + 1 }
+        vm.watchedTool(eng, doc, "export", tool, args, text(R.string.busy_cancel_export), ::exportLine, pages = pages?.size ?: doc.pageCount) ?: run {
             out.delete()
             return@docJob
         }
@@ -399,7 +420,18 @@ class ToolsController internal constructor(private val vm: AppViewModel) {
             "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
             else -> "text/html"
         }
-        vm.deliver(out, "${doc.title}.$ext", mime)
+        val name = exportName(if (pages == null) doc.title else text(R.string.tools_pages_from, doc.title), ext)
+        if (share) shareFiles(listOf(out to name), mime) else vm.deliver(out, name, mime)
+    }
+
+    /** Hand the temporary files [named] to the share sheet under their names; the share folder keeps the copies. */
+    private suspend fun shareFiles(named: List<Pair<File, String>>, mime: String) {
+        val uris = try {
+            withContext(Dispatchers.IO) { vm.files.shareableAll(named) }
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { named.forEach { it.first.delete() } }
+        }
+        vm.intents.trySend(Intent.createChooser(vm.sharing.sendIntent(uris, mime), null))
     }
 
     /** Export to images: the format chosen, while its pages are being picked in the page grid. */
@@ -431,17 +463,19 @@ class ToolsController internal constructor(private val vm: AppViewModel) {
 
     /**
      * Pictures of [pages] (0-based) drawn by the engine (`doc_export_images`) at [imageDpi], saved
-     * (PNG and JPEG to Pictures/PdfCraft, TIFF to Downloads) or handed to the share sheet.
+     * (TIFF to Downloads, the others to Pictures/PdfCraft) or handed to the share sheet. The engine
+     * writes no WebP: its PNG is turned into one here.
      */
     fun writeImages(doc: OpenDocument, ext: String, pages: List<Int>, share: Boolean) = vm.docJob(doc, text(R.string.msg_busy_exporting_images)) { eng ->
-        val format = when (ext) { "png" -> "png"; "tif", "tiff" -> "tiff"; else -> "jpeg" }
-        val mime = when (format) { "png" -> "image/png"; "tiff" -> "image/tiff"; else -> "image/jpeg" }
+        val webp = ext == "webp"
+        val format = when (ext) { "png", "webp" -> "png"; "tif", "tiff" -> "tiff"; else -> "jpeg" }
+        val mime = when { webp -> "image/webp"; format == "png" -> "image/png"; format == "tiff" -> "image/tiff"; else -> "image/jpeg" }
         val dir = File(app.cacheDir, "images/${System.nanoTime()}").apply { mkdirs() }
         try {
             // a page at a time, counted, and Cancel stops before the next with nothing saved (#614)
             val stop = vm.offerCancel(text(R.string.busy_cancel_export_images))
             val r = JSONObject().put("files", org.json.JSONArray()).put("lower_dpi", org.json.JSONArray())
-            Diag.measure(DiagArea.Pages, "export_pages_render", "doc" to doc.diagNumber, "format" to format, "dpi" to imageDpi, "pages" to pages.size) {
+            Diag.measure(DiagArea.Pages, "export_pages_render", "doc" to doc.diagNumber, "format" to ext, "dpi" to imageDpi, "pages" to pages.size) {
                 for ((i, page) in pages.withIndex()) {
                     if (stop.asked) break
                     vm.tools.busyProgress = i to pages.size
@@ -449,6 +483,7 @@ class ToolsController internal constructor(private val vm: AppViewModel) {
                         "doc" to doc.id, "folder" to dir.absolutePath, "format" to format, "dpi" to imageDpi, "quality" to imageQuality,
                         "pages" to listOf(page + 1),
                     ))
+                    if (webp) withContext(Dispatchers.IO) { pagesToWebp(one, page + 1, imageQuality) }
                     mergeExportReport(r, one)
                 }
             }
@@ -461,9 +496,12 @@ class ToolsController internal constructor(private val vm: AppViewModel) {
             val made = exportedFiles(r).map { f -> f to "${doc.title}_${f.name.substringAfterLast("_page_")}" }
             if (Diag.enabled()) Diag.event(DiagArea.Pages, "export_pages_result", "doc" to doc.diagNumber, "files" to made.size,
                 "bytes" to made.sumOf { it.first.length() }, "lower_dpi" to (r.optJSONArray("lower_dpi")?.length() ?: 0), "share" to share)
-            imageExport = null
-            organizing = false
-            doc.controller.pagesOpen = false
+            // picking pages was only for this export; from Organize pages (#1308) the grid stays
+            if (imageExport != null) {
+                imageExport = null
+                organizing = false
+                doc.controller.pagesOpen = false
+            }
             val lower = r.optJSONArray("lower_dpi")?.length() ?: 0
             if (share) {
                 val uris = withContext(Dispatchers.IO) { vm.files.shareableAll(made) }
@@ -568,8 +606,8 @@ class ToolsController internal constructor(private val vm: AppViewModel) {
         vm.open(uri)
     }
 
-    /** Pages [pages] (0-based) of [doc] as a new PDF in Downloads. */
-    fun extractPages(doc: OpenDocument, pages: List<Int>) = vm.docJob(doc, text(R.string.msg_busy_extracting)) { eng ->
+    /** Pages [pages] (0-based) of [doc] as a new PDF, in Downloads or handed to the share sheet. */
+    fun extractPages(doc: OpenDocument, pages: List<Int>, share: Boolean = false) = vm.docJob(doc, text(R.string.msg_busy_extracting)) { eng ->
         val out = vm.tempFile("pdf")
         // What it is doing, with Cancel (#634): a stop makes no file and leaves the document as it was.
         Diag.measure(DiagArea.Pages, "extract_pages", "doc" to doc.diagNumber, "pages" to pages.size) {
@@ -579,7 +617,81 @@ class ToolsController internal constructor(private val vm: AppViewModel) {
             out.delete()
             return@docJob
         }
-        vm.deliver(out, DocumentFiles.safeName(text(R.string.tools_pages_from, doc.title) + ".pdf"))
+        val name = DocumentFiles.safeName(text(R.string.tools_pages_from, doc.title) + ".pdf")
+        if (share) shareFiles(listOf(out to name), "application/pdf") else vm.deliver(out, name)
+    }
+
+    /** Each of [pages] (0-based) of [doc] as its own PDF (#1308), in a folder the person picks or handed to the share sheet. */
+    private fun extractEachPage(doc: OpenDocument, pages: List<Int>, share: Boolean) = vm.docJob(doc, text(R.string.msg_busy_extracting)) { eng ->
+        val dir = File(app.cacheDir, "split/${System.nanoTime()}")
+        try {
+            // page by page, with Cancel: a stop takes back the files already made
+            val r = Diag.measure(DiagArea.Pages, "extract_each_page", "doc" to doc.diagNumber, "pages" to pages.size) {
+                vm.watchedTool(eng, doc, "extract", "page_extract",
+                    mapOf("doc" to doc.id, "pages" to pages.map { it + 1 }, "separate" to true, "out_dir" to dir.absolutePath),
+                    text(R.string.busy_cancel_extract), ::extractLine)
+            } ?: run {
+                dir.deleteRecursively()
+                return@docJob
+            }
+            val made = exportedFiles(r).map { it to it.name }
+            if (share) {
+                try { shareFiles(made, "application/pdf") } finally { dir.deleteRecursively() }
+            } else {
+                vm.docTools.saveAllToFolder(made, "application/pdf", cleanup = dir)
+            }
+        } catch (e: Exception) {
+            dir.deleteRecursively()
+            throw e
+        }
+    }
+}
+
+/** An exported document's file name: [title] without the characters a file name can't have, and [ext]. */
+internal fun exportName(title: String, ext: String): String = DocumentFiles.safeName("${title.ifBlank { "Document" }}.pdf").dropLast(4) + "." + ext
+
+/** Android reads and writes WebP pictures up to this many pixels a side. */
+internal const val WEBP_MAX_SIDE = 16_383
+
+/** Above this many pixels a page isn't held as one picture (160 MB): it is made at a half, a quarter and so on. */
+internal const val WEBP_MAX_PIXELS = 40_000_000L
+
+/** How many times smaller each side of a [width] x [height] page is made for WebP: 1, 2, 4… */
+internal fun webpShrink(width: Int, height: Int): Int {
+    var by = 1
+    while (maxOf(width, height) / by > WEBP_MAX_SIDE || (width / by).toLong() * (height / by) > WEBP_MAX_PIXELS) by *= 2
+    return by
+}
+
+/**
+ * Turn the PNG of page [page] that a `doc_export_images` report ([report]) lists into a WebP on white
+ * paper beside it (#1308), and list that instead. A page made smaller is added to `lower_dpi`.
+ */
+internal fun pagesToWebp(report: JSONObject, page: Int, quality: Int) {
+    val files = report.optJSONArray("files") ?: return
+    for (i in 0 until files.length()) {
+        val png = File(files.getString(i))
+        val size = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(png.path, size)
+        val shrink = webpShrink(size.outWidth, size.outHeight)
+        val options = android.graphics.BitmapFactory.Options().apply {
+            inSampleSize = shrink
+            inMutable = true
+        }
+        val out = File(png.parentFile, png.nameWithoutExtension + ".webp")
+        val picture = android.graphics.BitmapFactory.decodeFile(png.path, options) ?: throw java.io.IOException(text(R.string.files_error_save_image))
+        try {
+            // a PNG page has no paper of its own
+            android.graphics.Canvas(picture).drawColor(android.graphics.Color.WHITE, android.graphics.PorterDuff.Mode.DST_OVER)
+            @Suppress("DEPRECATION") // WEBP_LOSSY is Android 11's name for what this does below 100
+            val made = out.outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.WEBP, quality.coerceIn(1, 99), it) }
+            if (!made) throw java.io.IOException(text(R.string.files_error_save_image))
+        } finally {
+            picture.recycle()
+        }
+        png.delete()
+        files.put(i, out.path)
+        if (shrink > 1 && report.optJSONArray("lower_dpi") == null) report.put("lower_dpi", org.json.JSONArray().put(JSONObject().put("page", page)))
     }
 }
 

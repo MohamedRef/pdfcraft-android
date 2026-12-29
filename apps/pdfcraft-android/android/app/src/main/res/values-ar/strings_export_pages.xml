@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="export_pages_title">
+        <item quantity="zero">تصدير الصفحات</item>
+        <item quantity="one">تصدير صفحة واحدة</item>
+        <item quantity="two">تصدير صفحتين</item>
+        <item quantity="few">تصدير %1$d صفحات</item>
+        <item quantity="many">تصدير %1$d صفحة</item>
+        <item quantity="other">تصدير %1$d صفحة</item>
+    </plurals>
+    <string name="export_tab_pdf">PDF</string>
+    <string name="export_pdf_one">ملف PDF جديد واحد</string>
+    <string name="export_pdf_each">ملف PDF لكل صفحة</string>
+    <string name="export_format_webp">WebP (webp)</string>
+</resources>

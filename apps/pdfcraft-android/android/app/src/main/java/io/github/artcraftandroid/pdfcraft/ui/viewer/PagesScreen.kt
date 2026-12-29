@@ -181,6 +181,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
     var quick by remember { mutableStateOf<Pair<QuickPick, Set<Int>>?>(null) }
     var rangeOpen by remember { mutableStateOf(false) }
     var halvesOpen by remember { mutableStateOf(false) }
+    var exportOpen by remember { mutableStateOf(false) }
     fun tick(pages: Set<Int>) {
         selected.clear()
         pages.forEach { selected[it] = true }
@@ -585,6 +586,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
             SheetRow(LucideIcons.SquareSplitHorizontal, stringResource(R.string.pages_split_half), { moreMenu = false; halvesOpen = true }, enabled = doc.info.allowsAssembly && picked.isNotEmpty())
             io.github.artcraftandroid.pdfcraft.ui.SheetDivider()
             SheetRow(LucideIcons.FileUp, stringResource(R.string.pages_extract), { moreMenu = false; vm.tools.extractPages(doc, picked) }, enabled = picked.isNotEmpty())
+            SheetRow(LucideIcons.FileOutput, stringResource(R.string.sheet_export_as), { moreMenu = false; exportOpen = true }, enabled = picked.isNotEmpty())
             val assemble = doc.info.allowsAssembly
             SheetRow(LucideIcons.Replace, stringResource(R.string.pages_replace_with), { moreMenu = false; vm.docTools.pickReplaceFile(doc, picked) }, enabled = assemble && picked.isNotEmpty())
             SheetRow(LucideIcons.ArrowUpDown, stringResource(R.string.pages_reverse_order), { moreMenu = false; vm.docTools.reversePages(doc, picked) {
@@ -597,6 +599,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
         }
     }
     if (labelsOpen) PageLabelsSheet(vm, doc, picked) { labelsOpen = false }
+    if (exportOpen) ExportPagesSheet(vm, doc, picked) { exportOpen = false }
     if (halvesOpen) {
         val was = picked.toSet()
         SplitHalfSheet(vm, doc, picked, onDismiss = { halvesOpen = false }) { split -> tick(ticksAfterSplit(was, split)) }
