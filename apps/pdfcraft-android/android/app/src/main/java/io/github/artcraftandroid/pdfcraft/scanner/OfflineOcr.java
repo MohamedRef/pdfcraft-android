@@ -16,14 +16,20 @@ final class OfflineOcr implements AutoCloseable {
   final String language;
   private final TessBaseAPI engine = new TessBaseAPI();
 
-  /** Opens the chosen language's model, to read one page or several. */
+  /** Opens the scanner's chosen language's model, to read one page or several. */
   OfflineOcr(Context context) throws IOException {
-    language = ScanPreferences.ocrLanguage(context);
+    this(context, ScanPreferences.ocrLanguage(context));
+  }
+
+  OfflineOcr(Context context, String language) throws IOException {
+    this.language = language;
     File modelHome = prepareModels(context.getApplicationContext());
     if (!engine.init(modelHome.getAbsolutePath(), language)) {
       engine.recycle();
       throw new IOException("Unable to open local OCR model " + language);
     }
+    // find the columns and blocks first; the default takes the page for one block and reads across columns
+    engine.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO);
   }
 
   @Override
@@ -37,16 +43,26 @@ final class OfflineOcr implements AutoCloseable {
     }
   }
 
-  private static org.json.JSONArray box(int[] bounds, Bitmap bitmap) throws org.json.JSONException {
+  private static org.json.JSONArray box(int[] bounds, int width, int height) throws org.json.JSONException {
     org.json.JSONArray box = new org.json.JSONArray();
     for (int i = 0; i < 4; i++)
       box.put(Math.max(0, Math.min(1,
-          bounds[i] / (double) ((i % 2 == 0) ? bitmap.getWidth() : bitmap.getHeight()))));
+          bounds[i] / (double) ((i % 2 == 0) ? width : height))));
     return box;
   }
 
   org.json.JSONObject read(Bitmap bitmap) throws Exception {
     engine.setImage(bitmap);
+    return readImage(bitmap.getWidth(), bitmap.getHeight());
+  }
+
+  /** Reads a grey picture: one byte a pixel, row by row. */
+  org.json.JSONObject read(byte[] gray, int width, int height) throws Exception {
+    engine.setImage(gray, width, height, 1, width);
+    return readImage(width, height);
+  }
+
+  private org.json.JSONObject readImage(int width, int height) throws Exception {
     try {
       String full = engine.getUTF8Text();
       org.json.JSONArray lines = new org.json.JSONArray();
@@ -64,24 +80,29 @@ final class OfflineOcr implements AutoCloseable {
             double confidence = iterator.confidence(level);
             java.util.List<String> words = new java.util.ArrayList<>();
             java.util.List<org.json.JSONArray> boxes = new java.util.ArrayList<>();
+            java.util.List<Double> sure = new java.util.ArrayList<>();
             do {
               String one = iterator.getUTF8Text(word);
               int[] at = iterator.getBoundingBox(word);
               if (one != null && !one.trim().isEmpty() && at != null && at.length == 4) {
                 words.add(ScanTextLayer.clean(one).trim());
-                boxes.add(box(at, bitmap));
+                boxes.add(box(at, width, height));
+                sure.add((double) iterator.confidence(word));
               }
               more = iterator.next(word);
             } while (more && !iterator.isAtBeginningOf(level));
             if (text == null || text.trim().isEmpty() || bounds == null || bounds.length != 4)
               continue;
             text = ScanTextLayer.clean(text).trim();
+            org.json.JSONArray known = ScanTextLayer.words(text, words, boxes);
+            if (known != null)
+              for (int i = 0; i < known.length(); i++) known.getJSONObject(i).put("confidence", sure.get(i));
             lines.put(
                 new org.json.JSONObject()
                     .put("text", text)
-                    .put("box", box(bounds, bitmap))
+                    .put("box", box(bounds, width, height))
                     .put("confidence", confidence)
-                    .putOpt("words", ScanTextLayer.words(text, words, boxes)));
+                    .putOpt("words", known));
           }
         } finally {
           iterator.delete();
@@ -89,20 +110,23 @@ final class OfflineOcr implements AutoCloseable {
       return new org.json.JSONObject()
           .put("text", full == null ? "" : ScanTextLayer.clean(full).trim())
           .put("language", language)
-          .put("pageWidth", bitmap.getWidth())
-          .put("pageHeight", bitmap.getHeight())
+          .put("pageWidth", width)
+          .put("pageHeight", height)
           .put("lines", lines);
     } finally {
       engine.clear();
     }
   }
 
-  /** What [language] is called on screen: "Arabic and English" for the pair, else the language's own entry. */
+  /** What [language] is called on screen: "Arabic and English" for the pair, else the language's name where Android knows it. */
   static String label(Context context, String language) {
     if (language.equals(ARABIC_AND_ENGLISH)) return context.getString(io.github.artcraftandroid.pdfcraft.R.string.scan_ocr_arabic_english);
     if (language.equals("ara")) return context.getString(io.github.artcraftandroid.pdfcraft.R.string.scan_ocr_arabic);
     if (language.equals("eng")) return context.getString(io.github.artcraftandroid.pdfcraft.R.string.scan_ocr_english);
-    return language;
+    java.util.Locale here = context.getResources().getConfiguration().getLocales().get(0);
+    String name = java.util.Locale.forLanguageTag(language.split("_", 2)[0]).getDisplayLanguage(here);
+    // "French (fra)": two models can share a language, such as chi_sim and chi_tra
+    return name.isEmpty() || name.equalsIgnoreCase(language) ? language : name + " (" + language + ")";
   }
 
   static String[] languages(Context context) {

@@ -1391,7 +1391,9 @@
     <string name="msg_busy_preparing_ocr">Preparing text recognition…</string>
     <string name="msg_ocr_not_installed">Text recognition isn\'t installed in this build.</string>
     <string name="msg_busy_recognizing">Recognizing text…</string>
-    <string name="msg_ocr_nothing">No pages needed recognizing</string>
+    <string name="msg_ocr_nothing">These pages already have text</string>
+    <string name="msg_ocr_read_again">Read again</string>
+    <string name="msg_ocr_nothing_found">No text found</string>
 
     <!-- Messages: Fill & Sign -->
     <string name="msg_place_signature">Tap where you want to place your signature</string>

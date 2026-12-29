@@ -616,8 +616,27 @@ fn config_without(doc: &mut Document, mut d: Dict, keep: &impl Fn(&Object) -> bo
     Ok(d)
 }
 
+/// Android adaptation: remove the invisible text (rendering mode 3) of page `page` (0-based), an
+/// earlier text-recognition layer, before a new reading takes its place. Everything drawn stays,
+/// clipping text (mode 7) and text off the page included. Returns how many glyphs went. As for
+/// [`remove_hidden`], an error may leave `doc` partially changed.
+pub fn remove_invisible_text(doc: &mut Document, page: usize) -> Result<usize, RedactError> {
+    content_pass_on(doc, Some(page), true, false, true).map(|(n, _)| n)
+}
+
 /// Glyphs of hidden text, or content of hidden layers, on every page (`write` = remove them).
 fn content_pass(doc: &mut Document, text: bool, layers: bool, write: bool) -> Result<(usize, std::collections::HashSet<ObjRef>), RedactError> {
+    content_pass_on(doc, None, text, layers, write)
+}
+
+/// [`content_pass`]; with `only`, on that page alone, and of its text just what is invisible.
+fn content_pass_on(
+    doc: &mut Document,
+    only: Option<usize>,
+    text: bool,
+    layers: bool,
+    write: bool,
+) -> Result<(usize, std::collections::HashSet<ObjRef>), RedactError> {
     let off = if layers { hidden_layers(doc) } else { Vec::new() };
     if !text && !layers {
         return Ok((0, std::collections::HashSet::new()));
@@ -633,7 +652,7 @@ fn content_pass(doc: &mut Document, text: bool, layers: bool, write: bool) -> Re
     // resources can change its ancestors), not once per page: a scan of many pages stays linear.
     let mut pages = pdfcraft_model::pages(doc);
     let n = pages.len();
-    for pi in 0..n {
+    for pi in only.map_or(0..n, |p| p..p.saturating_add(1)) {
         let Some(page) = pages.get(pi).cloned() else { break };
         let mut budget = pdfcraft_cos::DecodeBudget::page();
         let Ok((list, data)) = page_streams_within(doc, &page.dict, pi, &mut budget) else {
@@ -653,6 +672,7 @@ fn content_pass(doc: &mut Document, text: bool, layers: bool, write: bool) -> Re
         if text {
             let c = page.crop(doc);
             scope.hidden_text = Some([c[0].min(c[2]), c[1].min(c[3]), c[0].max(c[2]), c[1].max(c[3])]);
+            scope.invisible_only = only.is_some();
         }
         scope.hidden_layers = off.iter().copied().collect();
         scope.layers_enabled = layers;

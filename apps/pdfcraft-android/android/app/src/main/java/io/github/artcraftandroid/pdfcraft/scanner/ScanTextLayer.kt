@@ -23,7 +23,11 @@ internal object ScanTextLayer {
     private const val ADVANCE = .5f
 
     /** [text] in the box from ([left], [top]) to ([right], [bottom]), as shares of the page from its top left. */
-    data class Run(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float)
+    data class Run(
+        val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float,
+        /** The line it is on, and how sure the recognizer is of it (0 to 100; negative: unknown). */
+        val line: Int = 0, val confidence: Float = -1f,
+    )
 
     /** Whether Scanner testing's "Text in saved PDFs" is on. */
     @JvmStatic fun offered(context: Context): Boolean =
@@ -62,15 +66,34 @@ internal object ScanTextLayer {
             val box = box(line) ?: continue
             if (text.isEmpty()) continue
             val words = line.optJSONArray("words")
-            val known = words?.let { w -> (0 until w.length()).mapNotNull { k -> w.optJSONObject(k)?.let { o -> box(o)?.let { o.optString("text") to it } } } }.orEmpty()
+            val known = words?.let { w -> (0 until w.length()).mapNotNull { k -> w.optJSONObject(k)?.let { o -> box(o)?.let { Triple(o.optString("text"), it, sure(o)) } } } }.orEmpty()
             if (known.isNotEmpty() && known.joinToString(" ") { it.first } == text.replace(Regex("\\s+"), " ")) {
                 // the line's height for all its words, so a selection is even along the line
-                known.forEach { (word, b) -> out += Run(word, b[0], box[1], b[2], box[3]) }
+                known.forEach { (word, b, sure) -> out += Run(word, b[0], box[1], b[2], box[3], i, sure) }
             } else {
-                out += Run(text, box[0], box[1], box[2], box[3])
+                out += Run(text, box[0], box[1], box[2], box[3], i, sure(line))
             }
         }
         return out
+    }
+
+    private fun sure(o: JSONObject): Float = o.optDouble("confidence", -1.0).toFloat().takeIf { it.isFinite() } ?: -1f
+
+    /**
+     * Whether [layout] was read in another language than [language] and can be read again: every
+     * line is still as the recognizer gave it. A line corrected by hand no longer matches its
+     * words, and a layout from before words were kept can't tell, so both are left alone.
+     */
+    @JvmStatic fun outdated(layout: String?, language: String): Boolean {
+        val read = layout?.takeIf { it.isNotEmpty() }?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return false
+        if (read.optString("language", language) == language) return false
+        val lines = read.optJSONArray("lines") ?: return false
+        return (0 until lines.length()).all { i ->
+            val line = lines.optJSONObject(i)
+            val words = line?.optJSONArray("words")
+            words != null && (0 until words.length()).joinToString(" ") { words.optJSONObject(it)?.optString("text").orEmpty() } ==
+                line.optString("text").trim().replace(Regex("\\s+"), " ")
+        }
     }
 
     private fun box(o: JSONObject): FloatArray? {

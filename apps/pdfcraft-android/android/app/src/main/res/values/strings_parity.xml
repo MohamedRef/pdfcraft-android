@@ -59,6 +59,7 @@
     <!-- Translator note: Recognize text: reading text from page images so it can be selected, copied and searched. -->
     <string name="ocr_run">Recognize</string>
     <string name="ocr_language">Language</string>
+    <string name="ocr_language_add">Add a language file (.traineddata)…</string>
     <string name="ocr_pages">Pages</string>
     <string name="ocr_pages_all">All pages</string>
     <string name="ocr_pages_current">Current page</string>
@@ -66,7 +67,7 @@
     <string name="ocr_pages_range_hint">e.g. 1-3, 5</string>
     <string name="ocr_straighten">Straighten and rotate pages</string>
     <string name="ocr_clean_up">Clean up scan</string>
-    <string name="ocr_redo_text_pages">Redo pages that already have text</string>
+    <string name="ocr_redo_text_pages">Read pages that already have text again</string>
     <string name="ocr_output">Output</string>
     <string name="ocr_output_searchable">Searchable: text over this document\'s pages</string>
     <string name="ocr_output_editable">Editable copy: a new document of the text</string>

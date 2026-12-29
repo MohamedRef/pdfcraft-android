@@ -949,7 +949,10 @@ pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut E
         }
         Edit::RemoveStandardId { standard } => pdfcraft_organize::remove_standard_id(doc, *standard)?,
         Edit::SetDocumentScript { name, script } => pdfcraft_forms::set_document_script(doc, name, script.as_deref())?,
-        Edit::AddOcrText { page, words } => {
+        Edit::AddOcrText { page, words, replace } => {
+            if *replace {
+                pdfcraft_redact::sanitize::remove_invisible_text(doc, *page).map_err(|e| EditError::Invalid(e.to_string()))?;
+            }
             crate::ocr::layer::add_text(doc, *page, words)?;
         }
         Edit::EnhanceScan { images } => crate::scan_clean::write_back(doc, images)?,

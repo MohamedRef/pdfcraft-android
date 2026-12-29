@@ -103,4 +103,4 @@ No Adobe code, icon, image, font or string is in the app.
 
 - Cropping a picture in Edit PDF (the engine can't yet).
 - Word 97 (.doc) export, and a document language for exports.
-- Recognize text reads only the Latin alphabet without accents (the one model there is).
+- Recognize text comes with Arabic and English; other languages need a Tesseract language file added in its options. Eastern Arabic digits (٠١٢٣) are often misread, and the editable copy is not offered for Arabic.

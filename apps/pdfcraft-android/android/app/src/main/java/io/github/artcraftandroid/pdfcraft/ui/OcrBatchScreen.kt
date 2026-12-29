@@ -23,6 +23,7 @@ import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.ui.viewer.OcrOptions
 import io.github.artcraftandroid.pdfcraft.ui.viewer.OcrOptionsDialog
 import io.github.artcraftandroid.pdfcraft.ui.viewer.addOcrBatchFiles
+import io.github.artcraftandroid.pdfcraft.ui.viewer.addOcrLanguage
 import io.github.artcraftandroid.pdfcraft.ui.viewer.cancelOcrBatch
 import io.github.artcraftandroid.pdfcraft.ui.viewer.chooseOcrBatchFolder
 import io.github.artcraftandroid.pdfcraft.ui.viewer.runOcrBatch
@@ -82,7 +83,7 @@ fun OcrBatchScreen(vm: AppViewModel) {
         val context = LocalContext.current
         OcrOptionsDialog(
             initial = OcrOptions.load(context), languages = s.languages, pageCount = 1, batch = true,
-            onDismiss = { s.batchOptions = false }, onRun = { vm.runOcrBatch(it) },
+            onDismiss = { s.batchOptions = false }, onAddLanguage = vm::addOcrLanguage, onRun = { vm.runOcrBatch(it) },
         )
     }
 }

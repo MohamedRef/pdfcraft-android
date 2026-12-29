@@ -33,7 +33,8 @@ class OcrOptionsTest {
         assertEquals(false, a["denoise"])
         assertEquals(false, a["binarize"])
         assertEquals(true, a["force_ocr"])
-        assertEquals("en", a["language"])
+        assertEquals("Arabic and English until one is chosen", "ara+eng", a["language"])
+        assertEquals("tesseract", a["engine"])
         assertFalse("pages" in a)
         assertFalse("output_mode" in a)
     }
@@ -43,9 +44,33 @@ class OcrOptionsTest {
         assertEquals(listOf(5), OcrOptions(pages = OcrPages.Current).recognizeArgs(4, 10, null)!!["pages"])
         assertEquals(listOf(2, 3), OcrOptions(pages = OcrPages.Range, range = "2-3").recognizeArgs(0, 10, null)!!["pages"])
         assertNull(OcrOptions(pages = OcrPages.Range, range = "x").recognizeArgs(0, 10, null))
-        val e = OcrOptions(editable = true).recognizeArgs(0, 3, "/cache/out.pdf")!!
+        val e = OcrOptions(language = "en", editable = true).recognizeArgs(0, 3, "/cache/out.pdf")!!
         assertEquals("editable", e["output_mode"])
         assertEquals("/cache/out.pdf", e["out"])
-        assertNull(OcrOptions(editable = true).recognizeArgs(0, 3, null))
+        assertNull(OcrOptions(language = "en", editable = true).recognizeArgs(0, 3, null))
+    }
+
+    /** #1307: Arabic was read by the engine's Latin-only reader. */
+    @Test
+    fun everyLanguageButEnglishIsReadByTesseract() {
+        for (language in listOf("ara", "ara+eng", "fra")) {
+            val a = OcrOptions(language = language).readingArgs()
+            assertEquals(language, a["language"])
+            assertEquals("tesseract", a["engine"])
+        }
+        val english = OcrOptions(language = OcrOptions.ENGLISH).readingArgs()
+        assertEquals("en", english["language"])
+        assertEquals("ocrs", english["engine"])
+        assertEquals(
+            listOf("ara+eng" to "Both", "en" to "English", "fra" to "French"),
+            OcrOptions.choices(listOf("ara+eng" to "Both", "eng" to "English", "fra" to "French")),
+        )
+    }
+
+    @Test
+    fun arabicIsNotSetAsAnEditableCopy() {
+        val a = OcrOptions(language = "ara+eng", editable = true).recognizeArgs(0, 3, null)!!
+        assertFalse("output_mode" in a)
+        assertFalse("out" in a)
     }
 }

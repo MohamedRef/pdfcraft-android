@@ -52,12 +52,9 @@ final class ScanPreferences {
 
   static String ocrLanguage(Context context) {
     String chosen = preferences(context).getString("ocr_language", null);
-    if (chosen != null) return chosen;
-    // until one is chosen: Arabic too for whoever reads it (#1220)
-    android.os.LocaleList locales = context.getResources().getConfiguration().getLocales();
-    for (int i = 0; i < locales.size(); i++)
-      if ("ar".equals(locales.get(i).getLanguage())) return OfflineOcr.ARABIC_AND_ENGLISH;
-    return "eng";
+    // Until one is chosen, both: English pages read as well as with English alone, and an Arabic
+    // page is not read as Latin letters on a phone set to English.
+    return chosen != null ? chosen : OfflineOcr.ARABIC_AND_ENGLISH;
   }
 
   /** Read every page's text when a PDF is made, so it can be searched (#1220). Off until asked for: it takes seconds a page. */

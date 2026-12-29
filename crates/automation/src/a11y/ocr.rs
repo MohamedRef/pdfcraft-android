@@ -12,7 +12,9 @@ impl Automation {
             settings.dpi = d.clamp(72.0, 600.0) as f32;
         }
         if let Some(l) = a.opt_str("language")? {
-            if !pdfcraft_engine::ocr::LANGUAGES.iter().any(|x| x.0 == l) {
+            // Android adaptation: the app's own Tesseract reads its languages by its codes.
+            let host = a.opt_str("engine")?.is_some_and(|e| e.trim().eq_ignore_ascii_case("tesseract")) && pdfcraft_engine::ocr::host_reads(l);
+            if !host && !pdfcraft_engine::ocr::LANGUAGES.iter().any(|x| x.0 == l) {
                 return Err(ToolError::InvalidArgs(format!(
                     "unsupported language {l:?} (supported: {})",
                     pdfcraft_engine::ocr::LANGUAGES.iter().map(|(c, _)| *c).collect::<Vec<_>>().join(", ")
