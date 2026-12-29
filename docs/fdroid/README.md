@@ -23,7 +23,8 @@ published APK. A change to this copy alone does not update F-Droid or require a 
 ## A reproducible build, signed with our key
 
 F-Droid builds each tagged release (`v<version>`) from source on its own server, unsigned, and
-compares it with the arm64 APK on that GitHub release (`Binaries`). When the two are the same apart
+compares it with the APK for the same processor on that GitHub release (`Binaries` for arm64,
+`binary` in the 32-bit build). When the two are the same apart
 from the signature, F-Droid publishes **our** APK (`AllowedAPKSigningKeys` is the release key's
 certificate SHA-256). So an F-Droid install and a GitHub install are the same app: either can update
 the other, and moving between them needs no uninstall.
@@ -40,7 +41,7 @@ What keeps the build the same wherever it runs:
   by `rust-toolchain.toml`. On a fresh builder, rustup can download the default profile
   and all three Android targets listed there. This can cost more download time and disk
   space than explicitly installing just the minimal profile and one target. The Gradle
-  build still packages only `arm64-v8a` for F-Droid. The next prebuild command reads
+  build still packages one ABI per F-Droid build. The next prebuild command reads
   the cargo-ndk version from `.github/workflows/release.yml` relative to the same root.
   F-Droid runs the separate OCR build step from the Android app directory.
 - **One Rust release** (`rust-toolchain.toml`), **one cargo-ndk** (the "cargo install cargo-ndk"
@@ -80,9 +81,10 @@ for. Mention this in the fdroiddata merge request.
 Nothing extra: the release procedure sets `pdfcraft.version` and `pdfcraft.versionCode` in
 `apps/pdfcraft-android/android/gradle.properties` and tags `v<version>`. F-Droid's update checker
 finds the tag (`UpdateCheckMode: Tags`), reads the two properties (`UpdateCheckData`), adds the
-build (`AutoUpdateMode: Version`) and publishes it, usually a few days later. The arm64 APK's
-version code is (`pdfcraft.versionCode` × 10) + 2. The experimental 32-bit ARM APK (#1090) is not
-built for F-Droid.
+build (`AutoUpdateMode: Version`) and publishes it, usually a few days later. Each version has
+two builds, the experimental 32-bit ARM APK (#1090, `pdfcraft.versionCode` × 10 + 1) and the arm64
+one (× 10 + 2); `VercodeOperation` lists both, lowest first, so the bot copies the pair. The 32-bit
+build starts with 2026.12.22, the first release whose 32-bit APK holds the OCR library (#1300).
 
 Optional: a store changelog goes in
 `fastlane/metadata/android/en-US/changelogs/<arm64 versionCode>.txt` (at most 500 characters).
