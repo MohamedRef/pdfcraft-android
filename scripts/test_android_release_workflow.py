@@ -61,7 +61,7 @@ class DownloadsTableTests(unittest.TestCase):
         base = "https://github.com/MohamedRef/pdfcraft-android/releases/download/v2026.12.15/"
         self.assertTrue(text.startswith("## Downloads\n"))
         rows = [line for line in text.splitlines() if line.startswith("| Android")]
-        self.assertEqual(2, len(rows))
+        self.assertEqual(3, len(rows))
         self.assertIn("ARM64 (arm64-v8a)", rows[0])
         self.assertIn(f"[pdfcraft-android-2026.12.15.apk]({base}pdfcraft-android-2026.12.15.apk)", rows[0])
         self.assertIn(f"({base}pdfcraft-android-2026.12.15.apk.sha256)", rows[0])
@@ -69,6 +69,7 @@ class DownloadsTableTests(unittest.TestCase):
         self.assertIn("32-bit ARM (armeabi-v7a)", rows[1])
         self.assertIn(f"({base}pdfcraft-android-2026.12.15-armeabi-v7a.apk)", rows[1])
         self.assertIn("2026.12.15 (2026120151)", rows[1])
+        self.assertIn("[F-Droid](https://f-droid.org/packages/io.github.mohamedref.pdfcraft/)", rows[2])
 
     def test_missing_files_are_named(self):
         import tempfile
