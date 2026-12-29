@@ -10,9 +10,11 @@
 </p>
 
 <p align="center">
+  <a href="https://f-droid.org/packages/io.github.mohamedref.pdfcraft/"><img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="60"></a>
   <a href="https://github.com/MohamedRef/pdfcraft-android/releases/latest"><img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="60"></a>
   <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/MohamedRef/pdfcraft-android"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="60"></a>
-  <br><sub>Installed as <b>PdfCraft X</b> and signed with this fork’s own key. For direct installs, use <b>Settings › About › Check for updates</b>. If a store manages your installation, update through that store.</sub>
+  <br><sub>Installed as <b>PdfCraft X</b> and signed with this fork’s own key. F-Droid and GitHub carry the same signed app, so you can move between them without uninstalling. New versions reach F-Droid a few days after GitHub, for 64-bit ARM phones and tablets.</sub>
+  <br><sub>Installed from F-Droid: update through F-Droid. Installed from GitHub: use <b>Settings › About › Check for updates</b>.</sub>
 </p>
 
 <p align="center">
