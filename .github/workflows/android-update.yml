@@ -410,6 +410,11 @@ jobs:
             esac
             badging="$("$aapt" dump badging "$apk")"
             grep -qx "native-code: '$abi'" <<< "$badging" || { echo "::error::$apk must hold only $abi native code"; exit 1; }
+            # An ABI missing from the OCR AAR leaves these out without failing the build.
+            contents="$(unzip -Z1 "$apk")"
+            for lib in pdfcraft_android tesseract leptonica; do
+              grep -qx "lib/$abi/lib$lib.so" <<< "$contents" || { echo "::error::$apk has no lib$lib.so for $abi"; exit 1; }
+            done
             grep -q "versionCode='[1-9][0-9]*$digit'" <<< "$badging" || { echo "::error::$apk versionCode must end in $digit"; exit 1; }
           done
           test "$(find dist -maxdepth 1 -name '*.apk' -type f | wc -l)" = 1 || { echo '::error::Expected exactly one APK in this job'; exit 1; }

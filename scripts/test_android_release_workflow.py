@@ -173,6 +173,17 @@ class WorkflowGateTests(unittest.TestCase):
         self.assertIn('test "$build32" = "$((base_code * 10 + 1))"', publish)
         self.assertIn('"$apk" "$apk.sha256" "$apk32" "$apk32.sha256"', publish)
 
+    def test_ocr_library_holds_every_released_abi(self):
+        import zipfile
+        aar = "apps/pdfcraft-android/android/app/libs/tesseract4android-4.9.0.aar"
+        with zipfile.ZipFile(aar) as archive:
+            names = archive.namelist()
+        for abi in ("arm64-v8a", "armeabi-v7a"):
+            for lib in ("tesseract", "leptonica", "jpeg", "pngx"):
+                self.assertIn(f"jni/{abi}/lib{lib}.so", names)
+        workflow = pathlib.Path(".github/workflows/android-update.yml").read_text()
+        self.assertIn("for lib in pdfcraft_android tesseract leptonica; do", workflow)
+
     def test_no_workflow_runs_on_pushed_tags(self):
         import re
         for name, text in workflow_texts().items():
