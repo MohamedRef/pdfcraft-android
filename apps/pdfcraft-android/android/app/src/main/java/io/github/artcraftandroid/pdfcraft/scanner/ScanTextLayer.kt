@@ -22,6 +22,9 @@ internal object ScanTextLayer {
     /** Every character is half an em wide in the font. */
     private const val ADVANCE = .5f
 
+    /** Which bundled Arabic model reads now: 2 since it knows all ten Arabic digits (#1312). */
+    const val ARABIC_MODEL = 2
+
     /** [text] in the box from ([left], [top]) to ([right], [bottom]), as shares of the page from its top left. */
     data class Run(
         val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float,
@@ -80,13 +83,15 @@ internal object ScanTextLayer {
     private fun sure(o: JSONObject): Float = o.optDouble("confidence", -1.0).toFloat().takeIf { it.isFinite() } ?: -1f
 
     /**
-     * Whether [layout] was read in another language than [language] and can be read again: every
-     * line is still as the recognizer gave it. A line corrected by hand no longer matches its
-     * words, and a layout from before words were kept can't tell, so both are left alone.
+     * Whether [layout] was read in another language than [language], or by an Arabic model that did
+     * not know the digits ٢ to ٩ (#1312), and can be read again: every line is still as the
+     * recognizer gave it. A line corrected by hand no longer matches its words, and a layout from
+     * before words were kept can't tell, so both are left alone.
      */
     @JvmStatic fun outdated(layout: String?, language: String): Boolean {
         val read = layout?.takeIf { it.isNotEmpty() }?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return false
-        if (read.optString("language", language) == language) return false
+        val olderArabic = "ara" in language.split('+') && read.optInt("model", 1) < ARABIC_MODEL
+        if (read.optString("language", language) == language && !olderArabic) return false
         val lines = read.optJSONArray("lines") ?: return false
         return (0 until lines.length()).all { i ->
             val line = lines.optJSONObject(i)

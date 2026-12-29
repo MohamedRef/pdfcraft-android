@@ -110,6 +110,7 @@ final class OfflineOcr implements AutoCloseable {
       return new org.json.JSONObject()
           .put("text", full == null ? "" : ScanTextLayer.clean(full).trim())
           .put("language", language)
+          .put("model", ScanTextLayer.ARABIC_MODEL)
           .put("pageWidth", width)
           .put("pageHeight", height)
           .put("lines", lines);
@@ -191,15 +192,20 @@ final class OfflineOcr implements AutoCloseable {
     }
   }
 
-  /** The bundled models on disk, where the engine can open them, beside any the person added. */
-  private static synchronized File prepareModels(Context context) throws IOException {
+  /**
+   * The bundled models on disk, where the engine can open them, beside any the person added. They
+   * are copied again after an app update, which may bring better ones.
+   */
+  static synchronized File prepareModels(Context context) throws IOException {
     File home = new File(context.getNoBackupFilesDir(), "ocr-eng-v1");
     File data = new File(home, "tessdata");
     if (!data.isDirectory() && !data.mkdirs() && !data.isDirectory())
       throw new IOException("Cannot create the OCR model directory.");
+    File stamp = new File(home, "bundled-" + updated(context));
+    boolean current = stamp.exists();
     for (String language : BUNDLED) {
       File model = new File(data, language + ".traineddata");
-      if (model.isFile() && model.length() > 0) continue;
+      if (model.isFile() && model.length() > 0 && current) continue;
       File pending = File.createTempFile(language + "-", ".tmp", data);
       try {
         try (InputStream input = context.getAssets().open(language + ".traineddata");
@@ -215,6 +221,20 @@ final class OfflineOcr implements AutoCloseable {
         if (pending.exists()) pending.delete();
       }
     }
+    if (!current) {
+      File[] old = home.listFiles((dir, name) -> name.startsWith("bundled-"));
+      if (old != null) for (File f : old) f.delete();
+      stamp.createNewFile();
+    }
     return home;
+  }
+
+  /** When this app was last installed or updated. */
+  private static long updated(Context context) {
+    try {
+      return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).lastUpdateTime;
+    } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+      return 0;
+    }
   }
 }

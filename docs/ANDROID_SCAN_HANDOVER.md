@@ -22,6 +22,16 @@ From a code review of the existing scanner; nothing here was reported from a pho
 
 No testing option: these are repairs of failures, with no other look or behaviour to compare. JVM tests: `ScanKeepTest`. Not run on a phone or emulator, and no time or memory was measured.
 
+## Arabic digits (#1312, 2026-12-29)
+
+- **Cause.** The published Arabic model's alphabet has only ٠ and ١ of the ten Arabic digits, so ٢ to ٩ came out as other signs. The other published models that know them (Persian, Urdu, the Arabic script model) got at most 36 % of the numbers right.
+- **Our own model.** `assets/ara.traineddata` is now trained further from the published one, on made-up lines in open fonts (`tools/ocr-arabic`). It is as small (1.4 MB).
+- **Measured** on a host with Tesseract 5.3.4, Arabic and English together, on 36 to 55 drawn pages, old model against new: whole Arabic numbers right 0.5 % against 87 % (in fonts never trained on, 1 % against 90 %); words on those pages 90 % against 96 %; lines mixing Arabic, English and Arabic numbers 69 % against 85 % of words in order; numbers written 0-9 in Arabic text 98 % against 97 %; wrong characters in plain Arabic paragraphs, 110 to 300 dpi, 2.5 % against 2.3 %.
+- **After an update** the app copies its bundled models out again (`OfflineOcr.prepareModels`); it kept the first ones for good before. Added language files stay. A page read with the older Arabic model, and not corrected by hand, is read again (`ScanTextLayer.ARABIC_MODEL`).
+- No testing option: the old model can't write these digits at all.
+
+Known limits: about one Arabic number in ten still has a wrong digit, often ٢ for ٣ or a lost ٠ or /. Not run on a phone.
+
 ## Text recognition starts with Arabic and English (#1307, 2026-12-29)
 
 - **Starting language.** Until one is chosen in Scan settings it is **Arabic and English** for everyone; before, only when the phone or the app was set to Arabic, so a phone in English read Arabic pages as Latin letters. Host, Tesseract 5.3.4 with the bundled models, drawn pages: the English pages (clean serif and sans, and one blurred and turned 0.8°) had 0 to 0.2 % wrong characters with the pair and 0 % with English alone; the Arabic page had 0 % with the pair, and 86 % with English alone.
@@ -30,11 +40,11 @@ No testing option: these are repairs of failures, with no other look or behaviou
 - The same recognizer reads open documents (`DocumentText`, called by the engine through `page_reader.rs`), and a language file added in either place is there for both.
 - No new testing option: the language is itself a setting, and `textLayer` still turns the PDF text off. Log: `text_layer_read` names the language, as before.
 
-Known limits: Eastern Arabic digits are often misread by the bundled Arabic model, and on one drawn page at 2400 px wide it missed two of six lines that it read at 1800 px. Not run on a phone.
+Known limits: the Arabic digits ٢ to ٩ were never read (fixed in #1312), and on one drawn page at 2400 px wide it missed two of six lines that it read at 1800 px. Not run on a phone.
 
 ## Arabic text recognition and searchable PDFs (#1220, 2026-12-23)
 
-- **Arabic is bundled.** `assets/ara.traineddata` (tessdata_fast, 1.4 MB, Apache-2.0) sits beside the English model, and **Arabic and English** (`ara+eng`) reads both at once. On one drawn page of both languages (host, Tesseract 5.5.4), English alone lost the Arabic, Arabic alone lost the English, and the pair read every word, in 0.28 s against 0.24 s. The pair is the default until a language is chosen in Scan settings (#1307).
+- **Arabic is bundled.** `assets/ara.traineddata` (tessdata_fast then, our own since #1312; 1.4 MB, Apache-2.0) sits beside the English model, and **Arabic and English** (`ara+eng`) reads both at once. On one drawn page of both languages (host, Tesseract 5.5.4), English alone lost the Arabic, Arabic alone lost the English, and the pair read every word, in 0.28 s against 0.24 s. The pair is the default until a language is chosen in Scan settings (#1307).
 - **Searchable PDF** (Scan settings, off): each page not read yet is read while the PDF is made ("Reading text: page 3 of 12"), and its text is kept with the page, so the next save is quick. Pages already read with Extract Text bring their text along even with it off. A page that can't be read is saved without text.
 - **The layer** (`ScanTextLayer`): one invisible run (`3 Tr`) per word, stretched to its box; a line corrected by hand, or read before this change, is one run over its line. The font is Tesseract's empty `pdf.ttf` (`assets/ocr-text-layer.ttf`, 572 bytes), whose codes are UTF-16 units. Arabic is written in the order it is seen: of three ways tried, it is the one the app's own search, pdftotext, MuPDF and PDFium all find.
 - Testing option `textLayer` (key `text_layer`, on): off hides the setting and writes no text. Log: `text_layer_read` (page, time, language, counts, error) and `text_layer_saved` (pages, with text, read now). The text is made when a PDF is saved, not when a page is captured, so a kept scan's page file has nothing new.
