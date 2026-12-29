@@ -7,7 +7,9 @@ The store listing (title, descriptions, changelogs, icon, screenshots) is in
 
 ## Keeping the recipe in sync
 
-Once submitted, edit the recipe in fdroiddata and let F-Droid check it against the signed
+The app is [on F-Droid](https://f-droid.org/packages/io.github.mohamedref.pdfcraft/) since
+2026-12-28, starting with 2026.12.19. F-Droid's bot adds each new release tag to the recipe in
+fdroiddata. For any other change, edit the recipe there and let F-Droid check it against the signed
 release. This folder mirrors the tested recipe. With the tested fdroiddata branch checked out
 next to this repository, refresh the copy from the Android repository root with one command.
 
