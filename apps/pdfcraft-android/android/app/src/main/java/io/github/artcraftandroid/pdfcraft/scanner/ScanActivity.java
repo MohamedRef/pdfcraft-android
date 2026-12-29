@@ -1329,7 +1329,7 @@ public final class ScanActivity extends Activity {
 
   /** Edit Text (#1043): the page's lines to change on the page, read first when they are not yet. */
   void editText(Store.Page p) {
-    if(p.ocr.isEmpty()||p.ocrLayout==null||p.ocrLayout.isEmpty())readText(p,true);
+    if(p.ocr.isEmpty()||p.ocrLayout==null||p.ocrLayout.isEmpty()||ScanTextLayer.outdated(p.ocrLayout,ScanPreferences.ocrLanguage(this)))readText(p,true);
     else openSavedText(p,true);
   }
 

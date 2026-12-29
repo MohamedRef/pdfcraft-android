@@ -26,6 +26,8 @@ pdfcraft-edit = { workspace = true }
 pdfcraft-content = { workspace = true }
 pdfcraft-audit = { workspace = true }
 pdfcraft-redact = { workspace = true }
+# Android adaptation: right-to-left words of the recognized text layer, in visual order
+unicode-bidi = "0.3"
 pdfcraft-print = { workspace = true }
 pdfcraft-xfdf = { workspace = true }
 pdfcraft-sign = { workspace = true }

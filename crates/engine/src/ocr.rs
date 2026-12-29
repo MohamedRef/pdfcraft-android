@@ -15,7 +15,7 @@ use pdfcraft_render::text::TextFilter;
 use pdfcraft_render::{PageInfo, PageRenderer, RenderConfig, RenderRequest, RequestKind};
 
 pub use pdfcraft_ocr::{
-    ConfidenceBand, DETECTION_MODEL, LANGUAGES, Line, MergeStrategy, Models, Ocr, OcrError, OcrImage, PlacedWord, RECOGNITION_MODEL, Recognizer,
+    ConfidenceBand, DETECTION_MODEL, LANGUAGES, Line, MergeStrategy, Models, Ocr, OcrError, OcrImage, PlacedWord, RECOGNITION_MODEL, RecognizeOptions, Recognizer,
     StrategyOutcome, Word, band_for, is_suspect, lines_from_json, low_confidence,
 };
 
@@ -123,7 +123,9 @@ pub struct OcrSettings {
     /// already contain text"; a skipped file is its own result bucket, never an OCR success).
     pub skip_text_files: bool,
     /// Read pages even when the skip options would leave them alone ("Force OCR (override
-    /// skip options)").
+    /// skip options)"). Android adaptation: an earlier recognition layer (invisible text) is read
+    /// over, not kept: whole pages are read as if it were not there, and applying the words found
+    /// takes it away. A page nothing is found on keeps the layer it has.
     pub force_ocr: bool,
     /// Which engine reads the pages.
     pub engine: EngineChoice,
@@ -225,6 +227,9 @@ pub struct OcrPage {
     /// Notes about a partial reading: the words stand, but something on the way did not (an
     /// ensemble partner failed and the page keeps the primary engine's reading alone).
     pub notes: Vec<String>,
+    /// Android adaptation: the page was read as if it had no invisible text, so applying these
+    /// words takes an earlier recognition layer away first (see [`OcrSettings::force_ocr`]).
+    pub reread: bool,
 }
 
 impl OcrPage {
@@ -268,6 +273,26 @@ pub fn install(ocr: Ocr) -> Arc<dyn Recognizer> {
     let ocrs: Arc<dyn Recognizer> = Arc::new(pdfcraft_ocr::OcrsRecognizer::from_ocr(ocr));
     ENGINES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| EngineCache { ocrs: None }).ocrs = Some(ocrs.clone());
     ocrs
+}
+
+/// Android adaptation: the Tesseract engine the host app runs in its own process, where no
+/// `tesseract` program can be installed ([`install_tesseract`]).
+static HOST_TESSERACT: Mutex<Option<Arc<dyn Recognizer>>> = Mutex::new(None);
+
+/// Android adaptation: read with the host app's own Tesseract. From then on it is the
+/// "tesseract" engine, and no program is searched for or started.
+pub fn install_tesseract(reader: Arc<dyn Recognizer>) {
+    *HOST_TESSERACT.lock().unwrap_or_else(|e| e.into_inner()) = Some(reader);
+}
+
+fn host_tesseract() -> Option<Arc<dyn Recognizer>> {
+    HOST_TESSERACT.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// Android adaptation: whether the host app's Tesseract reads `language`, named by its own code
+/// (`"ara"`, or `"ara+eng"` for both at once).
+pub fn host_reads(language: &str) -> bool {
+    host_tesseract().is_some_and(|h| h.languages().iter().any(|(code, _)| code == language))
 }
 
 /// Whether an ocrs recogniser has been loaded (from the model files, or by [`install`]).
@@ -317,6 +342,9 @@ static PROBING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 /// [`tesseract_engine_now`].
 #[cfg(not(target_arch = "wasm32"))]
 fn tesseract_engine(configured: Option<&str>) -> Option<Arc<dyn Recognizer>> {
+    if let Some(host) = host_tesseract() {
+        return Some(host);
+    }
     if let Cached::Fresh(found) = cached_tesseract(configured) {
         return found;
     }
@@ -357,6 +385,9 @@ enum Cached {
 /// probe of a location lands, so a retry never makes the choice flicker.
 #[cfg(not(target_arch = "wasm32"))]
 fn tesseract_engine_now(configured: Option<&str>) -> Probe {
+    if let Some(host) = host_tesseract() {
+        return Probe::Known(Some(host));
+    }
     let known = match cached_tesseract(configured) {
         Cached::Fresh(found) => return Probe::Known(found),
         Cached::Stale(found) => Some(found),
@@ -784,13 +815,19 @@ impl OcrSteps {
 
     fn prepare(&mut self, page: usize, info: PageInfo) -> Result<OcrShot, OcrPage> {
         let settings = &self.job.settings;
-        let skip = |why: &str| OcrPage { page, words: Vec::new(), already_on_page: 0, skipped: Some(why.into()), notes: Vec::new() };
+        let skip = |why: &str| OcrPage { page, words: Vec::new(), already_on_page: 0, skipped: Some(why.into()), notes: Vec::new(), reread: false };
         let r = &mut self.renderer;
         // The boxes of all text on the page, in view space: an earlier OCR layer's, and words
         // only /ActualText names, so neither is read again.
-        let existing: Vec<[f32; 4]> = r
-            .render(RenderRequest { page, kind: RequestKind::Text, scale: 1.0, ..Default::default() })
-            .text
+        // Android adaptation: a forced reading of a whole page replaces its invisible text (an
+        // earlier reading, perhaps in the wrong script), so only what the page shows counts.
+        let reread = settings.force_ocr && settings.region.is_none();
+        let text = if reread {
+            r.filtered_text(page, TextFilter { invisible: true, ..Default::default() }).ok().map(Arc::new)
+        } else {
+            r.render(RenderRequest { page, kind: RequestKind::Text, scale: 1.0, ..Default::default() }).text
+        };
+        let existing: Vec<[f32; 4]> = text
             .map(|t| t.glyphs.iter().filter(|g| !g.text.trim().is_empty()).map(|g| g.rect).collect())
             .unwrap_or_default();
         if settings.skip_text_pages && !settings.force_ocr && !existing.is_empty() && has_own_text(r, page) {
@@ -842,6 +879,7 @@ impl OcrSteps {
             strategy: settings.strategy,
             options: pdfcraft_ocr::RecognizeOptions { language: settings.language.clone() },
             output_mode: settings.output_mode,
+            reread,
         })
     }
 }
@@ -865,6 +903,8 @@ pub struct OcrShot {
     strategy: MergeStrategy,
     options: pdfcraft_ocr::RecognizeOptions,
     output_mode: OutputMode,
+    /// See [`OcrPage::reread`].
+    reread: bool,
 }
 
 impl OcrShot {
@@ -900,7 +940,7 @@ impl OcrShot {
         let page = self.page;
         let outcome = match outcome {
             Ok(o) => o,
-            Err(e) => return OcrPage { page, words: Vec::new(), already_on_page: 0, skipped: Some(e), notes: Vec::new() },
+            Err(e) => return OcrPage { page, words: Vec::new(), already_on_page: 0, skipped: Some(e), notes: Vec::new(), reread: false },
         };
         let (info, inverse, offset, scale) = (&self.info, self.inverse, self.offset, self.pixels_per_point);
         let to_user = |x: f32, y: f32| {
@@ -939,7 +979,7 @@ impl OcrShot {
                 notes.push(format!("{missing} characters had no font that could show them and appear as ? in the output"));
             }
         }
-        OcrPage { page, words, already_on_page: already.len(), skipped: None, notes }
+        OcrPage { page, words, already_on_page: already.len(), skipped: None, notes, reread: self.reread }
     }
 }
 
@@ -1008,7 +1048,7 @@ impl Session {
     /// Add the words found by [`OcrJob::run`] as one undoable step. Returns the number of words.
     pub fn apply_ocr(&mut self, id: DocId, found: &[OcrPage]) -> Result<usize, EditError> {
         let edits: Vec<Edit> =
-            found.iter().filter(|p| !p.words.is_empty()).map(|p| Edit::AddOcrText { page: p.page, words: p.words.clone() }).collect();
+            found.iter().filter(|p| !p.words.is_empty()).map(|p| Edit::AddOcrText { page: p.page, words: p.words.clone(), replace: p.reread }).collect();
         let words = found.iter().map(|p| p.words.len()).sum();
         if !edits.is_empty() {
             self.apply(id, Edit::Batch { label: "Recognize text".into(), edits })?;
@@ -1267,6 +1307,7 @@ impl FileJob {
                     words: Vec::new(),
                     skipped: Some("the file already contains text".into()),
                     notes: Vec::new(),
+                    reread: false,
                 })
                 .collect();
             return Ok(Opened::Skipped(FileResult { bytes, pages, file_skipped: Some("the file already contains text".into()) }));
@@ -1551,6 +1592,7 @@ mod tests {
             words: vec![word("a", Some(95.0)), word("b", Some(50.0)), word("c", None), word("d", Some(69.0))],
             skipped: None,
             notes: Vec::new(),
+            reread: false,
         };
         assert_eq!(page.suspects(), vec![1, 3]);
         let mean = page.mean_confidence().unwrap_or_default();
@@ -1611,7 +1653,7 @@ mod tests {
         let job = s.ocr_job(id, &[], OcrSettings::default()).unwrap();
         assert_eq!(s.stale_reason(&job.guard), None, "freshly captured");
         // Any edit rewrites the working bytes.
-        s.apply(id, Edit::AddOcrText { page: 0, words: vec![] }).unwrap();
+        s.apply(id, Edit::AddOcrText { page: 0, words: vec![], replace: false }).unwrap();
         assert_eq!(s.stale_reason(&job.guard).as_deref(), Some("the document changed since recognition started"));
         assert!(s.apply_ocr_checked(id, &[], &job.guard).is_err(), "a stale result is never applied");
         // A fresh guard passes.
@@ -1659,7 +1701,7 @@ mod tests {
         assert!(!found[0].words.is_empty(), "the scan was read: {:?}", found[0].skipped);
 
         // The document is edited while the result sits around; any edit rewrites the bytes.
-        s.apply(id, Edit::AddOcrText { page: 0, words: vec![] }).unwrap();
+        s.apply(id, Edit::AddOcrText { page: 0, words: vec![], replace: false }).unwrap();
 
         // Applying the now-stale result is refused with its named reason and writes nothing.
         let after_edit = s.get(id).unwrap().bytes.clone();
@@ -1934,6 +1976,7 @@ mod tests {
             words: confs.iter().map(|c| word(*c)).collect(),
             skipped: skipped.map(str::to_string),
             notes: Vec::new(),
+            reread: false,
         };
         let pages = vec![
             page(0, &[95.0, 40.0], None),
@@ -1955,7 +1998,7 @@ mod tests {
         let mut s = Session::new();
         let id = s.open("src.pdf", None, Arc::new(fixture(2)), None).unwrap();
         assert!(
-            s.editable_ocr_bytes(id, &[OcrPage { already_on_page: 0, page: 0, words: vec![], skipped: None, notes: Vec::new() }]).is_err(),
+            s.editable_ocr_bytes(id, &[OcrPage { already_on_page: 0, page: 0, words: vec![], skipped: None, notes: Vec::new(), reread: false }]).is_err(),
             "zero words are refused"
         );
         let info = s.get(id).unwrap().info.pages[0].clone();
@@ -1970,8 +2013,8 @@ mod tests {
             source: "ocrs".into(),
         };
         let found = vec![
-            OcrPage { already_on_page: 0, page: 0, words: vec![w], skipped: None, notes: Vec::new() },
-            OcrPage { already_on_page: 0, page: 1, words: vec![], skipped: None, notes: Vec::new() },
+            OcrPage { already_on_page: 0, page: 0, words: vec![w], skipped: None, notes: Vec::new(), reread: false },
+            OcrPage { already_on_page: 0, page: 1, words: vec![], skipped: None, notes: Vec::new(), reread: false },
         ];
         let before = s.get(id).unwrap().bytes.clone();
         let bytes = s.editable_ocr_bytes(id, &found).unwrap();
@@ -2010,7 +2053,7 @@ mod tests {
             confidence: None,
             source: "ocrs".into(),
         };
-        let bytes = s.editable_ocr_bytes(id, &[OcrPage { already_on_page: 0, page: 0, words: vec![w], skipped: None, notes: Vec::new() }]).unwrap();
+        let bytes = s.editable_ocr_bytes(id, &[OcrPage { already_on_page: 0, page: 0, words: vec![w], skipped: None, notes: Vec::new(), reread: false }]).unwrap();
         let mut out = Session::new();
         let oid = out.open("ocr.pdf", None, bytes, None).unwrap();
         let otext = crate::tests::page_texts(&out, oid)[0].clone();
@@ -2034,7 +2077,7 @@ mod tests {
             confidence: None,
             source: "ocrs".into(),
         };
-        s.apply(id, Edit::AddOcrText { page: 0, words: vec![word] }).unwrap();
+        s.apply(id, Edit::AddOcrText { page: 0, words: vec![word], replace: false }).unwrap();
         let text = crate::tests::page_texts(&s, id)[0].clone();
         assert!(text.contains("日本語"), "{text}");
     }
@@ -2062,7 +2105,7 @@ mod tests {
                 source: "test".into(),
             })
             .collect();
-        s.apply(id, Edit::AddOcrText { page: 0, words: words.clone() }).unwrap();
+        s.apply(id, Edit::AddOcrText { page: 0, words: words.clone(), replace: false }).unwrap();
         assert!(crate::tests::page_texts(&s, id)[0].contains(&text));
         assert_eq!(crate::export::Exporter::new(s.get(id).unwrap()).png(0, 72.0).unwrap(), before);
         let saved = s.save_bytes(id).unwrap();
@@ -2075,7 +2118,7 @@ mod tests {
         let mut second = words[0].clone();
         second.text = "另一行".into();
         second.origin[1] = 100.0;
-        s.apply(id, Edit::AddOcrText { page: 0, words: vec![second] }).unwrap();
+        s.apply(id, Edit::AddOcrText { page: 0, words: vec![second], replace: false }).unwrap();
         let extracted = crate::tests::page_texts(&s, id)[0].clone();
         assert!(extracted.contains(&text) && extracted.contains("另一行"), "{extracted}");
     }
@@ -2095,7 +2138,7 @@ mod tests {
         let mut too_long = word.clone();
         too_long.text = "a".repeat(4 * 1024 * 1024 + 1);
         for words in [vec![non_finite], vec![overflow], vec![too_long], vec![word; 65537]] {
-            assert!(s.apply(id, Edit::AddOcrText { page: 0, words }).is_err());
+            assert!(s.apply(id, Edit::AddOcrText { page: 0, words, replace: false }).is_err());
             assert_eq!(crate::tests::page_texts(&s, id), before);
         }
     }
@@ -2107,7 +2150,7 @@ mod tests {
         let before = s.save_bytes(id).unwrap();
         let word =
             PlacedWord { text: "word".into(), origin: [20.0, 80.0], across: [30.0, 0.0], up: [0.0, 5.0], confidence: None, source: "test".into() };
-        let page = |page, words| OcrPage { already_on_page: 0, page, words, skipped: None, notes: Vec::new() };
+        let page = |page, words| OcrPage { already_on_page: 0, page, words, skipped: None, notes: Vec::new(), reread: false };
         let mut invalid = word.clone();
         invalid.origin[0] = f64::INFINITY;
         let mut long = word.clone();
@@ -2136,7 +2179,7 @@ mod tests {
             confidence: None,
             source: "ocrs".into(),
         };
-        let bytes = s.editable_ocr_bytes(id, &[OcrPage { already_on_page: 0, page: 0, words: vec![w], skipped: None, notes: Vec::new() }]).unwrap();
+        let bytes = s.editable_ocr_bytes(id, &[OcrPage { already_on_page: 0, page: 0, words: vec![w], skipped: None, notes: Vec::new(), reread: false }]).unwrap();
         let mut out = Session::new();
         let oid = out.open("ocr.pdf", None, bytes, None).unwrap();
         let text = crate::tests::page_texts(&out, oid)[0].clone();
@@ -2168,7 +2211,7 @@ mod tests {
             source: "ocrs".into(),
         };
         let words = vec![word("Привет", 250.0, 80.0), word("Hello", 100.0, 50.0)];
-        let bytes = s.editable_ocr_bytes(id, &[OcrPage { already_on_page: 0, page: 0, words, skipped: None, notes: Vec::new() }]).unwrap();
+        let bytes = s.editable_ocr_bytes(id, &[OcrPage { already_on_page: 0, page: 0, words, skipped: None, notes: Vec::new(), reread: false }]).unwrap();
         let mut out = Session::new().with_clock(|| 1_700_000_000);
         let oid = out.open("ocr.pdf", None, bytes, None).unwrap();
         let before = crate::tests::page_texts(&out, oid)[0].clone();
@@ -2220,8 +2263,8 @@ mod tests {
         // Different scripts, so each page's words live in different planned fonts (and page 2
         // would inherit page 1's codes under page-local indexing into the shared plan).
         let found = vec![
-            OcrPage { already_on_page: 0, page: 0, words: vec![word("日本語")], skipped: None, notes: Vec::new() },
-            OcrPage { already_on_page: 0, page: 1, words: vec![word("Привет")], skipped: None, notes: Vec::new() },
+            OcrPage { already_on_page: 0, page: 0, words: vec![word("日本語")], skipped: None, notes: Vec::new(), reread: false },
+            OcrPage { already_on_page: 0, page: 1, words: vec![word("Привет")], skipped: None, notes: Vec::new(), reread: false },
         ];
         let bytes = s.editable_ocr_bytes(id, &found).unwrap();
         let mut out = Session::new();
@@ -2246,7 +2289,7 @@ mod tests {
             confidence: None,
             source: "ocrs".into(),
         };
-        s.apply(id, Edit::AddOcrText { page: 0, words: vec![word] }).unwrap();
+        s.apply(id, Edit::AddOcrText { page: 0, words: vec![word], replace: false }).unwrap();
         assert!(crate::tests::page_texts(&s, id)[0].contains("日本語"));
         let shape = pdfcraft_annot::Shape::Redact {
             quads: vec![pdfcraft_annot::rect_quad([18.0, 248.0, 122.0, 262.0])],

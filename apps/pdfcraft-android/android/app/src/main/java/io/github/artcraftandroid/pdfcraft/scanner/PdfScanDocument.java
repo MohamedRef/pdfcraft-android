@@ -143,7 +143,7 @@ final class PdfScanDocument {
             Store.Page source=pages.get(i);
             Raster master=Raster.master(store,source), page=master.reduce(size);
             // a page read before, blank ones too, has its layout
-            if (asked && source.ocrLayout.isEmpty()) {
+            if (asked && (source.ocrLayout.isEmpty() || ScanTextLayer.outdated(source.ocrLayout,ScanPreferences.ocrLanguage(store.context)))) {
                 if (reading!=null) reading.page(i+1,pages.size());
                 if (reader==null) try { reader=new OfflineOcr(store.context); }
                 catch (IOException | RuntimeException e) {

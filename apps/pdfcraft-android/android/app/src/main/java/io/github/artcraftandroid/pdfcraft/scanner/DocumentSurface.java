@@ -325,7 +325,7 @@ final class DocumentSurface {
           } else if (a.docTab == 1) {
             Store.Page p = pages.get(i);
             if (waitForEdges(java.util.Collections.singletonList(p))) return;
-            if (p.ocr.isEmpty()) a.readText(p);
+            if (p.ocr.isEmpty() || ScanTextLayer.outdated(p.ocrLayout, ScanPreferences.ocrLanguage(a))) a.readText(p);
             else a.openSavedText(p);
           } else open(i);
         });

@@ -910,7 +910,9 @@
     <string name="msg_busy_preparing_ocr">جارٍ تجهيز التعرّف على النص…</string>
     <string name="msg_ocr_not_installed">التعرّف على النص غير مثبّت في هذه النسخة.</string>
     <string name="msg_busy_recognizing">جارٍ التعرّف على النص…</string>
-    <string name="msg_ocr_nothing">لا توجد صفحات تحتاج إلى التعرّف على النص</string>
+    <string name="msg_ocr_nothing">هذه الصفحات بها نص بالفعل</string>
+    <string name="msg_ocr_read_again">القراءة من جديد</string>
+    <string name="msg_ocr_nothing_found">لم يُعثر على نص</string>
     <string name="msg_place_signature">اضغط في المكان الذي تريد وضع توقيعك فيه</string>
     <string name="msg_place_initials">اضغط في المكان الذي تريد وضع أحرف اسمك الأولى فيه</string>
     <string name="msg_image_unreadable">تعذّرت قراءة الصورة.</string>

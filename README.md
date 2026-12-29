@@ -406,7 +406,7 @@ The same work timed on a computer (4-core Linux, release build) with a 331 MB, 8
 | Edit PDF: edit text, add text and images, move, resize and turn pictures; organize, rotate, crop, split, insert and extract pages; split scanned spreads in half | ✅ |
 | [Redaction, Compare files, Bates numbering](#edit-and-redact); measuring on drawings | ✅ |
 | Compress, combine, set password, create PDFs; export to Word, RTF, Excel, PowerPoint, JPEG and PNG | ✅ |
-| Recognize text | ✅ Latin script in documents; Arabic and English in the scanner, other languages from an imported Tesseract file |
+| Recognize text | ✅ Arabic and English, in documents and in the scanner; other languages from an imported Tesseract file |
 | Document scanner: live page tracking, trained corner finder, curved-page flattening, finger removal, looks, Markup, page grid, folders, optional sync, searchable PDFs, recovery of unsaved pages | ✅ |
 | [Study tools](#study-tools): notebooks, flashcards, lecture recordings, study time, backup folder | ✅ |
 | [3D models](#3d-models) (PRC and U3D): views, parts, cuts, measuring, animations, export | ✅ |

@@ -518,6 +518,8 @@ pub enum Edit {
     AddOcrText {
         page: usize,
         words: Vec<pdfcraft_ocr::PlacedWord>,
+        /// Android adaptation: take the page's invisible text away first (it was read again).
+        replace: bool,
     },
     /// Scan & OCR ▸ Enhance ▸ Scanned document: put the scan images
     /// [`ScanCleanJob::run`](crate::scan_clean::ScanCleanJob::run) cleaned in place of the old
