@@ -27,6 +27,42 @@ internal data class ReadPart(
 
 internal data class ReadPage(val width: Float, val height: Float, val parts: List<ReadPart>)
 
+/** One run of the page's text as the editor lists it: where it is, and its font's name. */
+internal data class ReadStyle(val box: ReadBox, val font: String) {
+    val bold get() = font.contains("Bold", true)
+    val italic get() = font.contains("Italic", true) || font.contains("Oblique", true)
+}
+
+/** Bold or italic when most of the line is: a few emphasized words do not carry the rest with them. */
+internal fun ReadPart.emphasized(styles: List<ReadStyle>): ReadPart {
+    var covered = 0f
+    var bold = 0f
+    var italic = 0f
+    for (s in styles) {
+        val shared = s.box.overlap(box)
+        if (shared <= 0f) continue
+        covered += shared
+        if (s.bold) bold += shared
+        if (s.italic) italic += shared
+    }
+    if (covered < .35f * box.width * box.height) return copy(bold = false, italic = false)
+    return copy(bold = bold > covered / 2, italic = italic > covered / 2)
+}
+
+/**
+ * The line height most of the page's text is set in. Counted by characters, not lines: a page
+ * with many short labels or table cells would otherwise turn its ordinary text into headings.
+ */
+internal fun bodyHeight(lines: List<ReadPart>): Float {
+    val half = lines.sumOf { it.text.length } / 2f
+    var seen = 0
+    for (line in lines.sortedBy { it.box.height }) {
+        seen += line.text.length
+        if (seen >= half) return line.box.height
+    }
+    return 12f
+}
+
 /** Cap one figure at one megapixel and all figures on one page at two megapixels. */
 internal fun readerFigureBudget(count: Int): Int = minOf(1_048_576, 2_097_152 / max(1, count))
 
@@ -48,7 +84,7 @@ internal fun readingRtl(text: String): Boolean {
 }
 
 private fun connect(a: String, b: String): String {
-    if (a.endsWith('\u00ad') || (a.endsWith('-') && a.getOrNull(a.lastIndex - 1)?.isLowerCase() == true &&
+    if (a.endsWith('\u00ad') || ((a.endsWith('-') || a.endsWith('\u2010')) && a.getOrNull(a.lastIndex - 1)?.isLowerCase() == true &&
             b.firstOrNull()?.isLowerCase() == true)) return a.dropLast(1) + b
     fun compact(c: Char) = c in '\u3400'..'\u9fff' || c in '\u3040'..'\u30ff'
     return if (compact(a.last()) && compact(b.first())) a + b else "$a $b"
@@ -107,22 +143,37 @@ private fun columns(page: ReadPage, content: List<ReadPart>): List<List<ReadPart
     return if (groups.flatten() == lines) listOf(lines) else groups
 }
 
+/**
+ * Whether two lines that [columns] put in different groups are still one paragraph. A table or a
+ * row of labels lower on the page gives it a gutter, and then a full-width line and the shorter
+ * one under it land in separate groups. They belong together when they start at the same edge
+ * and nothing stands beside either, which is never so for the lines of real columns.
+ */
+private fun sameColumn(a: ReadPart, b: ReadPart, content: List<ReadPart>): Boolean {
+    val slack = .5f * b.box.height
+    val aligned = if (readingRtl(b.text)) abs(a.box.end - b.box.end) <= slack else abs(a.box.x - b.box.x) <= slack
+    return aligned && content.none { o ->
+        o !== a && o !== b && listOf(a, b).any { min(it.box.bottom, o.box.bottom) - max(it.box.y, o.box.y) > .3f * it.box.height }
+    }
+}
+
 internal fun ReadPage.paragraphs(before: ReadPage?, after: ReadPage?, flow: Boolean): List<ReadPart> {
     val repeat = if (flow) listOfNotNull(before, after).flatMap { neighbour ->
         neighbour.parts.mapNotNull { neighbour.margin(it) }
     }.toSet() else emptySet()
     val visible = parts.filterNot { margin(it) in repeat }.ifEmpty { parts }
     val out = mutableListOf<ReadPart>()
+    var last: ReadPart? = null
     for (group in columns(this, visible)) {
-        var last: ReadPart? = null
-        for (line in group) {
+        for ((i, line) in group.withIndex()) {
             val p = last
             val gap = if (p == null) 0f else line.box.y - p.box.bottom
             val join = p != null && !p.figure && !line.figure && !p.heading && !line.heading &&
                 p.bold == line.bold && p.italic == line.italic && !listStart.containsMatchIn(line.text) &&
                 gap in (-.35f * line.box.height)..(.95f * line.box.height) &&
                 abs(p.box.height - line.box.height) < .35f * line.box.height &&
-                line.box.end > p.box.x && line.box.x < p.box.end
+                line.box.end > p.box.x && line.box.x < p.box.end &&
+                (i > 0 || sameColumn(p, line, visible))
             if (join) {
                 val prev = out.last()
                 out[out.lastIndex] = prev.copy(text = connect(prev.text, line.text), box = prev.box.union(line.box))

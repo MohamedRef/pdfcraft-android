@@ -255,3 +255,6 @@ internal const val DOCK_SCROLL_SETTLE_MS = 200L
 
 /** The dock fades in this fast: it is wanted at once, unlike the slower fade away (#909). */
 internal const val DOCK_IN_MS = 120
+
+/** What a dock on the bottom edge covers above the navigation bar: its 8 dp margin and 54 dp of buttons. */
+internal val DOCK_BOTTOM_SPACE = 62.dp

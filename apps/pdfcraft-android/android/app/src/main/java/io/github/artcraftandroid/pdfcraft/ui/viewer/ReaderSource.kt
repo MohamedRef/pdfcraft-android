@@ -66,22 +66,16 @@ internal class ReaderSource(private val engine: Engine, doc: OpenDocument) {
             val text = readingText(line.text).ifEmpty { return@mapNotNull null }
             ReadPart(box, text)
         }
-        // Editorial metadata supplies emphasis only. Its text can be in drawing order.
+        // Editorial metadata supplies emphasis only. Its text can be in drawing order. It is read
+        // line by line: a paragraph is listed with the font of its first line, so a bold title
+        // with no space under it would make everything below it bold too.
         val styles = if (runs.isEmpty() || runs.size > 1500) emptyList() else
-            metadata(page, "text_paragraphs", "paragraphs").take(1500).mapNotNull { p ->
-                p.optJSONArray("rect")?.box()?.let { it to p }
+            metadata(page, "text_lines", "lines").take(6000).mapNotNull { l ->
+                l.optJSONArray("rect")?.box()?.let { ReadStyle(it, l.optString("font")) }
             }
-        val sizes = runs.map { it.box.height }.sorted()
-        val body = sizes.getOrNull((sizes.size - 1) / 2) ?: 12f
+        val body = bodyHeight(runs)
         val parts = runs.mapTo(mutableListOf()) { run ->
-            val style = styles.maxByOrNull { it.first.overlap(run.box) }
-                ?.takeIf { it.first.overlap(run.box) >= .35f * run.box.width * run.box.height }?.second
-            val font = style?.optString("font").orEmpty()
-            run.copy(
-                bold = style?.optBoolean("bold", font.contains("Bold", true)) == true,
-                italic = style?.optBoolean("italic", font.contains("Italic", true) || font.contains("Oblique", true)) == true,
-                heading = run.box.height > body * 1.28f && run.text.length <= 180,
-            )
+            run.emphasized(styles).copy(heading = run.box.height > body * 1.28f && run.text.length <= 180)
         }
         // For scans and vector-only artwork retain the whole page, including the margins.
         if (parts.isEmpty()) {
