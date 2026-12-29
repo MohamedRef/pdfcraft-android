@@ -129,6 +129,17 @@ Open **View settings** to read one page at a time or switch to Night mode.
 
 ## Search
 
+<table align="center" width="100%">
+<tr>
+<td align="center" width="50%"><img src="docs/images/readme/search-document.png" alt="Find in a document: the word mitochondria is highlighted everywhere on the page, the current match in red, with 1 of 6 and arrows to move between matches" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/search-arabic.png" alt="The Search tab: a word typed without vowel marks finds the same word written with them, inside an Arabic PDF, with the page number and the line around it" width="100%"></td>
+</tr>
+<tr>
+<td align="center" width="50%"><sub>Every match on the page, with a count</sub></td>
+<td align="center" width="50%"><sub>An Arabic word typed without vowel marks, found inside a PDF that has them</sub></td>
+</tr>
+</table>
+
 - **In a document:** Find moves from match to match, and Find and Replace changes the text.
 - **In every file:** the Search tab also looks inside saved scans and, with **Search inside documents** turned on, inside the PDFs on the device. Each result opens at its page.
 - **In Arabic:** a word is found with or without vowel marks, tatweel or hamza, and Arabic and Western digits match each other.
@@ -142,11 +153,11 @@ Open **View settings** to read one page at a time or switch to Night mode.
 <table align="center" width="100%">
 <tr>
 <td align="center" width="50%"><img src="docs/images/readme/pages.png" alt="The Pages grid: page thumbnails in two columns, with Edit PDF, Crop pages and Split in the bar" width="100%"></td>
-<td align="center" width="50%"><img src="docs/images/readme/pages-drag.gif" alt="Organize pages: pages 5 and 6 are selected, held and dragged together as a small stack with a count badge; a blue drop line follows the finger and the two pages land after page 1" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/pages-drag.gif" alt="Organize pages: holding page 5 and sliding to page 6 selects both, then they are held and dragged together as a small stack with a count badge; a blue drop line follows the finger and the two pages land after page 1" width="100%"></td>
 </tr>
 <tr>
 <td align="center" width="50%"><sub>Pages: every page at a glance</sub></td>
-<td align="center" width="50%"><sub>Drag several selected pages at once, with a drop line that shows where they land</sub></td>
+<td align="center" width="50%"><sub>Slide to select pages, then drag them together to a new place</sub></td>
 </tr>
 </table>
 
@@ -184,6 +195,28 @@ Each tab keeps its own reading position. **On device** shows folder names so you
 <br>
 
 ## Edit and redact
+
+<table align="center" width="100%">
+<tr>
+<td align="center" width="50%"><img src="docs/images/readme/redact-marks.png" alt="A made-up rental agreement with red outlines around the name, phone numbers, email addresses and card number" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/redact-applied.png" alt="The same page after applying: black boxes where the name, phone numbers, email addresses and card number were" width="100%"></td>
+</tr>
+<tr>
+<td align="center" width="50%"><sub>Marked for redaction, to review first</sub></td>
+<td align="center" width="50%"><sub>Applied: the text under the boxes is removed</sub></td>
+</tr>
+</table>
+
+<table align="center" width="100%">
+<tr>
+<td align="center" width="50%"><img src="docs/images/readme/edit-text.png" alt="Edit PDF: a paragraph is selected with handles at its corners, a menu with Edit text, Select all and Delete, and text style buttons below" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/compare.png" alt="Compare files: 5 replaced, 0 inserted, 0 deleted, then each change with its old and new words" width="100%"></td>
+</tr>
+<tr>
+<td align="center" width="50%"><sub>Edit PDF: change, move or restyle a paragraph</sub></td>
+<td align="center" width="50%"><sub>Compare files: each change, old and new</sub></td>
+</tr>
+</table>
 
 - **Edit PDF** changes text, adds text and images, and moves, resizes and turns pictures.
 - **Redaction** removes text and images for good. **Find and mark** covers a word, or patterns such as phone numbers, dates and cards, and can match Arabic however it is written. Every mark can be reviewed before it is applied.
@@ -227,7 +260,19 @@ Share pictures from your gallery to **Scan to PDF**, or choose **Scan from photo
 
 ## Study tools
 
+<table align="center" width="100%">
+<tr>
+<td align="center" width="50%"><img src="docs/images/readme/study-quiz.png" alt="A biology page in a quiz: the highlighted words are covered with striped boxes, one is uncovered, and the bar asks whether the answer was known" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/flashcards.png" alt="A flashcard with its question and answer, a link to its page, and the buttons Again, Hard, Good and Easy with when the card comes back" width="100%"></td>
+</tr>
+<tr>
+<td align="center" width="50%"><sub>Quiz: highlights are covered until tapped</sub></td>
+<td align="center" width="50%"><sub>Flashcards come back on a schedule</sub></td>
+</tr>
+</table>
+
 - **Notebooks** with ruled, grid, dotted, Cornell, music or engineering paper, or a page saved as a template.
+- **Quiz** covers the highlights on a page, or in the whole document, and keeps count of the ones you knew.
 - **Flashcards** made from selected text and reviewed on a schedule.
 - **Lecture recordings** tied to the notes: tap a comment during playback to hear what was said when it was written. A live waveform shows the sound, and a recording survives if the app closes.
 - **Study time**, counted and kept on the device.
@@ -239,6 +284,17 @@ Share pictures from your gallery to **Scan to PDF**, or choose **Scan from photo
 
 PDF pages with PRC or U3D models, such as engineering drawings, open as live 3D. Drag to turn, pinch to zoom, move with two fingers and double-tap for the first view.
 
+<table align="center" width="100%">
+<tr>
+<td align="center" width="50%"><img src="docs/images/readme/model-3d.gif" alt="A gear set in a PDF page comes alive, turns under a finger, opens in full screen and its gears start to move" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/model-3d-cut.png" alt="The gear set cut in half along the X axis, with the cut plane shown and a slider to move it" width="100%"></td>
+</tr>
+<tr>
+<td align="center" width="50%"><sub>Turn the model on its page, then play its motion in full screen</sub></td>
+<td align="center" width="50%"><sub>Cut through the model along any axis</sub></td>
+</tr>
+</table>
+
 In full screen:
 
 - choose a saved view, and show or hide parts and engineering annotations
@@ -246,6 +302,12 @@ In full screen:
 - measure distances, edges and radii
 - play the animations of supported U3D models
 - export to GLB, OBJ or STL
+
+<p align="center">
+  <img src="docs/images/readme/model-3d-parts.png" alt="The gear set on a tablet with its carrier hidden, showing the gears inside, and the list of parts with a tick box for each" width="820">
+  <br>
+  <sub>Hide a part to see what is behind it.</sub>
+</p>
 
 <sub>Measurements are approximate. Some models open with only part of their geometry or scripts, and the viewer says so when it detects this.</sub>
 
