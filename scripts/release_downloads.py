@@ -7,6 +7,7 @@ android-update.yml (publish-release) runs it and puts its output right under the
 the way RustDesk's release pages open with one table of every platform's files. PdfCraft has one
 platform, Android, so the table has one row per processor: ARM64 (main) and the experimental
 32-bit ARM build (#1090). Each row links its APK and its .sha256, and names its build number.
+A last row links the app's F-Droid page, which gets the same signed ARM64 APK a few days later.
 
 It fails when a file it links is missing from DIST, so the table never links a file the release
 does not have. The asset names stay as they are: updaters before #1090 look for the exact name
@@ -17,6 +18,8 @@ The app's update window reads only New features, Fixes, Improvements and Known l
 """
 import pathlib
 import sys
+
+FDROID = "https://f-droid.org/packages/io.github.mohamedref.pdfcraft/"
 
 
 def rows(version: str, build64: str, build32: str) -> list[tuple[str, str, str, str]]:
@@ -40,6 +43,8 @@ def downloads(repo: str, tag: str, version: str, build64: str, build32: str) -> 
     for processor, name, build, who in rows(version, build64, build32):
         lines.append(f"| Android 10+ | {processor} | [{name}]({base}{name}) | "
                      f"[SHA-256]({base}{name}.sha256) | {version} ({build}) | {who} |")
+    lines.append(f"| Android 10+ | ARM64 (arm64-v8a) | [F-Droid]({FDROID}) | Checked by F-Droid | "
+                 "A few days after GitHub | The same signed app, with updates through F-Droid |")
     lines += [
         "",
         "Not sure which? Take the ARM64 APK. If Android says the app isn't compatible with the "
