@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewModelScope
@@ -526,19 +526,20 @@ private fun DrawScope.drawTapePattern(pattern: TapePattern, a: Offset, b: Offset
 
 /**
  * The study layer over the pages: TalkBack nodes for each mask (they take no touches, so the
- * page still scrolls under them), Draw tape, and the quiz bar and results.
+ * page still scrolls under them), Draw tape, and the quiz bar and results. [bottom] is what the
+ * viewer's own bottom bar and the navigation bar cover: both bars stand above it.
  */
 @Composable
-fun BoxScope.StudyLayer(vm: AppViewModel, doc: OpenDocument) {
+fun BoxScope.StudyLayer(vm: AppViewModel, doc: OpenDocument, bottom: Dp) {
     val s = doc.study
     MaskSemantics(doc)
     if (s.drawingTape) {
         TapeDrawLayer(vm, doc)
-        TapeBar(doc, Modifier.align(Alignment.BottomCenter))
+        TapeBar(doc, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom))
     }
     s.quiz?.let { q ->
         if (s.results || q.done) QuizResultsSheet(doc, q)
-        else QuizBar(doc, q, Modifier.align(Alignment.BottomCenter))
+        else QuizBar(doc, q, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom))
     }
 }
 
@@ -645,7 +646,7 @@ private fun TapeBar(doc: OpenDocument, modifier: Modifier) {
     val c = pdfColors
     val s = doc.study
     Column(
-        modifier.navigationBarsPadding().padding(bottom = 24.dp, start = 16.dp, end = 16.dp).clip(RoundedCornerShape(20.dp)).background(c.menu)
+        modifier.padding(bottom = 12.dp, start = 16.dp, end = 16.dp).clip(RoundedCornerShape(20.dp)).background(c.menu)
             .border(0.5.dp, c.divider, RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -718,7 +719,7 @@ private fun QuizBar(doc: OpenDocument, q: QuizSession, modifier: Modifier) {
     val c = pdfColors
     val s = doc.study
     Column(
-        modifier.navigationBarsPadding().padding(bottom = 24.dp, start = 16.dp, end = 16.dp).widthIn(max = 480.dp).fillMaxWidth()
+        modifier.padding(bottom = 12.dp, start = 16.dp, end = 16.dp).widthIn(max = 480.dp).fillMaxWidth()
             .clip(RoundedCornerShape(16.dp)).background(c.menu).border(0.5.dp, c.divider, RoundedCornerShape(16.dp))
             .padding(12.dp),
     ) {

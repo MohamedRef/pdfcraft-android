@@ -461,7 +461,10 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         }
 
         // Tape and quiz (#143): what covers the pages, for TalkBack, and their bars.
-        if (!vm.settings.readingMode) StudyLayer(vm, doc)
+        // padBottom leaves the dock out: it floats, and only on the bottom edge is it in their way.
+        if (!vm.settings.readingMode)
+            StudyLayer(vm, doc, bottom = with(density) { doc.viewer.padBottom.toDp() } +
+                if (dockMode && ctl.barsVisible && dockPrefs.dockEdge == ViewerDockEdge.Bottom) DOCK_BOTTOM_SPACE else 0.dp)
 
         // Ink the pages do not show yet, whatever the tool (#921).
         InkDraftsLayer(vm, doc)

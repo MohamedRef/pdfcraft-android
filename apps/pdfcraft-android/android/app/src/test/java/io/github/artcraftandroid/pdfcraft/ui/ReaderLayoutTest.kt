@@ -4,8 +4,11 @@ import io.github.artcraftandroid.pdfcraft.ui.viewer.Paragraph
 import io.github.artcraftandroid.pdfcraft.ui.viewer.ReadBox
 import io.github.artcraftandroid.pdfcraft.ui.viewer.ReadPage
 import io.github.artcraftandroid.pdfcraft.ui.viewer.ReadPart
+import io.github.artcraftandroid.pdfcraft.ui.viewer.ReadStyle
 import io.github.artcraftandroid.pdfcraft.ui.viewer.ReaderState
+import io.github.artcraftandroid.pdfcraft.ui.viewer.bodyHeight
 import io.github.artcraftandroid.pdfcraft.ui.viewer.bridgePages
+import io.github.artcraftandroid.pdfcraft.ui.viewer.emphasized
 import io.github.artcraftandroid.pdfcraft.ui.viewer.paragraphs
 import io.github.artcraftandroid.pdfcraft.ui.viewer.readingRtl
 import io.github.artcraftandroid.pdfcraft.ui.viewer.readingText
@@ -67,6 +70,60 @@ class ReaderLayoutTest {
     @Test fun overlappingRowsAreNotStitchedAndHyphenationWithinAParagraphIs() {
         val p = page(line("first photo-", 100), line("graph", 122), line("• another", 144), line("• item", 167))
         assertEquals(listOf("first photograph", "• another", "• item"), p.paragraphs(null, null, true).map { it.text })
+    }
+
+    private fun wide(text: String, y: Int, end: Int = 460, x: Int = 40) =
+        ReadPart(ReadBox(x.toFloat(), y.toFloat(), end.toFloat(), y + 13f), text)
+
+    /** The lower table gives the page a gutter; a paragraph above it is one paragraph all the same. */
+    @Test fun aTableLowerOnThePageDoesNotCutTheParagraphsAboveIt() {
+        val rows = (0..4).flatMap { listOf(wide("Name $it", 300 + it * 30, 110), wide("value $it", 300 + it * 30, 460, 400)) }
+        val p = page(wide("Every cell needs energy, made in the", 100), wide("smallest bodies.", 121, 200),
+            wide("A new paragraph that fills its first", 160), wide("two lines and more of the page, then", 181),
+            wide("ends.", 202, 80), *rows.toTypedArray())
+        val texts = p.paragraphs(null, null, false).map { it.text }
+        assertEquals("Every cell needs energy, made in the smallest bodies.", texts[0])
+        assertEquals("A new paragraph that fills its first two lines and more of the page, then ends.", texts[1])
+        assertEquals(12, texts.size)
+    }
+
+    @Test fun aRightToLeftParagraphIsNotCutByATableEither() {
+        val rows = (0..4).flatMap { listOf(wide("اسم $it", 300 + it * 30, 460, 400), wide("قيمة $it", 300 + it * 30, 110)) }
+        val p = page(wide("تقوم مدن كثيرة على ضفاف النيل ولكل مدينة", 100), wide("حكاية مع الماء.", 121, 460, 330), *rows.toTypedArray())
+        assertEquals("تقوم مدن كثيرة على ضفاف النيل ولكل مدينة حكاية مع الماء.", p.paragraphs(null, null, false).first().text)
+    }
+
+    /** A full-width line right above two columns is not the start of the left one. */
+    @Test fun aFullWidthLineAboveColumnsStaysOnItsOwn() {
+        val p = page(wide("A line over both columns", 100), wide("left one", 118, 230), wide("right one", 118, 460, 270),
+            wide("left two", 136, 230), wide("right two", 136, 460, 270))
+        assertEquals(listOf("A line over both columns", "left one left two", "right one right two"),
+            p.paragraphs(null, null, true).map { it.text })
+    }
+
+    @Test fun emphasisFollowsEachLineAndNotTheTitleAboveIt() {
+        val title = wide("Where the energy comes from", 100, 265)
+        val text = wide("into a small molecule called ATP, which the cell spends", 121)
+        val styles = listOf(ReadStyle(title.box, "AAAAAA+Inter-SemiBold"),
+            ReadStyle(ReadBox(40f, 121f, 200f, 134f), "Inter-Regular"), ReadStyle(ReadBox(200f, 121f, 226f, 134f), "Inter-Bold"),
+            ReadStyle(ReadBox(226f, 121f, 460f, 134f), "Inter-Regular"))
+        assertTrue(title.emphasized(styles).bold)
+        assertFalse(text.emphasized(styles).bold)
+        assertTrue(text.emphasized(listOf(ReadStyle(text.box, "Times-BoldItalic"))).let { it.bold && it.italic })
+        assertFalse(text.emphasized(emptyList()).bold)
+    }
+
+    @Test fun manySmallLabelsDoNotTurnOrdinaryTextIntoHeadings() {
+        fun line(text: String, height: Float) = ReadPart(ReadBox(0f, 0f, 100f, height), text)
+        val labels = List(20) { line("Label", 7f) }
+        val body = List(8) { line("An ordinary line of the page's text, much longer than a label", 12f) }
+        assertEquals(12f, bodyHeight(labels + body + line("Title", 34f)), 0f)
+        assertEquals(12f, bodyHeight(emptyList()), 0f)
+    }
+
+    @Test fun aTypographicHyphenDividesAWordToo() {
+        val p = page(wide("every soft gra\u2010", 100), wide("dient is a promise", 118))
+        assertEquals("every soft gradient is a promise", p.paragraphs(null, null, false).single().text)
     }
 
     @Test fun delayedExtractionCannotPopulateAnotherTabOrANewerRevision() {

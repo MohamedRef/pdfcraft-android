@@ -19,11 +19,13 @@ you back to the PDF. Reading changes only the display.
 ## Implementation and limits
 
 The Android adapter uses the same Unicode order as selection. It sends the text and
-bounding box of each line run in one call per page. The editor can supply information
-about emphasis, but its paragraph text is never used for reading. The viewer loads
-pages near the viewport, retaining at most eight pages of line geometry for one
-document revision. Figures are rendered from bounded regions and released with
-their page. Reading and editing have independent state for each open document.
+bounding box of each line run in one call per page. The editor supplies the font of
+each line, which decides bold and italic, but its text is never used for reading. A
+line is a heading when it is clearly taller than the size most of the page's
+characters are set in. The viewer loads pages near the viewport, retaining at most
+eight pages of line geometry for one document revision. Figures are rendered from
+bounded regions and released with their page. Reading and editing have independent
+state for each open document.
 
 Page geometry is a heuristic. Check the original for complex tables, overlays, text
 rotated inside a page, mixed writing directions across columns, or unusual page
