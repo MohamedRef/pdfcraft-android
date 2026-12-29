@@ -51,7 +51,8 @@ What keeps the build the same wherever it runs:
   (`-ffile-prefix-map`) for the C++ library.
 - **The OCR library from source.** `app/libs/tesseract4android-4.9.0.aar` is the output of
   `scripts/build_tesseract4android.sh` on Tesseract4Android 4.9.0 (standard flavour, the app's NDK,
-  arm64-v8a, JDK 21). The script maps the checkout and NDK folders to fixed names
+  arm64-v8a and armeabi-v7a, JDK 21). The recipe builds only the ABI it ships; the arm64 libraries are
+  the same either way. The script maps the checkout and NDK folders to fixed names
   (`-ffile-prefix-map`), so two builds in different folders give the same AAR byte for byte.
   F-Droid deletes the committed AAR and runs the same script on its `tesseract4android@4.9.0`
   srclib. **Replace the AAR only with the script's output**, never with a downloaded one.

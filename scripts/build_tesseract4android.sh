@@ -9,13 +9,13 @@
 #   git clone --branch 4.9.0 https://github.com/adaptech-cz/Tesseract4Android /tmp/t4a
 #   scripts/build_tesseract4android.sh /tmp/t4a apps/pdfcraft-android/android/app/libs/tesseract4android-4.9.0.aar
 #
-# Arguments: <Tesseract4Android checkout> <output .aar> [ABIs, comma separated; default arm64-v8a]
+# Arguments: <Tesseract4Android checkout> <output .aar> [ABIs, comma separated; default arm64-v8a,armeabi-v7a]
 # GRADLE overrides the Gradle command (default: the checkout's ./gradlew; F-Droid passes `gradle`).
 set -euo pipefail
 
 src=${1:?usage: build_tesseract4android.sh <Tesseract4Android checkout> <output .aar> [abis]}
 out=${2:?output .aar path}
-abis=${3:-arm64-v8a}
+abis=${3:-arm64-v8a,armeabi-v7a}  # both APKs of a release link this AAR (#1090)
 ndk=29.0.14206865   # app/build.gradle.kts ndkVersion
 out=$(realpath -m "$out")
 
