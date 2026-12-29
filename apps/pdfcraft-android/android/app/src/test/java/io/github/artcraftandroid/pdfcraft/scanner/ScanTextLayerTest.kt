@@ -44,10 +44,11 @@ class ScanTextLayerTest {
     @Test fun aPageReadInAnotherLanguageIsOutdatedUntilCorrected() {
         val line = JSONObject().put("text", "one two").put("box", box(.1, .1, .5, .2))
             .put("words", ScanTextLayer.words("one two", listOf("one", "two"), listOf(box(.1, .12, .25, .2), box(.3, .1, .5, .2))))
-        fun read(language: String) = JSONObject(layout(line)).put("language", language).toString()
+        fun read(language: String, model: Int = 2) = JSONObject(layout(line)).put("language", language).put("model", model).toString()
+        assertTrue("read before the model knew all Arabic digits", ScanTextLayer.outdated(read("ara+eng", 1), "ara+eng"))
+        assertFalse(ScanTextLayer.outdated(read("eng", 1), "eng"))
         assertTrue(ScanTextLayer.outdated(read("eng"), "ara+eng"))
         assertFalse(ScanTextLayer.outdated(read("ara+eng"), "ara+eng"))
-        assertFalse(ScanTextLayer.outdated(layout(line), "ara+eng"))
         assertFalse(ScanTextLayer.outdated("", "ara+eng"))
         line.put("text", "one three")
         assertFalse(ScanTextLayer.outdated(read("eng"), "ara+eng"))
