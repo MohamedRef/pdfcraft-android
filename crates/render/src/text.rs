@@ -27,6 +27,9 @@ pub struct TextFilter {
     /// Exclude `/ActualText` that marks no glyph, whose words are drawn as outlines or pictures:
     /// a page's own text, for deciding whether it still needs reading from its pixels.
     pub painted: bool,
+    /// Android adaptation: exclude invisible text alone (rendering mode 3, an earlier OCR layer),
+    /// for reading a page's pixels anew in its place.
+    pub invisible: bool,
     /// Page-local MCIDs whose structure ancestors match the selected exclusions.
     pub mcids: HashSet<i32>,
 }

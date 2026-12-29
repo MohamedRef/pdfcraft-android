@@ -992,7 +992,9 @@
     <string name="msg_busy_preparing_ocr">Preparando el reconocimiento de texto…</string>
     <string name="msg_ocr_not_installed">El reconocimiento de texto no está instalado en esta compilación.</string>
     <string name="msg_busy_recognizing">Reconociendo texto…</string>
-    <string name="msg_ocr_nothing">No había páginas que reconocer</string>
+    <string name="msg_ocr_nothing">Estas páginas ya tienen texto</string>
+    <string name="msg_ocr_read_again">Volver a leer</string>
+    <string name="msg_ocr_nothing_found">No se encontró texto</string>
     <string name="msg_place_signature">Toca donde quieres colocar tu firma</string>
     <string name="msg_place_initials">Toca donde quieres colocar tus iniciales</string>
     <string name="msg_image_unreadable">No se pudo leer esa imagen.</string>

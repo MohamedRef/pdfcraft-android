@@ -181,6 +181,7 @@ class Engine private constructor(val session: MobileSession) {
             // Scan reads camera photos and writes page images only inside the cache directory
             io.github.artcraftandroid.pdfcraft.core.scanSetRoot(context.cacheDir.absolutePath)
             io.github.artcraftandroid.pdfcraft.core.scanSetPixelBackend(io.github.artcraftandroid.pdfcraft.scanner.DocumentPixels(context))
+            io.github.artcraftandroid.pdfcraft.core.setPageReader(io.github.artcraftandroid.pdfcraft.scanner.DocumentText(context))
             return Engine(session)
         }
 

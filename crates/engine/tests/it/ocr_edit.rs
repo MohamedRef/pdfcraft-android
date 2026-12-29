@@ -36,7 +36,7 @@ fn scanned_with(words: Vec<PlacedWord>) -> (Session, pdfcraft_engine::DocId) {
     let mut s = Session::new();
     let bytes = s.create_from_images(&[("scan.png".into(), png)]).unwrap();
     let id = s.open("scan.pdf", None, bytes, None).unwrap();
-    s.apply(id, Edit::AddOcrText { page: 0, words }).unwrap();
+    s.apply(id, Edit::AddOcrText { page: 0, words, replace: false }).unwrap();
     (s, id)
 }
 

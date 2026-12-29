@@ -40,13 +40,14 @@ import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 enum class OcrPages { All, Current, Range }
 
 /**
- * Recognize text's options (#166), kept between runs: the language (one of the bundled models),
+ * Recognize text's options (#166), kept between runs: the language ([ENGLISH] for the engine's own
+ * reader, else a Tesseract code: "ara+eng", "ara" or an added model's),
  * the pages, straighten and turn upright (deskew + auto_rotate), clean up the scan (denoise +
  * binarize), read pages that already have text again (force_ocr), and whether the result is the
  * same document made searchable or a new document of visible, editable text.
  */
 data class OcrOptions(
-    val language: String = "en",
+    val language: String = ARABIC_AND_ENGLISH,
     val pages: OcrPages = OcrPages.All,
     val range: String = "",
     val straighten: Boolean = false,
@@ -54,9 +55,12 @@ data class OcrOptions(
     val redo: Boolean = false,
     val editable: Boolean = false,
 ) {
+    /** Editable output sets each letter on its own, left to right, so Arabic would come out unjoined and backwards. */
+    val editableOffered: Boolean get() = language.split('+').none { it in RIGHT_TO_LEFT }
+
     /** The preprocessing and reading arguments shared by ocr_recognize, ocr_words and ocr_recognize_files. */
     fun readingArgs(): Map<String, Any?> = mapOf(
-        "language" to language, "auto_rotate" to straighten, "deskew" to straighten,
+        "language" to language, "engine" to if (language == ENGLISH) "ocrs" else "tesseract", "auto_rotate" to straighten, "deskew" to straighten,
         "denoise" to cleanUp, "binarize" to cleanUp, "force_ocr" to redo,
     )
 
@@ -71,7 +75,7 @@ data class OcrOptions(
             OcrPages.Current -> args["pages"] = listOf(current + 1)
             OcrPages.Range -> args["pages"] = parsePageRange(range, pageCount) ?: return null
         }
-        if (editable) {
+        if (editable && editableOffered) {
             args["output_mode"] = "editable"
             args["out"] = out ?: return null
         }
@@ -80,18 +84,28 @@ data class OcrOptions(
 
     fun save(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString("language", language).putString("pages", pages.name).putString("range", range)
+            .putString(LANGUAGE, language).putString("pages", pages.name).putString("range", range)
             .putBoolean("straighten", straighten).putBoolean("clean", cleanUp).putBoolean("redo", redo).putBoolean("editable", editable)
             .apply()
     }
 
     companion object {
+        /** The engine's own reader: English, and other languages written without accents. */
+        const val ENGLISH = "en"
+        const val ARABIC_AND_ENGLISH = "ara+eng"
+        private val RIGHT_TO_LEFT = setOf("ara", "heb", "fas", "urd", "pus", "uig", "snd", "syr", "yid", "div", "Arabic", "Hebrew")
         private const val PREFS = "ocr_options"
+        // not "language": that one was saved as English on every run, before there was a choice
+        private const val LANGUAGE = "reading_language"
+
+        /** Tesseract's [codes] as the choices shown: its English gives way to the engine's own reader. */
+        fun choices(codes: List<Pair<String, String>>): List<Pair<String, String>> =
+            codes.map { (code, name) -> (if (code == "eng") ENGLISH else code) to name }
 
         fun load(context: Context): OcrOptions {
             val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             return OcrOptions(
-                language = p.getString("language", "en") ?: "en",
+                language = p.getString(LANGUAGE, null) ?: ARABIC_AND_ENGLISH,
                 pages = runCatching { OcrPages.valueOf(p.getString("pages", null) ?: "All") }.getOrDefault(OcrPages.All),
                 range = p.getString("range", "") ?: "",
                 straighten = p.getBoolean("straighten", false),
@@ -134,7 +148,8 @@ fun ocrDictionaryFile(context: Context, language: String): java.io.File =
     java.io.File(context.filesDir, "ocr-dictionary-${language.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.ifEmpty { "en" }}.txt")
 
 /**
- * Recognize text's options, before it runs. [languages] are the bundled models' (code, name);
+ * Recognize text's options, before it runs. [languages] are those that can be read (code, name),
+ * and [onAddLanguage] adds a language file to them, saying which code it got;
  * [batch] leaves out the page choice and editable output, which only a single document has.
  */
 @Composable
@@ -144,6 +159,7 @@ fun OcrOptionsDialog(
     pageCount: Int,
     batch: Boolean = false,
     onDismiss: () -> Unit,
+    onAddLanguage: ((String) -> Unit) -> Unit,
     onRun: (OcrOptions) -> Unit,
 ) {
     val c = pdfColors
@@ -157,12 +173,14 @@ fun OcrOptionsDialog(
         onConfirm = { onRun(o) },
     ) {
         Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
-            if (languages.size > 1) {
-                Label(stringResource(R.string.ocr_language))
-                Column(Modifier.selectableGroup()) {
-                    for ((code, name) in languages) Choice(name, o.language == code) { o = o.copy(language = code) }
-                }
+            Label(stringResource(R.string.ocr_language))
+            Column(Modifier.selectableGroup()) {
+                for ((code, name) in languages) Choice(name, o.language == code) { o = o.copy(language = code) }
             }
+            Text(
+                stringResource(R.string.ocr_language_add), color = c.accent, fontSize = 15.sp,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button) { onAddLanguage { o = o.copy(language = it) } }.padding(vertical = 12.dp),
+            )
             if (!batch) {
                 Label(stringResource(R.string.ocr_pages))
                 Column(Modifier.selectableGroup()) {
@@ -177,7 +195,7 @@ fun OcrOptionsDialog(
             Toggle(stringResource(R.string.ocr_straighten), o.straighten) { o = o.copy(straighten = it) }
             Toggle(stringResource(R.string.ocr_clean_up), o.cleanUp) { o = o.copy(cleanUp = it) }
             Toggle(stringResource(R.string.ocr_redo_text_pages), o.redo) { o = o.copy(redo = it) }
-            if (!batch) {
+            if (!batch && o.editableOffered) {
                 Label(stringResource(R.string.ocr_output))
                 Column(Modifier.selectableGroup()) {
                     Choice(stringResource(R.string.ocr_output_searchable), !o.editable) { o = o.copy(editable = false) }

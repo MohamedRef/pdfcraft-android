@@ -14,6 +14,7 @@ import io.github.artcraftandroid.pdfcraft.engine.DocumentFiles
 import io.github.artcraftandroid.pdfcraft.engine.Engine
 import io.github.artcraftandroid.pdfcraft.engine.userMessage
 import io.github.artcraftandroid.pdfcraft.plural
+import io.github.artcraftandroid.pdfcraft.scanner.DocumentText
 import io.github.artcraftandroid.pdfcraft.text
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.OpenDocument
@@ -38,8 +39,8 @@ class OcrState {
     /** The document whose options dialog is open. */
     var optionsFor by mutableStateOf<OpenDocument?>(null)
 
-    /** The bundled models' languages (code, name), as ocr_status lists them. */
-    var languages by mutableStateOf(listOf("en" to "English"))
+    /** The languages that can be read (code, name); [loadOcrLanguages] fills it. */
+    var languages by mutableStateOf(emptyList<Pair<String, String>>())
 
     val batch = mutableStateListOf<OcrBatchFile>()
     var batchFolder by mutableStateOf<Uri?>(null)
@@ -60,13 +61,34 @@ suspend fun AppViewModel.ocrReady(eng: Engine): Boolean {
         fail(text(R.string.msg_ocr_not_installed))
         return false
     }
-    val langs = status.optJSONArray("languages")
-    val list = (0 until (langs?.length() ?: 0)).mapNotNull { i ->
-        langs?.optJSONObject(i)?.let { o -> o.optString("code").takeIf { it.isNotEmpty() }?.let { it to o.optString("name", it) } }
-    }
-    if (list.isNotEmpty()) tools.ocr.languages = list
+    loadOcrLanguages()
     return true
 }
+
+private suspend fun AppViewModel.loadOcrLanguages() {
+    val ctx = getApplication<Application>()
+    tools.ocr.languages = withContext(Dispatchers.IO) { OcrOptions.choices(DocumentText.languages(ctx)) }
+}
+
+/** Add a Tesseract language file the person has, for here and the scanner; [then] gets its code. */
+fun AppViewModel.addOcrLanguage(then: (String) -> Unit) {
+    val ctx = getApplication<Application>()
+    requests.open(arrayOf("*/*"), many = false) { uris ->
+        val uri = uris.firstOrNull() ?: return@open
+        viewModelScope.launch {
+            try {
+                val code = withContext(Dispatchers.IO) { DocumentText.install(ctx, uri) }
+                loadOcrLanguages()
+                then(code)
+            } catch (e: Exception) {
+                fail(e.userMessage)
+            }
+        }
+    }
+}
+
+/** The recognizer's model is let go after a run; off the main thread, as a page may still be in it. */
+private suspend fun closeOcrReader() = withContext(NonCancellable + Dispatchers.IO) { DocumentText.close() }
 
 /** Recognize text: first its options. */
 fun AppViewModel.recognizeText(doc: OpenDocument) {
@@ -91,7 +113,7 @@ fun AppViewModel.runOcr(doc: OpenDocument, o: OcrOptions) {
         var ok = false
         try {
             if (out == null) {
-                recognizeByPage(eng, doc, args)
+                recognizeByPage(eng, doc, args) { runOcr(doc, o.copy(redo = true)) }
             } else {
                 val r = eng.tool("ocr_recognize", args + ("doc" to doc.id))
                 tools.busy = null
@@ -116,22 +138,30 @@ fun AppViewModel.runOcr(doc: OpenDocument, o: OcrOptions) {
             fail(e.userMessage)
         } finally {
             tools.busy = null
-            editEvent(doc, "ocr_run", "editable" to (out != null), "pages" to doc.pageCount, "ms" to (System.nanoTime() - t0) / 1_000_000, "ok" to ok)
+            closeOcrReader()
+            editEvent(doc, "ocr_run", "language" to o.language, "redo" to o.redo, "editable" to (out != null), "pages" to doc.pageCount, "ms" to (System.nanoTime() - t0) / 1_000_000, "ok" to ok)
         }
     }
 }
 
 
+/** What ocr_recognize says of a page it left alone for the text it has. */
+private const val HAS_TEXT = "already contains text"
+
 /**
  * Searchable text one page at a time (#200), so the busy dialog counts pages and Cancel stops at
  * the next page; the pages read by then keep their text, and one Undo takes back the whole run.
+ * When every page was left alone for the text it has, the message offers to read them [again]:
+ * that text may be an earlier reading in the wrong language.
  */
-private suspend fun AppViewModel.recognizeByPage(eng: Engine, doc: OpenDocument, args: Map<String, Any?>) {
+private suspend fun AppViewModel.recognizeByPage(eng: Engine, doc: OpenDocument, args: Map<String, Any?>, again: () -> Unit) {
     @Suppress("UNCHECKED_CAST")
     val pages = (args["pages"] as? List<Int>) ?: (1..doc.pageCount).toList()
     var cancelled = false
     tools.busyCancel = { cancelled = true }
     var recognized = 0
+    var hadText = 0
+    var failed = 0
     try {
         for ((k, page) in pages.withIndex()) {
             if (cancelled || document !== doc) break
@@ -139,7 +169,13 @@ private suspend fun AppViewModel.recognizeByPage(eng: Engine, doc: OpenDocument,
             tools.busyProgress = k to pages.size
             val r = eng.tool("ocr_recognize", args + mapOf("doc" to doc.id, "pages" to listOf(page)))
             val read = r.optJSONArray("pages")
-            if ((0 until (read?.length() ?: 0)).any { read?.optJSONObject(it)?.has("skipped") == false }) recognized++
+            val one = read?.optJSONObject(0)
+            when {
+                // only a page that got words is an undo step
+                (one?.optInt("words") ?: 0) > 0 -> recognized++
+                one?.optString("skipped").orEmpty().contains(HAS_TEXT) -> hadText++
+                one?.has("skipped") == true -> failed++
+            }
         }
     } finally {
         tools.busyProgress = null
@@ -148,7 +184,9 @@ private suspend fun AppViewModel.recognizeByPage(eng: Engine, doc: OpenDocument,
     }
     when {
         recognized == 0 && cancelled -> tell(text(R.string.msg_ocr_cancelled))
-        recognized == 0 -> tell(text(R.string.msg_ocr_nothing))
+        recognized == 0 && failed > 0 -> fail(text(R.string.ocr_batch_failed))
+        recognized == 0 && hadText > 0 -> tell(text(R.string.msg_ocr_nothing), text(R.string.msg_ocr_read_again), again)
+        recognized == 0 -> tell(text(R.string.msg_ocr_nothing_found))
         else -> tools.success = SuccessBanner(
             plural(if (cancelled) R.plurals.msg_ocr_stopped else R.plurals.msg_ocr_done_pages, recognized, recognized),
         ) { tools.undoSteps(doc, recognized) }
@@ -190,7 +228,11 @@ internal suspend fun AppViewModel.startOcrReview(doc: OpenDocument, page: Int, o
     withContext(Dispatchers.IO) { runCatching { eng.prepareOcrModels(getApplication()) } }
     val status = eng.tool("ocr_status")
     if (!status.optBoolean("available", false)) throw IllegalStateException(text(R.string.msg_ocr_not_installed))
-    return eng.tool("ocr_words", o.readingArgs() + mapOf("doc" to doc.id, "pages" to listOf(page), "retain_review" to true, "skip_text_pages" to false))
+    return try {
+        eng.tool("ocr_words", o.readingArgs() + mapOf("doc" to doc.id, "pages" to listOf(page), "retain_review" to true, "skip_text_pages" to false))
+    } finally {
+        closeOcrReader()
+    }
 }
 
 /** Apply the reviewed words of review [review], with [corrections] ((page, word) to text): one undo step. */
@@ -293,6 +335,7 @@ fun AppViewModel.runOcrBatch(o: OcrOptions) {
         } finally {
             withContext(NonCancellable + Dispatchers.IO) { dir.deleteRecursively() }
             tools.ocr.batchRunning = false
+            closeOcrReader()
             if (Diag.enabled()) Diag.event(DiagArea.Edit, "ocr_batch", "files" to tools.ocr.batch.size, "failed" to tools.ocr.batch.count { it.failed }, "finished" to tools.ocr.batch.count { it.result != null && !it.failed })
         }
     }

@@ -3835,6 +3835,7 @@ dependencies = [
  "rten-tensor",
  "rustix",
  "thiserror",
+ "unicode-bidi",
  "unicode-segmentation",
  "url",
 ]

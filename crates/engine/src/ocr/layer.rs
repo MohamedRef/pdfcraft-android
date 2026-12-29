@@ -30,6 +30,17 @@ pub(crate) fn validate_words<'a>(words: impl IntoIterator<Item = &'a PlacedWord>
     Ok(count)
 }
 
+/// Android adaptation: `text` in the order it is seen from left to right, as the text of an
+/// Arabic or Hebrew PDF is stored; readers (this one's search and copy too) put it back into
+/// reading order from where the letters stand. Left-to-right text is returned as it is.
+fn visual(text: &str) -> std::borrow::Cow<'_, str> {
+    let bidi = unicode_bidi::BidiInfo::new(text, None);
+    match bidi.paragraphs.first() {
+        Some(p) if bidi.has_rtl() && bidi.paragraphs.len() == 1 => bidi.reorder_line(p, p.range.clone()),
+        _ => text.into(),
+    }
+}
+
 pub(crate) fn add_text(doc: &mut Document, page: usize, words: &[PlacedWord]) -> Result<(), EditError> {
     validate_words(words)?;
     // Keep the existing Latin layout, including Helvetica's proportional advance widths.
@@ -101,7 +112,8 @@ pub(crate) fn add_text(doc: &mut Document, page: usize, words: &[PlacedWord]) ->
     // rendering mode cannot leak into later content streams on the page.
     let mut content = String::from("/OCR BMC\nq\nBT\n3 Tr\n");
     for w in words {
-        let count = w.text.chars().count();
+        let text = visual(&w.text);
+        let count = text.chars().count();
         if count == 0 || w.up[0].hypot(w.up[1]) <= 0.0 || w.across[0].hypot(w.across[1]) <= 0.0 {
             continue;
         }
@@ -123,7 +135,7 @@ pub(crate) fn add_text(doc: &mut Document, page: usize, words: &[PlacedWord]) ->
                 w.origin[1] + at * w.across[1] + 0.2 * w.up[1]
             ));
         };
-        for (i, ch) in w.text.chars().enumerate() {
+        for (i, ch) in text.chars().enumerate() {
             let Some(&(font, code)) = codes.get(&ch) else { continue };
             if let Some(previous) = font_index
                 && previous != font

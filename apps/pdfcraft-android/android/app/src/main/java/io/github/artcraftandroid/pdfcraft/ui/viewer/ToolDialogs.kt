@@ -11,7 +11,7 @@ fun ToolDialogs(vm: AppViewModel) {
         val context = LocalContext.current
         OcrOptionsDialog(
             initial = OcrOptions.load(context), languages = vm.tools.ocr.languages, pageCount = doc.pageCount,
-            onDismiss = { vm.tools.ocr.optionsFor = null }, onRun = { vm.runOcr(doc, it) },
+            onDismiss = { vm.tools.ocr.optionsFor = null }, onAddLanguage = vm::addOcrLanguage, onRun = { vm.runOcr(doc, it) },
         )
     }
 }

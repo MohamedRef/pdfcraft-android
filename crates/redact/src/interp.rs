@@ -169,6 +169,8 @@ pub(crate) struct Scope<'a> {
     pub images: &'a mut ImageBudget,
     /// Sanitize: remove hidden text (invisible render modes, or wholly outside this page box).
     pub hidden_text: Option<[f64; 4]>,
+    /// Android adaptation: of the hidden text, only what is drawn invisible (rendering mode 3).
+    pub invisible_only: bool,
     /// Sanitize: optional content groups that are off; content marked with them is removed.
     pub hidden_layers: HashSet<ObjRef>,
     /// Whether this pass is evaluating optional-content rules. An empty off set is meaningful:
@@ -222,6 +224,7 @@ impl<'a> Scope<'a> {
             report,
             images,
             hidden_text: None,
+            invisible_only: false,
             hidden_layers: HashSet::new(),
             layers_enabled: false,
             retained_off_layers: HashSet::new(),
@@ -1054,6 +1057,7 @@ fn show(scope: &mut Scope<'_>, gs: &Gs, tm: &mut Matrix, items: &[Object]) -> (V
                     let advance = w0 * size + spacing;
                     let mut rects = Vec::new();
                     let hit = match scope.hidden_text {
+                        Some(_) if scope.invisible_only => gs.render_mode == 3,
                         // Invisible (Tr 3) and clip-only (Tr 7) text, or text wholly off the page.
                         Some(page) => {
                             let degenerate = b[2] - b[0] < 0.01 && b[3] - b[1] < 0.01;
