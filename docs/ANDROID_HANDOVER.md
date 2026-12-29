@@ -9,6 +9,15 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Organize pages: Export as (#1308, #1309, 2026-12-29)
+
+Covered by host tests; none of it has been tried on a phone yet.
+
+- **More > Export as…** exports the ticked pages, with Save and Share: one new PDF or a PDF for each page, JPEG, PNG, WebP or TIFF at a chosen resolution, or Word, Excel, PowerPoint, RTF, a web page, Markdown or plain text. It opens on the choice used last. Extract to new PDF stays as the one-tap way. The ticks and the grid stay after an export.
+- `PageExport` (`ExportPages.kt`) is the one list of formats; Tools > Export PDF reads its pictures and documents from it too. `ToolsController.exportPages` hands each to the code that already made it.
+- **WebP** isn't an engine format: the page's PNG is drawn on white and turned into WebP on the phone (`pagesToWebp`), smaller when a page is past WebP's 16,383 pixels a side or 40 million pixels, which the "lower resolution" message says.
+- `doc_export_office` takes `pages` as `doc_export_text` does. **Excel** was listed in Export PDF but the engine had no such format, so it always failed; `crates/export/src/xlsx.rs` now writes it: a sheet per page, tables as cells, other text a row each, no pictures. Only a number that can be read one way (`12.50`, not `1,234`) becomes a number; the rest is text, never a formula.
+
 ## Engine fixes taken early from upstream main (#1292, 2026-12-27)
 
 The engine stays on v0.23.0. Eight defects fixed on upstream main after it were shown here with upstream's own tests, then fixed by taking those commits. Each changed file names its commits in `android-engine-provenance-lock.json`; at the 0.24 sync, drop these entries and take upstream's files. None of it has run on a phone yet.

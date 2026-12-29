@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="export_pages_title">
+        <item quantity="one">Exportar %1$d página</item>
+        <item quantity="many">Exportar %1$d páginas</item>
+        <item quantity="other">Exportar %1$d páginas</item>
+    </plurals>
+    <string name="export_tab_pdf">PDF</string>
+    <string name="export_pdf_one">Un PDF nuevo</string>
+    <string name="export_pdf_each">Un PDF por página</string>
+    <string name="export_format_webp">WebP (webp)</string>
+</resources>

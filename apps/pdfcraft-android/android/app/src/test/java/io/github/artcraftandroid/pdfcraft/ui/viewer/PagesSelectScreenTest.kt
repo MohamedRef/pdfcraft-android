@@ -173,6 +173,39 @@ class PagesSelectScreenTest {
         assertSelected(8)
     }
 
+    @Test fun exportOffersPdfsPicturesAndDocuments() {
+        show(6)
+        page(4).performClick()
+        assertSelected(2)
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.waitForIdle()
+        picture("export-more")
+        rule.onNodeWithText("Export as…").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Export 2 pages").assertExists()
+        rule.onNodeWithText("One new PDF").assertExists()
+        rule.onNodeWithText("Save").assertIsEnabled()
+        // a file for each page goes to a folder
+        rule.onNodeWithText("A PDF for each page").performClick()
+        rule.waitForIdle()
+        picture("export-pdf")
+        rule.onNodeWithText("Save to folder").assertIsEnabled()
+        rule.onNodeWithText("Image").performClick()
+        rule.waitForIdle()
+        for (name in listOf("JPEG (jpeg)", "PNG (png)", "WebP (webp)", "TIFF", "72 dpi", "600 dpi")) rule.onNodeWithText(name).assertExists()
+        rule.onNodeWithText("Image quality: 85").assertExists()
+        picture("export-image")
+        // a PNG loses nothing, so there is no quality to choose
+        rule.onNodeWithText("PNG (png)").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Image quality: 85").assertDoesNotExist()
+        rule.onNodeWithText("Document").performClick()
+        rule.waitForIdle()
+        for (name in listOf("Word (docx)", "Excel (xlsx)", "PowerPoint (pptx)", "Markdown", "Plain text")) rule.onNodeWithText(name).assertExists()
+        rule.onNodeWithText("Share").assertIsEnabled()
+        picture("export-document")
+    }
+
     @Test fun splitInHalfSaysWhatItWillDo() {
         show(6)
         rule.onNodeWithText("Select all").performClick()

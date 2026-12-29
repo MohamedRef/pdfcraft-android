@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Organize pages, Export as: the selected pages as PDFs, pictures or documents (#1308) -->
+    <plurals name="export_pages_title">
+        <item quantity="one">Export %1$d page</item>
+        <item quantity="other">Export %1$d pages</item>
+    </plurals>
+    <!-- Tab: export as PDF files -->
+    <string name="export_tab_pdf">PDF</string>
+    <!-- All the selected pages together in one new PDF file -->
+    <string name="export_pdf_one">One new PDF</string>
+    <!-- One new PDF file for each selected page -->
+    <string name="export_pdf_each">A PDF for each page</string>
+    <!-- A picture format, usually left as it is -->
+    <string name="export_format_webp">WebP (webp)</string>
+</resources>
