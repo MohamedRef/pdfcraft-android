@@ -648,7 +648,7 @@ class ToolsController internal constructor(private val vm: AppViewModel) {
 }
 
 /** An exported document's file name: [title] without the characters a file name can't have, and [ext]. */
-internal fun exportName(title: String, ext: String): String = DocumentFiles.safeName("$title.pdf").dropLast(4) + "." + ext
+internal fun exportName(title: String, ext: String): String = DocumentFiles.safeName("${title.ifBlank { "Document" }}.pdf").dropLast(4) + "." + ext
 
 /** Android reads and writes WebP pictures up to this many pixels a side. */
 internal const val WEBP_MAX_SIDE = 16_383
