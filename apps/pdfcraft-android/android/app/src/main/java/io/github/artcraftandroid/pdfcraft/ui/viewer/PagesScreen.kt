@@ -238,9 +238,13 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                     BarIcon(LucideIcons.ArrowLeft, stringResource(R.string.common_back), ::back, iconSize = 27.dp)
                 }
             }
+            // at a large font setting the bar holds only the count itself; TalkBack still says all of it
+            val title = if (organizing && picked.isNotEmpty()) pluralStringResource(R.plurals.pages_selected_count, picked.size, picked.size) else if (organizing) stringResource(R.string.pages_select) else stringResource(R.string.pages_title)
+            val countOnly = organizing && picked.isNotEmpty() && LocalDensity.current.fontScale > 1.3f && LocalConfiguration.current.screenWidthDp < 600
             Text(
-                if (organizing && picked.isNotEmpty()) pluralStringResource(R.plurals.pages_selected_count, picked.size, picked.size) else if (organizing) stringResource(R.string.pages_select) else stringResource(R.string.pages_title),
-                color = c.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+                if (countOnly) localNumber(picked.size) else title,
+                color = c.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).then(if (countOnly) Modifier.semantics { contentDescription = title } else Modifier),
             )
             // Select starts organizing in place (#199); organizing, Select all / Select none
             if (!organizing && exporting == null && doc.info.allowsAssembly) {
@@ -476,7 +480,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                                         .border(2.dp, if (isSel) c.toolAccent else c.textSecondary, RoundedCornerShape(2.dp)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    if (isSel) Icon(LucideIcons.Check, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                    if (isSel) Icon(LucideIcons.Check, null, tint = c.onAccent, modifier = Modifier.size(12.dp))
                                 }
                             }
                         }
@@ -535,7 +539,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                             Modifier.align(Alignment.TopEnd).size(26.dp).clip(CircleShape).background(c.toolAccent),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(localNumber(lifted.size), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(localNumber(lifted.size), color = c.onAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -582,7 +586,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
         }
     }
     if (moreMenu) {
-        PdfSheet(onDismiss = { moreMenu = false }, dim = true) {
+        PdfSheet(onDismiss = { moreMenu = false }, dim = true, scrolls = true) {
             SheetTitle(stringResource(R.string.pages_more))
             SheetRow(LucideIcons.SquareSplitHorizontal, stringResource(R.string.pages_split_half), { moreMenu = false; halvesOpen = true }, enabled = doc.info.allowsAssembly && picked.isNotEmpty())
             io.github.artcraftandroid.pdfcraft.ui.SheetDivider()
@@ -624,7 +628,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
             after -> last + 2
             else -> first + 1
         }
-        PdfSheet(onDismiss = { insertMenu = false }, dim = true) {
+        PdfSheet(onDismiss = { insertMenu = false }, dim = true, scrolls = true) {
             SheetTitle(stringResource(R.string.pages_insert))
             val c = pdfColors
             for (option in listOf(false, true)) {

@@ -116,8 +116,26 @@ class ViewerState(pages: List<PageSize>) {
     /**
      * Where a pinch that ended here comes to rest: fit-width when it stopped just short of it (a
      * slight two-finger touch shouldn't leave thin margins at the sides), else where it is (null).
+     * A single page barely zoomed in goes back too: pages turn one by one only at fit-width.
      */
-    fun pinchRest(): Float? = if (mode == PageMode.Continuous && zoom >= SNAP_TO_FIT && zoom < MIN_ZOOM) MIN_ZOOM else null
+    fun pinchRest(): Float? = when (mode) {
+        PageMode.Continuous -> if (zoom >= SNAP_TO_FIT && zoom < MIN_ZOOM) MIN_ZOOM else null
+        PageMode.SinglePage -> if (zoom > MIN_ZOOM && zoom < SNAP_BACK_TO_FIT) MIN_ZOOM else null
+        PageMode.Horizontal -> null
+    }
+
+    /**
+     * Where a zoomed-in single page comes to rest when a move left the view across two pages: the
+     * near edge of the one that fills more of it. Null when one page fills the view.
+     */
+    fun zoomedRest(): Float? {
+        if (mode != PageMode.SinglePage || viewW <= 0f) return null
+        val slot = viewW * zoom
+        val edge = (floor(scrollX / slot) + 1f) * slot
+        val beyond = scrollX + viewW - edge
+        if (beyond < 1f || edge >= layout.width * zoom - 1f) return null
+        return if (beyond > viewW / 2f) edge else edge - viewW
+    }
 
     /** The page the reader is on: the one at the middle of the screen. */
     val currentPage: Int
@@ -465,10 +483,7 @@ class ViewerState(pages: List<PageSize>) {
         val out = ArrayList<ImageRequest>()
         val visible = visiblePages()
         for (i in visible) out.add(baseRequest(i, gens.of(i), maxScale))
-        val level = detailLevel()
-        if (level > 0) {
-            for (i in visible) tilesFor(i, gens.of(i), level, maxScale, out)
-        }
+        for (i in visible) tileLevel(i)?.let { tilesFor(i, gens.of(i), it, maxScale, out) }
         val around = visiblePages(if (zoom < LOWRES_BELOW) 0.5f else 1.5f)
         val later = visible.last + 1..around.last
         val earlier = visible.first - 1 downTo around.first
@@ -489,6 +504,19 @@ class ViewerState(pages: List<PageSize>) {
 
     /** 0 at about zoom 1; then one level per half octave of zoom. */
     fun detailLevel(): Int = if (zoom < 1.2f) 0 else ceil(ln(zoom) / ln(LEVEL_STEP)).toInt().coerceAtLeast(1)
+
+    /**
+     * The level of the tiles page [i] is drawn with, or null when its whole-page image is sharp
+     * enough. That image has at most [WHOLE_PAGE_PIXELS]: on a wide screen a page filling the width
+     * has more, so it takes tiles (level 0, the scale it shows at) before any zoom.
+     */
+    fun tileLevel(i: Int): Int? {
+        val level = detailLevel()
+        if (level > 0) return level
+        val page = pages.getOrNull(i) ?: return null
+        val s = pixelsPerPoint(i)
+        return if (page.width * s * page.height * s > WHOLE_PAGE_PIXELS * CAP_SLACK) 0 else null
+    }
 
     /** The render scale (pixels per point) of tiles at [level] on page [i]. */
     fun levelScale(i: Int, level: Int, maxScale: Float): Float = min(layout.scaleOf(i) * LEVEL_STEP.pow(level), maxScale)
@@ -528,6 +556,15 @@ class ViewerState(pages: List<PageSize>) {
 
         /** A pinch ending between this and fit-width springs back to fit-width. */
         const val SNAP_TO_FIT = 0.9f
+
+        /** A pinch ending between fit-width and this in single-page mode goes back to fit-width. */
+        const val SNAP_BACK_TO_FIT = 1.1f
+
+        /** The most pixels the engine gives a whole-page image (MAX_MOBILE_PAGE_PIXELS in lib.rs, less its 2%). */
+        const val WHOLE_PAGE_PIXELS = 4f * 1024f * 1024f * 0.98f
+
+        /** A page may be stretched by this many times its pixels (about 5% each way) before it takes tiles. */
+        private const val CAP_SLACK = 1.1f
         const val LOWRES_BELOW = 0.6f
         const val LOWRES_LEVEL = -1
         const val MAX_ZOOM = 10f

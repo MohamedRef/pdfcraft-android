@@ -73,12 +73,35 @@ object LocalFiles {
             .map { it.uri }
     }
 
+    /** Folders the user added here, by address: Android keeps one grant for a folder, whatever it is used for (#1324). */
+    private const val ADDED = "addedFolders"
+
+    private fun prefs(context: Context) = context.getSharedPreferences("app", Context.MODE_PRIVATE)
+
+    /** Whether the user added [tree] under On this device: backups or scan sync turned off leave its grant. */
+    fun isAdded(context: Context, tree: Uri): Boolean = tree.toString() in prefs(context).getStringSet(ADDED, null).orEmpty()
+
+    private fun setAdded(context: Context, tree: Uri, added: Boolean) {
+        val now = prefs(context).getStringSet(ADDED, null).orEmpty()
+        prefs(context).edit().putStringSet(ADDED, if (added) now + tree.toString() else now - tree.toString()).apply()
+    }
+
+    /**
+     * [tree] is about to be used for backups or scan sync: when it is listed under On this device
+     * already, remember that the user added it. A folder in use for the other of the two isn't.
+     */
+    fun keepIfListed(context: Context, tree: Uri) {
+        if (prefs(context).getString("scanSyncTree", null) == tree.toString()) return
+        if (tree in folders(context)) setAdded(context, tree, true)
+    }
+
     /** Either explicit folder grants or Android’s optional all-files grant. */
     fun hasAccess(context: Context): Boolean = AllFilesAccess.granted() || folders(context).isNotEmpty()
 
     /** Keep [tree] (from the folder picker) for good: with writing when the provider allows it. */
     fun addFolder(context: Context, tree: Uri) {
         val resolver = context.contentResolver
+        setAdded(context, tree, true)
         runCatching { resolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
             .recoverCatching { resolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }
@@ -86,6 +109,7 @@ object LocalFiles {
     /** Stop listing [tree] and give its grant back. */
     fun removeFolder(context: Context, tree: Uri) {
         val resolver = context.contentResolver
+        setAdded(context, tree, false)
         runCatching { resolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
             .recoverCatching { resolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }

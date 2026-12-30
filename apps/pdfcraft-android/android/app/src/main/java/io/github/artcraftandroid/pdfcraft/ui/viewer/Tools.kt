@@ -113,6 +113,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.material3.minimumInteractiveComponentSize
 
+/** A lasso selection as it was at document [generation]: its page, drafts and saved comments. */
+private class LassoSelection(val page: Int, val drafts: List<InkStroke>, val saved: List<io.github.artcraftandroid.pdfcraft.core.CommentInfo>, val generation: Long)
+
 /** A lasso that stays within this of where it started is a tap (#1218). */
 private const val PASTE_TAP_DP = 8f
 
@@ -163,22 +166,37 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     // while the selection follows the pen, only moveOffset does.
     val selectionBounds by remember { androidx.compose.runtime.derivedStateOf { inkLassoBounds(selectionPaths()) } }
     val selectedSet by remember { androidx.compose.runtime.derivedStateOf { selected.toHashSet() } }
-    /** A Draw edit of the document; [steps] learns whether it became an undo step. */
-    fun documentEdit(name: String, args: Map<String, Any?>, settled: (Boolean) -> Unit = {}) {
+    /**
+     * A Draw edit of the document; [steps] learns whether it became an undo step, and the drafts'
+     * history where it belongs among theirs. [with] is what the same gesture did to the drafts.
+     */
+    fun documentEdit(name: String, args: Map<String, Any?>, with: DraftInkEdit? = null, settled: (Boolean) -> Unit = {}) {
         steps.started()
         var made = 0
+        val below = edits.lastOrNull()
         // A refused edit or a no-op (an eraser that met no ink) answers without the document summary.
-        vm.runTool(doc, name, args, onSettled = { steps.finished(made); settled(made > 0) }) { r -> if (r.has("doc")) made = 1 }
+        vm.runTool(doc, name, args, onSettled = {
+            steps.finished(made)
+            if (made > 0) drafts.documentTook(with, below)
+            settled(made > 0)
+        }) { r -> if (r.has("doc")) made = 1 }
+    }
+    /** A change to the drafts is a step of their own history. */
+    fun drafted(edit: DraftInkEdit): DraftInkEdit {
+        edits.add(edit)
+        undone.clear()
+        steps.drafted()
+        return edit
     }
     /**
      * An edit of the selected saved comments. [journal] makes the same change to the strokes the
      * crash journal keeps for them (#703); null when it changes nothing the journal keeps.
      */
-    fun savedEdit(page: Int, extra: Map<String, Any?>, journal: ((InkSaveStroke) -> InkSaveStroke?)? = null) {
+    fun savedEdit(page: Int, extra: Map<String, Any?>, with: DraftInkEdit? = null, journal: ((InkSaveStroke) -> InkSaveStroke?)? = null) {
         val indices = savedSelected.map { it.index.toInt() + 1 }
         if (indices.isEmpty()) return
         val inkRects = savedSelected.filter { it.subtype == "Ink" }.map { it.rect }
-        documentEdit("comments_edit_many", mapOf("page" to page + 1, "comments" to indices) + extra) { made ->
+        documentEdit("comments_edit_many", mapOf("page" to page + 1, "comments" to indices) + extra, with) { made ->
             if (made && journal != null && inkRects.isNotEmpty()) doc.inkJournal?.savedInkChanged(page, inkRects, journal)
         }
     }
@@ -238,15 +256,13 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 PenDiag.gesture("scratch_out", if (victims.isEmpty() && saved.isEmpty()) "nothing_under" else "erased", victims.size, saved.size)
                 if (victims.isEmpty() && saved.isEmpty()) return
                 dropGestureStroke(s)
-                if (victims.isNotEmpty()) {
+                val removed = if (victims.isEmpty()) null else {
                     val edit = DraftInkEdit.Removed(victims.map { strokes.indexOf(it) to it }.filter { it.first >= 0 })
                     applyDraftInkEdit(strokes, edit, forward = true)
-                    edits.add(edit)
-                    undone.clear()
-                    steps.drafted()
+                    drafted(edit)
                 }
                 if (saved.isNotEmpty()) {
-                    documentEdit("comments_edit_many", mapOf("page" to s.page + 1, "comments" to saved.map { it.index.toInt() + 1 }, "delete" to true)) { made ->
+                    documentEdit("comments_edit_many", mapOf("page" to s.page + 1, "comments" to saved.map { it.index.toInt() + 1 }, "delete" to true), removed) { made ->
                         // the crash journal drops the strokes it kept for them (#703)
                         if (made) doc.inkJournal?.savedInkChanged(s.page, saved.map { it.rect }) { null }
                     }
@@ -313,8 +329,11 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 val groups = strokeGroups.map { group -> inkSaveCommands(group) { argb -> Color(argb).hex() } }
                 steps.started()
                 val savedAt = android.os.SystemClock.uptimeMillis()
+                // when each annotation was written in a lecture, not when it is saved: a group's by its first stroke
+                val firsts = strokeGroups.runningFold(0) { n, group -> n + group.size }
+                val written = groups.mapIndexed { i, commands -> taken[firsts[i]].let { s -> commands.map { WrittenInk(s.page, s.lecture) } } }
                 // The drafts stay drawn until the engine has them; the ones it refuses stay drafts (#73).
-                vm.runToolBatch(doc, "comment_add", groups) { applied ->
+                vm.runToolBatch(doc, "comment_add", groups, written) { applied ->
                     PenDiag.draftsSaved(taken.size, taken.sumOf { it.points.size }, groups.sumOf { it.size }, applied, android.os.SystemClock.uptimeMillis() - savedAt)
                     // the engine took the first [applied] groups: a dashed line is one group of many strokes (#682)
                     val savedStrokes = strokeGroups.take(applied).sumOf { it.size }
@@ -332,7 +351,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             // still running holds both until it is known whether it became a step.
             canUndo = { steps.idle && (edits.isNotEmpty() || doc.info.undo != null) },
             // with a Draw edit of its own on top, Undo takes that back, not the document's newest step (#635)
-            ownSteps = { edits.isNotEmpty() },
+            ownSteps = { edits.lastOrNull().let { it != null && it !is DraftInkEdit.OfDocument } },
             canRedo = {
                 steps.idle && (undone.isNotEmpty() || steps.canRedoDocument(doc.info.redo != null))
             },
@@ -346,6 +365,10 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                         val markupUndone = edit.ownStep == steps.own && doc.info.undo != null
                         PenDiag.gestureUndo(markupUndone)
                         if (!markupUndone) return@undo
+                        steps.releaseOwn()
+                        vm.undoDocument(doc, announce = false)
+                    }
+                    if (edit is DraftInkEdit.OfDocument) repeat(edit.steps) {
                         steps.releaseOwn()
                         vm.undoDocument(doc, announce = false)
                     }
@@ -365,6 +388,13 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                         if (doc.info.redo == null) return@redo
                         steps.reclaimOwn()
                         vm.redoDocument(doc, announce = false)
+                    }
+                    if (edit is DraftInkEdit.OfDocument) {
+                        if (doc.info.redo == null) return@redo
+                        repeat(edit.steps) {
+                            steps.reclaimOwn()
+                            vm.redoDocument(doc, announce = false)
+                        }
                     }
                     applyDraftInkEdit(strokes, edit, forward = true)
                     edits.add(edit)
@@ -442,7 +472,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
      */
     var eraseUnread by remember(doc) { mutableStateOf(false) }
     fun touchMarkups(a: Offset, b: Offset) {
-        for (m in eraseMarkups) if (m.key !in eraseMarkupHits && m.boxes.any { eraserTouchesBox(a, b, activeEraserRadius, it) }) eraseMarkupHits += m.key
+        for (m in eraseMarkups) if (m.key !in eraseMarkupHits && m.touched(a, b, activeEraserRadius)) eraseMarkupHits += m.key
     }
     /** Where the lasso's action buttons are, in this layer; touches there are theirs, not the page's. */
     var lassoMenuBounds by remember(doc) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
@@ -542,6 +572,20 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         }
     }
 
+    /** Straighten lines (#569): the lifted highlighter [s] goes from where it began to where it ended. */
+    fun straighten(s: InkStroke) {
+        if (!inkStraightened(s, prefs.highlighterStraight)) return
+        val line = listOf(s.points.first(), s.points.last())
+        val scale = s.scales.firstOrNull() ?: 1f
+        s.preview = null
+        s.points.clear()
+        s.points.addAll(line)
+        s.pressureSensitive = false
+        s.scales.clear()
+        s.scales.addAll(listOf(scale, scale))
+        s.matchDensities()
+    }
+
     fun beginErase(p: Offset) {
         clearSelection()
         val at = doc.viewer.screenToPage(p) ?: return
@@ -617,11 +661,11 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     }
 
     /** Deletes the text markups with [keys] on [page], as they are placed there now (#660). */
-    fun eraseMarkupsAt(page: Int, keys: Set<List<Any?>>) {
+    fun eraseMarkupsAt(page: Int, keys: Set<List<Any?>>, cut: DraftInkEdit?) {
         val markups = markupIndicesNow(doc.comments, page, keys).sortedDescending()
         if (markups.isEmpty()) return
         MarkupDiag.markupsErased(doc, markups.size)
-        documentEdit("comments_edit_many", mapOf("page" to page + 1, "comments" to markups.map { it + 1 }, "delete" to true))
+        documentEdit("comments_edit_many", mapOf("page" to page + 1, "comments" to markups.map { it + 1 }, "delete" to true), cut)
     }
 
     fun finishErase(p: Offset) {
@@ -629,21 +673,17 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         moveErase(p)
         val path = eraserPoints.toList()
         val radius = activeEraserRadius
-        // the drafts the eraser cut are one undo step of their own
-        drafts.eraseBefore?.let { before ->
+        // the drafts the eraser cut and the saved ink under the same path are one undo step
+        val cut = drafts.eraseBefore?.let { before ->
             val after = strokes.toList()
-            if (after != before) {
-                edits.add(DraftInkEdit.Erased(before, after))
-                undone.clear()
-                steps.drafted()
-            }
+            if (after != before) drafted(DraftInkEdit.Erased(before, after)) else null
         }
         drafts.eraseBefore = null
         // the text markups it touched go whole, before the ink: removing them first keeps the
         // ink's indices, and the ink eraser finds its own (#660)
         val hits = eraseMarkupHits.toSet()
         val known = doc.commentsCurrent(page)
-        if (known) eraseMarkupsAt(page, hits)
+        if (known) eraseMarkupsAt(page, hits, cut)
         else {
             // An edit before this one is still under way, so a markup's place on the page may be
             // another comment's by the time this reaches the engine: found again once it is done.
@@ -654,7 +694,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 vm.viewModelScope.launch {
                     try {
                         if (doc.awaitComments(page) && vm.document === doc) {
-                            eraseMarkupsAt(page, if (unread) hits + markupsOnPath(erasableMarkups(doc.comments, page, onlyHighlights), path, radius) else hits)
+                            eraseMarkupsAt(page, if (unread) hits + markupsOnPath(erasableMarkups(doc.comments, page, onlyHighlights), path, radius) else hits, cut)
                         }
                     } finally { steps.finished(0) }
                 }
@@ -675,7 +715,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         if (path.isNotEmpty() && savedInk) {
             // One native Edit::Batch per gesture, including freehand marker Ink.
             val radius = activeEraserRadius
-            documentEdit("comment_erase", inkEraseCommand(page, path, radius.toDouble(), activeEraseWhole, activeEraseOnlyHighlights)) { made ->
+            documentEdit("comment_erase", inkEraseCommand(page, path, radius.toDouble(), activeEraseWhole, activeEraseOnlyHighlights), cut) { made ->
                 if (made) eraseTouchesJournal(doc, page, path, radius)
                 // nothing erased (or the edit failed): nothing changes on the page, so the live
                 // view goes now, also when a newer gesture has started meanwhile (#655)
@@ -687,7 +727,10 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         } else if (le != null) liveErase = null
     }
 
+    // what was selected when a new loop began: a second finger makes the touch a zoom, and it comes back
+    val lassoBefore = remember(doc) { arrayOfNulls<LassoSelection>(1) }
     fun beginLasso(p: Offset) {
+        lassoBefore[0] = null
         val at = doc.viewer.screenToPage(p) ?: run { clearSelection(); return }
         val existing = lassoPage
         if (existing == at.page && (selected.isNotEmpty() || savedSelected.isNotEmpty())) {
@@ -713,6 +756,9 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 moveOffset = Offset.Zero
                 return
             }
+        }
+        if (existing != null && (selected.isNotEmpty() || savedSelected.isNotEmpty())) {
+            lassoBefore[0] = LassoSelection(existing, selected.toList(), savedSelected.toList(), doc.info.generation.toLong())
         }
         clearSelection()
         lassoPage = at.page
@@ -748,14 +794,17 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     fun lassoTargets(page: Int): List<io.github.artcraftandroid.pdfcraft.core.CommentInfo> =
         doc.comments.filter { it.page.toInt() == page && !it.hidden && savedLassoTarget(it.subtype, it.locked, it.fillSign, it.replyTo) }
 
-    /** Selects the drafts and saved comments [polygon] (page points on [page]) encloses or crosses. */
-    fun selectInLoop(page: Int, polygon: List<Offset>) {
+    /**
+     * Selects the drafts and saved comments [polygon] (page points on [page]) encloses or crosses;
+     * [inkLines] are the page's saved drawings' lines, when they were needed and could be read.
+     */
+    fun selectInLoop(page: Int, polygon: List<Offset>, inkLines: List<ErasableInkStroke>?) {
         selected.clear()
         savedSelected.clear()
         if (polygon.size >= 3) {
             selected.addAll(strokes.filter { it.page == page && inkLassoHitsStroke(polygon, it.points.toList()) })
             savedSelected.addAll(
-                lassoTargets(page).filter { inkLassoHitsRect(polygon, it.rect) },
+                lassoTargets(page).filter { inkLassoHitsSaved(polygon, it, inkLines) },
             )
         }
         if (selected.isEmpty() && savedSelected.isEmpty()) clearSelection()
@@ -792,17 +841,15 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         if (kotlin.math.abs(scale - 1f) < 1e-3f && kotlin.math.abs(angle) < 0.05f) return
         val draftCount = selected.size
         val savedCount = savedSelected.size
-        if (selected.isNotEmpty()) {
+        val turned = if (selected.isEmpty()) null else {
             val before = strokes.toList()
             val changed = selected.associateWith { lassoTransformedDraft(it, pivot, scale, angle) }
             // the eraser's edit: every draft before and after, so Undo puts the old ones back
             val edit = DraftInkEdit.Erased(before, before.map { changed[it] ?: it })
             applyDraftInkEdit(strokes, edit, forward = true)
-            edits.add(edit)
-            undone.clear()
-            steps.drafted()
             selected.clear()
             selected.addAll(changed.values)
+            drafted(edit)
         }
         var notTurned = 0
         if (savedSelected.isNotEmpty()) {
@@ -813,7 +860,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 documentEdit("comments_edit_many", mapOf(
                     "page" to page + 1, "comments" to targets.map { it.index.toInt() + 1 },
                     "transform" to listOf(pivot.x.toDouble(), pivot.y.toDouble(), scale.toDouble(), angle.toDouble()),
-                )) { made ->
+                ), turned) { made ->
                     // the crash journal turns and scales the strokes it keeps for them the same way (#703)
                     if (made && inkRects.isNotEmpty()) doc.inkJournal?.savedInkChanged(page, inkRects) { s -> lassoTransformedSaved(s, pivot, scale, angle) }
                 }
@@ -842,27 +889,27 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         return InkClip(copies, xfdf, bounds, savedBounds?.let { Offset((it.left + it.right) / 2f, (it.top + it.bottom) / 2f) }, saved.size)
     }
 
-    /** Puts [clip] on [page] with its middle at [at]: the drafts are one Undo step, the saved comments another. */
+    /** Puts [clip] on [page] with its middle at [at]: the drafts and the saved comments are one Undo step. */
     fun placeClip(clip: InkClip, page: Int, at: Offset) {
         val size = doc.viewer.pages.getOrNull(page) ?: return
         clearSelection()
         val by = inkPasteOffset(clip.bounds, at, size.width, size.height)
-        if (clip.strokes.isNotEmpty()) {
+        val pasted = if (clip.strokes.isEmpty()) null else {
             val added = copiedDrafts(clip.strokes, page, by)
+            val now = vm.noteTaking.lectureNow(doc)
+            added.forEach { it.lecture = now }
             val edit = DraftInkEdit.Added(added)
             applyDraftInkEdit(strokes, edit, forward = true)
-            edits.add(edit)
-            undone.clear()
-            steps.drafted()
             // selected, so they can be dragged into place at once
             if (clip.xfdf == null) {
                 lassoPage = page
                 selected.addAll(added)
             }
+            drafted(edit)
         }
         val center = clip.savedCenter
         if (clip.xfdf != null && center != null) {
-            documentEdit("comments_paste", mapOf("page" to page + 1, "xfdf" to clip.xfdf, "at" to listOf((center.x + by.x).toDouble(), (center.y + by.y).toDouble())))
+            documentEdit("comments_paste", mapOf("page" to page + 1, "xfdf" to clip.xfdf, "at" to listOf((center.x + by.x).toDouble(), (center.y + by.y).toDouble())), pasted)
         }
     }
 
@@ -885,12 +932,12 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     }
 
     /** Selects what the finished [loop] on [page] encloses; a tap on nothing offers Paste and Select all. */
-    fun selectLoop(page: Int, loop: List<Offset>) {
+    fun selectLoop(page: Int, loop: List<Offset>, inkLines: List<ErasableInkStroke>?) {
         // How long finding what a loop encloses takes on the phone (#85).
         io.github.artcraftandroid.pdfcraft.engine.Diag.measure(
             io.github.artcraftandroid.pdfcraft.engine.DiagArea.Ink, "lasso_select",
             "points" to loop.size, "drafts" to strokes.size, "saved_comments" to doc.comments.size,
-        ) { selectInLoop(page, loop) }
+        ) { selectInLoop(page, loop, inkLines) }
         // a tap on an empty spot offers Paste there (#1218), and Select all of the page (#1271)
         val tapped = loop.firstOrNull()
         if ((vm.commenting.inkClip != null || strokes.any { it.page == page } || lassoTargets(page).isNotEmpty()) && selected.isEmpty() && savedSelected.isEmpty() && tapped != null) {
@@ -905,7 +952,29 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         }
     }
 
+    /**
+     * Calls [select] once what the finished [loop] on [page] encloses can be told: after an edit
+     * still under way, when the page's comments are read again (never by places on the page that may
+     * have changed), and with the lines of the saved drawings the loop reaches. At once when there
+     * is nothing to wait for; not at all when the loop is given up meanwhile.
+     */
+    fun whenLoopKnown(page: Int, loop: List<Offset>, select: (List<ErasableInkStroke>?) -> Unit) {
+        fun reachesInk() = lassoTargets(page).any { it.subtype == "Ink" && inkLassoHitsRect(loop, it.rect) }
+        if (doc.commentsCurrent(page) && !reachesInk()) return select(null)
+        vm.viewModelScope.launch {
+            fun wanted() = vm.document === doc && doc.controller.lassoMode && lassoPage == page && lassoPoints.toList() == loop
+            while (doc.awaitComments(page) && wanted()) {
+                val read = doc.info.generation
+                val lines = if (reachesInk()) doc.images.erasableStrokes(page) else null
+                if (!wanted()) return@launch
+                // an edit that ended while they were read moved them: read again
+                if (doc.info.generation == read && doc.commentsCurrent(page)) return@launch select(lines)
+            }
+        }
+    }
+
     fun finishLasso(p: Offset) {
+        lassoBefore[0] = null
         val page = lassoPage ?: return
         moveLasso(p)
         transformHandle?.let { handle ->
@@ -915,18 +984,16 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         if (moving) {
             lassoDrag.end(selected.size, savedSelected.size, moveOffset != Offset.Zero)
             if (moveOffset != Offset.Zero) {
-                if (selected.isNotEmpty()) {
+                val moved = if (selected.isEmpty()) null else {
                     val edit = DraftInkEdit.Moved(selected.toList(), moveOffset)
                     applyDraftInkEdit(strokes, edit, forward = true)
-                    edits.add(edit)
-                    undone.clear()
-                    steps.drafted()
+                    drafted(edit)
                 }
                 // Saved comments move natively, all in one undo step; their rectangles refresh
                 // with the document, so the saved part of the selection ends here.
                 if (savedSelected.isNotEmpty()) {
                     val by = moveOffset
-                    savedEdit(page, mapOf("move" to listOf(by.x.toDouble(), by.y.toDouble()))) { s -> s.copy(points = s.points.map { it + by }) }
+                    savedEdit(page, mapOf("move" to listOf(by.x.toDouble(), by.y.toDouble())), moved) { s -> s.copy(points = s.points.map { it + by }) }
                     savedSelected.clear()
                     if (selected.isEmpty()) lassoPage = null
                 }
@@ -937,15 +1004,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             return
         }
         val loop = lassoPoints.toList()
-        if (!doc.commentsCurrent(page)) {
-            // The edit before this loop is still under way: what it encloses is looked for once the
-            // page's comments are read again, never by places on the page that may have changed.
-            vm.viewModelScope.launch {
-                if (doc.awaitComments(page) && vm.document === doc && doc.controller.lassoMode && lassoPage == page && lassoPoints.toList() == loop) selectLoop(page, loop)
-            }
-            return
-        }
-        selectLoop(page, loop)
+        whenLoopKnown(page, loop) { selectLoop(page, loop, it) }
     }
 
 
@@ -1058,6 +1117,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                         stats.draftPointsBefore = strokes.sumOf { d -> d.points.size } + drafts.saving.sumOf { d -> d.points.size }
                     }
                     it.add(Offset(at.x, at.y), inkSampleTimeMs, pressure)
+                    it.lecture = vm.noteTaking.lectureNow(doc)
                     strokes.add(it)
                 }
             },
@@ -1156,10 +1216,17 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     clearSelection()
                     lassoPage = s.page
                     s.points.forEach { addInkLassoPoint(lassoPoints, it) }
-                    selectInLoop(s.page, lassoPoints.toList())
-                    PenDiag.gesture("loop_lasso", if (selected.isNotEmpty() || savedSelected.isNotEmpty()) "selected" else "nothing_inside", selected.size, savedSelected.size)
-                    if (selected.isNotEmpty() || savedSelected.isNotEmpty()) doc.controller.lassoMode = true
-                    else vm.tell(text(R.string.pen_gesture_lasso_empty))
+                    doc.controller.lassoMode = true
+                    val loop = lassoPoints.toList()
+                    whenLoopKnown(s.page, loop) { lines ->
+                        selectInLoop(s.page, loop, lines)
+                        val found = selected.isNotEmpty() || savedSelected.isNotEmpty()
+                        PenDiag.gesture("loop_lasso", if (found) "selected" else "nothing_inside", selected.size, savedSelected.size)
+                        if (!found) {
+                            doc.controller.lassoMode = false
+                            vm.tell(text(R.string.pen_gesture_lasso_empty))
+                        }
+                    }
                     return@toolGestures
                 }
                 if (s != null) {
@@ -1213,18 +1280,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                         }
                         return@toolGestures
                     }
-                    if (inkStraightened(s, prefs.highlighterStraight)) {
-                        // Straighten lines (#569): from where the stroke began to where it ended
-                        val line = listOf(s.points.first(), s.points.last())
-                        val scale = s.scales.firstOrNull() ?: 1f
-                        s.preview = null
-                        s.points.clear()
-                        s.points.addAll(line)
-                        s.pressureSensitive = false
-                        s.scales.clear()
-                        s.scales.addAll(listOf(scale, scale))
-                        s.matchDensities()
-                    }
+                    straighten(s)
                     // a held shape always snaps; with Snap to shape on, any stroke that is one does
                     val shape = if (s.shapeMode != InkShapeMode.Freehand) {
                         val page = doc.viewer.pages.getOrNull(s.page)
@@ -1249,11 +1305,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     val clipped = clipStrokeToPage(doc, strokes, s)
                     if (clipped.singleOrNull() !== s) logStrokeClip(pointsIn, clipped)
                     val pieces = layPattern(strokes, clipped)
-                    if (pieces.isNotEmpty()) {
-                        edits.add(DraftInkEdit.Added(pieces))
-                        undone.clear()
-                        steps.drafted()
-                    }
+                    if (pieces.isNotEmpty()) drafted(DraftInkEdit.Added(pieces))
                     // A pen gesture is a stroke that stayed on its page (it may drop it again).
                     if (shape == null && pieces.singleOrNull() === s && prefs.penGestures && s.shapeMode == InkShapeMode.Freehand &&
                         rulerEdge == null && protractorSnap == null && s.points.size >= 2) {
@@ -1273,6 +1325,12 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                         moveOffset = Offset.Zero
                     } else {
                         lassoPoints.clear()
+                        lassoBefore[0]?.takeIf { it.generation == doc.info.generation.toLong() && strokes.containsAll(it.drafts) }?.let {
+                            lassoPage = it.page
+                            selected.addAll(it.drafts)
+                            savedSelected.addAll(it.saved)
+                        }
+                        lassoBefore[0] = null
                         if (selected.isEmpty() && savedSelected.isEmpty()) lassoPage = null
                     }
                 }
@@ -1327,7 +1385,8 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 doc.controller.ruler = after
             },
             rejectTouch = if (prefs.palmGuard) ({ p, t ->
-                palmGuardRejects(penTracker.position, penTracker.timeMs, p, t, prefs.leftHanded, guardSizePx)
+                // the size now, not the one when Draw was opened: a new one works from the next touch
+                palmGuardRejects(penTracker.position, penTracker.timeMs, p, t, prefs.leftHanded, prefs.palmGuardSizeDp * density.density)
                     .also { if (it) PenDiag.palmRejected(PalmSpot.Page, prefs.palmGuardSizeDp, prefs.leftHanded) }
             }) else null,
             onPenDownMode = { mode ->
@@ -1593,15 +1652,12 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SubTool(LucideIcons.Trash2, stringResource(R.string.common_delete), false, {
-                        if (selected.isNotEmpty()) {
-                            val removed = selected.map { s -> strokes.indexOf(s) to s }.filter { it.first >= 0 }
-                            val edit = DraftInkEdit.Removed(removed)
+                        val removed = if (selected.isEmpty()) null else {
+                            val edit = DraftInkEdit.Removed(selected.map { s -> strokes.indexOf(s) to s }.filter { it.first >= 0 })
                             applyDraftInkEdit(strokes, edit, forward = true)
-                            edits.add(edit)
-                            undone.clear()
-                            steps.drafted()
+                            drafted(edit)
                         }
-                        savedEdit(selPage, mapOf("delete" to true)) { null }
+                        savedEdit(selPage, mapOf("delete" to true), removed) { null }
                         clearSelection()
                     })
                     if (doc.info.allowsAnnotation) {
@@ -1614,13 +1670,18 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                         vm.linksAndMeasure.linkEdit = LinkEdit(doc, selPage, floatArrayOf(b.left - 2f, b.top - 2f, b.right + 2f, b.bottom + 2f), from = "lasso")
                         clearSelection()
                     })
-                    if (savedSelected.isNotEmpty()) {
-                        SubTool(LucideIcons.Palette, stringResource(R.string.ink_lasso_recolor), false, {
-                            val colour = prefs.color(StyledTool.Ink)
-                            savedEdit(selPage, mapOf("color" to colour.hex())) { s -> s.copy(appearance = s.appearance.copy(argb = colour.toArgb())) }
-                            clearSelection()
-                        })
-                    }
+                    SubTool(LucideIcons.Palette, stringResource(R.string.ink_lasso_recolor), false, {
+                        val colour = prefs.color(StyledTool.Ink)
+                        val recoloured = if (selected.isEmpty()) null else {
+                            val before = strokes.toList()
+                            val changed = selected.associateWith { lassoRecolouredDraft(it, inkColorOnPaper(colour.toArgb(), it.appearance.style, it.appearance.onDark)) }
+                            val edit = DraftInkEdit.Erased(before, before.map { changed[it] ?: it })
+                            applyDraftInkEdit(strokes, edit, forward = true)
+                            drafted(edit)
+                        }
+                        savedEdit(selPage, mapOf("color" to colour.hex()), recoloured) { s -> s.copy(appearance = s.appearance.copy(argb = colour.toArgb())) }
+                        clearSelection()
+                    })
                 }
             }
         }
@@ -1652,16 +1713,18 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(ZOOM_PAD_HEIGHT)
                     .onSizeChanged { padSize = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) },
                 padSize = padSize,
-                drafts = strokes,
-                newStroke = { page, pressure, isStylus, at, dpPerPt ->
-                    val pen = prefs.penSettings(prefs.inkStyle)
+                drafts = { drafts.shown() },
+                newStroke = { page, pressure, isStylus, at, dpPerPt, mode ->
+                    val style = if (mode == PenDownMode.Highlight) InkStyle.Highlighter else prefs.inkStyle
+                    val pen = prefs.penSettings(style)
                     val appearance = InkAppearance(
-                        inkColorOnPaper(pen.argb, prefs.inkStyle, doc.controller.darkPaper), inkStyleOpacity(pen.opacity, prefs.inkStyle),
-                        pen.width, prefs.author.ifBlank { null }, prefs.inkStyle, onDark = doc.controller.darkPaper,
+                        inkColorOnPaper(pen.argb, style, doc.controller.darkPaper), inkStyleOpacity(pen.opacity, style),
+                        pen.width, prefs.author.ifBlank { null }, style, onDark = doc.controller.darkPaper,
                     )
-                    newInkStroke(page, appearance, isStylus, InkShapeMode.Freehand, prefs.penTuning, dpPerPt, prefs.penPressure(prefs.inkStyle), prefs.penTip(prefs.inkStyle), prefs.penStabilisation).also {
-                        it.pattern = prefs.penPattern(prefs.inkStyle)
+                    newInkStroke(page, appearance, isStylus, InkShapeMode.Freehand, prefs.penTuning, dpPerPt, prefs.penPressure(style), prefs.penTip(style), prefs.penStabilisation).also {
+                        it.pattern = prefs.penPattern(style)
                         it.add(at, inkSampleTimeMs, pressure)
+                        it.lecture = vm.noteTaking.lectureNow(doc)
                         strokes.add(it)
                     }
                 },
@@ -1675,12 +1738,16 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                             s.matchDensities()
                         }
                     }
-                    if (s.points.size >= 2) {
-                        edits.add(DraftInkEdit.Added(layPattern(strokes, listOf(s))))
-                        undone.clear()
-                        steps.drafted()
-                    } else strokes.remove(s)
+                    straighten(s)
+                    val pieces = if (s.points.size >= 2) layPattern(strokes, clipStrokeToPage(doc, strokes, s)) else emptyList<InkStroke>().also { strokes.remove(s) }
+                    if (pieces.isNotEmpty()) drafted(DraftInkEdit.Added(pieces))
                 },
+                eraser = PadEraser(
+                    down = { page, at -> beginErase(doc.viewer.pageToScreen(page, at.x, at.y)) },
+                    move = { page, at -> moveErase(doc.viewer.pageToScreen(page, at.x, at.y)) },
+                    up = { page, at -> finishErase(doc.viewer.pageToScreen(page, at.x, at.y)) },
+                    cancel = { cancelErase() },
+                ),
             )
         }
     }

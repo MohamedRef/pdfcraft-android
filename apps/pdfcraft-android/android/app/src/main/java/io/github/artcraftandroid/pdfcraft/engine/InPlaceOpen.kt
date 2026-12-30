@@ -78,6 +78,10 @@ internal object InPlaceReason {
 /** The largest file the engine opens (the same 512 MiB limit as a copied one). */
 internal const val MAX_IN_PLACE_BYTES = 512L * 1024 * 1024
 
+/** Whether a file is past what the engine opens, copied or not: by the [size] its provider reports, or by why it was not opened in place. */
+internal fun tooLargeToOpen(size: Long?, inPlaceReason: String?): Boolean =
+    inPlaceReason == InPlaceReason.TOO_LARGE || (size != null && size > MAX_IN_PLACE_BYTES)
+
 /**
  * Why a document can't be opened in place, or null when it can (#453). [startOffset] and
  * [declaredLength] are the provider's asset bounds; [statSize] and [regular] its descriptor's.
@@ -214,6 +218,8 @@ internal object WriteAccess {
     const val PROVIDER_READ_ONLY = "provider_read_only"
     const val WRITE_GRANT = "write_grant"
     const val WRITE_PROBE = "write_probe"
+    /** Another app changed the original since it was opened: it isn't written over (#1319). */
+    const val CHANGED_ELSEWHERE = "changed_elsewhere"
     const val READ_GRANT_ONLY = "read_grant_only"
     const val PROBE_FAILED = "probe_failed"
     /** Its real file is written directly, with All files access ([AllFilesAccess]). */

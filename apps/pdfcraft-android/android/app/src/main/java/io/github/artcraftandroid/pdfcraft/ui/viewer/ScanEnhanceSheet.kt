@@ -1,6 +1,5 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.RadioButton
@@ -62,17 +62,17 @@ fun ScanEnhanceSheet(vm: AppViewModel, doc: OpenDocument) {
                 Text(stringResource(R.string.scan_enhance_unavailable), color = pdfColors.red)
             }
             Row(
-                Modifier.fillMaxWidth().clickable { batch = false },
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = !batch, role = Role.RadioButton) { batch = false },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(selected = !batch, onClick = { batch = false })
+                RadioButton(selected = !batch, onClick = null, modifier = Modifier.padding(end = 12.dp))
                 Text(stringResource(R.string.scan_enhance_current, currentPage + 1), color = pdfColors.text)
             }
             Row(
-                Modifier.fillMaxWidth().clickable { batch = true },
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = batch, role = Role.RadioButton) { batch = true },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(selected = batch, onClick = { batch = true })
+                RadioButton(selected = batch, onClick = null, modifier = Modifier.padding(end = 12.dp))
                 Text(stringResource(R.string.scan_enhance_batch, currentPage + 1, lastPage), color = pdfColors.text)
             }
             Text(stringResource(R.string.scan_enhance_level, level), color = pdfColors.text)

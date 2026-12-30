@@ -120,6 +120,8 @@ fn a_times_new_roman_the_pdf_does_not_embed_draws_the_glyphs_its_codes_name() {
         "TimesNewRoman,Bold",
         "TimesNewRoman,Italic",
         "TimesNewRoman,BoldItalic",
+        "Times#20New#20Roman",
+        "Times#20New#20Roman,Bold",
         "WFXLUF+TimesNewRoman,Bold",
     ] {
         for mapped in [false, true] {

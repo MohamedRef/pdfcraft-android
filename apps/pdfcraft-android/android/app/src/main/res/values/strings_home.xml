@@ -20,4 +20,9 @@
         <item quantity="one">%1$d file couldn\'t be deleted.</item>
         <item quantity="other">%1$d files couldn\'t be deleted.</item>
     </plurals>
+    <!-- Clear recent or Remove from recent, for files whose last changes are only in PdfCraft so far (#1321) -->
+    <plurals name="msg_recent_kept_changes">
+        <item quantity="one">%1$d file stayed in Recent: it has changes not saved to it yet.</item>
+        <item quantity="other">%1$d files stayed in Recent: they have changes not saved to them yet.</item>
+    </plurals>
 </resources>

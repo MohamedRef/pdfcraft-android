@@ -61,7 +61,7 @@ class VoicePrompt(val doc: OpenDocument, val at: PagePoint)
 /**
  * Record voice comment: recording starts at once, with a timer and a live waveform, and a stop
  * button. After stopping, the recording can be played back before it is posted, recorded again or
- * thrown away. Closing the sheet while recording keeps what was recorded and posts it.
+ * thrown away. Closing the sheet keeps what was recorded and posts it; only Delete throws it away.
  */
 @Composable
 fun VoiceSheet(vm: AppViewModel, prompt: VoicePrompt) {
@@ -95,6 +95,9 @@ fun VoiceSheet(vm: AppViewModel, prompt: VoicePrompt) {
                 recorder.stop()
                 vm.commenting.postVoice(prompt, file)
             }
+        } else if (recorded) {
+            player.release()
+            vm.commenting.postVoice(prompt, file)
         } else {
             player.release()
             file.delete()
@@ -115,7 +118,7 @@ fun VoiceSheet(vm: AppViewModel, prompt: VoicePrompt) {
     }
     DisposableEffect(prompt) { onDispose { player.release() } }
 
-    PdfSheet(onDismiss = ::close, dim = true) {
+    PdfSheet(onDismiss = ::close, dim = true, scrolls = true) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.voice_record_comment), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             TextButton(
@@ -263,7 +266,7 @@ fun VoiceCommentPlayer(vm: AppViewModel, doc: OpenDocument, comment: CommentInfo
             Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).background(c.accent).clickable(enabled = ready == true, role = Role.Button) { player.toggle() }
                 .semantics { contentDescription = playLabel },
             contentAlignment = Alignment.Center,
-        ) { Icon(if (player.playing) LucideIcons.Pause else LucideIcons.Play, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+        ) { Icon(if (player.playing) LucideIcons.Pause else LucideIcons.Play, null, tint = c.onAccent, modifier = Modifier.size(20.dp)) }
         Spacer(Modifier.width(12.dp))
         val progress = if (player.durationMs > 0) player.positionMs / player.durationMs.toFloat() else 0f
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
