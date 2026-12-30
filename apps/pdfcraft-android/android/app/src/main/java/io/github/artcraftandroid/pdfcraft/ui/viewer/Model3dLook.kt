@@ -114,15 +114,17 @@ private fun LookMenu(
  */
 internal class Model3dLookPainter(private val model: Model3dView) {
     private val extra = HashMap<String, Pair<Int, Int>>()
-    /** The main mesh is packed (#1182): position = origin + q × extent, see `Model3dPackedMesh`. */
-    private var origin = FloatArray(3)
-    private var extent = floatArrayOf(1f, 1f, 1f)
-    private var mainMesh = 0
+    /**
+     * The box that packed positions sit in (#1182): position = origin + q × extent, see
+     * `Model3dPackedMesh`. The layers over the main mesh are packed the same way, so they land on
+     * its exact depth (#1330).
+     */
+    private class PackedBox(val origin: FloatArray, val extent: FloatArray)
+    private var mainBox = PackedBox(FloatArray(3), floatArrayOf(1f, 1f, 1f))
 
     /** Where the main mesh's packed positions sit, for the next [draw]. */
     fun packed(origin: FloatArray, extent: FloatArray) {
-        this.origin = origin
-        this.extent = extent
+        mainBox = PackedBox(origin, extent)
     }
 
     /** The buffer and corner count of `lines` kind (`edges`, `outline`, `box`) or `box_faces`. */
@@ -147,9 +149,10 @@ internal class Model3dLookPainter(private val model: Model3dView) {
     }
 
     /** A picture on the GPU and the triangles it covers (`Model3dTexture`). */
-    private class Picture(val texture: Int, val buffer: Int, val corners: Int)
+    private class Picture(val texture: Int, val buffer: Int, val corners: Int, val box: PackedBox)
     private var pictures: List<Picture>? = null
-    private var finish: Pair<Int, Int>? = null
+    private class Finish(val buffer: Int, val corners: Int, val box: PackedBox)
+    private var finish: Finish? = null
 
     /** The GL objects belong to a lost context once the surface is made again. */
     fun forget() {
@@ -160,7 +163,7 @@ internal class Model3dLookPainter(private val model: Model3dView) {
 
     /** Deletes the cached GL objects (on the GL thread, context alive) so they are built again. */
     fun release() {
-        val buffers = (extra.values.map { it.first } + (pictures ?: emptyList()).map { it.buffer } + listOfNotNull(finish?.first)).filter { it != 0 }
+        val buffers = (extra.values.map { it.first } + (pictures ?: emptyList()).map { it.buffer } + listOfNotNull(finish?.buffer)).filter { it != 0 }
         if (buffers.isNotEmpty()) GLES20.glDeleteBuffers(buffers.size, buffers.toIntArray(), 0)
         val textures = (pictures ?: emptyList()).map { it.texture }
         if (textures.isNotEmpty()) GLES20.glDeleteTextures(textures.size, textures.toIntArray(), 0)
@@ -197,17 +200,17 @@ internal class Model3dLookPainter(private val model: Model3dView) {
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrap(t.wrapU))
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrap(t.wrapV))
-            Picture(ids[0], upload(t.vertices), t.vertexCount.toInt())
+            Picture(ids[0], upload(t.vertices), t.vertexCount.toInt(), PackedBox(t.origin.toFloatArray(), t.size.toFloatArray()))
         }
         Diag.event(DiagArea.Model3d, "model_3d_textures_uploaded", "count" to out.size, "ms" to (System.nanoTime() - started) / 1_000_000)
         out.also { pictures = it }
     }
 
     /** The glow-and-shine layer (`Model3dFinishMesh`), uploaded the first time it is drawn. */
-    private fun finishLayer(): Pair<Int, Int> = finish ?: run {
+    private fun finishLayer(): Finish = finish ?: run {
         val mesh = try { model.finishMesh() } catch (_: Exception) { null }
         val n = mesh?.vertexCount?.toInt() ?: 0
-        val layer = if (n > 0) upload(mesh!!.vertices) to n else 0 to 0
+        val layer = if (mesh != null && n > 0) Finish(upload(mesh.vertices), n, PackedBox(mesh.origin.toFloatArray(), mesh.size.toFloatArray())) else Finish(0, 0, mainBox)
         if (n > 0) Diag.event(DiagArea.Model3d, "model_3d_finish_uploaded", "corners" to n)
         layer.also { finish = it }
     }
@@ -226,30 +229,30 @@ internal class Model3dLookPainter(private val model: Model3dView) {
             GLES20.glUniform1i(loc("uTexture"), 0)
             GLES20.glUniform1f(loc("uTextured"), 1f)
             for (p in pics) {
-                bind(program, p.buffer, TEXTURED_STRIDE)
+                bind(program, p.buffer, TEXTURED_STRIDE, p.box)
                 GLES20.glEnableVertexAttribArray(uv)
-                GLES20.glVertexAttribPointer(uv, 2, GLES20.GL_FLOAT, false, TEXTURED_STRIDE, 28)
+                GLES20.glVertexAttribPointer(uv, 2, GLES20.GL_FLOAT, false, TEXTURED_STRIDE, 16)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, p.texture)
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, p.corners)
             }
             GLES20.glDisableVertexAttribArray(uv)
             GLES20.glUniform1f(loc("uTextured"), 0f)
         }
-        val (layer, n) = if (unlit) 0 to 0 else finishLayer()
+        val layer = if (unlit) null else finishLayer()
         val spec = GLES20.glGetAttribLocation(program, "aSpec")
         val glow = GLES20.glGetAttribLocation(program, "aGlow")
-        if (n > 0 && spec >= 0 && glow >= 0) {
+        if (layer != null && layer.corners > 0 && spec >= 0 && glow >= 0) {
             GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
-            bind(program, layer, FINISH_STRIDE)
+            bind(program, layer.buffer, FINISH_STRIDE, layer.box)
             val col = GLES20.glGetAttribLocation(program, "aColor")
             GLES20.glDisableVertexAttribArray(col)
             GLES20.glVertexAttrib4f(col, 1f, 1f, 1f, 1f)
             GLES20.glEnableVertexAttribArray(spec)
             GLES20.glEnableVertexAttribArray(glow)
-            GLES20.glVertexAttribPointer(spec, 4, GLES20.GL_UNSIGNED_BYTE, true, FINISH_STRIDE, 24)
-            GLES20.glVertexAttribPointer(glow, 4, GLES20.GL_UNSIGNED_BYTE, true, FINISH_STRIDE, 28)
+            GLES20.glVertexAttribPointer(spec, 4, GLES20.GL_UNSIGNED_BYTE, true, FINISH_STRIDE, 12)
+            GLES20.glVertexAttribPointer(glow, 4, GLES20.GL_UNSIGNED_BYTE, true, FINISH_STRIDE, 16)
             GLES20.glUniform1f(loc("uFinish"), 1f)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, n)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, layer.corners)
             GLES20.glUniform1f(loc("uFinish"), 0f)
             GLES20.glDisableVertexAttribArray(spec)
             GLES20.glDisableVertexAttribArray(glow)
@@ -260,7 +263,6 @@ internal class Model3dLookPainter(private val model: Model3dView) {
     }
 
     fun draw(program: Int, width: Int, height: Int, mesh: Int, corners: Int, opaqueCorners: Int, background: Color) {
-        mainMesh = mesh
         val look = try { model.look(width.toUInt(), height.toUInt()) } catch (_: Exception) { return }
         fun loc(name: String) = GLES20.glGetUniformLocation(program, name)
         GLES20.glUniform1f(loc("uModel"), when (look.lightModel) { "unlit" -> 1f; "scheme" -> 2f; else -> 0f })
@@ -283,12 +285,12 @@ internal class Model3dLookPainter(private val model: Model3dView) {
         // the surfaces, pushed back a little so lines on them win the depth test
         GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
         GLES20.glPolygonOffset(1f, 1f)
-        bind(program, mesh)
+        bind(program, mesh, PACKED_STRIDE, mainBox)
         when (look.faces) {
             "shaded" -> if (look.faceOpacity >= 1f) {
                 solid(opaqueCorners, corners)
                 materials(program, look.lightModel == "unlit")
-                bind(program, mesh)
+                bind(program, mesh, PACKED_STRIDE, mainBox)
             } else {
                 GLES20.glUniform1f(opacityAt, look.faceOpacity)
                 seeThrough { GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, corners) }
@@ -347,7 +349,8 @@ internal class Model3dLookPainter(private val model: Model3dView) {
         GLES20.glDisable(GLES20.GL_BLEND)
     }
 
-    private fun bind(program: Int, buffer: Int, stride: Int = STRIDE) {
+    /** Position, normal and colour from [buffer]: packed in [box], or floats laid out as [STRIDE]. */
+    private fun bind(program: Int, buffer: Int, stride: Int = STRIDE, box: PackedBox? = null) {
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer)
         val pos = GLES20.glGetAttribLocation(program, "aPos")
         val nor = GLES20.glGetAttribLocation(program, "aNormal")
@@ -355,13 +358,12 @@ internal class Model3dLookPainter(private val model: Model3dView) {
         GLES20.glEnableVertexAttribArray(pos)
         GLES20.glEnableVertexAttribArray(nor)
         GLES20.glEnableVertexAttribArray(col)
-        if (buffer == mainMesh && stride == STRIDE) {
-            // the main mesh: 16-byte packed corners (#1182)
-            GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uOrigin"), origin[0], origin[1], origin[2])
-            GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uExtent"), extent[0], extent[1], extent[2])
-            GLES20.glVertexAttribPointer(pos, 3, GLES20.GL_UNSIGNED_SHORT, true, PACKED_STRIDE, 0)
-            GLES20.glVertexAttribPointer(nor, 3, GLES20.GL_BYTE, true, PACKED_STRIDE, 8)
-            GLES20.glVertexAttribPointer(col, 4, GLES20.GL_UNSIGNED_BYTE, true, PACKED_STRIDE, 12)
+        if (box != null) {
+            GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uOrigin"), box.origin[0], box.origin[1], box.origin[2])
+            GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uExtent"), box.extent[0], box.extent[1], box.extent[2])
+            GLES20.glVertexAttribPointer(pos, 3, GLES20.GL_UNSIGNED_SHORT, true, stride, 0)
+            GLES20.glVertexAttribPointer(nor, 3, GLES20.GL_BYTE, true, stride, 8)
+            GLES20.glVertexAttribPointer(col, 4, GLES20.GL_UNSIGNED_BYTE, true, stride, 12)
             return
         }
         GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uOrigin"), 0f, 0f, 0f)
@@ -376,10 +378,10 @@ internal class Model3dLookPainter(private val model: Model3dView) {
         const val STRIDE = 28
         /** `Model3dPackedMesh` corners (the main mesh, #1182): 3 × u16 position + pad, 3 × i8 normal + pad, colour. */
         const val PACKED_STRIDE = 16
-        /** `Model3dTexture` corners: [STRIDE]'s layout, then texture coordinates (2 floats). */
-        const val TEXTURED_STRIDE = 36
-        /** `Model3dFinishMesh` corners: position, normal, specular RGB + shininess, emissive RGBA. */
-        const val FINISH_STRIDE = 32
+        /** `Model3dTexture` corners: [PACKED_STRIDE]'s layout, then texture coordinates (2 floats). */
+        const val TEXTURED_STRIDE = 24
+        /** `Model3dFinishMesh` corners: packed position and normal, specular RGB + shininess, emissive RGBA. */
+        const val FINISH_STRIDE = 20
         /** The most lights a scheme has (Cube: six). */
         const val MAX_LIGHTS = 8
         const val POINT_SIZE = 4f

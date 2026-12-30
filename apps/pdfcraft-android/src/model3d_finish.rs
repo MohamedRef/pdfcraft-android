@@ -10,11 +10,15 @@ use std::collections::HashMap;
 use craft_prc::{Finish, PrcFile, Texture};
 use pdfcraft_prc_render::WorldMesh;
 
-use super::{Model3dView, cross, default_colour, sub, unit};
+use super::{Model3dView, cross, default_colour, faded, sub, unit};
 use crate::{MobileError, catch_panic};
 
 /// The largest side a picture is uploaded at; bigger ones are scaled down.
 const MAX_TEXTURE_SIDE: u32 = 2048;
+
+/// Bytes per corner in [`Model3dFinishMesh`] and [`Model3dTexture`].
+const FINISH_STRIDE: usize = 20;
+const TEXTURED_STRIDE: usize = 24;
 
 /// Each mesh's finish, and the stored data of every picture they name.
 pub(super) struct Finishes {
@@ -101,18 +105,23 @@ impl Finishes {
     }
 }
 
-/// The glow-and-shine layer: per corner, little-endian `f32` position (3) and normal (3), the
-/// specular colour as RGB bytes with the shininess exponent ÷ 128 as the fourth byte, then the
-/// emissive colour as RGB bytes and 255: 32 bytes. Only meshes whose material glows or shines.
+/// The glow-and-shine layer: per corner, the position and normal packed as in
+/// [`super::Model3dPackedMesh`] (12 bytes), the specular colour as RGB bytes with
+/// the shininess exponent ÷ 128 as the fourth byte, then the emissive colour as RGB bytes and
+/// 255: 20 bytes. Only meshes whose material glows or shines; a faded part's colours are dimmed
+/// as much, since the layer is added to what is drawn.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Model3dFinishMesh {
     pub vertices: pdfcraft_android_ffi_bytes::Bytes,
     pub vertex_count: u32,
+    /// The packed positions' box, as the packed mesh's.
+    pub origin: Vec<f32>,
+    pub size: Vec<f32>,
 }
 
-/// One picture and the triangles it covers: per corner, `f32` position (3), normal (3), the
-/// colour as four bytes (straight RGBA) and `f32` texture coordinates (2), `t` from the
-/// picture's top: 36 bytes.
+/// One picture and the triangles it covers: per corner, the 16 bytes of
+/// [`super::Model3dPackedMesh`] (position, normal and colour), then `f32` texture
+/// coordinates (2), `t` from the picture's top: 24 bytes.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Model3dTexture {
     pub width: u32,
@@ -124,6 +133,9 @@ pub struct Model3dTexture {
     pub wrap_v: String,
     pub vertices: pdfcraft_android_ffi_bytes::Bytes,
     pub vertex_count: u32,
+    /// The packed positions' box, as the packed mesh's.
+    pub origin: Vec<f32>,
+    pub size: Vec<f32>,
 }
 
 /// What a PRC shininess means as a Phong exponent: producers write 0-1 (scaled to 0-128, as
@@ -202,25 +214,26 @@ impl Model3dView {
     pub fn finish_mesh(&self) -> Result<Model3dFinishMesh, MobileError> {
         catch_panic("model_3d_finish_mesh", || {
             let mut out = Vec::new();
-            for i in self.shown() {
-                let Some(m) = self.meshes.get(i) else { continue };
-                let f = self.finishes.of(i);
+            let drawn = self.drawn_at();
+            let grid = self.grid(drawn.iter().map(|(_, m, _)| &**m));
+            for (i, m, alpha) in &drawn {
+                let f = self.finishes.of(*i);
                 if f.emissive.is_none() && f.specular.is_none() {
                     continue;
                 }
-                let spec = rgb(f.specular);
+                let dimmed = |c: [u8; 3]| c.map(|v| faded(v, *alpha));
+                let spec = dimmed(rgb(f.specular));
                 let shine = (exponent(f.shininess) / 128.0 * 255.0).round() as u8;
-                let glow = rgb(f.emissive);
+                let glow = dimmed(rgb(f.emissive));
                 for (_, _, p, n) in triangles(m) {
                     for k in 0..3 {
-                        floats(&mut out, &p[k]);
-                        floats(&mut out, &n[k]);
+                        grid.corner(&mut out, p[k], n[k]);
                         out.extend_from_slice(&[spec[0], spec[1], spec[2], shine, glow[0], glow[1], glow[2], 255]);
                     }
                 }
             }
-            let vertex_count = u32::try_from(out.len() / 32).unwrap_or(u32::MAX);
-            Ok(Model3dFinishMesh { vertices: out.into(), vertex_count })
+            let vertex_count = u32::try_from(out.len() / FINISH_STRIDE).unwrap_or(u32::MAX);
+            Ok(Model3dFinishMesh { vertices: out.into(), vertex_count, origin: grid.origin(), size: grid.extent() })
         })
     }
 
@@ -230,11 +243,10 @@ impl Model3dView {
     pub fn textures(&self) -> Result<Vec<Model3dTexture>, MobileError> {
         catch_panic("model_3d_textures", || {
             let mut by_picture: Vec<(Picture, Vec<u8>)> = Vec::new();
-            for i in self.shown() {
-                let Some(m) = self.meshes.get(i) else { continue };
-                let Some(t) = self.finishes.picture(i) else { continue };
-                // a moving U3D part carries its picture along (#1183)
-                let m = self.u3d.as_ref().map_or(std::borrow::Cow::Borrowed(m), |u| u.mesh_now(i, m));
+            let drawn = self.drawn_at();
+            let grid = self.grid(drawn.iter().map(|(_, m, _)| &**m));
+            for (i, m, alpha) in &drawn {
+                let Some(t) = self.finishes.picture(*i) else { continue };
                 let Some(set) = m.mesh.triangle_uvs.first() else { continue };
                 let at = match by_picture.iter().position(|(p, _)| p.key == t.key) {
                     Some(at) => at,
@@ -244,12 +256,15 @@ impl Model3dView {
                     }
                 };
                 let Some((_, out)) = by_picture.get_mut(at) else { continue };
-                for (tri, colour, p, n) in triangles(&m) {
+                for (tri, mut colour, p, n) in triangles(m) {
+                    colour[3] = faded(colour[3], *alpha);
+                    if colour[3] == 0 {
+                        continue;
+                    }
                     let Some(Some(uv)) = set.get(tri) else { continue };
                     let Some(uv) = uv.iter().map(|&k| m.mesh.uvs.get(k as usize).copied()).collect::<Option<Vec<_>>>() else { continue };
                     for k in 0..3 {
-                        floats(out, &p[k]);
-                        floats(out, &n[k]);
+                        grid.corner(out, p[k], n[k]);
                         out.extend_from_slice(&colour);
                         // PRC's and U3D's (0, 0) is the picture's bottom left; rows are uploaded from the top
                         floats(out, &[uv[k][0], 1.0 - uv[k][1]]);
@@ -266,7 +281,7 @@ impl Model3dView {
                     continue;
                 };
                 let (width, height) = image.dimensions();
-                let vertex_count = u32::try_from(vertices.len() / 36).unwrap_or(u32::MAX);
+                let vertex_count = u32::try_from(vertices.len() / TEXTURED_STRIDE).unwrap_or(u32::MAX);
                 out.push(Model3dTexture {
                     width,
                     height,
@@ -275,6 +290,8 @@ impl Model3dView {
                     wrap_v: wrap(t.wrap[1]),
                     vertices: vertices.into(),
                     vertex_count,
+                    origin: grid.origin(),
+                    size: grid.extent(),
                 });
             }
             Ok(out)

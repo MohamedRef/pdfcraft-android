@@ -60,7 +60,11 @@ fn a_picture_reaches_the_gpu_with_its_triangle_and_coordinates() {
     let bytes = t.vertices.to_vec();
     let f = |at: usize| f32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
     // corner (0, 0) has PRC uv (0, 0): the picture's bottom left, t = 1 from the top
-    let corners: Vec<_> = (0..3).map(|k| ([f(k * 36), f(k * 36 + 4)], [f(k * 36 + 28), f(k * 36 + 32)])).collect();
+    let at = |k: usize, axis: usize| {
+        let q = k * TEXTURED_STRIDE + axis * 2;
+        t.origin[axis] + f32::from(u16::from_le_bytes(bytes[q..q + 2].try_into().unwrap())) / 65535.0 * t.size[axis]
+    };
+    let corners: Vec<_> = (0..3).map(|k| ([at(k, 0), at(k, 1)], [f(k * TEXTURED_STRIDE + 16), f(k * TEXTURED_STRIDE + 20)])).collect();
     assert!(corners.contains(&([0.0, 0.0], [0.0, 1.0])), "{corners:?}");
     assert!(corners.contains(&([0.0, 1.0], [0.0, 0.0])), "{corners:?}");
 }
@@ -71,11 +75,40 @@ fn a_glowing_material_makes_the_glow_layer_and_a_plain_one_does_not() {
     let layer = v.finish_mesh().unwrap();
     assert_eq!(layer.vertex_count, 3, "only the glowing triangle");
     let bytes = layer.vertices.to_vec();
-    assert_eq!(&bytes[28..32], &[0, 255, 0, 255], "its emissive colour");
-    assert_eq!(&bytes[24..27], &[0, 0, 0], "no specular colour written");
+    assert_eq!(&bytes[16..20], &[0, 255, 0, 255], "its emissive colour");
+    assert_eq!(&bytes[12..15], &[0, 0, 0], "no specular colour written");
     let plain = view(false);
     assert!(plain.textures().unwrap().is_empty());
     assert_eq!(plain.finish_mesh().unwrap().vertex_count, 3, "the glow stays without a picture");
+}
+
+/// The layers' triangles sit on the very positions of the triangles under them (#1330): the same
+/// box and the same packed corners, or a depth test would hide patches of them.
+#[test]
+fn the_layers_share_the_packed_positions_of_the_mesh() {
+    let v = view(true);
+    let mesh = v.packed_mesh(0).unwrap();
+    let under: Vec<&[u8]> = mesh.vertices.chunks(16).map(|c| &c[..12]).collect();
+    let t = &v.textures().unwrap()[0];
+    let layer = v.finish_mesh().unwrap();
+    for (origin, size, vertices, stride) in [(&t.origin, &t.size, &t.vertices, TEXTURED_STRIDE), (&layer.origin, &layer.size, &layer.vertices, FINISH_STRIDE)] {
+        assert_eq!((origin, size), (&mesh.origin, &mesh.size));
+        let over: Vec<&[u8]> = vertices.chunks(stride).map(|c| &c[..12]).collect();
+        assert_eq!(over.len(), 3);
+        assert!(under.windows(3).any(|w| w == over), "{over:?}");
+    }
+}
+
+#[test]
+fn a_faded_parts_picture_and_glow_fade_with_it() {
+    let v = view(true);
+    v.parts().opacity.iter_mut().for_each(|o| *o = Some(0.5));
+    let t = &v.textures().unwrap()[0];
+    assert_eq!(t.vertices[15], 128, "the picture's colour is half see-through");
+    let layer = v.finish_mesh().unwrap();
+    assert_eq!(&layer.vertices[16..19], &[0, 128, 0], "half the glow");
+    v.parts().opacity.iter_mut().for_each(|o| *o = Some(0.0));
+    assert!(v.textures().unwrap().is_empty(), "nothing of a part that can't be seen");
 }
 
 #[test]

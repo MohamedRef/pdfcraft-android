@@ -173,10 +173,6 @@ fn plan(mode: &str, opacity: f32) -> (&'static str, f32, &'static str, bool, &'s
 }
 
 impl Model3dView {
-    fn shown_mesh_refs(&self) -> Vec<&WorldMesh> {
-        self.shown().into_iter().filter_map(|i| self.meshes.get(i)).collect()
-    }
-
     pub(super) fn look_state(&self) -> MutexGuard<'_, Look> {
         self.look.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -272,7 +268,8 @@ impl Model3dView {
     pub fn lines(&self, kind: String) -> Result<Model3dMesh, MobileError> {
         catch_panic("model_3d_lines", || {
             let crease = self.look_state().crease;
-            let shown = self.shown_mesh_refs();
+            let drawn = self.drawn();
+            let shown: Vec<&WorldMesh> = drawn.iter().map(|(m, _)| &**m).collect();
             let bytes = match kind.as_str() {
                 "edges" => edges(&shown, None),
                 "outline" => edges(&shown, Some(crease)),
@@ -285,7 +282,10 @@ impl Model3dView {
 
     /// Each part's box as triangles laid out as [`Model3dMesh`], for the see-through box modes.
     pub fn box_faces(&self) -> Result<Model3dMesh, MobileError> {
-        catch_panic("model_3d_box_faces", || Ok(gpu_record(boxes(&self.shown_mesh_refs(), true))))
+        catch_panic("model_3d_box_faces", || {
+            let drawn = self.drawn();
+            Ok(gpu_record(boxes(&drawn.iter().map(|(m, _)| &**m).collect::<Vec<_>>(), true)))
+        })
     }
 }
 

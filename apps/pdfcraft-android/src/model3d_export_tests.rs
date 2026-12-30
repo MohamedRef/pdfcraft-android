@@ -1,7 +1,7 @@
 //! Exporting 3D models (#1181) and packing very large ones for the GPU (#1182).
 
 use super::export::{Format, Shown, write};
-use super::packed::{PACKED_STRIDE, pack};
+use super::packed::{Grid, PACKED_STRIDE, pack};
 use super::*;
 
 /// A unit square in z = 0 as two triangles, plus a third triangle with a far smaller area.
@@ -137,7 +137,7 @@ fn a_hidden_or_clear_triangle_is_not_exported() {
 #[test]
 fn a_packed_corner_is_16_bytes_and_comes_back_to_its_position() {
     let a = square(Some([1, 2, 3, 255]), None);
-    let p = pack(&[(&a, 1.0)], 0, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]);
+    let p = pack(&[(&a, 1.0)], 0, Grid::new([0.0; 3], [1.0; 3]));
     assert_eq!((p.vertex_count, p.opaque_vertex_count, p.dropped_triangles), (9, 9, 0));
     assert_eq!(p.vertices.len(), 9 * PACKED_STRIDE);
     let corner = |i: usize| {
@@ -156,7 +156,7 @@ fn a_packed_corner_is_16_bytes_and_comes_back_to_its_position() {
 #[test]
 fn over_the_budget_the_largest_triangles_stay() {
     let a = square(None, None);
-    let p = pack(&[(&a, 1.0)], 2, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]);
+    let p = pack(&[(&a, 1.0)], 2, Grid::new([0.0; 3], [1.0; 3]));
     assert_eq!((p.vertex_count, p.dropped_triangles), (6, 1));
     // both halves of the square stay, the small one at z = 1 goes
     assert!(p.vertices.chunks(PACKED_STRIDE).all(|c| u16::from_le_bytes([c[4], c[5]]) == 0));
@@ -165,7 +165,7 @@ fn over_the_budget_the_largest_triangles_stay() {
 #[test]
 fn see_through_triangles_come_after_the_opaque_ones() {
     let a = square(Some([9, 9, 9, 255]), Some(vec![Some([9, 9, 9, 100]), None, None]));
-    let p = pack(&[(&a, 1.0)], 0, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]);
+    let p = pack(&[(&a, 1.0)], 0, Grid::new([0.0; 3], [1.0; 3]));
     assert_eq!((p.vertex_count, p.opaque_vertex_count), (9, 6));
     assert_eq!(p.vertices[(6 * PACKED_STRIDE) + 15], 100);
 }
