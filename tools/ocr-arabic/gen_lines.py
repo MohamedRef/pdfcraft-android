@@ -16,6 +16,8 @@ KIND, PER_FILE = sys.argv[1], int(sys.argv[2])
 SET = int(sys.argv[3]) if len(sys.argv) > 3 else 0
 # sets from 2 on are for the last round: more numbers, and no lines too small to tell digits apart
 CLEAR = SET >= 2
+# set 3 is numbers and dates alone, printed with wide spaces between the digits as cards have them
+WIDE = SET == 3
 FILES = int(sys.argv[4]) if len(sys.argv) > 4 else 1
 
 HELD_OUT = ("Almarai", "Cairo", "Markazi")
@@ -56,7 +58,18 @@ def number(r):
     return r.choice(kinds)()
 
 
+def wide_number(r):
+    def d(n):
+        return "".join(r.choice("0123456789") for _ in range(n))
+
+    year, month, day = r.randint(1950, 2045), r.randint(1, 12), r.randint(1, 31)
+    text = r.choice([d(r.randint(3, 7)), d(r.randint(8, 14)), f"{year}/{month:02}/{day:02}", f"{year}/{month}/{day}"])
+    return text.translate(ARABIC_DIGITS) if r.random() < 0.85 else text
+
+
 def line(r):
+    if WIDE:
+        return wide_number(r)
     kind = r.random()
     if kind < 0.12:
         return r.choice(SENTENCES)[:70]
@@ -107,13 +120,13 @@ def make(job):
         f"--resolution={r.choice([200, 300, 300, 400] if CLEAR else [150, 200, 300, 300, 400])}",
         f"--ptsize={r.choice([11, 12, 14] if CLEAR else [9, 11, 12, 14])}",
         f"--exposure={r.choice([-1, 0, 0, 1])}",
-        f"--char_spacing={r.choice([0, 0, 0, 0.02])}",
+        f"--char_spacing={r.choice([0.1, 0.2, 0.3, 0.45] if WIDE else [0, 0, 0, 0.02])}",
         "--writing_mode=horizontal",
     ]
     drawn = subprocess.run(draw, capture_output=True, text=True)
     if not os.path.exists(base + ".tif"):
         return font, drawn.stderr[-200:]
-    if backwards(base):
+    if not WIDE and backwards(base):
         os.remove(base + ".tif")
         return font, "stored backwards"
     one_thread = {**os.environ, "OMP_THREAD_LIMIT": "1"}

@@ -23,12 +23,14 @@ With Tesseract 5.3.4 and its training tools (`apt install tesseract-ocr`), in a 
    Changa, Aref Ruqaa, Mirza, Katibeh, Vazirmatn, IBM Plex Sans Arabic, Readex Pro, Alexandria,
    Rubik, Baloo Bhaijaan 2, Kufam, Marhey, Zain, Lalezar, Noto Naskh, Sans and Kufi Arabic.
    Almarai, Cairo and Markazi Text are kept for checking and never trained on.
-3. Lines: `python3 gen_lines.py gt 40 0 6`, `... gt 40 1 14` and `... gt 40 2 8`.
+3. Lines: `python3 gen_lines.py gt 40 0 6`, `... gt 40 1 14`, `... gt 40 2 8`, and
+   `... gt 30 3 4` for numbers and dates printed with wide spaces, as on cards (#1316).
 4. `./train.sh start`: the alphabet with the new digits, and a new last layer on the published one.
    Then `./train.sh round` from the last checkpoint, about 15 to 25 minutes each on four cores:
    sets 0 and 1 without the display fonts (Lemonada, Lalezar, Katibeh, Aref Ruqaa, Marhey, Baloo,
    Changa, Kufam, Reem Kufi, Noto Kufi) at a rate of 0.0004 and then 0.0001; and set 2 with 330
-   files of the others at 0.0003.
+   files of the others at 0.0003. Then the same files with set 3 at 0.0003, about ten minutes, and
+   with 130 files of set 3 at 0.0001.
 5. `python3 pack.py <checkpoint> ara.traineddata`: the 8-bit model the app reads.
 
 `pack.py` also gives the digits the direction of 0-9. With their own, Tesseract counts a number as
