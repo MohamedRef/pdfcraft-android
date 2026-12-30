@@ -486,7 +486,7 @@ internal fun ContentsTabBody(vm: AppViewModel, doc: OpenDocument, outline: List<
                 modifier = Modifier.padding(top = 12.dp).clickable(role = Role.Button) { ctl.sheet = ViewerSheet.TextStyles }.padding(vertical = 8.dp),
             )
         }
-        else -> ContentsList(doc, outline, modifier, onOpen)
+        else -> ContentsList(doc, outline, modifier, onOpen = onOpen)
     }
 }
 

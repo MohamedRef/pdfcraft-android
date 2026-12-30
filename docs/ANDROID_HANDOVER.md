@@ -9,6 +9,15 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Reading mode, Read Aloud, bookmarks and quizzes (#1346, #1348, #1349, #1351, 2026-12-30)
+
+Found by reading the code and covered by host tests; none of it has been tried on a phone yet.
+
+- **Bookmarks (#1346):** `page_objects` gives each page a number that stays with it. `AppViewModel.refresh` compares the numbers after every edit that may touch pages, so the reader's bookmarks follow without a rule for each page tool. A deleted page's bookmark waits in `OpenDocument.lostBookmarks` for Undo; closing without the changes goes back to `filePageObjects`.
+- **Reading mode (#1348):** `ReaderTexts` reads pages before they are scrolled to; one that comes in while it is on the screen leaves the page under it in place. The type chosen last is the next file's too. `FollowVoice` keeps the paragraph Read Aloud is on in view and marks it, and leaves a reader who scrolled away alone until the next paragraph. The Contents mark uses how far down the page the reader is (`outlineCurrent` with `tops` and `down`).
+- **Read Aloud (#1349):** `SpokenPages` leaves out headers, footers and page numbers that come back on a page nearby, and says a sentence that goes on over the page in one go (`turnPage` moves the reading on when the voice gets there). A saved place counts the paragraphs that are said, so one from before may be a paragraph off, once. From Android 13 the notification's buttons are the media session's: a new one goes in `ReadAloudService.playbackState` too. Listening counts as study time.
+- **Study (#1351):** a quiz covers a highlight's own lines (`StudyMask.boxes`). Anki's `{{c1::answer::hint}}` and answers over several lines are blanks. The place to go to in a file about to open names its file (`PendingSearch`).
+
 ## Organize pages: Export as (#1308, #1309, 2026-12-29)
 
 Covered by host tests; none of it has been tried on a phone yet.
