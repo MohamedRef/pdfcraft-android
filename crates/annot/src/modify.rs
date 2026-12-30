@@ -28,7 +28,8 @@ pub(crate) fn refuse_foreign_text(doc: &Document, d: &Dict) -> Result<(), AnnotE
     Ok(())
 }
 
-/// Thai typed into a text box (`free_text`) that this build can't draw (it has no Thai face): refused
+/// Thai or Arabic typed into a text box (`free_text`) that this build can't draw (no Thai face, or a
+/// character its Arabic face lacks): refused
 /// with what to do, rather than drawn as `?`.
 pub(crate) fn refuse_undrawable_thai(free_text: bool, text: &str) -> Result<(), AnnotError> {
     match free_text.then(|| pdfcraft_fonts::shaped_text::thai_refusal(text)).flatten() {

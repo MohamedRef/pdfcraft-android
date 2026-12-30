@@ -1205,6 +1205,49 @@ fn text_a_field_font_cannot_hold_is_kept_marked_and_redrawn_elsewhere() {
     assert!(need_appearances(&doc));
 }
 
+/// Arabic in every kind of field is joined, in reading order and never `?` (#1359).
+#[test]
+fn arabic_is_drawn_from_the_arabic_face() {
+    if pdfcraft_fonts::document_arabic_font().is_none() {
+        return;
+    }
+    let objs: Vec<String> = vec![
+        "<< /Type /Catalog /Pages 2 0 R /AcroForm 4 0 R >>".into(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 600 800] >>".into(),
+        "<< /Type /Page /Parent 2 0 R /Annots [6 0 R 7 0 R 8 0 R 9 0 R] >>".into(),
+        "<< /Fields [6 0 R 7 0 R 8 0 R 9 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >> >>".into(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".into(),
+        "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /DA (/Helv 0 Tf 0 g) /Rect [50 700 250 720] /P 3 0 R >>".into(),
+        "<< /Type /Annot /Subtype /Widget /FT /Tx /T (note) /Ff 4096 /DA (/Helv 12 Tf 0 g) /Rect [50 400 150 500] /P 3 0 R >>".into(),
+        "<< /Type /Annot /Subtype /Widget /FT /Tx /T (cells) /Ff 16777216 /MaxLen 10 /DA (/Helv 12 Tf 0 g) /Rect [50 300 250 320] /P 3 0 R >>".into(),
+        "<< /Type /Annot /Subtype /Widget /FT /Ch /T (list) /Opt [(a) <FEFF0645062D0645062F>] /DA (/Helv 12 Tf 0 g) /Rect [50 200 250 280] /P 3 0 R >>".into(),
+    ];
+    let mut doc = document(&objs);
+    set_value(&mut doc, "name", &FieldValue::Text("محمد Ada".into())).unwrap();
+    set_value(&mut doc, "note", &FieldValue::Text("الاسم الكامل للموظف كما في البطاقة 12\nok".into())).unwrap();
+    set_value(&mut doc, "cells", &FieldValue::Text("علي".into())).unwrap();
+    set_value(&mut doc, "list", &FieldValue::Choice(vec!["محمد".into()])).unwrap();
+    let doc = reopen(&doc);
+    assert!(undrawn_fields(&doc).is_empty() && !need_appearances(&doc));
+    assert_eq!(field(&fields(&doc), "name").value, ["محمد Ada"]);
+    let content = |name: &str| {
+        let wd = doc.get(field(&fields(&doc), name).widgets[0].obj).as_dict().unwrap().clone();
+        let n = wd.get(b"AP").unwrap().as_dict().unwrap().reference(b"N").unwrap();
+        let Object::Stream(s) = &*doc.get(n) else { panic!() };
+        String::from_utf8_lossy(&s.decoded().unwrap()).into_owned()
+    };
+    for name in ["name", "note", "cells", "list"] {
+        let ap = content(name);
+        assert!(!ap.contains('?') && ap.contains("/PCTh1 "), "{name}: {ap}");
+    }
+    // The Latin after the Arabic name is on its left, so it is shown first.
+    let ap = content("name");
+    assert!(ap.find("(Ada) Tj").unwrap() < ap.find("/PCTh1 ").unwrap(), "{ap}");
+    // Three letters fill the last three of ten cells, 20 points each.
+    let xs: Vec<f64> = content("cells").split(" Tm").filter_map(|s| s.rsplit(' ').nth(1)?.parse().ok()).collect();
+    assert!(xs.len() >= 3 && xs.iter().all(|x| *x > 139.0), "{xs:?}");
+}
+
 /// Thai typed into a field whose `/DA` font (Helvetica, WinAnsi) can't hold it is drawn from the
 /// Thai face as Add text draws it: Type 3 glyphs (stream objects of their own, with a ToUnicode
 /// map) beside the field's font, which draws the rest, so every viewer shows the same glyphs. The

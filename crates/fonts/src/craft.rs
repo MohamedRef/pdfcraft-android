@@ -356,9 +356,9 @@ mod tests {
         assert_eq!(ui.len(), CRAFT_FONTS.iter().filter(|f| f.has_script("Jpan")).count());
         let ui_zh = ui_chinese_fonts();
         assert_eq!(ui_zh.len(), CRAFT_FONTS.iter().filter(|f| f.has_script("Hans")).count());
-        if CRAFT_FONTS.is_empty() {
-            eprintln!("built without craft-fonts (CRAFT_FONTS_DIR unset): no Japanese faces, as expected");
-            assert!(SHIPPORI_MINCHO.is_none() && ui.is_empty() && ui_zh.is_empty());
+        if document_japanese_font().is_none() {
+            eprintln!("built without a craft-fonts Jpan face: no Japanese faces, as expected");
+            assert!(SHIPPORI_MINCHO.is_none() && ui.is_empty());
             return;
         }
         assert!(CRAFT_FONTS.iter().all(|f| !f.bytes.is_empty()));
