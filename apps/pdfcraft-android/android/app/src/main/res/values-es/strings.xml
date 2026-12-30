@@ -962,6 +962,7 @@
     <string name="common_save_downloads">Guardar en Descargas</string>
     <string name="msg_saved_downloads_continues">Guardado como %1$s en Descargas. Ahora estás trabajando en ese archivo.</string>
     <string name="msg_file_access_lost">PdfCraft ya no puede abrir este archivo. Ábrelo de nuevo desde la app donde está o con Abrir archivo.</string>
+    <string name="msg_file_too_large">Este archivo ocupa más de 512 MB, el máximo que PdfCraft puede abrir.</string>
     <string name="msg_undone">Se deshizo: %1$s</string>
     <string name="msg_redone">Se rehízo: %1$s</string>
     <string name="msg_ink_kept">Los trazos que no se guardaron se conservan. Abre Dibujar y toca Listo para guardarlos de nuevo.</string>

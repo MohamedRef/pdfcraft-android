@@ -9,6 +9,30 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Draw, notes and lectures: faults found by reading (2026-12-30)
+
+Most were reproduced in the real app on a computer (Robolectric with the host engine) before and after the fix; none of it has been tried on a phone yet.
+
+- **Undo in Draw:** a change to saved ink made while drafts wait is a `DraftInkEdit.OfDocument` among the drafts' edits, so Undo goes newest first. Any new Draw edit goes through `documentEdit` (pass `with` when the same gesture changed drafts) and any change to drafts through `drafted`.
+- **Lasso:** saved ink and shapes are tested by their line (`inkLassoHitsSaved`), not their box; the ink's lines come from the engine, so a loop is answered through `whenLoopKnown`, which also waits for an edit under way.
+- **Eraser:** shapes drawn in Draw are annotations, not ink. It removes them whole when it touches their line (`shapeOutline`), never study tape. `CommentInfo.points` has the corners or ends of polygons, connected lines and lines.
+- **Zoom pad:** touches come through `eachPadTouch`; it erases with the eraser, and a resting palm no longer blocks the pen.
+- **Lectures:** a stroke keeps the moment it was begun (`InkStroke.lecture`; copies of a stroke must carry it) and `lectureWritten` marks it on save, also after the recording has ended.
+- **Typed notes and voice comments:** leaving the bar or the sheet posts what is there. Only an empty note, or Delete, throws it away.
+
+## Saving, Home and sharing (#1318 to #1328, 2026-12-30)
+
+Found by reading the code, host-tested only; nothing here ran on a phone.
+
+- A save never writes over another app's changes: `OpenDocument.originalPrint` is what the original held when it was opened or last written, and `DocumentFiles.writeOriginal` compares it first. A mismatch leaves the file alone, keeps the changes in PdfCraft (`WriteAccess.CHANGED_ELSEWHERE`) and offers Save a copy. Anything new that writes a document's original goes through it.
+- One file opened under two addresses goes to the tab it is open in (`DocumentFiles.sameFileAmong`: same path in shared storage and same bytes). Chat and mail files keep their own copy.
+- A copy the viewer goes on in waits for the edits on their way (`AppViewModel.awaitPendingEdits`) and takes in what was drawn while it was written.
+- A file with changes only PdfCraft has stays in Recent, and a rename takes those changes and the ink journal along.
+- `OpenDocument.backupOwed` gives each change one backup. Versions waiting to be copied out have a `.base` note in `cache/backup`, so the next start finishes them.
+- A failed save is tried again by the next one instead of staying read-only for the visit.
+- A folder's grant stays while On this device (`LocalFiles.isAdded`), backups or scan sync use it. Folders added before this change are known only once they are picked again.
+- Up to five PDFs shared together open, each in its tab.
+
 ## Organize pages: Export as (#1308, #1309, 2026-12-29)
 
 Covered by host tests; none of it has been tried on a phone yet.

@@ -312,15 +312,72 @@ internal fun erasePathOnScreen(points: List<Offset>, toScreen: (Offset) -> Offse
 /** The PDF subtypes of the text markups (#660): Highlight, Underline, Strikethrough, Squiggly. */
 internal val TEXT_MARKUP_SUBTYPES = setOf("Highlight", "Underline", "StrikeOut", "Squiggly")
 
-/** A text markup the Draw eraser can remove: its index on the page and its line boxes (points). */
-internal class ErasableMarkup(val index: Int, val boxes: List<FloatArray>, val key: List<Any?> = emptyList())
+/** The PDF subtypes Draw's shapes are saved as: lines and arrows, rectangles, ovals, clouds and polygons, connected lines. */
+internal val DRAWN_SHAPE_SUBTYPES = setOf("Line", "Square", "Circle", "Polygon", "PolyLine")
+
+/**
+ * A comment the Draw eraser removes whole: its index on the page and its line boxes (a text
+ * markup) or its drawn [outline] with half its line's width as [reach] (a shape), in page points.
+ */
+internal class ErasableMarkup(
+    val index: Int, val boxes: List<FloatArray>, val key: List<Any?> = emptyList(),
+    val outline: List<Offset> = emptyList(), val reach: Float = 0f,
+) {
+    /** Whether the eraser moving from [a] to [b], [radius] wide on each side, touches it. */
+    fun touched(a: Offset, b: Offset, radius: Float): Boolean =
+        boxes.any { eraserTouchesBox(a, b, radius, it) } || eraserTouchesLine(a, b, radius + reach, outline)
+}
+
+/**
+ * The line a saved shape is drawn along (page points), closed where the shape is; null when it is
+ * no shape or its geometry can't be told. A shape's inside is not on it: what is written in a
+ * rectangle or a cloud is erased and lassoed without it.
+ */
+internal fun shapeOutline(c: io.github.artcraftandroid.pdfcraft.core.CommentInfo): List<Offset>? = when (c.subtype) {
+    "Line", "PolyLine", "Polygon" -> {
+        val pts = c.points.chunked(2).filter { it.size == 2 && it[0].isFinite() && it[1].isFinite() }.map { Offset(it[0], it[1]) }
+        if (pts.size < 2) null else if (c.subtype == "Polygon") pts + pts.first() else pts
+    }
+    "Square" -> lassoRectOutline(c.rect)
+    "Circle" -> lassoRectOutline(c.rect)?.let { r ->
+        val cx = (r[0].x + r[2].x) / 2f; val cy = (r[0].y + r[2].y) / 2f
+        val rx = (r[2].x - r[0].x) / 2f; val ry = (r[2].y - r[0].y) / 2f
+        List(49) { i -> (i / 48.0 * 2 * Math.PI).let { t -> Offset(cx + rx * kotlin.math.cos(t).toFloat(), cy + ry * kotlin.math.sin(t).toFloat()) } }
+    }
+    else -> null
+}
+
+/** How far a polygon is drawn outside its corners: a cloud's scallops, by its rectangle; 0 for other shapes. */
+private fun cloudBulge(c: io.github.artcraftandroid.pdfcraft.core.CommentInfo, outline: List<Offset>): Float {
+    if (c.subtype != "Polygon" || c.rect.size != 4) return 0f
+    val b = inkLassoBounds(listOf(outline)) ?: return 0f
+    return maxOf(b.left - c.rect[0], b.top - c.rect[1], maxOf(c.rect[2] - b.right, c.rect[3] - b.bottom)).coerceAtLeast(0f)
+}
+
+/** Whether the segment [a]-[b] comes within [reach] of [line]. */
+internal fun eraserTouchesLine(a: Offset, b: Offset, reach: Float, line: List<Offset>): Boolean {
+    if (line.size < 2 || !reach.isFinite() || reach < 0f) return false
+    return (1 until line.size).any { i -> segmentDistance(a, b, line[i - 1], line[i]) <= reach }
+}
+
+private fun segmentDistance(a: Offset, b: Offset, c: Offset, d: Offset): Float {
+    if (segmentsMeet(a, b, c, d)) return 0f
+    return minOf(minOf(pointToSegment(a, c, d), pointToSegment(b, c, d)), minOf(pointToSegment(c, a, b), pointToSegment(d, a, b)))
+}
+
+private fun pointToSegment(p: Offset, a: Offset, b: Offset): Float {
+    val ab = b - a
+    val len2 = ab.x * ab.x + ab.y * ab.y
+    val t = if (len2 <= 0f) 0f else (((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / len2).coerceIn(0f, 1f)
+    return (p - (a + ab * t)).getDistance()
+}
 
 /** What tells a markup apart if the page's indices moved while the eraser was down (a long gesture erases ink in chunks). */
 internal fun markupKey(c: io.github.artcraftandroid.pdfcraft.core.CommentInfo): List<Any?> = listOf(c.subtype, c.name, c.rect.toList(), c.lines.toList())
 
 /** The keys of the [markups] the eraser touches along [path] (page points), [radius] wide on each side. */
 internal fun markupsOnPath(markups: List<ErasableMarkup>, path: List<Offset>, radius: Float): Set<List<Any?>> =
-    markups.filter { m -> path.indices.any { i -> m.boxes.any { eraserTouchesBox(path[maxOf(i - 1, 0)], path[i], radius, it) } } }.mapTo(HashSet()) { it.key }
+    markups.filter { m -> path.indices.any { i -> m.touched(path[maxOf(i - 1, 0)], path[i], radius) } }.mapTo(HashSet()) { it.key }
 
 /** The indices on [page] now of the markups with [keys] (#660). */
 internal fun markupIndicesNow(comments: List<io.github.artcraftandroid.pdfcraft.core.CommentInfo>, page: Int, keys: Collection<List<Any?>>): List<Int> =
@@ -329,12 +386,16 @@ internal fun markupIndicesNow(comments: List<io.github.artcraftandroid.pdfcraft.
 /**
  * The text markups on [page] the Draw eraser removes whole when it touches one of their lines
  * (#660): unlocked, shown, not Fill & Sign. Each line is its own box ([CommentInfo.lines]), so the
- * blank end of a short line does not count; a markup with none uses its rectangle.
+ * blank end of a short line does not count; a markup with none uses its rectangle. The shapes
+ * drawn in Draw go the same way when it touches their line; study tape is not one of them.
  */
 internal fun erasableMarkups(comments: List<io.github.artcraftandroid.pdfcraft.core.CommentInfo>, page: Int, onlyHighlights: Boolean = false): List<ErasableMarkup> =
     // the "Erase only highlighter" eraser takes text highlights, not underlines or strike-throughs (#891)
-    comments.filter { it.page.toInt() == page && it.subtype in TEXT_MARKUP_SUBTYPES && !it.locked && !it.fillSign && !it.hidden && (!onlyHighlights || it.subtype == "Highlight") }
+    comments.filter { it.page.toInt() == page && (it.subtype in TEXT_MARKUP_SUBTYPES || it.subtype in DRAWN_SHAPE_SUBTYPES && it.replyTo == null && !it.isTape()) && !it.locked && !it.fillSign && !it.hidden && (!onlyHighlights || it.subtype == "Highlight") }
         .mapNotNull { c ->
+            if (c.subtype in DRAWN_SHAPE_SUBTYPES) {
+                return@mapNotNull shapeOutline(c)?.let { ErasableMarkup(c.index.toInt(), emptyList(), markupKey(c), it, maxOf((c.width ?: 0f) / 2f, cloudBulge(c, it))) }
+            }
             val flat = c.lines.takeIf { it.size >= 4 && it.size % 4 == 0 } ?: c.rect.takeIf { it.size == 4 } ?: return@mapNotNull null
             val boxes = flat.chunked(4).map { it.toFloatArray() }.filter { b -> b.all { it.isFinite() } && b[0] <= b[2] && b[1] <= b[3] }
             if (boxes.isEmpty()) null else ErasableMarkup(c.index.toInt(), boxes, markupKey(c))

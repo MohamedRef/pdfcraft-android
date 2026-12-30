@@ -150,11 +150,19 @@ internal val LASSO_TURNABLE_SUBTYPES = setOf("Ink", "Line", "Polygon", "PolyLine
  */
 internal fun lassoTransformedDraft(s: InkStroke, pivot: Offset, scale: Float, angleDeg: Float): InkStroke {
     val width = (s.appearance.width * scale).coerceIn(0.1f, 30f)
-    return InkStroke(s.page, s.appearance.copy(width = width, nib = s.appearance.nib?.turned(angleDeg)), s.pressureSensitive, s.shapeMode, null, s.stylus).also {
+    return draftCopy(s, s.appearance.copy(width = width, nib = s.appearance.nib?.turned(angleDeg))) { p -> lassoTransformPoint(p, pivot, scale, angleDeg) }
+}
+
+/** [s] in [argb]: a new draft, so Undo can put the old one back. */
+internal fun lassoRecolouredDraft(s: InkStroke, argb: Int): InkStroke = draftCopy(s, s.appearance.copy(argb = argb)) { it }
+
+private fun draftCopy(s: InkStroke, appearance: InkAppearance, point: (Offset) -> Offset): InkStroke {
+    return InkStroke(s.page, appearance, s.pressureSensitive, s.shapeMode, null, s.stylus).also {
         // a dashed or dotted line's pieces stay one line (#682): its pattern, and its group, saved as one annotation
         it.pattern = s.pattern
+        it.lecture = s.lecture
         it.group = s.group
-        it.points.addAll(s.points.map { p -> lassoTransformPoint(p, pivot, scale, angleDeg) })
+        it.points.addAll(s.points.map(point))
         it.scales.addAll(s.scales)
         it.densities.addAll(s.densities)
     }

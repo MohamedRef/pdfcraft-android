@@ -800,7 +800,7 @@ internal fun ContinueStudying(vm: AppViewModel) {
                             stringResource(R.string.study_page_progress, d.lastPage + 1, (d.progress * 100).toInt(), d.activeMs / 60_000),
                             docDue.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.cards_due, it, it) },
                             category?.let { categoryName(it) },
-                        ).joinToString(" · "),
+                        ).joinToString(stringResource(R.string.common_list_separator)),
                         color = c.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).background(c.divider, RoundedCornerShape(2.dp))) {

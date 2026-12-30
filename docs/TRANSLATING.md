@@ -52,7 +52,8 @@ then help finish it in the same pull request.
   app uses (Highlight vs Highlighter, Contents vs Bookmarks, Recognize text…). Pick one word in your
   language for each and use it everywhere.
 - **Arabic is standard Arabic** (فصحى مبسّطة) on every screen, never dialect. Highlight is تظليل, Highlighter
-  is قلم تظليل, a star is تمييز, a folder is مجلد, a scan is مسح (plural مسحات) and Redact is حجب. For a count
+  is قلم تظليل, a star is تمييز, a folder is مجلد, a scan is مسح (plural مسحات) and Redact is حجب. Edit is تعديل,
+  Crop is قص, Tap is اضغط, Bold is غامق, Opacity is العتامة, Landscape is أفقي and Portrait is رأسي. For a count
   in a plain string, put the number after its noun (عدد الصفحات: %1$d), which is right for every number.
   Separate counts with ، and not with ·, which reads as a zero beside Arabic digits.
 - **Short labels.** Buttons and tabs have little room. If the literal translation is long, prefer a

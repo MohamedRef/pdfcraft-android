@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.pdfcraft.R
+import io.github.artcraftandroid.pdfcraft.localNumber
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -124,7 +125,7 @@ internal fun BoxScope.PageGridScrubber(grid: LazyGridState, count: Int, onHeld: 
                     Modifier.height(ScrubberPillHeight).widthIn(min = 52.dp).shadow(2.dp, shape).background(c.surface, shape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("${first + 1}", color = c.text, fontSize = 15.sp, maxLines = 1, modifier = Modifier.padding(start = 12.dp, end = 10.dp))
+                    Text(localNumber(first + 1), color = c.text, fontSize = 15.sp, maxLines = 1, modifier = Modifier.padding(start = 12.dp, end = 10.dp))
                 }
             }
         }

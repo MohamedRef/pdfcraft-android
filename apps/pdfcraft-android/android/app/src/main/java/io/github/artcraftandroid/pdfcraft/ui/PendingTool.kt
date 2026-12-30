@@ -26,6 +26,11 @@ internal class PendingTool<T : Any> {
         if (fromOtherApp || (file != null && file != uri)) clear() else file = uri
     }
 
+    /** The file at [from], about to open, is the one open at [to] (#1320): its tool starts there. */
+    fun fileIs(from: String, to: String) {
+        if (file == from) file = to
+    }
+
     /** The tool to start on the file at [uri], once; null when none waits for it. */
     fun take(uri: String?): T? = tool?.takeIf { file != null && file == uri }?.also { clear() }
 }

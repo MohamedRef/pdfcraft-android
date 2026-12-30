@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.core.CommentInfo
+import io.github.artcraftandroid.pdfcraft.localNumber
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.BarIcon
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
@@ -147,7 +148,7 @@ internal fun BoxScope.Scrubber(v: ViewerState, pageCount: Int, shown: String?, v
             val room by rememberUpdatedState((track - pillH).coerceAtLeast(1f))
             val fraction = (v.scrollY / maxScroll()).coerceIn(0f, 1f)
             val y = fraction * (track - pillH)
-            val label = shown ?: "${v.currentPage + 1}"
+            val label = shown ?: localNumber(v.currentPage + 1)
             val pageOf = if (shown != null) stringResource(R.string.viewer_page_label_of, shown, v.currentPage + 1, pageCount) else stringResource(R.string.viewer_page_of, v.currentPage + 1, pageCount)
             // the pill is drawn 32 dp tall, and takes taps and drags on a 48 dp box around it (#124, #526):
             // the box starts 8 dp above the pill, in the 8 dp the track keeps clear at each end
@@ -562,17 +563,19 @@ fun ReplySheet(vm: AppViewModel, prompt: ReplyPrompt) {
 /**
  * The note bar the reference docks above the keyboard: up to three lines of text with no box,
  * then the microphone (record instead of typing, while nothing is typed) and, after a short
- * divider, the send arrow, blue once there is text. Back or a tap above it cancels.
+ * divider, the send arrow, blue once there is text. Back or a tap above it cancels an empty one and
+ * posts what is typed, as leaving the Text tool places its text: words are never dropped.
  */
 @Composable
-private fun InlineNoteBar(hint: String, onDismiss: () -> Unit, onPost: (String) -> Unit, onVoice: (() -> Unit)?, author: String = "", onAuthor: (() -> Unit)? = null) {
+internal fun InlineNoteBar(hint: String, onDismiss: () -> Unit, onPost: (String) -> Unit, onVoice: (() -> Unit)?, author: String = "", onAuthor: (() -> Unit)? = null) {
     val c = pdfColors
     var text by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    androidx.activity.compose.BackHandler(onBack = onDismiss)
+    fun leave() { if (text.isBlank()) onDismiss() else onPost(text) }
+    androidx.activity.compose.BackHandler(onBack = ::leave)
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } })
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { leave() } })
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()
                 .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(c.surface),
@@ -774,7 +777,7 @@ internal fun BoxScope.HorizontalScrubber(v: ViewerState, pageCount: Int, shown: 
                     .semantics { contentDescription = pageOf },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(shown ?: "${v.currentPage + 1}", color = c.text, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(shown ?: localNumber(v.currentPage + 1), color = c.text, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
     }

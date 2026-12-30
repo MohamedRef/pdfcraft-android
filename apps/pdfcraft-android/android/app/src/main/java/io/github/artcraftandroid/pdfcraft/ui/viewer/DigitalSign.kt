@@ -503,7 +503,7 @@ private fun IdRow(vm: AppViewModel, id: DigitalId, selected: Boolean, onClick: (
             Text(id.name, color = c.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val by = if (id.selfSigned) stringResource(R.string.sign_id_self_signed) else stringResource(R.string.sign_id_issued_by, readableName(id.issuer))
             val until = idProblem(id) ?: stringResource(R.string.sign_id_valid_until, shortDate(id.validTo * 1000))
-            Text("$by · $until", color = if (idProblem(id) != null) c.red else c.textSecondary, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(by + stringResource(R.string.common_list_separator) + until, color = if (idProblem(id) != null) c.red else c.textSecondary, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         BarIcon(LucideIcons.Trash2, stringResource(R.string.sign_remove_id_description, id.name), { confirm = true }, size = 40.dp)
     }
@@ -636,7 +636,7 @@ fun SignaturesSheet(vm: AppViewModel, doc: OpenDocument) {
                             if (s.certify != null && s.signed) stringResource(R.string.sign_certified) else null,
                             pdfDateLabel(s.date),
                             s.page?.let { stringResource(R.string.sheet_page, it + 1) }.takeIf { !s.signed },
-                        ).joinToString(" · ")
+                        ).joinToString(stringResource(R.string.common_list_separator))
                         Text(sub, color = if (s.status == "invalid") c.red else c.textSecondary, fontSize = 13.sp)
                         if (open == s.field) SignatureDetails(vm, doc, s)
                     }

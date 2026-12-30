@@ -27,6 +27,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -163,7 +165,8 @@ private fun SidePanel(
 ) {
     val c = pdfColors
     val ctl = doc.controller
-    val current = doc.viewer.currentPage.coerceIn(0, doc.pageCount - 1)
+    // worked out from the scroll position: the panel composes again when the page changes, not on every frame
+    val current by remember(doc) { derivedStateOf { doc.viewer.currentPage.coerceIn(0, doc.pageCount - 1) } }
     val tabs = if (showPages) listOf(ContentsTab.Pages, ContentsTab.Contents, ContentsTab.Bookmarks) else listOf(ContentsTab.Contents, ContentsTab.Bookmarks)
     val tab = ctl.contentsTab?.takeIf { it in tabs } ?: tabs.first()
     val go: (Int, Float?, String?) -> Unit = { page, top, title ->
