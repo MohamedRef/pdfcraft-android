@@ -315,9 +315,9 @@ private fun RuleRow(vm: AppViewModel, doc: OpenDocument, r: A11yRule, onFix: () 
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(r.name, color = c.text, fontSize = 15.sp)
+                Text(a11yRuleTitle(r.rule)?.let { stringResource(it) } ?: r.name, color = c.text, fontSize = 15.sp)
                 val cat = categoryLabel(r.category)?.let { stringResource(it) } ?: r.category
-                Text("${stringResource(status)} · $cat", color = if (r.status == "failed") c.red else c.textSecondary, fontSize = 13.sp)
+                Text(stringResource(status) + stringResource(R.string.common_list_separator) + cat, color = if (r.status == "failed") c.red else c.textSecondary, fontSize = 13.sp)
             }
             if (r.status == "failed" && r.rule in A11Y_FIXABLE) {
                 TextButton(onClick = onFix) { Text(stringResource(R.string.a11y_fix), color = c.accent, fontWeight = FontWeight.SemiBold) }
@@ -421,7 +421,7 @@ private fun AutotagDialog(vm: AppViewModel, doc: OpenDocument, p: A11yPreview) {
         Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
             if (p.roles.isEmpty()) Text(stringResource(R.string.a11y_autotag_none), color = c.text, fontSize = 14.sp)
             for ((role, text) in p.roles.take(100)) {
-                Text("$role · $text", color = c.text, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 3.dp))
+                Text(role + stringResource(R.string.common_list_separator) + text, color = c.text, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 3.dp))
             }
             if (p.images > 0) {
                 Text(androidx.compose.ui.res.pluralStringResource(R.plurals.a11y_autotag_images, p.images, p.images), color = c.red, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))

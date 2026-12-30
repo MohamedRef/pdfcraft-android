@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewModelScope
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.engine.userMessage
+import io.github.artcraftandroid.pdfcraft.localNumber
 import io.github.artcraftandroid.pdfcraft.plural
 import io.github.artcraftandroid.pdfcraft.text as appText
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
@@ -618,7 +619,7 @@ private fun TabOrderDialog(vm: AppViewModel, doc: OpenDocument, order: List<Stri
             if (order.isEmpty()) Text(stringResource(R.string.form_no_fields), color = c.textSecondary, fontSize = 14.sp)
             for ((i, name) in order.withIndex()) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${i + 1}. $name", color = c.text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text("${localNumber(i + 1)}. $name", color = c.text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     BarIcon(LucideIcons.ChevronUp, stringResource(R.string.form_tab_earlier, name), { vm.tabOrder(doc, field = name, later = false) }, enabled = i > 0)
                     BarIcon(LucideIcons.ChevronDown, stringResource(R.string.form_tab_later, name), { vm.tabOrder(doc, field = name, later = true) }, enabled = i < order.size - 1)
                 }

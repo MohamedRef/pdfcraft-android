@@ -301,7 +301,7 @@ fun CompareSheet(vm: AppViewModel, doc: OpenDocument) {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            stringResource(label) + (ch.page?.let { " · " + stringResource(R.string.compare_page, it + 1) } ?: ""),
+                            stringResource(label) + (ch.page?.let { stringResource(R.string.common_list_separator) + stringResource(R.string.compare_page, it + 1) } ?: ""),
                             color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                         )
                         if (ch.oldText.isNotBlank()) Text("− " + ch.oldText.take(160), color = c.textSecondary, fontSize = 13.sp, maxLines = 2)

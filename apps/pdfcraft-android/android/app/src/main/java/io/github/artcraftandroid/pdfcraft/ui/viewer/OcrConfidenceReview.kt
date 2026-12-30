@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.unit.sp
+import io.github.artcraftandroid.pdfcraft.engine.userMessage
 import kotlinx.coroutines.launch
 import io.github.artcraftandroid.pdfcraft.text as appText
 import androidx.compose.foundation.layout.Column
@@ -138,7 +139,7 @@ internal fun OcrConfidenceReviewSheet(vm: AppViewModel, doc: OpenDocument) {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = e.message?.take(250) ?: fallback
+            error = e.userMessage.take(250)
         } finally {
             loading = false
         }

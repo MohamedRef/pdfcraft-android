@@ -23,6 +23,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.unit.Density
+import io.github.artcraftandroid.pdfcraft.engine.userMessage
 import io.github.artcraftandroid.pdfcraft.ui.BarIcon
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import androidx.compose.runtime.Composable
@@ -106,7 +107,7 @@ fun BoxScope.Model3dInPlace(vm: AppViewModel, doc: OpenDocument) {
             throw e
         } catch (e: Exception) {
             Diag.event(DiagArea.Model3d, "model_3d_failed", "error" to e.javaClass.simpleName.lowercase())
-            error = failedText.replace("%s", e.message ?: e.javaClass.simpleName)
+            error = failedText.replace("%s", e.userMessage)
         }
     }
     DisposableEffect(live) { onDispose { model?.close() } }
