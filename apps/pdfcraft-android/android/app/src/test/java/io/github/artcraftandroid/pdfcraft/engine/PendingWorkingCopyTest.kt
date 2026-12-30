@@ -95,4 +95,35 @@ class PendingWorkingCopyTest {
         assertNull(PendingWorkingCopy.recoveryCopy(dir))
         assertNull(PendingWorkingCopy.recoveryCopy(File(dir, "no-such-folder")))
     }
+
+    /** #1321: changes the file lacks follow it to its new name and address. */
+    @Test fun owedChangesFollowARenamedFile() = temp { root ->
+        val old = File(root, "old").apply { mkdirs() }
+        File(old, "Draft.pdf").writeText("with edits")
+        PendingWorkingCopy.mark(old, "Draft.pdf")
+        // left by a file that had the new address before
+        val new = File(root, "new").apply { mkdirs() }
+        File(new, "Final.pdf").writeText("stale")
+
+        assertTrue(PendingWorkingCopy.fileRenamed(old, new, "Final.pdf"))
+        assertFalse(old.exists())
+        assertTrue(PendingWorkingCopy.isPending(new))
+        assertEquals("Final.pdf", PendingWorkingCopy.recoveryCopy(new)?.name)
+        assertEquals("with edits", PendingWorkingCopy.recoveryCopy(new)?.readText())
+    }
+
+    @Test fun aRenameThatKeepsTheAddressRenamesTheCopy() = temp { dir ->
+        File(dir, "Draft.pdf").writeText("with edits")
+        PendingWorkingCopy.mark(dir, "Draft.pdf")
+        assertTrue(PendingWorkingCopy.fileRenamed(dir, dir, "Final.pdf"))
+        assertEquals("Final.pdf", PendingWorkingCopy.recordedCopy(dir))
+        assertEquals("with edits", PendingWorkingCopy.recoveryCopy(dir)?.readText())
+    }
+
+    @Test fun aCopyThatOwesNothingStays() = temp { root ->
+        val old = File(root, "old").apply { mkdirs() }
+        File(old, "Draft.pdf").writeText("a plain copy")
+        assertFalse(PendingWorkingCopy.fileRenamed(old, File(root, "new"), "Final.pdf"))
+        assertTrue(File(old, "Draft.pdf").isFile)
+    }
 }

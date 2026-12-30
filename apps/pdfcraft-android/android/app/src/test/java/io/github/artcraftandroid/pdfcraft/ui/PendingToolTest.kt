@@ -45,4 +45,13 @@ class PendingToolTest {
         pending.opening("content://a", fromOtherApp = false)
         assertNull(pending.take("content://a"))
     }
+
+    /** #1320: the file chosen is already open in a tab under another address. */
+    @Test fun followsTheFileToTheTabItIsOpenIn() {
+        pending.choose("compress")
+        pending.opening("content://a", fromOtherApp = false)
+        pending.fileIs("content://a", "content://tab")
+        pending.opening("content://tab", fromOtherApp = false)
+        assertEquals("compress", pending.take("content://tab"))
+    }
 }

@@ -13,4 +13,10 @@
     <string name="all_files_now_writable">Ahora tus cambios se guardan en el archivo original.</string>
     <string name="lent_file_changed">Otra app cambió este archivo mientras estaba abierto aquí. Ábrelo de nuevo para verlo como está ahora. Los cambios que no se guardaron antes en él se pierden.</string>
     <string name="lent_file_open_again">Abrir de nuevo</string>
+    <string name="msg_changed_elsewhere">Otra app cambió este archivo, así que tus cambios no se guardaron encima. Guarda una copia para conservarlos.</string>
+    <string name="msg_changed_elsewhere_reopen">Otra app cambió %1$s, así que tus cambios no se guardaron encima. Se conservan en PdfCraft: abre el archivo de nuevo y guarda una copia.</string>
+    <string name="root_changed_title">Otra app cambió el archivo</string>
+    <string name="root_changed_body">Otra app cambió %1$s, así que tus cambios no se guardaron encima. Guarda una copia para conservarlos.</string>
+    <string name="msg_edits_not_ready">Tus últimos cambios aún se están agregando. Inténtalo de nuevo en un momento.</string>
+    <string name="msg_shared_some_opened">Se abrieron %1$d de %2$d archivos. Comparte los demás otra vez para abrirlos.</string>
 </resources>

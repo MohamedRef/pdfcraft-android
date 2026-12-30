@@ -300,6 +300,17 @@ class DocumentFiles(private val context: Context) {
         runCatching { size(uri) == 0L && DocumentsContract.deleteDocument(resolver, uri) }.getOrDefault(false)
 
     /**
+     * Delete [uri], where writing a copy failed, when it is empty or holds only a part of the
+     * copy (#1325). A whole PDF stays: the person may have picked a file of their own that the
+     * copy never reached. So does one that can't be read, since nothing says it is broken.
+     */
+    fun deleteFailedCopy(uri: Uri): Boolean {
+        if (deleteIfEmpty(uri)) return true
+        if (readsAsWholePdf(uri) != false) return false
+        return runCatching { DocumentsContract.deleteDocument(resolver, uri) }.getOrDefault(false)
+    }
+
+    /**
      * Copy the original at [uri] into [target] (made only when a tool needs the in-place
      * document's file before its first save, #453), published by rename as working copies are.
      */
@@ -447,7 +458,10 @@ class DocumentFiles(private val context: Context) {
     }
 
     /** Whether [uri] still starts like a PDF and, when its end can be read, ends like one. */
-    private fun originalLooksIntact(uri: Uri): Boolean = runCatching {
+    private fun originalLooksIntact(uri: Uri): Boolean = readsAsWholePdf(uri) ?: false
+
+    /** Whether [uri] starts and ends like a PDF; null when it can't be read. */
+    private fun readsAsWholePdf(uri: Uri): Boolean? = runCatching {
         openAsset(uri)?.use { afd ->
             val length = afd.length
             java.io.FileInputStream(afd.fileDescriptor).use { input ->
@@ -470,8 +484,8 @@ class DocumentFiles(private val context: Context) {
                 } else null
                 pdfLooksIntact(head, tail)
             }
-        } ?: false
-    }.getOrDefault(false)
+        }
+    }.getOrNull()
 
     /**
      * A file saved through the system Downloads picker can come back under a MediaStore
@@ -636,8 +650,10 @@ class DocumentFiles(private val context: Context) {
      * truncate its source: from then on, a reopen keeps [copy] instead of copying the original
      * in again over it (#103). [copy] is recorded so recovery opens that exact file (#101).
      */
-    fun markPendingWriteBack(uri: Uri, copy: File? = null) {
+    internal fun markPendingWriteBack(uri: Uri, copy: File? = null, original: OriginalPrint? = null) {
         val dir = File(workDir, sha(uri.toString()))
+        // what the original held goes with it, so a later visit still sees another app's changes (#1319)
+        if (dir.isDirectory || dir.mkdirs()) runCatching { if (original != null) OriginalPrint.write(dir, original) else OriginalPrint.clear(dir) }
         PendingWorkingCopy.mark(dir, copy?.takeIf { it.parentFile?.canonicalFile == dir.canonicalFile }?.name)
     }
 
@@ -645,6 +661,73 @@ class DocumentFiles(private val context: Context) {
     fun clearPendingWriteBack(uri: Uri) {
         PendingWorkingCopy.clear(File(workDir, sha(uri.toString())))
     }
+
+    /** What the original at [uri] holds now, to tell later whether another app changed it (#1319); null when unknown. */
+    internal fun originalPrint(uri: Uri): OriginalPrint? = runCatching {
+        if (uri.scheme == ContentResolver.SCHEME_FILE) {
+            return@runCatching java.io.FileInputStream(requireNotNull(uri.path)).use { OriginalPrint.of(it.channel) }
+        }
+        openAsset(uri)?.use { afd ->
+            java.io.FileInputStream(afd.fileDescriptor).use { input ->
+                val length = if (afd.declaredLength >= 0) afd.declaredLength else input.channel.size() - afd.startOffset
+                OriginalPrint.of(input.channel, afd.startOffset, length)
+            }
+        }
+    }.getOrNull()
+
+    /** What the original at [uri] held when the changes now owed to it were made, if that is known. */
+    internal fun owedOriginalPrint(uri: Uri): OriginalPrint? = OriginalPrint.read(File(workDir, sha(uri.toString())))
+
+    /** Throws [ChangedElsewhereException] when the original at [uri] no longer holds what [expected] says. */
+    internal fun requireUnchanged(uri: Uri, expected: OriginalPrint?) {
+        if (expected != null && originalChanged(expected, originalPrint(uri))) {
+            throw ChangedElsewhereException(context.getString(R.string.msg_changed_elsewhere))
+        }
+    }
+
+    /**
+     * Run [write], which writes PdfCraft's changes to the original at [uri], unless another app
+     * changed it since [expected] was taken (#1319): then [ChangedElsewhereException] is thrown and
+     * nothing written. The recovery marker goes once the write succeeded. Returns what the original
+     * holds now. The kept print goes before the write starts, so an original this very write left
+     * damaged is never taken for another app's.
+     */
+    internal fun writeOriginal(uri: Uri, expected: OriginalPrint?, write: () -> Unit): OriginalPrint? {
+        requireUnchanged(uri, expected)
+        OriginalPrint.clear(File(workDir, sha(uri.toString())))
+        write()
+        clearPendingWriteBack(uri)
+        return originalPrint(uri)
+    }
+
+    /**
+     * The file at [from] was renamed to [name] and is at [to] now: changes still owed to it go
+     * along (#1321). Returns whether there were any.
+     */
+    internal fun fileRenamed(from: Uri, to: Uri, name: String): Boolean =
+        PendingWorkingCopy.fileRenamed(File(workDir, sha(from.toString())), File(workDir, sha(to.toString())), safeName(name))
+
+    /**
+     * Which of [tabs] is the file at [uri] under another address (#1320), or null. The picker, a
+     * listed folder, the media list and a file manager each name one file differently. It is the
+     * same file only when both addresses lead to one path in shared storage and hold the same bytes
+     * now. A file a chat or mail app sent is always a copy of its own. Called on the IO dispatcher.
+     */
+    internal fun sameFileAmong(uri: Uri, tabs: List<String>): Uri? {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.toString() in tabs || isOneVisitCopy(uri) || hasPendingWriteBack(uri)) return null
+        val others = tabs.map(Uri::parse).filter { it.scheme == ContentResolver.SCHEME_CONTENT && !isOneVisitCopy(it) }
+        if (others.isEmpty()) return null
+        val path = sharedPath(uri) ?: return null
+        val same = others.filter { sharedPath(it) == path }.ifEmpty { return null }
+        val print = originalPrint(uri) ?: return null
+        return same.firstOrNull { originalPrint(it) == print }
+    }
+
+    /** The path in shared storage [uri] leads to, when its address or its provider tells. */
+    private fun sharedPath(uri: Uri): String? = runCatching {
+        AllFilesAccess.candidates(context, uri, query = true).map { File(it).canonicalPath }
+            .firstOrNull { it.startsWith("/storage/") && !ownedByAnotherApp(it) }
+    }.getOrNull()
 
     /**
      * Write [file] over [uri] (truncating it), then check that the provider holds exactly those
