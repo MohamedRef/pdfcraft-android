@@ -1,0 +1,1 @@
+Recognize text now reads Arabic in open documents, with all ten Arabic digits, and can read a page again. Export the selected pages from Organize pages as PDF, pictures, Word, Excel and more. Fixes for Excel export, quiz buttons behind the toolbar, and split paragraphs in Reading mode.
