@@ -46,20 +46,41 @@ internal fun outlineAncestors(levels: List<Int>, index: Int): List<Int> {
 
 /**
  * The entry the reader is in on [page] (0-based): the last entry, in reading order, of those
- * whose page is the nearest at or before [page]. -1 before the first entry's page, or when no
- * entry goes to a page.
+ * whose page is the nearest at or before [page]. An entry further down [page] than [down] (points)
+ * is not reached yet; [tops] is how far down its page each entry goes, where it says. -1 before
+ * the first entry's page, or when no entry goes to a page.
  */
-internal fun outlineCurrent(pages: List<Int?>, page: Int): Int {
+internal fun outlineCurrent(pages: List<Int?>, page: Int, tops: List<Float?> = emptyList(), down: Float = Float.MAX_VALUE): Int {
     var best = -1
     var bestPage = -1
     for ((i, p) in pages.withIndex()) {
         if (p == null || p > page) continue
+        if (p == page && (tops.getOrNull(i) ?: 0f) > down) continue
         if (p >= bestPage) {
             best = i
             bestPage = p
         }
     }
     return best
+}
+
+/**
+ * How far down page [page] (points) the reader has got: a third of the way down the part of it on
+ * the screen, so a heading just under the top is where they are. The whole page once its end shows.
+ */
+internal fun ViewerState.readDownTo(page: Int): Float {
+    val height = pages.getOrNull(page)?.height ?: return Float.MAX_VALUE
+    if (viewH <= 0f || page !in layout.rects.indices) return Float.MAX_VALUE
+    val r = pageRectOnScreen(page)
+    return readDownTo(r.top, r.bottom, padTop, viewH - padBottom, height)
+}
+
+internal fun readDownTo(pageTop: Float, pageBottom: Float, screenTop: Float, screenBottom: Float, height: Float): Float {
+    val from = maxOf(pageTop, screenTop)
+    val to = minOf(pageBottom, screenBottom)
+    if (pageBottom <= pageTop || to <= from) return Float.MAX_VALUE
+    val line = if (pageBottom <= screenBottom && pageTop < screenTop) pageBottom else from + (to - from) / 3f
+    return (line - pageTop) / (pageBottom - pageTop) * height
 }
 
 /** [expanded] with [index] opened or folded; folding also folds what is open under it. */

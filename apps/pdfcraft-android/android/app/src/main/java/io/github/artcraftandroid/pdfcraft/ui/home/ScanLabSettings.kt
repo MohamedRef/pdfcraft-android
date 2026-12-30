@@ -145,6 +145,8 @@ internal fun ScanLabSettings(vm: AppViewModel) {
     Sw(R.string.scan_lab_camera_focus_release, o.cameraFocusRelease) { lab.update(o.copy(cameraFocusRelease = it)) }
     Sw(R.string.scan_lab_camera_sharp_preview, o.cameraSharpPreview) { lab.update(o.copy(cameraSharpPreview = it)) }
     Sw(R.string.scan_lab_camera_outline_on_view, o.cameraOutlineOnView) { lab.update(o.copy(cameraOutlineOnView = it)) }
+    // a page is taken once in a batch with Auto capture (#1332)
+    Sw(R.string.scan_lab_camera_auto_once, o.cameraAutoOnce) { lab.update(o.copy(cameraAutoOnce = it)) }
     // a PDF's page edited again in the scanner from the viewer (#513, #877)
     Sw(R.string.scan_lab_edit_viewer, o.editFromViewer) { lab.update(o.copy(editFromViewer = it)) }
 

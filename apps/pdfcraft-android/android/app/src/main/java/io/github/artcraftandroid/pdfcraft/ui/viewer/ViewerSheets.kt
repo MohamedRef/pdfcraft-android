@@ -248,7 +248,7 @@ internal fun modifiedLabel(t: Long, yesterday: String, now: Long = System.curren
 @Composable
 fun ViewSettingsSheet(vm: AppViewModel, doc: OpenDocument) {
     val ctl = doc.controller
-    PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }) {
+    PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }, scrolls = true) {
         SheetBackHeader(stringResource(R.string.sheet_view_settings), onBack = { ctl.sheet = ViewerSheet.More })
         SheetRow(LucideIcons.GalleryVerticalEnd, stringResource(R.string.sheet_continuous), {
             vm.settings.setPageMode(doc, PageMode.Continuous)
@@ -486,7 +486,7 @@ internal fun ContentsTabBody(vm: AppViewModel, doc: OpenDocument, outline: List<
                 modifier = Modifier.padding(top = 12.dp).clickable(role = Role.Button) { ctl.sheet = ViewerSheet.TextStyles }.padding(vertical = 8.dp),
             )
         }
-        else -> ContentsList(doc, outline, modifier, onOpen)
+        else -> ContentsList(doc, outline, modifier, onOpen = onOpen)
     }
 }
 
@@ -638,7 +638,7 @@ private fun ToolTile(icon: ImageVector, label: String, tint: Color, modifier: Mo
             Icon(icon, null, tint = tint, modifier = Modifier.size(30.dp))
         }
         Spacer(Modifier.height(11.dp))
-        Text(label, color = c.text, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 14.sp, modifier = Modifier.padding(horizontal = 2.dp))
+        io.github.artcraftandroid.pdfcraft.ui.WordWrapLabel(label, c.text, size = 11.sp, lineHeight = 14.sp, modifier = Modifier.padding(horizontal = 2.dp), maxLines = 3)
     }
 }
 
@@ -670,7 +670,7 @@ object ToolHues {
 fun MoreToolsSheet(vm: AppViewModel, doc: OpenDocument) {
     val ctl = doc.controller
     var customizing by remember { mutableStateOf(false) }
-    PdfSheet(onDismiss = { if (customizing) customizing = false else ctl.sheet = ViewerSheet.None }) {
+    PdfSheet(onDismiss = { if (customizing) customizing = false else ctl.sheet = ViewerSheet.None }, scrolls = !customizing) {
         if (customizing) {
             CustomizeToolbar(vm) { customizing = false }
             return@PdfSheet
@@ -688,11 +688,13 @@ fun MoreToolsSheet(vm: AppViewModel, doc: OpenDocument) {
         val slots = toolbarSlots(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)
         val prefs = vm.settings.quickToolbar
         val tools = prefs.bar.drop(slots) + prefs.grid
-        // six to a row in 85 dp columns, as the reference lays them out
+        // six to a row in 85 dp columns, as the reference lays them out; four at a large font setting,
+        // where a sixth of a phone holds only part of a name
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 5.dp)) {
-            val cell = minOf(85.dp, (maxWidth - 2.dp) / 6)
+            val across = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f && maxWidth < 480.dp) 4 else 6
+            val cell = minOf(if (across == 4) 120.dp else 85.dp, (maxWidth - 2.dp) / across)
             Column(Modifier.padding(start = 1.dp)) {
-                tools.chunked(6).forEach { row ->
+                tools.chunked(across).forEach { row ->
                     Row(verticalAlignment = Alignment.Top) {
                         row.forEach { t ->
                             ToolTile(t.icon, stringResource(t.title), t.hue, Modifier.width(cell)) {

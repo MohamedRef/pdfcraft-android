@@ -1,0 +1,5 @@
+# The Arabic face the engine writes into PDFs with (form fields, text boxes, Edit PDF, signatures),
+# laid out as a small craft-fonts checkout for crates/fonts/build.rs (#1359). A CRAFT_FONTS_DIR
+# already set in the environment wins, so a full craft-fonts checkout still works.
+[env]
+CRAFT_FONTS_DIR = { value = "assets/craft-fonts", relative = true }

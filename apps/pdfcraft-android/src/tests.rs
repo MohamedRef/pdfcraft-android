@@ -97,6 +97,47 @@ fn opens_a_document_and_describes_its_pages() {
 }
 
 #[test]
+fn a_page_keeps_its_number_through_page_edits_and_undo() {
+    let s = MobileSession::new();
+    let doc = s.open(blank_pdf(5), None).unwrap().id;
+    let run = |tool: &str, args: &str| s.execute(tool.into(), format!(r#"{{"doc": {doc}{args}}}"#)).unwrap();
+    let first = s.page_objects(doc).unwrap();
+    assert_eq!(first.len(), 5);
+    assert_eq!(first.iter().collect::<std::collections::HashSet<_>>().len(), 5);
+    let [a, b, c, d, e] = first[..] else { panic!("five pages") };
+
+    run("page_delete", r#", "pages": [2]"#);
+    assert_eq!(s.page_objects(doc).unwrap(), [a, c, d, e]);
+    run("edit_undo", "");
+    assert_eq!(s.page_objects(doc).unwrap(), [a, b, c, d, e]);
+    run("page_move", r#", "pages": [5], "to": 1"#);
+    assert_eq!(s.page_objects(doc).unwrap(), [e, a, b, c, d]);
+    run("edit_undo", "");
+    run("page_reverse", "");
+    assert_eq!(s.page_objects(doc).unwrap(), [e, d, c, b, a]);
+    run("edit_undo", "");
+    // new pages have new numbers, and the old ones keep theirs
+    run("page_insert_blank", r#", "at": 1"#);
+    let now = s.page_objects(doc).unwrap();
+    assert_eq!(now[1..], [a, b, c, d, e]);
+    assert!(!first.contains(&now[0]));
+    run("edit_undo", "");
+    run("page_duplicate", r#", "pages": [2]"#);
+    let now = s.page_objects(doc).unwrap();
+    assert_eq!([now[0], now[1], now[3], now[4], now[5]], [a, b, c, d, e]);
+    run("edit_undo", "");
+    run("page_rotate", r#", "pages": [1, 2, 3, 4, 5], "degrees": 90"#);
+    run("page_split_half", r#", "pages": [2]"#);
+    let now = s.page_objects(doc).unwrap();
+    assert_eq!(now.len(), 6);
+    assert!(first.iter().all(|n| now.contains(n)));
+    run("edit_undo", "");
+    let other = blank_pdf(1);
+    run("page_replace", &format!(r#", "pages": [3], "path": {:?}, "from_pages": [1]"#, other));
+    assert_eq!(s.page_objects(doc).unwrap(), [a, b, c, d, e]);
+}
+
+#[test]
 fn file_properties_are_read_only_and_match_the_parsed_document() {
     let s = MobileSession::new();
     let info = s.open(blank_pdf(2), None).unwrap();

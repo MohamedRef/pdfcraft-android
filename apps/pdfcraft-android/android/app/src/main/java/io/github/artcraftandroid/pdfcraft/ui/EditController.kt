@@ -100,6 +100,23 @@ class EditController internal constructor(private val vm: AppViewModel) {
     val editAlign = androidx.compose.runtime.mutableStateMapOf<Pair<Int, Int>, String>()
     val editUnderline = androidx.compose.runtime.mutableStateMapOf<Pair<Int, Int>, Boolean>()
 
+    /** The document the formatting kept above belongs to. */
+    private var formattingOf: OpenDocument? = null
+
+    /** Edit PDF shows [doc]: formatting kept for another document's paragraphs says nothing about its own. */
+    fun formattingFor(doc: OpenDocument) {
+        if (formattingOf !== doc) forgetFormatting()
+        formattingOf = doc
+    }
+
+    /** What was kept no longer holds: an undo or redo changed the paragraphs, or another document shows. */
+    fun forgetFormatting() {
+        editFont.clear()
+        editAlign.clear()
+        editUnderline.clear()
+        textFormat.spacing.clear()
+    }
+
     /** Typing in a paragraph: whether it opened with everything selected, and the text so far. */
     var editSelectAll = false
     var editDraft: String? = null
@@ -123,8 +140,17 @@ class EditController internal constructor(private val vm: AppViewModel) {
         editDraft = null
         editTextSelection = null
         editComposing = false
-        if (text != para.text) vm.runTool(doc, "text_edit", mapOf("page" to para.page + 1, "paragraph" to para.number, "text" to text))
+        if (text != para.text) vm.runTool(doc, "text_edit", mapOf("page" to para.page + 1, "paragraph" to para.number, "text" to text), onRefused = {
+            // the page is as it was: open it again with what was typed, not to be typed twice
+            if (stillEditing(doc) && editing == null) {
+                startInlineEdit(para, selectAll = false)
+                editDraft = text
+            }
+        })
     }
+
+    /** Whether Edit PDF is still open on [doc], in front. */
+    private fun stillEditing(doc: OpenDocument) = vm.document === doc && doc.controller.tool == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerTool.Edit
 
     private fun paraArgs(para: io.github.artcraftandroid.pdfcraft.ui.viewer.Paragraph) = mapOf<String, Any?>("page" to para.page + 1, "paragraph" to para.number)
 
@@ -196,12 +222,14 @@ class EditController internal constructor(private val vm: AppViewModel) {
 
     /** Move [para] by ([dx], [dy]) points (right and down on screen). */
     fun moveParagraph(doc: OpenDocument, para: io.github.artcraftandroid.pdfcraft.ui.viewer.Paragraph, dx: Float, dy: Float) {
-        vm.runTool(doc, "text_edit", paraArgs(para) + mapOf("dx" to dx.toDouble(), "dy" to -dy.toDouble()))
+        val (x, y) = onPage(dx, dy, doc.info.pages.getOrNull(para.page)?.rotation?.toInt() ?: 0)
+        vm.runTool(doc, "text_edit", paraArgs(para) + mapOf("dx" to x.toDouble(), "dy" to y.toDouble()))
     }
 
     /** Rewrap [para] to [width] points, moving it [shift] points right first (dragged from the left). */
     fun resizeParagraph(doc: OpenDocument, para: io.github.artcraftandroid.pdfcraft.ui.viewer.Paragraph, width: Float, shift: Float) {
-        val args = paraArgs(para) + ("width" to width.toDouble()) + (if (shift != 0f) mapOf("dx" to shift.toDouble()) else emptyMap())
+        val (x, y) = onPage(shift, 0f, doc.info.pages.getOrNull(para.page)?.rotation?.toInt() ?: 0)
+        val args = paraArgs(para) + ("width" to width.toDouble()) + (if (shift != 0f) mapOf("dx" to x.toDouble(), "dy" to y.toDouble()) else emptyMap())
         vm.runTool(doc, "text_edit", args)
     }
 
@@ -300,10 +328,14 @@ class EditController internal constructor(private val vm: AppViewModel) {
     fun postAddText(prompt: TextPrompt, text: String) {
         addTextPrompt = null
         if (text.isBlank()) return
+        val page = prompt.doc.info.pages.getOrNull(prompt.at.page) ?: return
+        val spot = addedTextSpot(text, ADDED_TEXT_SIZE, prompt.at.x, prompt.at.y, page.width, page.height)
         vm.runTool(prompt.doc, "page_add_text", mapOf(
-            "page" to prompt.at.page + 1, "text" to text, "at" to listOf(prompt.at.x.toDouble(), prompt.at.y.toDouble()),
-            "size" to 12.0, "font" to "helvetica",
-        ))
+            "page" to prompt.at.page + 1, "text" to text, "at" to listOf(spot.x.toDouble(), spot.y.toDouble()),
+            "width" to spot.width.toDouble(), "size" to ADDED_TEXT_SIZE.toDouble(), "font" to "helvetica",
+        ), onRefused = {
+            if (stillEditing(prompt.doc) && addTextPrompt == null) addTextPrompt = TextPrompt(prompt.doc, prompt.at, initial = text)
+        })
     }
 
     /** Add image: the activity picks a picture, then [addImage] places it on the current page. */
@@ -374,14 +406,14 @@ class EditController internal constructor(private val vm: AppViewModel) {
                 val args = mutableMapOf<String, Any?>("doc" to doc.id, "page" to (at?.page ?: doc.viewer.currentPage) + 1, "path" to f.absolutePath)
                 // centred on the tapped point, a third of the page wide, kept on the page
                 val page = at?.let { doc.info.pages.getOrNull(it.page) }
-                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                android.graphics.BitmapFactory.decodeFile(f.absolutePath, bounds)
-                if (at != null && page != null && bounds.outWidth > 0 && bounds.outHeight > 0) {
+                val shown = withContext(Dispatchers.IO) { io.github.artcraftandroid.pdfcraft.engine.Pictures.shownSize(f) }
+                if (at != null && page != null && shown != null) {
+                    val (across, down) = shown
                     var w = page.width / 3f
-                    var h = w * bounds.outHeight / bounds.outWidth
+                    var h = w * down / across
                     if (h > page.height / 2f) {
                         h = page.height / 2f
-                        w = h * bounds.outWidth / bounds.outHeight
+                        w = h * across / down
                     }
                     val x0 = (at.x - w / 2f).coerceIn(0f, (page.width - w).coerceAtLeast(0f))
                     val y0 = (at.y - h / 2f).coerceIn(0f, (page.height - h).coerceAtLeast(0f))
@@ -420,9 +452,10 @@ class EditController internal constructor(private val vm: AppViewModel) {
             return true
         }
         when (w.kind) {
-            "checkbox" -> fillField(doc, w.field, !w.on)
+            // by its own choice: a Yes and a No box can share one field, and "on" alone means the first
+            "checkbox" -> fillField(doc, w.field, if (w.on) false else w.export ?: true)
             "radio" -> w.export?.let { fillField(doc, w.field, it) }
-            "text", "combo", "list" -> fieldEdit = io.github.artcraftandroid.pdfcraft.ui.viewer.FieldEdit(doc, w)
+            "text", "combo", "list" -> fieldEdit = fieldEditOf(doc, w)
             // a signed field shows its signature's details; an empty one, a drawn or a digital signature
             "signature" -> if (doc.signatures.any { it.field == w.field && it.signed }) {
                 doc.controller.sheet = io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerSheet.Signatures
@@ -470,13 +503,37 @@ class EditController internal constructor(private val vm: AppViewModel) {
         if (close) fieldEdit = null
     }
 
-    fun fillField(doc: OpenDocument, field: String, value: Any) {
+    /** What was typed in a field the form refused it in: its place shows it again to be put right. */
+    private val refusedText = mutableMapOf<Pair<ULong, String>, String>()
+
+    private fun fieldEditOf(doc: OpenDocument, w: io.github.artcraftandroid.pdfcraft.core.WidgetInfo) =
+        io.github.artcraftandroid.pdfcraft.ui.viewer.FieldEdit(doc, w, refusedText[doc.id to w.field])
+
+    /** Give the open field [w] back the value its form starts with (nothing, for most), and keep it open. */
+    fun resetField(doc: OpenDocument, w: io.github.artcraftandroid.pdfcraft.core.WidgetInfo) {
+        refusedText.remove(doc.id to w.field)
+        vm.runTool(doc, "form_reset", mapOf("fields" to listOf(w.field))) {
+            if (fieldEdit?.widget?.field != w.field) return@runTool
+            val now = doc.widgets.firstOrNull { it.field == w.field && it.page == w.page && it.rect == w.rect } ?: return@runTool
+            fieldEdit = fieldEditOf(doc, now)
+        }
+    }
+
+    /** Put [value] into [field]; [typedIn] is the text field it was typed in, opened again when the form refuses it. */
+    fun fillField(doc: OpenDocument, field: String, value: Any, typedIn: io.github.artcraftandroid.pdfcraft.core.WidgetInfo? = null) {
         val eng = vm.engine ?: return
         // counted, so a save made meanwhile waits for it, as for any other edit (#597)
         val pending = PendingEdit(doc)
         vm.viewModelScope.launch {
             try {
-                val r = eng.tool("form_fill", mapOf("doc" to doc.id, "values" to mapOf(field to value)))
+                val r = try {
+                    eng.tool("form_fill", mapOf("doc" to doc.id, "values" to mapOf(field to value)))
+                } catch (e: MobileException) {
+                    // a number or date field reads only the digits 0 to 9: an Arabic keyboard's are the same number
+                    val plain = (value as? String)?.let(::plainDigits)?.takeIf { it != value } ?: throw e
+                    eng.tool("form_fill", mapOf("doc" to doc.id, "values" to mapOf(field to plain)))
+                }
+                refusedText.remove(doc.id to field)
                 vm.refresh(doc)
                 pending.done()
                 scriptOutput(doc, r)
@@ -484,6 +541,10 @@ class EditController internal constructor(private val vm: AppViewModel) {
                 // the field refused the value (its format, or its own script's check): said in a
                 // dialog, in the form's own words
                 showScriptAlert(e.userMessage)
+                if (typedIn != null && value is String) {
+                    refusedText[doc.id to field] = value
+                    if (fieldEdit == null && vm.document === doc) fieldEdit = fieldEditOf(doc, typedIn)
+                }
             } finally {
                 pending.done()
             }
@@ -539,7 +600,7 @@ class EditController internal constructor(private val vm: AppViewModel) {
             val next = fillable.getOrNull(if (forward) i + 1 else i - 1)
             fieldEdit = next?.let {
                 if (it.page.toInt() != doc.viewer.currentPage) doc.viewer.goToPage(it.page.toInt(), (it.rect[1] - 60f).coerceAtLeast(0f))
-                io.github.artcraftandroid.pdfcraft.ui.viewer.FieldEdit(doc, it)
+                fieldEditOf(doc, it)
             }
         }
     }
@@ -571,4 +632,47 @@ class EditController internal constructor(private val vm: AppViewModel) {
         vm.settings.appPrefs.edit().remove("suggestions").apply()
         vm.tell(text(R.string.msg_suggestions_cleared))
     }
+}
+
+/** The size Add text writes in, in points. */
+internal const val ADDED_TEXT_SIZE = 12f
+
+/** Where added text goes: its box's top-left corner and the width it wraps at, in points. */
+internal class AddedTextSpot(val x: Float, val y: Float, val width: Float)
+
+/**
+ * The box for [text] added at ([x], [y]) of a [pageWidth] x [pageHeight] page: the engine's usual
+ * width where there is room, narrower towards the right edge, and moved in only as far as the
+ * text needs to stay on the page.
+ */
+internal fun addedTextSpot(text: String, size: Float, x: Float, y: Float, pageWidth: Float, pageHeight: Float): AddedTextSpot {
+    val edge = 6f
+    val most = (pageWidth - 2 * edge).coerceAtLeast(size)
+    val width = (pageWidth - edge - x).coerceIn(minOf(size * 6, most), minOf(200f, most))
+    val left = x.coerceAtMost(pageWidth - edge - width).coerceAtLeast(0f)
+    val (lines, _, _) = FreeTextLayout.layout(text, size, width)
+    val top = y.coerceAtMost(pageHeight - edge - lines.size * size * 1.2f).coerceAtLeast(0f)
+    return AddedTextSpot(left, top, width)
+}
+
+/** A move of ([dx], [dy]) points right and down on screen, as right and up on a page shown turned [rotation] degrees clockwise. */
+internal fun onPage(dx: Float, dy: Float, rotation: Int): Pair<Float, Float> = when (((rotation % 360) + 360) % 360) {
+    90 -> dy to dx
+    180 -> -dx to dy
+    270 -> -dy to -dx
+    else -> dx to -dy
+}
+
+/** [text] with Arabic and Persian digits, decimal and thousands marks as the ones form fields read. */
+internal fun plainDigits(text: String): String = buildString(text.length) {
+    for (c in text) append(
+        when (c) {
+            in '\u0660'..'\u0669' -> '0' + (c - '\u0660')
+            in '\u06F0'..'\u06F9' -> '0' + (c - '\u06F0')
+            '\u066B' -> '.'
+            '\u066C' -> ','
+            '\u066A' -> '%'
+            else -> c
+        },
+    )
 }

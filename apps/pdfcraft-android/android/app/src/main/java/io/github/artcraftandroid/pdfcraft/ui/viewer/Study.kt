@@ -214,7 +214,12 @@ data class StudyMask(
     /** Freehand tape's outline (`x0, y0, …`); empty for a rectangle. */
     val points: List<Float> = emptyList(),
     val pattern: TapePattern = TapePattern.Stripes,
-)
+    /** A highlight's lines (`x0, y0, x1, y1` each) when it has several: only they are covered, not the words around them. */
+    val lines: List<Float> = emptyList(),
+) {
+    /** The boxes covered: each line, else the whole [rect]. */
+    val boxes: List<List<Float>> get() = lines.chunked(4).filter { it.size == 4 }.ifEmpty { listOf(rect) }
+}
 
 /** A comment's key: its own name, else where it is. */
 internal fun maskKey(name: String?, page: Int, index: Int): String = name?.takeIf { it.isNotEmpty() } ?: "p$page#$index"
@@ -222,7 +227,7 @@ internal fun maskKey(name: String?, page: Int, index: Int): String = name?.takeI
 /** The mask under ([x], [y]) on [page], the topmost first; masks take a point of slack. */
 internal fun maskAt(masks: List<StudyMask>, page: Int, x: Float, y: Float): StudyMask? =
     masks.lastOrNull { m ->
-        m.page == page && m.rect.size == 4 && x in (m.rect[0] - 1)..(m.rect[2] + 1) && y in (m.rect[1] - 1)..(m.rect[3] + 1) &&
+        m.page == page && m.rect.size == 4 && m.boxes.any { x in (it[0] - 1)..(it[2] + 1) && y in (it[1] - 1)..(it[3] + 1) } &&
             (m.points.size < 6 || insidePolygon(m.points, x, y))
     }
 
@@ -231,15 +236,15 @@ private val QUIZ_TYPES = setOf("Highlight", "Underline", "Squiggly")
 
 /** A quiz's items from [comments]: every highlight, or [page]'s alone, in reading order. */
 fun quizItems(comments: List<CommentInfo>, page: Int?): List<StudyMask> =
-    quizItemsBy(comments, page, { it.subtype }, { it.page.toInt() }, { it.index.toInt() }, { it.rect }, { it.replyTo != null || it.state != null || it.fillSign }, { it.name }, { it.contents })
+    quizItemsBy(comments, page, { it.subtype }, { it.page.toInt() }, { it.index.toInt() }, { it.rect }, { it.replyTo != null || it.state != null || it.fillSign }, { it.name }, { it.contents }, { it.lines })
 
 internal fun <T> quizItemsBy(
     comments: List<T>, page: Int?, subtype: (T) -> String, pageOf: (T) -> Int, indexOf: (T) -> Int, rect: (T) -> List<Float>,
-    skip: (T) -> Boolean, name: (T) -> String?, contents: (T) -> String?,
+    skip: (T) -> Boolean, name: (T) -> String?, contents: (T) -> String?, lines: (T) -> List<Float> = { emptyList() },
 ): List<StudyMask> = comments
     .filter { !skip(it) && subtype(it) in QUIZ_TYPES && rect(it).size == 4 && (page == null || pageOf(it) == page) }
     .sortedWith(compareBy({ pageOf(it) }, { rect(it)[1] }, { rect(it)[0] }))
-    .map { StudyMask(maskKey(name(it), pageOf(it), indexOf(it)), pageOf(it), rect(it), QUIZ_MASK_COLOR, contents(it)?.trim()?.takeIf(String::isNotEmpty)) }
+    .map { StudyMask(maskKey(name(it), pageOf(it), indexOf(it)), pageOf(it), rect(it), QUIZ_MASK_COLOR, contents(it)?.trim()?.takeIf(String::isNotEmpty), lines = lines(it)) }
 
 /**
  * A quiz over [items]: which are uncovered, and which the reader knew (true) or didn't (false).
@@ -446,8 +451,6 @@ fun DrawScope.drawStudyMasks(doc: OpenDocument) {
         val a = doc.viewer.pageToScreen(m.page, m.rect[0], m.rect[1])
         val b = doc.viewer.pageToScreen(m.page, m.rect[2], m.rect[3])
         if (b.x < 0 || b.y < 0 || a.x > size.width || a.y > size.height) continue
-        val w = b.x - a.x
-        val h = b.y - a.y
         val base = Color(0xFF000000 or m.color.toLong())
         val outline = if (m.points.size >= 6) {
             androidx.compose.ui.graphics.Path().apply {
@@ -462,15 +465,19 @@ fun DrawScope.drawStudyMasks(doc: OpenDocument) {
             drawPath(outline, base)
             clipPath(outline) { drawTapePattern(m.pattern, a, b) }
             drawPath(outline, Color.Black.copy(alpha = 0.25f), style = Stroke(1.dp.toPx()))
-        } else {
-            drawRect(base, a, Size(w, h))
-            clipRect(a.x, a.y, b.x, b.y) { drawTapePattern(m.pattern, a, b) }
-            drawRect(Color.Black.copy(alpha = 0.25f), a, Size(w, h), style = Stroke(1.dp.toPx()))
+        } else for (box in m.boxes) {
+            val p = doc.viewer.pageToScreen(m.page, box[0], box[1])
+            val q = doc.viewer.pageToScreen(m.page, box[2], box[3])
+            val line = Size(q.x - p.x, q.y - p.y)
+            drawRect(base, p, line)
+            clipRect(p.x, p.y, q.x, q.y) { drawTapePattern(m.pattern, p, q) }
+            drawRect(Color.Black.copy(alpha = 0.25f), p, line, style = Stroke(1.dp.toPx()))
         }
     }
-    awaiting?.let { m ->
-        val a = doc.viewer.pageToScreen(m.page, m.rect[0], m.rect[1])
-        val b = doc.viewer.pageToScreen(m.page, m.rect[2], m.rect[3])
+    for (box in awaiting?.boxes.orEmpty()) {
+        val m = awaiting ?: break
+        val a = doc.viewer.pageToScreen(m.page, box[0], box[1])
+        val b = doc.viewer.pageToScreen(m.page, box[2], box[3])
         val pad = 2.dp.toPx()
         drawRect(Color(0xFF1473E6), Offset(a.x - pad, a.y - pad), Size(b.x - a.x + 2 * pad, b.y - a.y + 2 * pad), style = Stroke(2.dp.toPx()))
     }
@@ -706,7 +713,7 @@ private val TAPE_PATTERN_NAMES = mapOf(
 private fun TapeChoice(label: String, picked: Boolean, onClick: () -> Unit) {
     val c = pdfColors
     Text(
-        label, color = if (picked) Color.White else c.text, fontSize = 14.sp, fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal,
+        label, color = if (picked) c.onAccent else c.text, fontSize = 14.sp, fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal,
         modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(if (picked) c.accent else Color.Transparent)
             .border(0.5.dp, c.divider, RoundedCornerShape(16.dp))
             .selectable(selected = picked, role = Role.RadioButton, onClick = onClick).heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 8.dp),
@@ -750,7 +757,7 @@ private fun QuizBar(doc: OpenDocument, q: QuizSession, modifier: Modifier) {
 @Composable
 private fun QuizButton(label: String, color: Color, filled: Boolean = true, onClick: () -> Unit) {
     Text(
-        label, color = if (filled) Color.White else color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+        label, color = if (filled) pdfColors.onAccent else color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
         modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (filled) color else Color.Transparent)
             .clickable(role = Role.Button, onClick = onClick).heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 10.dp),
     )

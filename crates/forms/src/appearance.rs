@@ -138,16 +138,19 @@ impl TextBox {
         }
         let shown: String = if self.password { "*".repeat(text.chars().count()) } else { text.to_string() };
         // The font the appearance would choose for this text, and whether the bundled Inter face
-        // draws what neither it nor Helvetica holds (as `field_appearance_fit` chooses).
+        // draws what neither it nor Helvetica holds (as `field_appearance_fit` chooses). Arabic is
+        // measured as its own face draws it.
+        let arabic = shown.chars().any(shaped_text::drawn_arabic);
         let holds = |enc: &FontText, s: &str, skip_latin: bool| {
-            if skip_latin { enc.can_encode(&s.chars().filter(|c| !shaped_text::latin_fallback(*c)).collect::<String>()) } else { enc.can_encode(s) }
+            let left_out = |c: char| shaped_text::drawn_arabic(c) || (skip_latin && shaped_text::latin_fallback(c));
+            if skip_latin || arabic { enc.can_encode(&s.chars().filter(|c| !left_out(*c)).collect::<String>()) } else { enc.can_encode(s) }
         };
         let can_show = |enc: &FontText, skip_latin: bool| {
             if self.multiline { shown.split(['\n', '\r']).all(|l| holds(enc, l, skip_latin)) } else { holds(enc, &shown, skip_latin) }
         };
         let latin = !self.font.as_ref().is_some_and(|enc| can_show(enc, false));
         let font = self.font.as_ref().filter(|enc| can_show(enc, latin)).unwrap_or(&FontText::WinAnsi);
-        let width_of = |t: &str, size: f64| shaped_text::fallback_width(t, size, false, latin, |s, size| font.width(s, size));
+        let width_of = |t: &str, size: f64| shaped_text::fallback_width(t, size, arabic, latin, |s, size| font.width(s, size));
         // The smallest an automatic size goes ([`auto_text_size_by`]).
         let size = self.size.unwrap_or(4.0);
         if self.multiline {
@@ -781,11 +784,11 @@ fn draws(doc: &Document, f: &Field, wd: &Dict, text: &str) -> bool {
     enc.first_unencodable(&rest).is_none()
 }
 
-/// Why text field `f` can't take `text`: it has Thai that a widget's font can't hold and this
+/// Why text field `f` can't take `text`: it has Thai (or Arabic, #1359) that a widget's font can't hold and this
 /// build can't draw (it has no Thai face, or the face lacks a character), which would come out
 /// as `?`. `None` for text it can draw, and for a password field, which shows `*`.
 pub(crate) fn thai_refusal(doc: &Document, f: &Field, text: &str) -> Option<String> {
-    if f.has(flags::PASSWORD) || !text.chars().any(shaped_text::is_thai) {
+    if f.has(flags::PASSWORD) || !text.chars().any(shaped_text::is_shaped) {
         return None;
     }
     let held = |w: &Widget| {
@@ -827,10 +830,12 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
         values.first().cloned().unwrap_or_default()
     };
     let text = if f.has(flags::PASSWORD) { "*".repeat(text.chars().count()) } else { text };
-    // Whether `enc` holds what is shown; with `skip_latin`, leaving out what the bundled face draws.
-    let can_show = |enc: &FontText, text: &str, skip_latin: bool| {
+    // Whether `enc` holds what is shown; with `skip_latin`, leaving out what the bundled face draws,
+    // and with `skip_shaped`, the Thai and Arabic their faces draw.
+    let can_show = |enc: &FontText, text: &str, skip_latin: bool, skip_shaped: bool| {
         let holds = |s: &str| {
-            if skip_latin { enc.can_encode(&s.chars().filter(|c| !shaped_text::latin_fallback(*c)).collect::<String>()) } else { enc.can_encode(s) }
+            let left_out = |c: char| (skip_latin && shaped_text::latin_fallback(c)) || (skip_shaped && shaped_text::is_shaped(c));
+            if skip_latin || skip_shaped { enc.can_encode(&s.chars().filter(|c| !left_out(*c)).collect::<String>()) } else { enc.can_encode(s) }
         };
         if f.kind == FieldKind::List {
             f.options.iter().all(|(_, display)| holds(display))
@@ -843,18 +848,26 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
     let dr = dr_font(doc, &da.font);
     // Thai the form's font can't hold (it isn't a simple font encoding it) is drawn from the Thai
     // face, as Add text draws it: Type 3 glyphs beside the form's font, which draws the rest. One
-    // line of a text field or combo box at a time; the `/DA` is kept.
-    let thai = matches!(f.kind, FieldKind::Text | FieldKind::Combo)
-        && !f.is_comb()
-        && text.chars().any(shaped_text::is_thai)
-        && !dr.as_ref().is_some_and(|(_, enc)| matches!(enc, FontText::Simple(_)) && can_show(enc, &text, false))
-        && shaped_text::thai_refusal(&text).is_none();
-    let latin_text: String = if thai { text.chars().filter(|c| !shaped_text::is_thai(*c)).collect() } else { text.clone() };
+    // line of a text field or combo box at a time; the `/DA` is kept. Arabic is always drawn from
+    // its face, also in a list box and a comb: a form's own font may hold its letters, but writing
+    // them one by one neither joins them nor puts them in order (#1359).
+    let arabic = if f.kind == FieldKind::List {
+        let mut options = f.options.iter().map(|(_, display)| display.as_str());
+        f.options.iter().any(|(_, display)| display.chars().any(shaped_text::drawn_arabic)) && options.all(|o| shaped_text::thai_refusal(o).is_none())
+    } else {
+        text.chars().any(shaped_text::drawn_arabic) && shaped_text::thai_refusal(&text).is_none()
+    };
+    let thai = arabic
+        || matches!(f.kind, FieldKind::Text | FieldKind::Combo)
+            && !f.is_comb()
+            && text.chars().any(shaped_text::is_thai)
+            && !dr.as_ref().is_some_and(|(_, enc)| matches!(enc, FontText::Simple(_)) && can_show(enc, &text, false, false))
+            && shaped_text::thai_refusal(&text).is_none();
     // Latin, Greek and Cyrillic the form's font can't hold, nor Helvetica, are drawn from the
     // bundled Inter face in the same way, beside the font that draws the rest (#6822): the value is
     // stored as typed either way, and this keeps its appearance from showing `?`.
-    let latin = !dr.as_ref().is_some_and(|(_, enc)| can_show(enc, &latin_text, false));
-    let (font_name, font_obj, enc) = match dr.filter(|(_, enc)| can_show(enc, &latin_text, latin)) {
+    let latin = !dr.as_ref().is_some_and(|(_, enc)| can_show(enc, &text, false, thai));
+    let (font_name, font_obj, enc) = match dr.filter(|(_, enc)| can_show(enc, &text, latin, thai)) {
         Some((o, enc)) => (da.font.clone(), o, enc),
         None => ("Helv".to_string(), helvetica(), FontText::WinAnsi),
     };
@@ -964,7 +977,12 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
                     let cells = f.max_len.unwrap_or(1).max(1);
                     let cell = width / cells as f64;
                     c.push_str(&comb_dividers(doc, &wd, width, height, cells));
-                    for (i, ch) in text.chars().take(cells).enumerate() {
+                    // Arabic fills the cells from the right, as it is written by hand.
+                    let (start, chars) = match arabic.then(|| shaped_text::cells_right_to_left(&text)).flatten() {
+                        Some(chars) => (cells.saturating_sub(chars.len()), chars),
+                        None => (0, text.chars().collect()),
+                    };
+                    for (i, ch) in (start..cells).zip(chars) {
                         let s = ch.to_string();
                         show(cell * i as f64 + (cell - width_of(&s, size)) / 2.0, y, &s);
                     }

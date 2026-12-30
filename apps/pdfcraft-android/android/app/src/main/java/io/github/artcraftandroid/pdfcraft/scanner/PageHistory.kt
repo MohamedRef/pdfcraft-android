@@ -160,7 +160,8 @@ internal object PageHistory {
                 }
                 val to = synchronized(this) { lines[id]?.now() } ?: continue
                 to.into(p)
-                if (!to.samePlace(from)) {
+                // Edit Text changes the marks and the text together: the text goes when its marks do
+                if (!to.samePlace(from) || to.ink != from.ink) {
                     p.ocr = ""
                     p.ocrLayout = ""
                 }

@@ -1,5 +1,5 @@
 use super::as_docx::{rgb8, room_for};
-use super::layout::{Image, Item, Page, items};
+use super::layout::{Image, Item, Page, items, reading_side, rtl_page};
 #[cfg(test)]
 use super::layout::{Run, Table};
 use craft_html::standalone::{self as html, HtmlBlock, HtmlCell, HtmlRun, HtmlTable};
@@ -87,6 +87,7 @@ fn table_html(t: &Table, simple: bool) -> String {
 fn html_with_mode(pages: &[Page], title: &str, simple: bool, language: Option<&str>) -> String {
     let mut embedded: Vec<(String, &Image)> = Vec::new();
     let mut blocks: Vec<HtmlBlock<'_>> = Vec::new();
+    let pages = &*reading_side(pages);
     let items: Vec<Item<'_>> = items(pages);
     for it in &items {
         match it {
@@ -122,7 +123,10 @@ fn html_with_mode(pages: &[Page], title: &str, simple: bool, language: Option<&s
             Item::PageBreak => blocks.push(HtmlBlock::PageBreak),
         }
     }
-    html::render(&blocks, title, simple, language_tag(language))
+    let out = html::render(&blocks, title, simple, language_tag(language));
+    // The page reads the way most of its pages do; the writer names no direction.
+    let rtl = pages.iter().filter(|p| rtl_page(&p.blocks)).count();
+    if rtl > pages.len() / 2 { out.replacen("<html", "<html dir=\"rtl\"", 1) } else { out }
 }
 
 #[cfg(test)]

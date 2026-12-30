@@ -101,7 +101,7 @@ data class Paragraph(
 /**
  * A picture Edit PDF has selected: its number on the page and where it sits (points), whether it
  * is a raster image or grouped Form artwork ([kind] "image" or "form"), whether PdfCraft cropped
- * it, and the part a crop or clip leaves visible.
+ * it, the part a crop or clip leaves visible, and its own size in pixels.
  */
 data class EditImage(
     val page: Int,
@@ -110,6 +110,7 @@ data class EditImage(
     val kind: String = "image",
     val hasCrop: Boolean = false,
     val visible: FloatArray? = null,
+    val pixels: Pair<Int, Int>? = null,
 )
 
 /** What Edit PDF is doing: picking a paragraph, or placing new text or an image. */
@@ -486,6 +487,7 @@ fun BoxScope.EditOverlay(vm: AppViewModel, doc: OpenDocument) {
         return
     }
     val pages = doc.viewer.visiblePages()
+    LaunchedEffect(doc) { vm.editor.formattingFor(doc) }
     LaunchedEffect(doc, pages, doc.info.generation) { for (p in pages) vm.editor.loadParagraphs(doc, p) }
     val accent = pdfColors.accent
     val selected = vm.editor.editSelection
@@ -637,7 +639,9 @@ private fun BoxScope.InlineEditor(vm: AppViewModel, doc: OpenDocument, para: Par
     val ppp = doc.viewer.pixelsPerPoint(para.page)
     val focus = remember { FocusRequester() }
     var value by remember(para) {
-        mutableStateOf(TextFieldValue(para.text, if (vm.editor.editSelectAll) TextRange(0, para.text.length) else TextRange(para.text.length)))
+        // the draft is the paragraph's own text, or what was typed before a refusal
+        val start = vm.editor.editDraft ?: para.text
+        mutableStateOf(TextFieldValue(start, if (vm.editor.editSelectAll) TextRange(0, start.length) else TextRange(start.length)))
     }
     LaunchedEffect(para) { runCatching { focus.requestFocus() } }
     val ime = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density)

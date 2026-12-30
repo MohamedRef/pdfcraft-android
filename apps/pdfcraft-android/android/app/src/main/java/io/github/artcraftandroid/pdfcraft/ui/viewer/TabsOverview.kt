@@ -241,7 +241,9 @@ internal fun TabCountButton(count: Int, label: String, modifier: Modifier = Modi
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(24.dp).border(1.6.dp, c.icon, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
-            Text(tabCountText(count), color = c.icon, fontSize = if (count > 9) 10.sp else 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            // the frame doesn't grow with the font size setting, so neither does its number
+            val size = with(androidx.compose.ui.platform.LocalDensity.current) { (if (count > 9) 10.dp else 12.dp).toSp() }
+            Text(tabCountText(count), color = c.icon, fontSize = size, lineHeight = size, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         }
     }
 }

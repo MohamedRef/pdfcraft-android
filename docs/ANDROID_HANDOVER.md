@@ -9,6 +9,39 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Reading mode, Read Aloud, bookmarks and quizzes (#1346, #1348, #1349, #1351, 2026-12-30)
+
+Found by reading the code and covered by host tests; none of it has been tried on a phone yet.
+
+- **Bookmarks (#1346):** `page_objects` gives each page a number that stays with it. `AppViewModel.refresh` compares the numbers after every edit that may touch pages, so the reader's bookmarks follow without a rule for each page tool. A deleted page's bookmark waits in `OpenDocument.lostBookmarks` for Undo; closing without the changes goes back to `filePageObjects`.
+- **Reading mode (#1348):** `ReaderTexts` reads pages before they are scrolled to; one that comes in while it is on the screen leaves the page under it in place. The type chosen last is the next file's too. `FollowVoice` keeps the paragraph Read Aloud is on in view and marks it, and leaves a reader who scrolled away alone until the next paragraph. The Contents mark uses how far down the page the reader is (`outlineCurrent` with `tops` and `down`).
+- **Read Aloud (#1349):** `SpokenPages` leaves out headers, footers and page numbers that come back on a page nearby, and says a sentence that goes on over the page in one go (`turnPage` moves the reading on when the voice gets there). A saved place counts the paragraphs that are said, so one from before may be a paragraph off, once. From Android 13 the notification's buttons are the media session's: a new one goes in `ReadAloudService.playbackState` too. Listening counts as study time.
+- **Study (#1351):** a quiz covers a highlight's own lines (`StudyMask.boxes`). Anki's `{{c1::answer::hint}}` and answers over several lines are blanks. The place to go to in a file about to open names its file (`PendingSearch`).
+
+## Arabic typed into a PDF (#1359, 2026-12-30)
+
+Host tests only; nothing here was tried on a phone.
+
+- **The face:** `assets/craft-fonts` is a small craft-fonts checkout with one face, Noto Sans Arabic Regular (OFL-1.1, 190 KB). `.cargo/config.toml` points `CRAFT_FONTS_DIR` at it, so every build has it; a `CRAFT_FONTS_DIR` in the environment wins. There is no Japanese, Thai or Hebrew face, so a test that needs one asks for that face, not for `CRAFT_FONTS.is_empty()`.
+- **Where it draws:** Add text, edited paragraphs and Replace already shaped Arabic when a face is there. Form fields (also list boxes and combs, whose cells fill from the right), text boxes, Fill & Sign text, headers, footers, watermarks, typed signatures and the text of a visible signature now do too, through `is_shaped` in `crates/fonts/src/shaped_text.rs`. A form's own font is never used for Arabic: it would leave the letters apart and backwards.
+- **Order:** each line follows the bidirectional algorithm. A wrapped line of a right-to-left paragraph that starts in Latin gets a U+200F from `wrap_with`, which is never drawn.
+- **Alignment is kept as it is:** Arabic in a left-aligned field or text box starts from the left.
+- Still refused with a message: Arabic in a redaction's overlay text, a measurement label and a stamp's "By" line. There is no bold Arabic face.
+
+## Right-to-left export, Edit PDF, forms, Compare and Combine (#1357, #1358, 2026-12-30)
+
+Host tests only; nothing here was tried on a phone, and no real Word, Excel or PowerPoint has opened the Arabic files yet.
+
+- **Office export in Arabic (#1357):** a page most of whose letters are right-to-left is laid out as its mirror image (`reading_side` in `crates/export/src/layout.rs`), so everything that follows text from the left follows it from the right. A page with turned text is left as it was. Left-to-right pages take the old path untouched. The rows come in reading order from `right_to_left_row` (`crates/edit/src/text_regions/grouping.rs`), which only reading blocks use: Edit text keeps its runs.
+- **Coordinates:** engine rectangles named `rect` with "origin bottom-left" are the page's own and wrong to draw on a cropped or turned page. Compare and Detect fields now read `view_rects` / `view_rect`. `text_edit`'s `dx`/`dy` are the page's own too: `onPage` turns a drag on screen into them.
+- **Refused text:** `runTool` has `onRefused`; whoever clears what was typed before the engine answered must give it back there. A form field keeps refused text in `EditController.refusedText` and doesn't send it again unchanged, so the field can always be left.
+- **Digits in forms:** a value the form refuses is tried once more with `plainDigits`. A value it takes is never changed.
+- **Check boxes:** turned on by their own export value, not `true`: Yes and No can be one field.
+- **Pictures:** `Pictures.shownSize` is the size after the camera's rotation, as the engine draws it. Replace fits the new picture inside the old one's box (`replacedRect`), as a second undo step; a cropped or stretched picture keeps the box.
+- **Passwords:** Combine asks before it starts (`passwordFor`); Insert pages takes them from an unlocked temporary copy (`unlockedPages`), only when the file allows copying.
+- Formatting kept per paragraph (`editFont`, `editAlign`, `editUnderline`, spacing) is forgotten on undo, redo and when another document shows.
+- Not done: in Prepare form, several boxes under one name act as the first.
+
 ## Draw, notes and lectures: faults found by reading (2026-12-30)
 
 Most were reproduced in the real app on a computer (Robolectric with the host engine) before and after the fix; none of it has been tried on a phone yet.

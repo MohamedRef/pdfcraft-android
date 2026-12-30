@@ -5,9 +5,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::as_docx::{image_mime, room_for};
+use crate::layout::{reading_side, rtl_para, rtl_table};
 use crate::{Image, Page, Run, Table, hex};
 use craft_pptx::table::{Cell, Table as DmlTable};
-use craft_pptx::text::{Paragraph, Run as DmlRun, RunKind, RunProps, TextBody};
+use craft_pptx::text::{ParaProps, Paragraph, Run as DmlRun, RunKind, RunProps, TextBody};
 use craft_pptx::{
     ColorBase, ColorRef, Fill, Geom, Line, MediaId, MediaItem, Plain, Presentation, Rgba, Shape, ShapeId, ShapeKind, Size, Slide, SlideId, Xfrm,
     style::PictureFill,
@@ -69,6 +70,16 @@ fn dml_run(text: &str, size: f64, bold: bool, italic: bool, color: [f64; 3]) -> 
     }
 }
 
+/// A paragraph's direction: right to left when its text has right-to-left letters.
+fn rtl_text(text: &str) -> Option<bool> {
+    craft_wordmodel::bidi::has_rtl(text).then_some(true)
+}
+
+/// A paragraph's properties: only its direction, when it reads right to left.
+fn rtl_props(rtl: Option<bool>) -> ParaProps {
+    ParaProps { rtl, ..Default::default() }
+}
+
 /// Generates a DrawingML table shape with explicit cell borders.
 fn pptx_table(shape_id: u32, t: &Table, x: f64, y: f64, content_w: f64) -> (Shape, f64) {
     let mut edges = t.cols.clone();
@@ -95,7 +106,10 @@ fn pptx_table(shape_id: u32, t: &Table, x: f64, y: f64, content_w: f64) -> (Shap
             let span = c.span.max(1);
             let run = dml_run(&c.text, c.size, c.bold, c.italic, c.color);
             cells.push(Cell {
-                text: TextBody { paragraphs: vec![Paragraph { runs: vec![run], ..Default::default() }], ..Default::default() },
+                text: TextBody {
+                    paragraphs: vec![Paragraph { props: rtl_props(rtl_text(&c.text)), runs: vec![run], ..Default::default() }],
+                    ..Default::default()
+                },
                 grid_span: span as u32,
                 row_span: 1,
                 borders: borders.clone(),
@@ -117,7 +131,15 @@ fn pptx_table(shape_id: u32, t: &Table, x: f64, y: f64, content_w: f64) -> (Shap
         name: format!("Table {shape_id}"),
         xfrm: Some(Xfrm { x, y, w: table_w, h: table_h, ..Default::default() }),
         // PDF cells already carry their formatting; do not invent a themed header or banding.
-        kind: ShapeKind::Table(DmlTable { cols: widths, rows, style: "none".into(), first_row: false, band_row: false, ..Default::default() }),
+        kind: ShapeKind::Table(DmlTable {
+            cols: widths,
+            rows,
+            style: "none".into(),
+            first_row: false,
+            band_row: false,
+            rtl: rtl_table(t).then_some(true),
+            ..Default::default()
+        }),
         ..Default::default()
     };
     (shape, table_h)
@@ -131,6 +153,7 @@ fn pptx_table(shape_id: u32, t: &Table, x: f64, y: f64, content_w: f64) -> (Shap
 pub fn pptx(pages: &[Page], title: &str) -> Vec<u8> {
     let dummy = [Page::default()];
     let pages = if pages.is_empty() { &dummy[..] } else { pages };
+    let pages = &*reading_side(pages);
 
     let (sw, sh) = pages.first().map_or((720.0, 540.0), |p| (slide_pt(p.width, 720.0), slide_pt(p.height, 540.0)));
     let mx = (sw / 16.0).clamp(360000.0 / 12700.0, 72.0);
@@ -184,7 +207,10 @@ pub fn pptx(pages: &[Page], title: &str) -> Vec<u8> {
                 geom: Geom::Preset { name: "rect".into(), adj: Vec::new() },
                 fill: Some(Fill::None),
                 text_box: true,
-                text: Some(TextBody { paragraphs: vec![Paragraph { runs: vec![title_run], ..Default::default() }], ..Default::default() }),
+                text: Some(TextBody {
+                    paragraphs: vec![Paragraph { props: rtl_props(rtl_text(&title_block.text)), runs: vec![title_run], ..Default::default() }],
+                    ..Default::default()
+                }),
                 ..Default::default()
             });
             shape_id += 1;
@@ -199,7 +225,7 @@ pub fn pptx(pages: &[Page], title: &str) -> Vec<u8> {
                     let mut est_h_pt = 0.0;
                     while let Some(SlideBodyItem::Para(runs)) = items.get(i) {
                         let dml_runs = runs.iter().map(|r| dml_run(&r.text, r.block.size, r.block.bold, r.block.italic, r.block.color)).collect();
-                        paragraphs.push(Paragraph { runs: dml_runs, ..Default::default() });
+                        paragraphs.push(Paragraph { props: rtl_props(rtl_para(runs).then_some(true)), runs: dml_runs, ..Default::default() });
                         let len = runs.iter().map(|r| r.text.len()).fold(0usize, usize::saturating_add);
                         let size = runs.iter().map(|r| r.block.size).fold(10.0, f64::max);
                         let lines = (len as f64 / 60.0).ceil().max(1.0);

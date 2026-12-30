@@ -104,6 +104,7 @@ pub fn wrap_with(text: &str, size: f64, width: f64, measure: impl Fn(&str, f64) 
     for para in text.replace("\r\n", "\n").split(['\n', '\r']) {
         let mut line = String::new();
         let mut line_width = 0.0;
+        let first = lines.len();
         // No word is on the line yet; an empty word (a leading space) still starts it.
         let mut fresh = true;
         for word in para.split(' ') {
@@ -147,6 +148,15 @@ pub fn wrap_with(text: &str, size: f64, width: f64, measure: impl Fn(&str, f64) 
             fresh = line.is_empty();
         }
         lines.push(line);
+        // Every line of a paragraph that reads right to left does too, also one that starts with a
+        // Latin word: a direction mark, which is never drawn, says so.
+        if shaped_text::reads_right_to_left(para) {
+            for l in
+                lines.iter_mut().skip(first).filter(|l| !l.is_empty() && unicode_bidi::get_base_direction(l.as_str()) != unicode_bidi::Direction::Rtl)
+            {
+                l.insert(0, '\u{200F}');
+            }
+        }
     }
     lines
 }

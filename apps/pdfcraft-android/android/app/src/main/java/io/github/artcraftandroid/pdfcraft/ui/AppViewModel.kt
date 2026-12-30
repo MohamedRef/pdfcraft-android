@@ -417,6 +417,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 if (same != null && same.toString() in tabs.sources()) {
                     Diag.event(DiagArea.Open, "same_file_in_tab", "from" to files.providerKind(uri), "tab" to files.providerKind(same))
                     home.toolFileIs(uri, same)
+                    study.pendingFileIs(uri, same)
                     // that address is in the tabs, so it can't come here again
                     open(same, fromOtherApp = fromOtherApp, sender = sender)
                     return@withLock
@@ -725,6 +726,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             if (!info.preparing) {
                 viewModelScope.launch {
                     doc.images.awaitFirstCanvas()
+                    if (doc.pageObjects == null) settings.notePages(doc)
                     if (document === doc) {
                         loadLinks(eng, doc)
                         if (doc.info.signed) signing.announceSignatures(doc)
@@ -774,6 +776,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 complete.timings.forEach { io.github.artcraftandroid.pdfcraft.engine.OpenTiming.duration(it.stage, it.durationMs.toLong()) }
                 io.github.artcraftandroid.pdfcraft.engine.OpenTiming.milestone("native_ready", startedAt, pages = complete.document.pages.size)
                 doc.update(complete.document)
+                settings.notePages(doc)
                 Diag.event(DiagArea.Open, "reading_open_completed", "doc" to doc.diagNumber, "front" to (document === doc), "newer_open" to !isCurrentOpenRequest(requestId))
                 // links, fields and signatures load for the document in front only
                 androidx.compose.runtime.snapshotFlow { document === doc || !isOpen(doc) }.first { it }
@@ -1111,6 +1114,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     internal suspend fun closeQuietly(eng: Engine, doc: OpenDocument, discarded: Boolean = false) {
         closeInkJournal(doc, discarded)
+        if (discarded) settings.pagesDiscarded(doc)
         runCatching { eng.command { close(doc.id, true) } }
         doc.images.close()
         doc.search.clear()
@@ -1525,7 +1529,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val eng = engine ?: return
         val info = runCatching { eng.command { document(doc.id) } }.getOrNull() ?: return
         val changed = info.generation != doc.info.generation
+        // until this edit the file had these pages
+        if (changed && !doc.info.dirty && !doc.notWrittenBack) doc.filePageObjects = doc.pageObjects
         doc.update(info, touchedPage)
+        if (changed && touchedPage == null) settings.followPages(doc)
         // an Undo button that would now undo a later edit goes (#618)
         if (changed) messageBoard.ownerChanged(doc)
         if (changed) loadLinks(eng, doc)
@@ -1604,9 +1611,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     /**
      * Run engine tool [name] on [doc] (its `doc` argument is filled in), then refresh. [onDone]
-     * gets the result; a refusal is told in a snackbar.
+     * gets the result; a refusal is told in a snackbar, and [onRefused] can then give back what
+     * was typed.
      */
-    fun runTool(doc: OpenDocument, name: String, args: Map<String, Any?> = emptyMap(), onSettled: (() -> Unit)? = null, onDone: (JSONObject) -> Unit = {}) {
+    fun runTool(doc: OpenDocument, name: String, args: Map<String, Any?> = emptyMap(), onSettled: (() -> Unit)? = null, onRefused: (() -> Unit)? = null, onDone: (JSONObject) -> Unit = {}) {
         val eng = engine ?: return
         val pending = PendingEdit(doc)
         viewModelScope.launch {
@@ -1625,6 +1633,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 onDone(r)
             } catch (e: MobileException) {
                 fail(e.userMessage)
+                onRefused?.invoke()
             } finally {
                 pending.done()
                 onSettled?.invoke()
@@ -1717,12 +1726,14 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         // the bar by a new markup names it by its place among the page's comments: after an undo
         // that place may be another comment's (#650)
         commenting.markupFollowUp = null
+        editor.forgetFormatting()
         stepDocument(doc, "edit_undo", { doc.info.undoLabel }) { now -> if (announce) step(doc, text(R.string.msg_undone, now)) }
     }
 
     fun redoDocument(doc: OpenDocument, announce: Boolean) {
         if (doc.info.redoLabel == null) return
         commenting.markupFollowUp = null
+        editor.forgetFormatting()
         stepDocument(doc, "edit_redo", { doc.info.redoLabel }) { now -> if (announce) step(doc, text(R.string.msg_redone, now)) }
     }
 
@@ -2314,7 +2325,22 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 fail(text(R.string.msg_that_file_unreadable))
                 return@launch
             }
-            runTool(doc, "page_insert_file", mapOf("path" to file.absolutePath, "at" to at), onSettled = { dropPicked(listOf(file)) })
+            // a file with a password is asked for it, and its pages come from a copy without one
+            val eng = engine
+            val pages = try {
+                if (eng == null || !withContext(Dispatchers.IO) { mayBeEncrypted(file) }) file else unlockedPages(eng, file)
+            } catch (e: MobileException) {
+                fail(e.userMessage)
+                null
+            }
+            if (pages == null) {
+                dropPicked(listOf(file))
+                return@launch
+            }
+            runTool(doc, "page_insert_file", mapOf("path" to pages.absolutePath, "at" to at), onSettled = {
+                // the copy without a password must not stay behind either
+                dropPicked(listOf(file, pages).distinct())
+            })
         }
     }
 

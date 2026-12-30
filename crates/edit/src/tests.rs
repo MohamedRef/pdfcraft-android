@@ -9371,6 +9371,8 @@ fn arabic_ligature_actual_text_stays_on_its_line() {
             composite,
         );
         let expected = format!("س{ligature}م");
+        let read: Vec<String> = text::reading_blocks(&doc, 0).unwrap().into_iter().map(|b| b.text).collect();
+        assert_eq!(read, [expected.as_str()], "Export reads the word as it is typed too");
         for doc in [&doc, &reopen(&doc)] {
             let lines = text::text_lines(doc, 0).unwrap();
             assert_eq!(lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), [expected.as_str()]);

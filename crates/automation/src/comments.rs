@@ -261,6 +261,10 @@ impl Automation {
             {
                 v["border_shape"] = json!(shape.name().to_ascii_lowercase());
             }
+            // Android adaptation (#1358): typed text's size, as comment_edit's `font_size` takes it.
+            if let Some(size) = doc.comment_props(c.page, c.index).and_then(|p| p.font_size) {
+                v["font_size"] = json!((size * 100.0).round() / 100.0);
+            }
             // How opaque it is drawn: as a whole, or its fill and text each at their own.
             // Not for replies, which are drawn with the comment they answer.
             if !c.is_reply()

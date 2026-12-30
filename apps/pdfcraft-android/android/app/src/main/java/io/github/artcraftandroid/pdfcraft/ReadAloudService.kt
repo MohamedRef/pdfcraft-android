@@ -11,7 +11,10 @@ import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.Bundle
 import android.os.IBinder
+import android.view.KeyEvent
+import androidx.core.content.IntentCompat
 
 /**
  * Keeps Read aloud going when PdfCraft leaves the screen, as the reference's reading service does:
@@ -37,15 +40,7 @@ class ReadAloudService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm?.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.common_tool_read_aloud), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         session = MediaSession(this, "PdfCraft read aloud").apply {
-            setCallback(object : MediaSession.Callback() {
-                override fun onPlay() { controls?.play() }
-                override fun onPause() { controls?.pause() }
-                override fun onSkipToNext() { controls?.skip(true) }
-                override fun onSkipToPrevious() { controls?.skip(false) }
-                override fun onFastForward() { controls?.skip(true) }
-                override fun onRewind() { controls?.skip(false) }
-                override fun onStop() { controls?.stop() }
-            })
+            setCallback(Buttons)
             isActive = true
         }
     }
@@ -66,12 +61,7 @@ class ReadAloudService : Service() {
         val playing = intent?.getBooleanExtra(EXTRA_PLAYING, lastPlaying) ?: lastPlaying
         lastTitle = title
         lastPlaying = playing
-        session?.setPlaybackState(
-            PlaybackState.Builder()
-                .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_REWIND or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_STOP)
-                .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
-                .build(),
-        )
+        session?.setPlaybackState(playbackState(this, playing))
         val notification = notification(title, playing)
         // minSdk 29 (Android 10) always has the typed form (#691)
         startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
@@ -115,7 +105,53 @@ class ReadAloudService : Service() {
         super.onDestroy()
     }
 
+    /** The session's buttons: the notification's and the lock screen's, and those of a headset or a car. */
+    internal object Buttons : MediaSession.Callback() {
+        override fun onPlay() { controls?.play() }
+        override fun onPause() { controls?.pause() }
+        override fun onSkipToNext() { controls?.skip(true) }
+        override fun onSkipToPrevious() { controls?.skip(false) }
+        override fun onFastForward() { controls?.skip(true) }
+        override fun onRewind() { controls?.skip(false) }
+        override fun onStop() { controls?.stop() }
+
+        override fun onCustomAction(action: String, extras: Bundle?) {
+            when (action) {
+                ACTION_BACK -> controls?.skip(false)
+                ACTION_FORWARD -> controls?.skip(true)
+                ACTION_STOP -> controls?.stop()
+            }
+        }
+
+        /**
+         * A headset's next and previous. The system drops them unless the session says it can skip
+         * to another track, and saying so would put track buttons where the 15 seconds ones go.
+         */
+        override fun onMediaButtonEvent(intent: Intent): Boolean {
+            val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+            val forward = when (key?.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_NEXT -> true
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> false
+                else -> return super.onMediaButtonEvent(intent)
+            }
+            if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) controls?.skip(forward)
+            return true
+        }
+    }
+
     companion object {
+        /**
+         * What the player can do. From Android 13 the notification's and the lock screen's buttons
+         * come from here, not from the notification: back, forward and stop are the session's own.
+         */
+        internal fun playbackState(context: Context, playing: Boolean): PlaybackState = PlaybackState.Builder()
+            .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_REWIND or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_STOP)
+            .addCustomAction(ACTION_BACK, context.getString(R.string.service_action_back), android.R.drawable.ic_media_rew)
+            .addCustomAction(ACTION_FORWARD, context.getString(R.string.service_action_forward), android.R.drawable.ic_media_ff)
+            .addCustomAction(ACTION_STOP, context.getString(R.string.service_action_stop), android.R.drawable.ic_menu_close_clear_cancel)
+            .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
+            .build()
+
         private const val CHANNEL = "readAloud"
         private const val NOTIFICATION = 7
         private const val ACTION_PLAY = "io.github.artcraftandroid.pdfcraft.readaloud.PLAY"

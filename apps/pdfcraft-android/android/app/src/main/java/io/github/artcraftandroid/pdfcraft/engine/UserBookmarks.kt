@@ -67,6 +67,25 @@ class UserBookmarks(file: File, private val disk: Executor = Executor { it.run()
         save()
     }
 
+    /**
+     * The pages of document [key] changed from [before] to [after], each page by a number that stays
+     * with it: its bookmarks go where their pages went. One whose page was deleted is taken out and
+     * returned under the page's number, with those of [lost] still waiting for theirs; Undo brings
+     * the page back, and its bookmark with it.
+     */
+    fun follow(
+        key: String, before: List<UInt>, after: List<UInt>, lost: Map<UInt, UserBookmark>,
+        named: (Int) -> String = { text(R.string.files_bookmark_page, it + 1) },
+    ): Map<UInt, UserBookmark> = synchronized(lock) {
+        val old = byDoc[key].orEmpty()
+        val moved = followPages(old, before, after, lost, named)
+        if (moved.first != old) {
+            byDoc[key] = moved.first
+            save()
+        }
+        moved.second
+    }
+
     /** The file was renamed: its bookmarks go with it (as the reference moves them). */
     fun move(from: String, to: String) = synchronized(lock) {
         if (from == to) return@synchronized
@@ -89,4 +108,31 @@ class UserBookmarks(file: File, private val disk: Executor = Executor { it.run()
         val text = o.toString()
         disk.execute { runCatching { store.write(text) }.onFailure { Diag.failure(DiagArea.App, "bookmarks_write", it) } }
     }
+}
+
+/** [UserBookmarks.follow] without the store: the bookmarks after the change, and those whose page is gone. [named] is a page's own name. */
+internal fun followPages(
+    marks: List<UserBookmark>, before: List<UInt>, after: List<UInt>, lost: Map<UInt, UserBookmark>, named: (Int) -> String,
+): Pair<List<UserBookmark>, Map<UInt, UserBookmark>> {
+    if (before == after || before.isEmpty() || after.isEmpty()) return marks to lost
+    val at = after.withIndex().associate { (i, id) -> id to i }
+    val known = before.toHashSet()
+    // "Page 5" is called after its page, a name the reader gave is not
+    fun UserBookmark.on(p: Int) = if (p == page) this else copy(name = if (name == named(page)) named(p) else name, page = p)
+    val gone = LinkedHashMap<UInt, UserBookmark>()
+    val kept = marks.mapNotNull { m ->
+        val id = before.getOrNull(m.page) ?: return@mapNotNull m
+        val to = at[id]
+        when {
+            to != null -> m.on(to)
+            // another page took its place there: the bookmark is on the place
+            before.size == after.size && after[m.page] !in known -> m
+            else -> null.also { gone[id] = m }
+        }
+    }.toMutableList()
+    for ((id, m) in lost) {
+        val to = at[id]
+        if (to == null) gone.putIfAbsent(id, m) else if (kept.none { it.page == to }) kept += m.on(to)
+    }
+    return kept to gone
 }

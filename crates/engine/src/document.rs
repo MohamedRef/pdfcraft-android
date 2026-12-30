@@ -603,6 +603,13 @@ impl Document {
         self.editor.as_ref().and_then(|e| pdfcraft_annot::deleted_places(&e.cos, page, index).ok())
     }
 
+    /// Android adaptation (#1346): the object number of each page, in order. A page keeps its own
+    /// through moves, Undo and Redo, so what an app keeps for a page can follow it. Empty while the
+    /// document is read only for display.
+    pub fn page_objects(&self) -> Vec<u32> {
+        self.editor.as_ref().and_then(|e| pdfcraft_organize::pages(&e.cos).ok()).map(|p| p.iter().map(|r| r.obj.num).collect()).unwrap_or_default()
+    }
+
     pub fn can_undo(&self) -> Option<&str> {
         self.undo_label().map(Label::as_str)
     }

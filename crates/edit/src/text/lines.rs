@@ -429,6 +429,17 @@ fn fill_color(fill: &[Op]) -> [f64; 3] {
     }
 }
 
+/// A single RTL glyph's ActualText (e.g. lam-alef) is an inline ligature, not a separate logical
+/// line. Puts its letters into visual order before the surrounding glyphs are joined; the
+/// completed line is recovered to typing order afterwards. Multi-glyph and mixed-direction
+/// replacements keep their authoritative order.
+fn single_glyph_seen(s: &mut Shown) {
+    if s.logical_order && s.glyph_count == 1 && s.text.chars().all(crate::bidi::is_rtl) {
+        s.text = crate::bidi::to_visual(&s.text);
+        s.logical_order = false;
+    }
+}
+
 /// The lines of text on a page (0-based), in content order.
 pub fn text_lines(doc: &Document, page: usize) -> Result<Vec<TextLine>, EditError> {
     text_lines_in(doc, &page_dict(doc, page)?, true, false)
@@ -464,14 +475,7 @@ fn text_lines_in(doc: &Document, p: &pdfcraft_model::Page, actual_text: bool, in
     let shown = interpret(doc, &ops, &res, &mut cache, &mut carry, None, actual_text.then_some(&properties))?;
     let mut last: Option<(usize, Pen)> = None; // the stream piece and where its last run ended
     for mut s in shown {
-        // A single RTL glyph's ActualText (e.g. lam-alef) is an inline ligature, not a
-        // separate logical line. Put its letters into visual order before joining the
-        // surrounding glyphs; the completed line is recovered to typing order below.
-        // Multi-glyph and mixed-direction replacements keep their authoritative order.
-        if s.logical_order && s.glyph_count == 1 && s.text.chars().all(crate::bidi::is_rtl) {
-            s.text = crate::bidi::to_visual(&s.text);
-            s.logical_order = false;
-        }
+        single_glyph_seen(&mut s);
         // A line belongs to one stream piece. Within it, PDF producers often put every word
         // in its own BT/ET: geometry and text state, not object boundaries, define a line.
         let si = ops.get(s.op).map_or(0, |op| pieces.pieces_of(op).0);
@@ -836,7 +840,8 @@ pub(super) fn reading_lines(doc: &Document, page: usize) -> Result<(Vec<TextLine
         let mut last = None;
         let mut last_stream = None;
         let mut forms = invoked.into_iter().peekable();
-        for s in shown {
+        for mut s in shown {
+            single_glyph_seen(&mut s);
             while let Some((i, name, ts)) = forms.next_if(|f| f.0 < s.op) {
                 enter(w, resources, &name, ts, &mut carry.text_left, carry.containers.clone(), [carry.at.as_slice(), &[i]].concat())?;
                 // Text after a form starts a new line.

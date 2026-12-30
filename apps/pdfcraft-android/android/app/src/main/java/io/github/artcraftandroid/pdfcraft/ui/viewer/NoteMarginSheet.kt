@@ -2,7 +2,7 @@ package io.github.artcraftandroid.pdfcraft.ui.viewer
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.pdfcraft.R
+import io.github.artcraftandroid.pdfcraft.localNumber
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.MarginSide
 import io.github.artcraftandroid.pdfcraft.ui.OpenDocument
@@ -44,18 +45,18 @@ fun NoteMarginSheet(vm: AppViewModel, doc: OpenDocument, pages: List<Int>, onDis
         onConfirm = { onDismiss(); vm.noteTaking.addNoteMargin(doc, if (all) emptyList() else pages, side, fraction) },
     ) {
         Text(stringResource(R.string.margin_side), color = c.textSecondary, fontSize = 13.sp)
-        Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((s, label) in listOf(MarginSide.Right to R.string.margin_right, MarginSide.Bottom to R.string.margin_bottom, MarginSide.Both to R.string.margin_both)) {
                 ChoiceChip(stringResource(label), side == s, { side = s })
             }
         }
         Text(stringResource(R.string.margin_size), color = c.textSecondary, fontSize = 13.sp)
-        Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (f in listOf(0.25f, 0.5f, 1f)) ChoiceChip("${(f * 100).toInt()} %", fraction == f, { fraction = f })
+        FlowRow(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (f in listOf(0.25f, 0.5f, 1f)) ChoiceChip(localNumber((f * 100).toInt()) + "%", fraction == f, { fraction = f })
         }
         if (pages.isNotEmpty()) {
             Text(stringResource(R.string.margin_pages), color = c.textSecondary, fontSize = 13.sp)
-            Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ChoiceChip(androidx.compose.ui.res.pluralStringResource(R.plurals.margin_selected_pages, pages.size, pages.size), !all, { all = false })
                 ChoiceChip(stringResource(R.string.margin_all_pages), all, { all = true })
             }

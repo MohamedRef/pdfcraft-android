@@ -227,8 +227,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                 vm.pendingSpot = null
             }
             // a library search hit: its page, with the words found there highlighted
-            if (w > 0f) vm.study.pendingSearch?.let { (page, query) ->
-                vm.study.pendingSearch = null
+            if (w > 0f) vm.study.takePendingSearch(doc.source?.toString())?.let { (_, page, query) ->
                 doc.viewer.goToPage(page.coerceIn(0, doc.pageCount - 1))
                 if (query.isNotEmpty()) {
                     doc.search.run(query, doc.pageCount, page.coerceIn(0, doc.pageCount - 1)) { first -> showHit(doc, first) }

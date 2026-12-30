@@ -2,14 +2,18 @@
 //! text it stands for) becomes one glyph of a Type 3 font drawn from the craft-fonts face's
 //! outlines, with a `/ToUnicode` map so copy and search get each character once. No font file is
 //! embedded. Add text writes Arabic, Hebrew and Thai with it; text boxes, Fill & Sign text, form
-//! fields, headers, footers and watermarks write Thai with it, beside the standard font that
-//! draws the rest ([`thai_pieces`]).
+//! fields, headers, footers and watermarks write Thai with it, and Arabic where the build has an
+//! Arabic face ([`is_shaped`]), beside the standard font that draws the rest ([`thai_pieces`]).
 
 use std::collections::{HashMap, HashSet};
 
 use pdfcraft_cos::{Dict, Document, Object, PdfString, Stream};
 
-use crate::{GlyphError, GlyphOutline, ShapedCluster, ShapedScript, latin_has, literal, shape_latin, shape_thai, shaped_glyph};
+use unicode_bidi::{Direction, Level, ParagraphBidiInfo, get_base_direction};
+
+use crate::{
+    GlyphError, GlyphOutline, ShapedCluster, ShapedScript, arabic_has, latin_has, literal, shape_arabic, shape_latin, shape_thai, shaped_glyph,
+};
 
 /// Most glyphs in one Type 3 font: its codes are single bytes, 1–240. Text gets one such font per
 /// 240 distinct clusters it needs.
@@ -20,14 +24,82 @@ pub fn is_thai(c: char) -> bool {
     matches!(u32::from(c), 0x0E00..=0x0E7F)
 }
 
+/// Arabic letters, marks, digits and punctuation (and the presentation forms), which the
+/// craft-fonts Arabic face shapes and draws.
+pub fn is_arabic(c: char) -> bool {
+    matches!(u32::from(c), 0x0600..=0x06FF | 0x0750..=0x077F | 0x0870..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFC)
+}
+
+/// Whether a generated appearance shapes `c` in a craft-fonts face: Thai, and Arabic when this
+/// build has an Arabic face (#1359; without one it is left to the standard font, which reports it).
+pub fn is_shaped(c: char) -> bool {
+    is_thai(c) || drawn_arabic(c)
+}
+
+/// Arabic, in a build that has a face for it.
+pub fn drawn_arabic(c: char) -> bool {
+    is_arabic(c) && crate::document_arabic_font().is_some()
+}
+
+/// Direction marks, embeddings, overrides and isolates: they steer the order and are not drawn.
+pub fn is_bidi_control(c: char) -> bool {
+    matches!(c, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+/// The character drawn for `c` in a right-to-left run: a bracket is turned round.
+pub fn mirrored(c: char) -> char {
+    match c {
+        '(' => ')',
+        ')' => '(',
+        '[' => ']',
+        ']' => '[',
+        '{' => '}',
+        '}' => '{',
+        '<' => '>',
+        '>' => '<',
+        '«' => '»',
+        '»' => '«',
+        other => other,
+    }
+}
+
+/// Whether `text` holds Arabic this build draws and reads right to left (its first strong
+/// character does).
+pub fn reads_right_to_left(text: &str) -> bool {
+    text.chars().any(drawn_arabic) && get_base_direction(text) == Direction::Rtl
+}
+
+/// The characters of `text` from left to right, for cells that hold one each (a comb field), when
+/// it reads right to left; `None` when typing order is that order.
+pub fn cells_right_to_left(text: &str) -> Option<Vec<char>> {
+    if !reads_right_to_left(text) {
+        return None;
+    }
+    let info = ParagraphBidiInfo::new(text, Some(Level::rtl()));
+    let (levels, runs) = info.visual_runs(0..text.len());
+    let mut out = Vec::new();
+    for run in runs {
+        let rtl = levels.get(run.start).is_some_and(Level::is_rtl);
+        let chars = text.get(run).unwrap_or_default().chars().filter(|c| !is_bidi_control(*c));
+        if rtl { out.extend(chars.rev().map(mirrored)) } else { out.extend(chars) }
+    }
+    Some(out)
+}
+
 /// Thai vowel signs and tone marks drawn on the consonant before them, and Sara Am, which the
 /// face splits over it: a line never breaks before one, so a mark stays on its letter.
 pub fn joins_previous(c: char) -> bool {
     matches!(u32::from(c), 0x0E31 | 0x0E33..=0x0E3A | 0x0E47..=0x0E4E)
 }
 
-/// Why Thai text can't be drawn, for a message an agent or user can act on.
+/// Why Thai (or Arabic) text can't be drawn, for a message an agent or user can act on.
 pub fn thai_message(e: GlyphError, text: &str) -> String {
+    if text.chars().any(drawn_arabic) {
+        return match e {
+            GlyphError::TooComplex => "the Arabic glyphs are too complex; use shorter text".into(),
+            GlyphError::NoFont | GlyphError::Missing => format!("the Arabic font can't show \"{text}\""),
+        };
+    }
     match e {
         GlyphError::NoFont => "Thai text needs a Thai font, and this build has none; rebuild with CRAFT_FONTS_DIR pointing to a craft-fonts \
                                checkout with a Thai face"
@@ -39,9 +111,9 @@ pub fn thai_message(e: GlyphError, text: &str) -> String {
 
 /// Whether a generated appearance draws `c` from the bundled Inter face rather than the standard
 /// font: a Latin, Greek or Cyrillic character WinAnsiEncoding lacks (`Γ`, `ř`, `ж`) that the face
-/// has. Line breaks and Thai never are.
+/// has. Line breaks, Thai and Arabic never are.
 pub fn latin_fallback(c: char) -> bool {
-    !matches!(c, '\n' | '\r') && !is_thai(c) && !crate::win_ansi_encodable(c) && latin_has(c)
+    !matches!(c, '\n' | '\r') && !is_shaped(c) && !crate::win_ansi_encodable(c) && latin_has(c)
 }
 
 /// Why the bundled Inter face can't draw `text`, for a message an agent or user can act on.
@@ -56,7 +128,13 @@ pub fn latin_message(e: GlyphError, text: &str) -> String {
 /// shaped with the Thai face; with `latin`, its runs of [`latin_fallback`] characters shaped with
 /// the bundled Inter face; and the text between them, left to the standard font. An error when a
 /// run can't be shaped (no Thai face, a missing character).
+///
+/// With `thai`, a line with Arabic this build draws comes in drawing order instead: the Unicode
+/// bidirectional algorithm orders it, and the Arabic face shapes its Arabic.
 pub fn fallback_pieces(line: &str, thai: bool, latin: bool) -> Result<Vec<Piece>, GlyphError> {
+    if thai && line.chars().any(drawn_arabic) {
+        return arabic_pieces(line, latin);
+    }
     #[derive(Clone, Copy, PartialEq)]
     enum Run {
         Thai,
@@ -106,6 +184,42 @@ pub fn fallback_pieces(line: &str, thai: bool, latin: bool) -> Result<Vec<Piece>
         .collect()
 }
 
+/// A line with Arabic, in drawing order (UAX #9): the Arabic, and the spaces and punctuation of its
+/// right-to-left runs, shaped with the Arabic face, and the rest as [`fallback_pieces`] splits it.
+fn arabic_pieces(line: &str, latin: bool) -> Result<Vec<Piece>, GlyphError> {
+    // A line break in a single-line value is a space, and would start another paragraph here.
+    let line = line.replace(['\n', '\r', '\u{2029}'], " ");
+    let base = if get_base_direction(line.as_str()) == Direction::Rtl { Level::rtl() } else { Level::ltr() };
+    let info = ParagraphBidiInfo::new(&line, Some(base));
+    let (levels, runs) = info.visual_runs(0..line.len());
+    let mut pieces = Vec::new();
+    for run in runs {
+        let rtl = levels.get(run.start).is_some_and(Level::is_rtl);
+        let Some(text) = line.get(run) else { continue };
+        let mut segments: Vec<(bool, String)> = Vec::new();
+        for c in text.chars().filter(|c| !is_bidi_control(*c)) {
+            let arabic = is_arabic(c) || (rtl && !c.is_alphanumeric() && arabic_has(c));
+            match segments.last_mut() {
+                Some((kind, s)) if *kind == arabic => s.push(c),
+                _ => segments.push((arabic, c.to_string())),
+            }
+        }
+        if rtl {
+            segments.reverse();
+        }
+        for (arabic, s) in segments {
+            if arabic {
+                pieces.push(Piece::Shaped(shape_arabic(&s, rtl)?));
+            } else if rtl {
+                pieces.extend(fallback_pieces(&s.chars().rev().map(mirrored).collect::<String>(), true, latin)?);
+            } else {
+                pieces.extend(fallback_pieces(&s, true, latin)?);
+            }
+        }
+    }
+    Ok(pieces)
+}
+
 /// A combining diacritical mark (U+0300–U+036F), drawn on the letter before it.
 fn is_mark(c: char) -> bool {
     matches!(u32::from(c), 0x0300..=0x036F)
@@ -115,7 +229,7 @@ fn is_mark(c: char) -> bool {
 /// measured by `standard`. Text with nothing for the fallback faces, or that they can't shape, is
 /// measured by `standard` as a whole (drawing then reports why).
 pub fn fallback_width(text: &str, size: f64, thai: bool, latin: bool, standard: impl Fn(&str, f64) -> f64) -> f64 {
-    if !text.chars().any(|c| (thai && is_thai(c)) || (latin && latin_fallback(c))) {
+    if !text.chars().any(|c| (thai && is_shaped(c)) || (latin && latin_fallback(c))) {
         return standard(text, size);
     }
     match fallback_pieces(text, thai, latin) {
@@ -133,9 +247,13 @@ pub enum Piece {
 }
 
 /// `line` split into its Thai runs, shaped with the Thai face, and the text between them, left to
-/// the standard font. Thai runs left to right, so the pieces are in typing order.
+/// the standard font. Thai runs left to right, so the pieces are in typing order; a line with
+/// Arabic this build draws comes in drawing order ([`fallback_pieces`]).
 /// [`GlyphError::NoFont`] when there's Thai and this build has no Thai face.
 pub fn thai_pieces(line: &str) -> Result<Vec<Piece>, GlyphError> {
+    if line.chars().any(drawn_arabic) {
+        return arabic_pieces(line, false);
+    }
     let mut runs: Vec<(bool, String)> = Vec::new();
     for c in line.chars() {
         match runs.last_mut() {
@@ -149,7 +267,7 @@ pub fn thai_pieces(line: &str) -> Result<Vec<Piece>, GlyphError> {
 /// The width of `text` at `size`: its Thai shaped, the rest measured by `latin`. Text the Thai
 /// face can't shape is measured by `latin` as a whole (drawing then reports why).
 pub fn thai_width(text: &str, size: f64, latin: impl Fn(&str, f64) -> f64) -> f64 {
-    if !text.chars().any(is_thai) {
+    if !text.chars().any(is_shaped) {
         return latin(text, size);
     }
     match thai_pieces(text) {
@@ -340,7 +458,7 @@ pub fn appearance_lines(lines: &[String], fonts: &mut Dict) -> (Vec<Vec<Piece>>,
 /// to the standard font, which writes `?` for what it lacks; the caller reports that.
 pub fn fallback_appearance_lines(lines: &[String], thai: bool, latin: bool, fonts: &mut Dict) -> (Vec<Vec<Piece>>, ShapedFonts) {
     let plain = |l: &String| vec![Piece::Latin(l.clone())];
-    let needs = |c: char| (thai && is_thai(c)) || (latin && latin_fallback(c));
+    let needs = |c: char| (thai && is_shaped(c)) || (latin && latin_fallback(c));
     let pieces: Vec<Vec<Piece>> =
         lines.iter().map(|l| if l.chars().any(needs) { fallback_pieces(l, thai, latin).unwrap_or_else(|_| plain(l)) } else { plain(l) }).collect();
     let prefix = if thai { "PCTh" } else { "PCLa" };
@@ -350,10 +468,10 @@ pub fn fallback_appearance_lines(lines: &[String], thai: bool, latin: bool, font
     }
 }
 
-/// How far the Thai glyphs of `line` reach below and above its baseline, in em units; `None`
-/// without Thai, or with Thai the face can't draw.
+/// How far the Thai (or Arabic) glyphs of `line` reach below and above its baseline, in em units;
+/// `None` without any, or with some the face can't draw.
 pub fn thai_reach(line: &str) -> Option<[f64; 2]> {
-    if !line.chars().any(is_thai) {
+    if !line.chars().any(is_shaped) {
         return None;
     }
     let pieces = thai_pieces(line).ok()?;
@@ -371,23 +489,33 @@ pub fn thai_reach(line: &str) -> Option<[f64; 2]> {
 }
 
 /// The first character of `s` a generated appearance would draw as `?`: one the standard fonts
-/// (WinAnsiEncoding) can't draw and that isn't Thai, or Thai on a line the Thai face can't draw
-/// (this build has none, or it lacks a character). Line breaks don't count.
+/// (WinAnsiEncoding) can't draw and that isn't shaped ([`is_shaped`]), or Thai or Arabic on a line
+/// its face can't draw (this build has none, or it lacks a character). Line breaks don't count.
 pub fn first_undrawable(s: &str) -> Option<char> {
     s.split(['\n', '\r']).find_map(first_undrawable_in_line)
 }
 
 /// [`first_undrawable`] for one line drawn as it is: a line break in it counts.
 pub fn first_undrawable_in_line(line: &str) -> Option<char> {
-    let thai_fails = line.chars().any(is_thai) && thai_pieces(line).is_err();
-    line.chars().find(|c| if is_thai(*c) { thai_fails } else { !crate::win_ansi_encodable(*c) })
+    let fails = line.chars().any(is_shaped) && thai_pieces(line).is_err();
+    // Direction marks steer a line with Arabic and aren't drawn.
+    let steered = line.chars().any(drawn_arabic);
+    line.chars().find(|c| {
+        if steered && is_bidi_control(*c) {
+            false
+        } else if is_shaped(*c) {
+            fails
+        } else {
+            !crate::win_ansi_encodable(*c)
+        }
+    })
 }
 
-/// Why the Thai in `text` can't be drawn ([`thai_message`]): this build has no Thai face, or the
+/// Why the Thai or Arabic in `text` can't be drawn ([`thai_message`]): this build has no Thai face, or the
 /// face lacks a character. For tools that refuse such text rather than write `?`; `None` when all
 /// of its Thai draws, or it has none.
 pub fn thai_refusal(text: &str) -> Option<String> {
-    text.split(['\n', '\r']).filter(|l| l.chars().any(is_thai)).find_map(|l| thai_pieces(l).err().map(|e| thai_message(e, l)))
+    text.split(['\n', '\r']).filter(|l| l.chars().any(is_shaped)).find_map(|l| thai_pieces(l).err().map(|e| thai_message(e, l)))
 }
 
 /// [`type3_font`] written into `doc`, with its glyphs, descriptor and ToUnicode as objects of their
@@ -648,5 +776,39 @@ mod tests {
         let text: String = clusters([pieces.as_slice()]).map(|c| c.text.as_str()).collect();
         assert_eq!(text, "ชื่อบุญฤทธิ์");
         assert!(thai_width("น้ำ", 10.0, |_, _| 0.0) > 0.0);
+    }
+
+    #[test]
+    fn a_line_with_arabic_is_drawn_in_reading_order() {
+        if crate::document_arabic_font().is_none() {
+            return;
+        }
+        let shown = |line: &str| -> Vec<String> {
+            thai_pieces(line)
+                .unwrap()
+                .into_iter()
+                .map(|p| match p {
+                    Piece::Latin(s) => s,
+                    Piece::Shaped(c) => c.into_iter().map(|c| c.text).collect(),
+                })
+                .collect()
+        };
+        // From left to right: the clusters of a right-to-left run come last letter first.
+        assert_eq!(shown("رقم 12"), ["12", " مقر"]);
+        assert_eq!(shown("Name: محمد"), ["Name: ", "دمحم"]);
+        assert_eq!(shown("محمد Ada"), ["Ada", " دمحم"]);
+        assert_eq!(shown("(محمد)").concat(), ")دمحم(", "the brackets are mirrored by the shaper");
+        assert_eq!((first_undrawable("محمد Ada\n\u{200F}ok ب"), first_undrawable("محمد 中")), (None, Some('中')));
+        assert!(thai_refusal("محمد").is_none() && thai_reach("ي").unwrap()[0] < 0.0);
+        let isolated: f64 = "محمد".chars().map(|c| thai_width(&c.to_string(), 1.0, |_, _| 0.0)).sum();
+        assert!((thai_width("محمد", 1.0, |_, _| 0.0) - isolated).abs() > 0.05, "the letters join");
+        // Greek beside Arabic is still drawn by the bundled Inter face.
+        assert!(fallback_pieces("محمد Γ", true, true).unwrap().iter().all(|p| *p != Piece::Latin("Γ".into())));
+        assert_eq!(cells_right_to_left("علي 12").map(String::from_iter), Some("12 يلع".to_string()));
+        assert_eq!(cells_right_to_left("Ada"), None);
+        // Each line of a right-to-left paragraph reads right to left, also one that starts in Latin.
+        let lines = crate::wrap_with("محمد Ada ثم", 1.0, 5.0, |s, _| s.chars().count() as f64);
+        assert_eq!(lines, ["محمد", "\u{200F}Ada", "ثم"]);
+        assert_eq!(shown("\u{200F}Ada ثم"), ["مث ", "Ada"]);
     }
 }

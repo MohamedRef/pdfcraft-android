@@ -119,7 +119,7 @@ final class PhotoImport {
     cancel.setOnClickListener(v -> cancel());
     head.addView(cancel, new LinearLayout.LayoutParams(-2, a.dp(56)));
     grid.setBackgroundColor(a.theme.sheet);
-    grid.setNumColumns(photos.length > 1 ? 2 : 1);
+    grid.setNumColumns(photos.length > 1 ? columns() : 1);
     grid.setPadding(a.dp(12), a.dp(10), a.dp(12), a.dp(8));
     grid.setVerticalSpacing(a.dp(8));
     grid.setHorizontalSpacing(a.dp(8));
@@ -174,6 +174,11 @@ final class PhotoImport {
     });
   }
 
+  /** As many across as the pages have once they are in the scan. */
+  private int columns() {
+    return DocumentSurface.columnsFor(a.getResources().getConfiguration().screenWidthDp);
+  }
+
   /** Called once after reading all files, before posting the first page preview. */
   void pages(int count) throws InterruptedIOException {
     check();
@@ -183,7 +188,7 @@ final class PhotoImport {
       if (a != null && !current()) return;
       photos = new Bitmap[count];
       if (a == null) return;
-      grid.setNumColumns(count > 1 ? 2 : 1);
+      grid.setNumColumns(count > 1 ? columns() : 1);
       previews.notifyDataSetChanged();
     });
   }
@@ -248,7 +253,7 @@ final class PhotoImport {
         tile.addView(new SpokeSpinner(a, a.theme.dark),
             new FrameLayout.LayoutParams(a.dp(26), a.dp(26), Gravity.CENTER));
       }
-      int height = photos.length > 1 ? Math.max(a.dp(120), (parent.getWidth() - a.dp(32)) * 2 / 3)
+      int height = photos.length > 1 ? Math.max(a.dp(120), (parent.getWidth() - a.dp(24) - a.dp(8) * (columns() - 1)) * 4 / (3 * columns()))
           : Math.max(a.dp(210), parent.getHeight() - a.dp(18));
       tile.setLayoutParams(new AbsListView.LayoutParams(-1, height));
       tile.setTag(i);

@@ -30,18 +30,18 @@ import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import kotlin.math.roundToInt
 
 @Composable
-internal fun ReaderPanels(vm: AppViewModel, doc: OpenDocument, page: Int, entries: List<io.github.artcraftandroid.pdfcraft.core.OutlineEntry>?, jump: (Int) -> Unit) {
+internal fun ReaderPanels(vm: AppViewModel, doc: OpenDocument, page: Int, entries: List<io.github.artcraftandroid.pdfcraft.core.OutlineEntry>?, down: () -> Float, jump: (Int, Float?) -> Unit) {
     val r = doc.reader
     val panel = r.panel ?: return
     PdfSheet(onDismiss = { r.panel = null }, maxHeightFraction = .72f, dim = true) {
         if (panel == ReaderPanel.Contents) {
             SheetTitle(stringResource(R.string.reader_contents))
             if (!entries.isNullOrEmpty()) {
-                ContentsList(doc, entries) { index, _, _ -> jump(index) }
+                ContentsList(doc, entries, place = { page to down() }) { index, y, _ -> jump(index, y) }
             } else {
                 LazyColumn(state = rememberLazyListState(maxOf(0, page - 1))) {
                     items(doc.pageCount) { i ->
-                        SheetRow(null, stringResource(R.string.viewer_page_of, i + 1, doc.pageCount), { jump(i) }, checked = i == page)
+                        SheetRow(null, stringResource(R.string.viewer_page_of, i + 1, doc.pageCount), { jump(i, null) }, checked = i == page)
                     }
                 }
             }

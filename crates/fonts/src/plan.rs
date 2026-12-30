@@ -255,7 +255,7 @@ mod tests {
     #[test]
     fn face_coverage_is_remembered_per_face_and_character() {
         let faces = document_faces();
-        let Some(face) = faces.first() else {
+        let Some(face) = faces.first().filter(|_| crate::document_japanese_font().is_some()) else {
             eprintln!("skipping: built without craft-fonts (set CRAFT_FONTS_DIR to run it)");
             return;
         };
@@ -296,7 +296,7 @@ mod tests {
 
     #[test]
     fn encodings_are_aligned_and_total_the_advances() {
-        if crate::CRAFT_FONTS.is_empty() {
+        if crate::document_japanese_font().is_none() {
             eprintln!("skipping: built without craft-fonts (set CRAFT_FONTS_DIR to run it)");
             assert!(TextPlan::for_words(["日本"]).fonts.is_empty());
             return;
@@ -326,7 +326,7 @@ mod tests {
 
     #[test]
     fn substitution_and_unknown_scripts_come_out_counted() {
-        if crate::CRAFT_FONTS.is_empty() {
+        if crate::document_japanese_font().is_none() {
             eprintln!("skipping: built without craft-fonts (set CRAFT_FONTS_DIR to run it)");
             return;
         }
