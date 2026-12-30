@@ -136,7 +136,7 @@ fun SelectBox(ticked: Boolean, modifier: Modifier = Modifier) {
         modifier.size(22.dp).clip(CircleShape).background(if (ticked) c.toolAccent else Color.Transparent)
             .border(2.dp, if (ticked) c.toolAccent else c.textSecondary, CircleShape),
         contentAlignment = Alignment.Center,
-    ) { if (ticked) Icon(LucideIcons.Check, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+    ) { if (ticked) Icon(LucideIcons.Check, null, tint = c.onAccent, modifier = Modifier.size(14.dp)) }
 }
 
 /** While rows are being chosen ([ticked] not null), tells TalkBack whether this one is. */

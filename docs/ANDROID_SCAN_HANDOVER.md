@@ -1,5 +1,10 @@
 # Scanner: handover
 
+## More pages across on wide screens (#1335, 2026-12-30)
+
+- The page grid and the import screen had two columns on every screen. On a 1280 dp tablet one page was about 830 dp tall, so less than one row fitted. Now there is a column for every 200 dp, from two to six (`DocumentSurface.columnsFor`); a phone held upright keeps two, with the same tile size and the same kept tiles. Tiles are made at the size they are shown.
+- No testing option: a layout repair, nothing changes in a page. JVM test: `GridColumnsTest`. Not run on a phone or tablet.
+
 ## Messages in the app's language (#1334, 2026-12-30)
 
 - **Error boxes** (`ScanActivity.error`) showed the internal English reason, or a Java class name, in every language. A message written for the person is now a `ScanNotice` and is shown as it is. Anything else starts with a sentence in the app's language and keeps the reason after it; a full phone is said to be full (`ScanNotice.wordsOf`). **New failures a person can do something about should be thrown as `ScanNotice` with a string resource.**

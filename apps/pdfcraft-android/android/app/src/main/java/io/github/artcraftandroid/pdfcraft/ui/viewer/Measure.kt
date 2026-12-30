@@ -183,7 +183,7 @@ private fun ScaleSheet(vm: AppViewModel, m: MeasureSession) {
     var ratio by remember { mutableStateOf("") }
     var unit by remember { mutableStateOf("mm") }
     var wrong by remember { mutableStateOf(false) }
-    PdfSheet(onDismiss = { m.scaleSheet = false }, dim = true) {
+    PdfSheet(onDismiss = { m.scaleSheet = false }, dim = true, scrolls = true) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text(stringResource(R.string.measure_scale_title), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
             Text(stringResource(R.string.measure_scale_ratio), color = c.textSecondary, fontSize = 14.sp)
@@ -219,7 +219,7 @@ private fun CalibrationSheet(vm: AppViewModel, m: MeasureSession, pts: Pair<Offs
     var length by remember { mutableStateOf("") }
     var unit by remember { mutableStateOf("mm") }
     var wrong by remember { mutableStateOf(false) }
-    PdfSheet(onDismiss = { m.calibration = null; m.clear() }, dim = true) {
+    PdfSheet(onDismiss = { m.calibration = null; m.clear() }, dim = true, scrolls = true) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text(stringResource(R.string.measure_calibrate_title), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
             PdfField(length, { length = it; wrong = false }, stringResource(R.string.measure_calibrate_hint), error = wrong, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))

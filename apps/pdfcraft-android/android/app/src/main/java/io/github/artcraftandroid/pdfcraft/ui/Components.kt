@@ -100,6 +100,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
@@ -362,10 +364,15 @@ fun PdfSheet(
     fill: Boolean = false,
     /** Whether, on a wide tablet, it opens as a panel down the side rather than from the bottom (Studio layout). */
     sidePanel: Boolean = true,
+    /**
+     * Whether the sheet scrolls its content when it is taller than the room: a phone on its side or a
+     * large font (#1335). A sheet with a list or a scroll of its own leaves this off.
+     */
+    scrolls: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (sidePanel && useSidePanels()) {
-        SidePanel(onDismiss, dim, topReserve, background, content)
+        SidePanel(onDismiss, dim, topReserve, background, scrolls, content)
         return
     }
     val own = remember { MutableTransitionState(false) }
@@ -432,7 +439,7 @@ fun PdfSheet(
                         // 8 dp down in a short strip, as the comment panel has it
                         Box(Modifier.padding(top = if (handleHeight < 24.dp) 8.dp else 0.dp).width(42.dp).height(4.dp).clip(CircleShape).background(pdfColors.handle))
                     }
-                    Column(Modifier.weight(1f, fill = fill)) { content() }
+                    Column(Modifier.weight(1f, fill = fill).then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)) { content() }
                     // the band behind the navigation buttons, in the viewer's colour
                     if (bottomBand) Box(Modifier.fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars).background(navBand))
                 }
@@ -453,6 +460,7 @@ private fun SidePanel(
     dim: Boolean,
     topReserve: Dp,
     background: Color?,
+    scrolls: Boolean,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val own = remember { MutableTransitionState(false) }
@@ -496,7 +504,7 @@ private fun SidePanel(
                     Spacer(Modifier.weight(1f))
                     BarIcon(LucideIcons.X, closeLabel, onDismiss)
                 }
-                Column(Modifier.weight(1f, fill = false)) { content() }
+                Column(Modifier.weight(1f, fill = false).then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)) { content() }
             }
             }
         }
@@ -787,7 +795,9 @@ fun WordWrapLabel(
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val style = androidx.compose.material3.LocalTextStyle.current.merge(
         androidx.compose.ui.text.TextStyle(
-            color = color, fontSize = size, lineHeight = lineHeight, letterSpacing = letterSpacing,
+            color = color, fontSize = size, lineHeight = lineHeight,
+            // joined letters can't be set tighter: Arabic measured with the spacing came out narrower than it is drawn
+            letterSpacing = if (joinedLetters(text)) androidx.compose.ui.unit.TextUnit.Unspecified else letterSpacing,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         ),
     )
@@ -800,10 +810,18 @@ fun WordWrapLabel(
             if (room == androidx.compose.ui.unit.Constraints.Infinity || widest <= room || widest == 0) 1f
             else (room.toFloat() / widest * 0.97f).coerceAtLeast(minSize.value / size.value)
         }
-        Text(text, style = style.copy(fontSize = size * scale, lineHeight = lineHeight * scale), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+        Text(
+            text, style = style.copy(fontSize = size * scale, lineHeight = lineHeight * scale), maxLines = maxLines, overflow = TextOverflow.Ellipsis,
+            // the whole width it has, so a word that fits is never broken by rounding
+            modifier = if (constraints.hasBoundedWidth) Modifier.fillMaxWidth() else Modifier,
+        )
     }
 }
 
+
+/** Whether [text] is in a script whose letters join, which letter spacing would pull apart or squeeze. */
+internal fun joinedLetters(text: String): Boolean =
+    text.any { Character.getDirectionality(it) == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC }
 
 /**
  * Wide screens (#613): a tablet, or a phone on its side wider than this, gets the side rail and
