@@ -1002,7 +1002,7 @@ public final class CameraActivity extends Activity {
     }
 
     private File captureDir()throws IOException{
-        File dir=new File(getCacheDir(),"capture");if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException(CameraActivity.this.getString(R.string.scan_caption_cannot_create_capture_directory));return dir;
+        File dir=new File(getCacheDir(),"capture");if(!dir.isDirectory()&&!dir.mkdirs())throw new ScanNotice(CameraActivity.this.getString(R.string.scan_caption_cannot_create_capture_directory));return dir;
     }
     private void storeImage(ImageReader reader,long g){
         File saved=null;
@@ -1158,7 +1158,7 @@ public final class CameraActivity extends Activity {
         ArrayList<String> files=new ArrayList<>(pages);Uri destination=output;
         io.post(()->{
             try(InputStream in=new FileInputStream(files.get(0));OutputStream out=getContentResolver().openOutputStream(destination,"w")){
-                if(out==null)throw new IOException(CameraActivity.this.getString(R.string.scan_caption_cannot_open_destination));
+                if(out==null)throw new ScanNotice(CameraActivity.this.getString(R.string.scan_caption_cannot_open_destination));
                 byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
             }catch(Exception e){ui.post(()->{saving=false;error(CameraActivity.this.getString(R.string.scan_caption_could_not_save_to_the_document_tap_done_to_retry));});return;}
             ui.post(()->{

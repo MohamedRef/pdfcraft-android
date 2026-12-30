@@ -288,12 +288,12 @@ final class DocumentSurface {
             String description = a.getString(R.string.scan_caption_page_number, i + 1);
             if (ScanFlowFacts.needsReview(p.corners)) {
               String review = a.getString(R.string.scan_caption_review_crop);
-              position.append(" · " + review);
+              position.append(a.getString(R.string.common_list_separator) + review);
               description += ", " + review;
             }
             // the page's own title (#1043), last so a long one cuts only itself, not Review crop
             if (!p.title.isEmpty()) {
-              position.append(" · " + p.title);
+              position.append(a.getString(R.string.common_list_separator) + p.title);
               position.setSingleLine(true);
               position.setEllipsize(android.text.TextUtils.TruncateAt.END);
               position.setMaxWidth(dp(150));

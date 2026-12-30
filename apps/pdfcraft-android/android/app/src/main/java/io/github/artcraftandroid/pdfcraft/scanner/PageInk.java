@@ -979,11 +979,11 @@ final class PageInk {
             SeekBar size = new SeekBar(a);
             size.setMax(31);
             size.setProgress(brushDp-1);
-            Runnable describe = () -> info.setText(String.format(java.util.Locale.ROOT,
-                    "Color #%06X   •   Brush %d dp", selection[0] & 0xffffff, size.getProgress()+1));
+            Runnable describe = () -> info.setText(a.getString(R.string.scan_eraser_choice,
+                    String.format(java.util.Locale.ROOT, "%06X", selection[0] & 0xffffff), size.getProgress()+1));
             for (int value : colors) {
                 android.widget.Button swatch = new android.widget.Button(a);
-                swatch.setContentDescription(String.format(java.util.Locale.ROOT,"Choose #%06X",value & 0xffffff));
+                swatch.setContentDescription(a.getString(R.string.scan_eraser_choose, String.format(java.util.Locale.ROOT, "%06X", value & 0xffffff)));
                 swatch.setBackgroundTintList(android.content.res.ColorStateList.valueOf(value));
                 swatches.addView(swatch,new LinearLayout.LayoutParams(0,-2,1));
                 swatch.setOnClickListener(v -> { selection[0]=value; describe.run(); });
