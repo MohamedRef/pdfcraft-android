@@ -880,6 +880,7 @@
     <string name="common_save_downloads">حفظ في التنزيلات</string>
     <string name="msg_saved_downloads_continues">تم الحفظ باسم %1$s في التنزيلات. أنت تعمل الآن في هذا الملف.</string>
     <string name="msg_file_access_lost">تعذّر على PdfCraft فتح هذا الملف. افتحه مجددًا من التطبيق الموجود فيه أو باستخدام «فتح ملف».</string>
+    <string name="msg_file_too_large">حجم هذا الملف أكبر من 512 ميغابايت، وهو أقصى حجم يستطيع PdfCraft فتحه.</string>
     <string name="msg_undone">تم التراجع عن %1$s</string>
     <string name="msg_redone">تمت إعادة %1$s</string>
     <string name="msg_ink_kept">تم الاحتفاظ بالحبر الذي لم يُحفظ. افتح الرسم واضغط تم لحفظه مرة أخرى.</string>

@@ -438,6 +438,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 // An obsolete provider error must not interrupt the newer viewer.
                 if (isCurrentOpenRequest(requestId)) fail(e.userMessage)
             } finally {
+                backToOpenedOver(requestId)
                 opening = false
             }
           }
@@ -453,6 +454,24 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** [uri] didn't open, and no password is asked for: the tool it was chosen for goes too (#1248). */
     private fun dropToolUnlessOpen(uri: Uri) {
         if (document?.source != uri && passwordRequest == null) home.pendingTool = null
+    }
+
+    /** The document that was in front when the file now opening took its place; it waits in its tab. */
+    private var openedOver: OpenDocument? = null
+
+    /**
+     * The file asked for by [requestId] did not open (it is damaged, or asks for its password): the
+     * document the reader was in comes back instead of Home. A newer request that waits its turn
+     * decides for itself. Runs under the open lock.
+     */
+    private fun backToOpenedOver(requestId: Long) {
+        if (!isCurrentOpenRequest(requestId)) return
+        val before = openedOver ?: return
+        openedOver = null
+        if (document != null) return
+        val tab = tabs.tabs.firstOrNull { it.doc === before } ?: return
+        tabs.front(tab, before)
+        Diag.event(DiagArea.Open, "open_failed_back", "doc" to before.diagNumber, "password" to (passwordRequest != null))
     }
 
     /** The password dialog's answer: try again with [password], or give up (null). */
@@ -485,6 +504,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 } catch (e: Exception) {
                     fail(e.userMessage)
                 } finally {
+                    backToOpenedOver(req.requestId)
                     opening = false
                     if (req.requestId == lastOpenRequest) dropToolUnlessOpen(req.uri)
                 }
@@ -514,6 +534,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             Diag.event(DiagArea.Open, "open_source", "doc" to settings.diagDoc, "mode" to "in_place", "bytes" to lent.size)
             return@withContext OpenSource(lent.file, lent)
         }
+        // said before the whole file is copied in, not after
+        if (io.github.artcraftandroid.pdfcraft.engine.tooLargeToOpen(files.size(uri), reason)) throw java.io.IOException(text(R.string.msg_file_too_large))
         val file = io.github.artcraftandroid.pdfcraft.engine.OpenTiming.measure("provider_and_working_copy") { files.workingCopy(uri) }
         // a chat or mail app's file: its copy stays while it is in Recent (#476), up to MAX_ONE_VISIT_IN_RECENT (#881)
         if (reason == io.github.artcraftandroid.pdfcraft.engine.InPlaceReason.ONE_VISIT) files.markOneVisit(uri)
@@ -559,6 +581,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             document?.let { current ->
                 // the document in front stays open in its tab, saved first (#138)
                 tabs.stash(eng, current)
+                openedOver = current
                 io.github.artcraftandroid.pdfcraft.engine.OpenTiming.milestone("previous_document_closed", openStartedAt)
                 document = null
             }

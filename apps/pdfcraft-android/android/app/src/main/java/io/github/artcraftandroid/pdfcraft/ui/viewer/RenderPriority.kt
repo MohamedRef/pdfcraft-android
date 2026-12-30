@@ -8,7 +8,7 @@ internal fun nextRenderRequest(requests: List<ImageRequest>, cached: Set<ImageKe
 }
 
 /** Renders of one image tried at most this many times per generation before it is left blank. */
-internal const val RENDER_ATTEMPTS = 3
+internal const val RENDER_ATTEMPTS = 5
 
 /** The wait before the first retry; it doubles for each further failure. */
 internal const val RENDER_RETRY_MS = 400L
@@ -16,7 +16,8 @@ internal const val RENDER_RETRY_MS = 400L
 /**
  * Failed renders, per image (#99). A failure is often transient (a bitmap allocation under memory
  * pressure, a race with reopening the document), so a key is retried after a back-off, up to
- * [RENDER_ATTEMPTS] tries; only then is it left out until the next edit. Not thread-safe: the
+ * [RENDER_ATTEMPTS] tries; only then is it left out, until the page comes into view again
+ * ([forgetGivenUp]) or the next edit. Not thread-safe: the
  * caller holds its lock. [now] is a monotonic clock in milliseconds.
  */
 internal class RenderFailures {
@@ -48,6 +49,11 @@ internal class RenderFailures {
         if (gen <= newestGen) return
         newestGen = gen
         entries.keys.removeAll { it.gen < gen }
+    }
+
+    /** The view wants the images [wanted] now: one given up on that it left is tried afresh when it comes back. */
+    fun forgetGivenUp(wanted: Set<ImageKey>) {
+        entries.entries.removeAll { it.value.retryAt == Long.MAX_VALUE && it.key !in wanted }
     }
 
     fun clear() {

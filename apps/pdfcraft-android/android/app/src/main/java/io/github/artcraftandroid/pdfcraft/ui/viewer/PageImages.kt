@@ -215,6 +215,7 @@ class PageImages(
             // what stood in for pages no longer in view counts now, and goes when over budget (#685)
             if (dropped) evict()
             requests.maxOfOrNull { it.key.gen }?.let(failures::generationWanted)
+            if (failures.size > 0) failures.forgetGivenUp(requests.mapTo(HashSet()) { it.key })
             // #91: a tile the view stopped wanting stops drawing, so the workers get to the ones in
             // view sooner. Whole pages finish: they stand in while their page scrolls back.
             for ((key, stop) in stops) {
