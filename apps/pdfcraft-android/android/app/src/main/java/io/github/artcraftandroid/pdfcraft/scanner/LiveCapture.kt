@@ -39,6 +39,7 @@ internal object LiveCapture {
     @JvmStatic fun steadyShot(context: Context) = options(context).cameraSteadyShot
     @JvmStatic fun focusRelease(context: Context) = options(context).cameraFocusRelease
     @JvmStatic fun sharpPreview(context: Context) = options(context).cameraSharpPreview
+    @JvmStatic fun onceEach(context: Context) = options(context).cameraAutoOnce
     @JvmStatic fun outlineOnView(context: Context) = options(context).cameraOutlineOnView
 
     /** Once per camera session: the preview buffer chosen and how the view crops it. */

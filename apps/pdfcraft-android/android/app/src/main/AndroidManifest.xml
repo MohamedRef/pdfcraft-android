@@ -62,7 +62,7 @@
         android:theme="@style/Theme.PdfCraft">
 
         <activity android:name="io.github.artcraftandroid.pdfcraft.scanner.ScanActivity" android:theme="@style/PdfCraftScanTheme" android:exported="false" android:enableOnBackInvokedCallback="false" />
-        <activity android:name="io.github.artcraftandroid.pdfcraft.scanner.CameraActivity" android:theme="@style/PdfCraftScanTheme" android:exported="false" android:screenOrientation="portrait" android:enableOnBackInvokedCallback="false" />
+        <activity android:name="io.github.artcraftandroid.pdfcraft.scanner.CameraActivity" android:theme="@style/PdfCraftScanTheme" android:exported="false" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density" android:enableOnBackInvokedCallback="false" />
         <provider android:name="io.github.artcraftandroid.pdfcraft.scanner.TransferProvider" android:authorities="${applicationId}.scan.transfer" android:exported="false" android:grantUriPermissions="true" />
 
         <activity
