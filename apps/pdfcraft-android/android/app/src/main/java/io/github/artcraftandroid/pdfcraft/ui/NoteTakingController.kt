@@ -155,10 +155,17 @@ class NoteTakingController internal constructor(private val vm: AppViewModel) {
 
     /** A recording in progress beside one document (by URI, so it goes on across pages and reopening). */
     class LectureSession(
-        val uri: String, val title: String, val id: String, val file: File, val started: Long,
+        uri: String, val title: String, val id: String, val file: File, val started: Long,
         val recorder: android.media.MediaRecorder, val clock: io.github.artcraftandroid.pdfcraft.engine.RecordingClock,
     ) {
-        var marks: List<io.github.artcraftandroid.pdfcraft.engine.LectureMark> = emptyList()
+        /** The document it is beside; follows a rename while it records. */
+        @Volatile var uri: String = uri
+            internal set
+        @Volatile var marks: List<io.github.artcraftandroid.pdfcraft.engine.LectureMark> = emptyList()
+        /** Its length once it has ended and is kept; null until then. */
+        @Volatile internal var durationMs: Long? = null
+        /** It has ended with no sound to keep. */
+        @Volatile internal var dropped = false
         val known = HashSet<String>()
         /** How loud the last moments were, for the waveform. */
         val levels = androidx.compose.runtime.mutableStateListOf<Float>()
@@ -200,6 +207,8 @@ class NoteTakingController internal constructor(private val vm: AppViewModel) {
         val app = app
         val uri = doc.source?.toString() ?: run { vm.tell(text(R.string.lecture_needs_saved)); return }
         if (lectureRecording != null) return
+        // a lecture playing would be recorded over the one in the room
+        closeLecturePlayback()
         if (app.filesDir.usableSpace < 100L * 1024 * 1024) { vm.fail(text(R.string.msg_voice_no_storage)); return }
         if (androidx.core.content.ContextCompat.checkSelfPermission(app, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             pendingLecture = doc
@@ -269,6 +278,8 @@ class NoteTakingController internal constructor(private val vm: AppViewModel) {
     /** Stop and keep the recording with the times its comments were written. */
     fun stopLecture() {
         val s = lectureRecording ?: return
+        // what is written and not saved yet belongs to it too
+        vm.document?.takeIf { it.source?.toString() == s.uri }?.commitTool?.invoke()
         lectureRecording = null
         lecturePaused = false
         io.github.artcraftandroid.pdfcraft.LectureRecordService.onStop = null
@@ -287,10 +298,12 @@ class NoteTakingController internal constructor(private val vm: AppViewModel) {
                 "kbps" to (if (duration > 0) bytes * 8 / duration else 0L), "wall_ms" to System.currentTimeMillis() - s.started,
             )
             if (length != null) {
-                lectures.put(s.uri, io.github.artcraftandroid.pdfcraft.engine.Lecture(s.id, s.started, duration, s.marks))
+                s.durationMs = duration
+                keepLecture(s, duration)
                 withContext(Dispatchers.Main) { vm.tell(text(R.string.lecture_saved, io.github.artcraftandroid.pdfcraft.ui.viewer.timerClock(duration))) }
             } else {
-                lectures.delete(s.uri, s.id)
+                s.dropped = true
+                synchronized(s) { lectures.delete(s.uri, s.id) }
                 withContext(Dispatchers.Main) { vm.fail(text(R.string.lecture_cannot_record)) }
             }
         }
@@ -302,15 +315,48 @@ class NoteTakingController internal constructor(private val vm: AppViewModel) {
         if (doc.source?.toString() != s.uri) return
         val at = s.clock.elapsed()
         vm.viewModelScope.launch {
-            val added = vm.comments(doc)?.filter { c -> c.name?.let { it !in s.known } == true && c.replyTo == null }.orEmpty()
-            if (added.isEmpty()) return@launch
+            // ink is saved long after it is written: [lectureWritten] has its own times
+            val added = vm.comments(doc)?.filter { c -> c.name?.let { it !in s.known } == true && c.replyTo == null && c.subtype != "Ink" }.orEmpty()
             added.forEach { s.known += it.name!! }
-            Diag.event(DiagArea.Study, "lecture_mark", "doc" to doc.diagNumber, "at_ms" to at, "added" to added.size, "marks" to s.marks.size + added.size)
-            s.marks = s.marks + added.map { io.github.artcraftandroid.pdfcraft.engine.LectureMark(it.name!!, it.page.toInt(), at) }
-            if (lectureRecording === s) withContext(Dispatchers.IO) {
-                lectures.put(s.uri, io.github.artcraftandroid.pdfcraft.engine.Lecture(s.id, s.started, at, s.marks))
+            mark(doc, s, added.map { io.github.artcraftandroid.pdfcraft.engine.LectureMark(it.name!!, it.page.toInt(), at) }, at)
+        }
+    }
+
+    /** Where the lecture being recorded beside [doc] is now; null when none is. */
+    internal fun lectureNow(doc: OpenDocument): io.github.artcraftandroid.pdfcraft.ui.viewer.LectureMoment? =
+        lectureRecording?.takeIf { doc.source?.toString() == it.uri }?.let { io.github.artcraftandroid.pdfcraft.ui.viewer.LectureMoment(it, it.clock.elapsed()) }
+
+    /**
+     * [written], in the order they were added, are ink annotations of [doc] now: each is marked with
+     * when it was written in the lecture recorded then, also when that has ended meanwhile.
+     */
+    internal fun lectureWritten(doc: OpenDocument, written: List<io.github.artcraftandroid.pdfcraft.ui.viewer.WrittenInk>) {
+        if (written.none { it.moment != null }) return
+        vm.viewModelScope.launch {
+            val inks = vm.comments(doc)?.filter { it.subtype == "Ink" }.orEmpty().groupBy({ it.page.toInt() }) { it.index.toInt() to it.name }
+            for ((s, marks) in inkMarks(written, inks)) {
+                val new = marks.filter { s.known.add(it.comment) }
+                mark(doc, s, new, s.clock.elapsed())
             }
         }
+    }
+
+    private suspend fun mark(doc: OpenDocument, s: LectureSession, new: List<io.github.artcraftandroid.pdfcraft.engine.LectureMark>, lengthMs: Long) {
+        if (new.isEmpty()) return
+        synchronized(s) { s.marks = (s.marks + new).sortedBy { it.atMs } }
+        Diag.event(DiagArea.Study, "lecture_mark", "doc" to doc.diagNumber, "at_ms" to new.maxOf { it.atMs }, "added" to new.size, "marks" to s.marks.size)
+        withContext(Dispatchers.IO) { keepLecture(s, s.durationMs ?: lengthMs) }
+    }
+
+    /** Writes [s] as it is now, [lengthMs] long unless it has ended with its own length. */
+    private fun keepLecture(s: LectureSession, lengthMs: Long) = synchronized(s) {
+        if (!s.dropped) lectures.put(s.uri, io.github.artcraftandroid.pdfcraft.engine.Lecture(s.id, s.started, s.durationMs ?: lengthMs, s.marks))
+    }
+
+    /** The document at [from] is at [to] now: its recordings follow, the one under way too. */
+    internal fun lecturesMoved(from: String, to: String) {
+        val s = lectureRecording?.takeIf { it.uri == from }
+        if (s == null) lectures.move(from, to) else synchronized(s) { lectures.move(from, to); s.uri = to }
     }
 
     // Playback
@@ -414,4 +460,25 @@ class NoteTakingController internal constructor(private val vm: AppViewModel) {
         seekLecture(at)
         if (!lecturePlaying) toggleLecturePlay()
     }
+}
+
+/**
+ * The marks of just added ink, by lecture. [written] are the annotations in the order they were
+ * added, [inks] every page's ink now as index and name: what was added to a page last is last
+ * there. Ink written with no lecture recording gets no mark.
+ */
+internal fun inkMarks(
+    written: List<io.github.artcraftandroid.pdfcraft.ui.viewer.WrittenInk>, inks: Map<Int, List<Pair<Int, String?>>>,
+): Map<NoteTakingController.LectureSession, List<io.github.artcraftandroid.pdfcraft.engine.LectureMark>> {
+    val marks = LinkedHashMap<NoteTakingController.LectureSession, MutableList<io.github.artcraftandroid.pdfcraft.engine.LectureMark>>()
+    for ((page, ones) in written.groupBy { it.page }) {
+        val now = inks[page].orEmpty().sortedBy { it.first }.takeLast(ones.size)
+        if (now.size < ones.size) continue
+        for ((ink, one) in now.zip(ones)) {
+            val name = ink.second ?: continue
+            val m = one.moment ?: continue
+            marks.getOrPut(m.session) { mutableListOf() } += io.github.artcraftandroid.pdfcraft.engine.LectureMark(name, page, m.atMs)
+        }
+    }
+    return marks
 }

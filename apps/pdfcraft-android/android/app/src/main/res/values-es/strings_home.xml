@@ -15,4 +15,8 @@
         <item quantity="one">No se pudo eliminar %1$d archivo.</item>
         <item quantity="other">No se pudieron eliminar %1$d archivos.</item>
     </plurals>
+    <plurals name="msg_recent_kept_changes">
+        <item quantity="one">%1$d archivo sigue en Recientes: tiene cambios que aún no se guardaron en él.</item>
+        <item quantity="other">%1$d archivos siguen en Recientes: tienen cambios que aún no se guardaron en ellos.</item>
+    </plurals>
 </resources>

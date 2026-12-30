@@ -25,4 +25,12 @@
         <item quantity="many">تعذّر حذف %1$d ملفًا.</item>
         <item quantity="other">تعذّر حذف %1$d ملف.</item>
     </plurals>
+    <plurals name="msg_recent_kept_changes">
+        <item quantity="zero">لم يبقَ أي ملف في الأخيرة.</item>
+        <item quantity="one">بقي ملف واحد في الأخيرة لأن فيه تغييرات لم تُحفظ فيه بعد.</item>
+        <item quantity="two">بقي ملفان في الأخيرة لأن فيهما تغييرات لم تُحفظ فيهما بعد.</item>
+        <item quantity="few">بقيت %1$d ملفات في الأخيرة لأن فيها تغييرات لم تُحفظ فيها بعد.</item>
+        <item quantity="many">بقي %1$d ملفًا في الأخيرة لأن فيها تغييرات لم تُحفظ فيها بعد.</item>
+        <item quantity="other">بقي %1$d ملف في الأخيرة لأن فيها تغييرات لم تُحفظ فيها بعد.</item>
+    </plurals>
 </resources>

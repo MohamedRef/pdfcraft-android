@@ -140,6 +140,7 @@ internal fun eraseDrafts(strokes: MutableList<InkStroke>, page: Int, a: Offset, 
         val pieces = runs.mapIndexed { k, run ->
             InkStroke(s.page, s.appearance, s.pressureSensitive, s.shapeMode, null, s.stylus).also {
                 it.pattern = s.pattern
+                it.lecture = s.lecture
                 it.group = s.group
                 it.points.addAll(run.points)
                 it.scales.addAll(run.scales)
@@ -164,6 +165,7 @@ internal fun clipStrokeToPage(doc: OpenDocument, strokes: MutableList<InkStroke>
     val pieces = runs.mapIndexed { i, run ->
         InkStroke(s.page, s.appearance, s.pressureSensitive, s.shapeMode, null, s.stylus).also {
             it.pattern = s.pattern
+            it.lecture = s.lecture
             it.points.addAll(run.points)
             it.scales.addAll(run.pressures)
             densityRuns?.getOrNull(i)?.pressures?.takeIf { d -> d.size == run.points.size }?.let { d -> it.densities.addAll(d) }
@@ -193,6 +195,7 @@ internal fun layPattern(strokes: MutableList<InkStroke>, lines: List<InkStroke>)
     val pieces = runs.mapIndexed { i, run ->
         InkStroke(s.page, s.appearance, s.pressureSensitive, s.shapeMode, null, s.stylus).also {
             it.pattern = s.pattern
+            it.lecture = s.lecture
             it.group = group
             it.points.addAll(run.points)
             it.scales.addAll(run.pressures)

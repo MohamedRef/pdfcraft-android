@@ -55,6 +55,26 @@ internal object PendingWorkingCopy {
     fun clear(dir: File) {
         val marker = File(dir, MARKER)
         if (marker.exists() && !marker.delete()) throw IOException("Cannot clear PDF recovery marker")
+        OriginalPrint.clear(dir)
+    }
+
+    /**
+     * The file whose working folder is [from] was renamed to [name], and its folder is [to] now
+     * (#1321). A copy that holds changes the file lacks goes with it, so the next open still finds
+     * them. Whatever [to] held belonged to a file that is gone. Returns whether a copy moved.
+     */
+    fun fileRenamed(from: File, to: File, name: String): Boolean {
+        if (!isPending(from)) return false
+        val copy = recoveryCopy(from) ?: return false
+        if (from != to) {
+            if (to.exists() && !to.deleteRecursively()) throw IOException("Cannot replace PDF recovery directory")
+            if (!from.renameTo(to)) throw IOException("Cannot move PDF recovery directory")
+        }
+        val moved = File(to, copy.name)
+        val renamed = File(to, name)
+        // the copy's name is the one the viewer shows
+        if (validCopyName(name) && moved != renamed && !renamed.exists() && moved.renameTo(renamed)) mark(to, name)
+        return true
     }
 
     /** Only for a user-confirmed Discard; automatic pruning must respect the marker. */

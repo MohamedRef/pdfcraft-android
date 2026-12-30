@@ -9949,6 +9949,10 @@ mod symbolic_truetype_cmap;
 // length gives (vendored hayro-interpret patch 83).
 mod truetype_loca_format;
 
+// A TrueType font that stores its glyphs out of order draws them all (vendored hayro-interpret
+// patch 111).
+mod truetype_glyph_order;
+
 // An Arial (#5889) or Times New Roman (#6449) the PDF doesn't embed draws the glyphs its codes
 // name.
 mod non_embedded_arial;

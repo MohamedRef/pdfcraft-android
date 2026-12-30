@@ -378,10 +378,10 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Extract external PDF URIs defensively: other apps can supply broken extras or ClipData. */
-    private fun externalPdfUri(intent: Intent?): Uri? {
-        if (intent == null) return null
-        val action = intent.action ?: return null
-        if (action != Intent.ACTION_VIEW && action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return null
+    private fun externalPdfUris(intent: Intent?): List<Uri> {
+        if (intent == null) return emptyList()
+        val action = intent.action ?: return emptyList()
+        if (action != Intent.ACTION_VIEW && action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return emptyList()
         val candidates = ArrayList<Uri>()
         // A sender may place the only working URI into ClipData rather than EXTRA_STREAM.
         // The permission grant covers the whole receiving Intent, including these clip items.
@@ -413,15 +413,16 @@ class MainActivity : ComponentActivity() {
             applicationInfo.dataDir, filesDir.parent, cacheDir.parent, noBackupFilesDir.parent,
             getExternalFilesDir(null)?.parentFile?.path, externalCacheDir?.parentFile?.path,
         ).flatMap { listOf(it, runCatching { java.io.File(it).canonicalPath }.getOrNull()) }.filterNotNull().distinct()
-        val chosen = firstExternalPdfCandidate(
+        val chosen = externalPdfCandidates(
             action,
             candidates.map { u ->
                 val canonical = if (u.scheme.equals("file", ignoreCase = true)) u.path?.let { p -> runCatching { java.io.File(p).canonicalPath }.getOrNull() } else null
                 IncomingPdfUri(u.scheme, u.authority, u.path, canonical)
             },
             privateRoots,
-        ) ?: return null
-        return candidates[chosen]
+        ).map(candidates::get).distinct()
+        // one file unless several were shared: other actions repeat the one in different fields
+        return if (action == Intent.ACTION_SEND_MULTIPLE) chosen else chosen.take(1)
     }
 
     /**
@@ -488,10 +489,11 @@ class MainActivity : ComponentActivity() {
                 awaitingPassword = vm.passwordRequest != null,
             )
         ) return
-        val uri = runCatching { externalPdfUri(intent) }.getOrNull() ?: return
+        val uris = runCatching { externalPdfUris(intent) }.getOrDefault(emptyList())
+        val uri = uris.firstOrNull() ?: return
         // shared comments (#158) go into the document open now, not open as one
         if (isCommentsType(runCatching { intent?.type }.getOrNull())) vm.commenting.receiveComments(uri)
-        else vm.open(uri, fromOtherApp = true, sender = senderOf(intent))
+        else vm.openShared(uris, senderOf(intent))
     }
 
     /**
