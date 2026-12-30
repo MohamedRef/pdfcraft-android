@@ -16,7 +16,13 @@ internal class BatchEditSession private constructor(
     /** Puts every page that existed when the pass started back to its recipe from then. */
     fun restore(store: Store) {
         // one step: Undo on any page brings the whole pass back
-        PageHistory.together { for (page in before) store.edit(page) }
+        PageHistory.together {
+            val now = store.pagesById(ids().toList())
+            for (page in before) {
+                // Retake put another photo in the page's place: the old crop and marks are not its own
+                if (now[page.id]?.file == page.file) store.edit(page)
+            }
+        }
         Diag.event(DiagArea.Scan, "batch_edit_cancelled", "pages" to before.size)
     }
 
@@ -38,6 +44,7 @@ internal class BatchEditSession private constructor(
         putIntArray("lookOptions", IntArray(before.size) { before[it].lookOptions })
         putBooleanArray("curvedCrop", BooleanArray(before.size) { before[it].curvedCrop })
         putBooleanArray("batchRender", BooleanArray(before.size) { before[it].batchRender })
+        putStringArray("file", Array(before.size) { before[it].file })
         putStringArray("corners", Array(before.size) { before[it].corners })
         putStringArray("ocr", Array(before.size) { before[it].ocr })
         putStringArray("ocrLayout", Array(before.size) { before[it].ocrLayout })
@@ -73,17 +80,19 @@ internal class BatchEditSession private constructor(
             val options = state.getIntArray("lookOptions") ?: return null
             val curved = state.getBooleanArray("curvedCrop") ?: return null
             val batch = state.getBooleanArray("batchRender") ?: return null
+            val file = state.getStringArray("file") ?: return null
             val corners = state.getStringArray("corners") ?: return null
             val ocr = state.getStringArray("ocr") ?: return null
             val layout = state.getStringArray("ocrLayout") ?: return null
             val ink = state.getStringArray("ink") ?: return null
             val sizes = listOf(turns.size, filter.size, brightness.size, contrast.size, sharpness.size, options.size,
-                curved.size, batch.size, corners.size, ocr.size, layout.size, ink.size)
+                curved.size, batch.size, file.size, corners.size, ocr.size, layout.size, ink.size)
             if (sizes.any { it != ids.size }) return null
             val pages = ids.indices.map { i ->
                 Store.Page().apply {
                     id = ids[i]
                     doc = state.getLong("doc")
+                    this.file = file[i]
                     this.turns = turns[i]
                     this.filter = filter[i]
                     this.brightness = brightness[i]
