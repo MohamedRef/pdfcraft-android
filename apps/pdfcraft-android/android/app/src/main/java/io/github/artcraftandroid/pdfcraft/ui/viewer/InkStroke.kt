@@ -160,6 +160,8 @@ internal class InkStroke(
 
     /** Dashed or dotted (#682): cut into its pieces when the pen lifts, shown through a mask until then. */
     var pattern = InkPattern.Solid
+    /** The lecture being recorded as this stroke was begun and how far into it that was; null without one. */
+    var lecture: LectureMoment? = null
     /** The pieces of one dashed or dotted line share this token, so they are saved as one annotation. */
     var group: Any? = null
     /** A pencil's ink density per point (#569), from [dynamics]; empty for solid ink. */
@@ -326,6 +328,12 @@ internal class InkStroke(
         return boundsBox
     }
 }
+
+/** [atMs] into the recording of [session]. */
+internal class LectureMoment(val session: io.github.artcraftandroid.pdfcraft.ui.NoteTakingController.LectureSession, val atMs: Long)
+
+/** An ink annotation being saved: its page and when it was written in a lecture, when it was. */
+internal class WrittenInk(val page: Int, val moment: LectureMoment?)
 
 /**
  * Whether the eraser moving from [a] to [b] cannot reach anything in [box] (#687): the box grown

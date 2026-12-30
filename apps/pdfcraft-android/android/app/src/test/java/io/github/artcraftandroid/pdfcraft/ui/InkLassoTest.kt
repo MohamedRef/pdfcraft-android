@@ -39,6 +39,16 @@ class InkLassoTest {
         assertEquals(Offset.Zero, boundedInkLassoMove(paths, Offset(1f, 1f), 0f, 100f))
     }
 
+    @Test fun aSelectionPastAnEdgeMovesBackInAndNoFurtherOut() {
+        val edge = listOf(listOf(Offset(-2f, 20f), Offset(30f, 40f)))
+        assertEquals(Offset(10f, 5f), boundedInkLassoMove(edge, Offset(10f, 5f), 100f, 100f))
+        assertEquals("no further out, and free along the edge", Offset(0f, 5f), boundedInkLassoMove(edge, Offset(-10f, 5f), 100f, 100f))
+        assertEquals("to the other edge", Offset(70f, 0f), boundedInkLassoMove(edge, Offset(500f, 0f), 100f, 100f))
+        val wide = listOf(listOf(Offset(-10f, 20f), Offset(130f, 40f)))
+        assertEquals(Offset(10f, 0f), boundedInkLassoMove(wide, Offset(50f, 0f), 100f, 100f))
+        assertEquals(Offset(-30f, 0f), boundedInkLassoMove(wide, Offset(-50f, 0f), 100f, 100f))
+    }
+
     @Test fun inkPathRecordingHasFiniteBoundedGrowth() {
         val points = mutableListOf<Offset>()
         repeat(4000) { addInkLassoPoint(points, Offset(it.toFloat(), (it % 5).toFloat())) }

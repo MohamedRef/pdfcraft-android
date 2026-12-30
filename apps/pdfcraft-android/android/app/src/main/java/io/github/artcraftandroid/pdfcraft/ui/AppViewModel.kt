@@ -1540,8 +1540,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
      * may create several PDF annotations, so one refresh per short segment would stall the viewer.
      * Each group is all or nothing (see [Engine.toolBatch]); [onSettled] gets how many groups the
      * document accepted, after the refresh, so the caller keeps the rest (#73). No engine: none.
+     * [written] says for ink when each of its annotations was written, group by group.
      */
-    fun runToolBatch(doc: OpenDocument, name: String, groups: List<List<Map<String, Any?>>>, onSettled: (applied: Int) -> Unit = {}) {
+    internal fun runToolBatch(doc: OpenDocument, name: String, groups: List<List<Map<String, Any?>>>, written: List<List<io.github.artcraftandroid.pdfcraft.ui.viewer.WrittenInk>> = emptyList(), onSettled: (applied: Int) -> Unit = {}) {
         if (groups.isEmpty()) return onSettled(0)
         val eng = engine ?: return onSettled(0)
         val all = groups.flatten()
@@ -1565,7 +1566,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 // A partially accepted batch must be visible even if a later group is refused.
                 try {
                     refresh(doc, io.github.artcraftandroid.pdfcraft.ui.viewer.pageTouchedByBatch(name, all))
-                    if (name == "comment_add" && applied > 0) noteTaking.lectureNoted(doc)
+                    if (name == "comment_add" && applied > 0) noteTaking.lectureWritten(doc, written.take(applied).flatten())
                 } finally {
                     pending.done()
                     onSettled(applied)
