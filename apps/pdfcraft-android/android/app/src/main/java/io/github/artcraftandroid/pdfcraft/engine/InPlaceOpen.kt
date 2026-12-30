@@ -214,6 +214,8 @@ internal object WriteAccess {
     const val PROVIDER_READ_ONLY = "provider_read_only"
     const val WRITE_GRANT = "write_grant"
     const val WRITE_PROBE = "write_probe"
+    /** Another app changed the original since it was opened: it isn't written over (#1319). */
+    const val CHANGED_ELSEWHERE = "changed_elsewhere"
     const val READ_GRANT_ONLY = "read_grant_only"
     const val PROBE_FAILED = "probe_failed"
     /** Its real file is written directly, with All files access ([AllFilesAccess]). */

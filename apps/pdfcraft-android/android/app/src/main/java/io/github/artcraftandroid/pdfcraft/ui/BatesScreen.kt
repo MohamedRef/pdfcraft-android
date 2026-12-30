@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.engine.BatesSettings
+import io.github.artcraftandroid.pdfcraft.localNumber
 
 /** Batch numbering acts on saved, system-picked PDFs and creates separate download copies. */
 @Composable
@@ -55,7 +56,7 @@ fun BatesScreen(vm: AppViewModel) {
             if (vm.batesSelectionLoading) CircularProgressIndicator()
             vm.batesFiles.forEachIndexed { i, file ->
                 Column(Modifier.fillMaxWidth()) {
-                    Text("${i + 1}. ${file.name}", color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("${localNumber(i + 1)}. ${file.name}", color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Row {
                         TextButton(onClick = { vm.moveBatesFile(i, -1) }, enabled = canChangeSelection && i > 0) { Text(stringResource(R.string.bates_up)) }
                         TextButton(onClick = { vm.moveBatesFile(i, 1) }, enabled = canChangeSelection && i + 1 < vm.batesFiles.size) { Text(stringResource(R.string.bates_down)) }

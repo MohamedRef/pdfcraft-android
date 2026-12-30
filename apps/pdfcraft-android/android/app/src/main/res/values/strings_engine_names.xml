@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Names of the accessibility rules and of what takes space in a file, which the engine gives in English. -->
+<resources>
+    <string name="a11y_rule_permission_flag">Accessibility permission flag</string>
+    <string name="a11y_rule_image_only">Image-only PDF</string>
+    <string name="a11y_rule_tagged_pdf">Tagged PDF</string>
+    <string name="a11y_rule_logical_reading_order">Logical reading order</string>
+    <string name="a11y_rule_primary_language">Primary language</string>
+    <string name="a11y_rule_title">Title</string>
+    <string name="a11y_rule_bookmarks">Bookmarks</string>
+    <string name="a11y_rule_color_contrast">Color contrast</string>
+    <string name="a11y_rule_tagged_content">Tagged content</string>
+    <string name="a11y_rule_tagged_annotations">Tagged annotations</string>
+    <string name="a11y_rule_tab_order">Tab order</string>
+    <string name="a11y_rule_character_encoding">Character encoding</string>
+    <string name="a11y_rule_tagged_multimedia">Tagged multimedia</string>
+    <string name="a11y_rule_screen_flicker">Screen flicker</string>
+    <string name="a11y_rule_scripts">Scripts</string>
+    <string name="a11y_rule_timed_responses">Timed responses</string>
+    <string name="a11y_rule_navigation_links">Navigation links</string>
+    <string name="a11y_rule_tagged_form_fields">Tagged form fields</string>
+    <string name="a11y_rule_field_descriptions">Field descriptions</string>
+    <string name="a11y_rule_figures_alt_text">Figures alternate text</string>
+    <string name="a11y_rule_nested_alt_text">Nested alternate text</string>
+    <string name="a11y_rule_alt_text_associated">Associated with content</string>
+    <string name="a11y_rule_alt_text_hides_annotation">Hides annotation</string>
+    <string name="a11y_rule_other_elements_alt_text">Other elements alternate text</string>
+    <string name="a11y_rule_table_rows">Rows</string>
+    <string name="a11y_rule_table_cells">TH and TD</string>
+    <string name="a11y_rule_table_headers">Headers</string>
+    <string name="a11y_rule_table_regularity">Regularity</string>
+    <string name="a11y_rule_table_summary">Summary</string>
+    <string name="a11y_rule_list_items">List items</string>
+    <string name="a11y_rule_lbl_lbody">Lbl and LBody</string>
+    <string name="a11y_rule_heading_nesting">Appropriate nesting</string>
+    <string name="space_images">Images</string>
+    <string name="space_content">Page content</string>
+    <string name="space_fonts">Fonts</string>
+    <string name="space_xobjects">Reused graphics</string>
+    <string name="space_structure">Structure tags</string>
+    <string name="space_bookmarks">Bookmarks</string>
+    <string name="space_thumbnails">Thumbnails</string>
+    <string name="space_comments">Comments</string>
+    <string name="space_forms">Forms</string>
+    <string name="space_destinations">Link destinations</string>
+    <string name="space_colors">Color data</string>
+    <string name="space_shadings">Gradients</string>
+    <string name="space_patterns">Patterns</string>
+    <string name="space_graphics">Graphics settings</string>
+    <string name="space_files">Attached files</string>
+    <string name="space_overhead">File structure</string>
+</resources>

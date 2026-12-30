@@ -21,6 +21,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import io.github.artcraftandroid.pdfcraft.R
+import io.github.artcraftandroid.pdfcraft.engine.isStorageFull
 import org.json.JSONArray
 
 /** Only published assets from this owner's public GitHub Releases are valid update sources. */
@@ -453,6 +454,8 @@ internal suspend fun downloadAndVerifyApk(
                         "Download interrupted after automatic retries. Tap Resume to continue saved bytes.",
                         e,
                     )
+                    // the phone ran out of room: the server did nothing wrong (#1327)
+                    e.isStorageFull() -> UpdateException(R.string.updater_err_storage, "No room for the update.", e)
                     else -> UpdateException(R.string.updater_err_server, e.message ?: "APK download failed.", e)
                 }
             }

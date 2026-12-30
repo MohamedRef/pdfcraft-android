@@ -50,6 +50,15 @@ internal fun inkJournalFingerprint(pages: List<PageSize>): String {
 /** The journal's file name for the document opened from [source] (a URI or a path; never stored as such). */
 internal fun inkJournalName(source: String): String = sha256Hex(source).take(40) + ".pcjournal"
 
+/** The document at [from] is at [to] now: strokes no save has yet go with it (#1321). Any left at [to] were a gone file's. */
+internal fun moveInkJournal(dir: java.io.File, from: String, to: String) {
+    val journal = java.io.File(dir, inkJournalName(from))
+    if (from == to || !journal.isFile) return
+    val target = java.io.File(dir, inkJournalName(to))
+    target.delete()
+    if (!journal.renameTo(target)) throw java.io.IOException("Cannot move the ink journal")
+}
+
 private fun sha256Hex(text: String): String =
     MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 

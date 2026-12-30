@@ -40,7 +40,7 @@ final class PdfImport {
         try {
             try (InputStream in = context.getContentResolver().openInputStream(uri);
                  OutputStream out = new BufferedOutputStream(new FileOutputStream(local))) {
-                if (in == null) throw new IOException(context.getString(R.string.scan_caption_cannot_open_the_chosen_pdf));
+                if (in == null) throw new ScanNotice(context.getString(R.string.scan_caption_cannot_open_the_chosen_pdf));
                 byte[] buf = new byte[65536];
                 int count;
                 while ((count = in.read(buf)) != -1) out.write(buf, 0, count);
@@ -53,13 +53,13 @@ final class PdfImport {
             } catch (SecurityException locked) {
                 // a PDF locked with a password (#1206): say so, not the renderer's own words
                 fd.close();
-                throw new IOException(context.getString(R.string.scan_pdf_locked), locked);
+                throw new ScanNotice(context.getString(R.string.scan_pdf_locked), locked);
             } catch (IOException | RuntimeException e) {
                 fd.close();
                 throw e;
             }
             try (PdfRenderer pdf = renderer) {
-                if (pdf.getPageCount() == 0) throw new IOException(context.getString(R.string.scan_caption_this_pdf_has_no_pages));
+                if (pdf.getPageCount() == 0) throw new ScanNotice(context.getString(R.string.scan_caption_this_pdf_has_no_pages));
                 for (int i = 0; i < pdf.getPageCount(); i++) {
                     if (pages != null) pages.page(i, pdf.getPageCount());
                     try (PdfRenderer.Page page = pdf.openPage(i)) {

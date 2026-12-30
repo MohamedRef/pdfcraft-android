@@ -251,21 +251,31 @@ class HomeController internal constructor(private val vm: AppViewModel) {
 
     fun clearRecents() {
         vm.viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                // starred files stay: the stars live with them
-                val keep = vm.recents.list().filter { it.starred }
-                vm.recents.clear()
-                keep.reversed().forEach { vm.recents.touch(it) }
-            }
-            vm.refreshRecents()
+            // starred files stay: the stars live with them
+            takeOffRecent { vm.recents.list().filter { !it.starred }.map { it.uri } }
         }
     }
 
     fun removeRecent(key: String) {
-        vm.viewModelScope.launch {
-            withContext(Dispatchers.IO) { vm.recents.remove(setOf(key)) }
-            vm.refreshRecents()
+        vm.viewModelScope.launch { takeOffRecent { listOf(key) } }
+    }
+
+    /**
+     * Take the entries [which] names off Recent, but for files with changes only PdfCraft has: the
+     * entry is the way back to them, so it stays, and a message says so (#1321).
+     */
+    private suspend fun takeOffRecent(which: () -> List<String>) {
+        val owed = withContext(Dispatchers.IO) {
+            val (stay, go) = which().partition { key -> runCatching { vm.files.hasPendingWriteBack(Uri.parse(key)) }.getOrDefault(true) }
+            vm.recents.remove(go.toSet())
+            stay
         }
+        if (owed.isNotEmpty()) {
+            Diag.event(DiagArea.Home, "recent_kept_changes", "files" to owed.size)
+            val message = io.github.artcraftandroid.pdfcraft.plural(R.plurals.msg_recent_kept_changes, owed.size, owed.size)
+            if (owed.size == 1) vm.tell(message, text(R.string.common_open)) { vm.open(Uri.parse(owed.single())) } else vm.tell(message)
+        }
+        vm.refreshRecents()
     }
 
     private val waitingTool = PendingTool<io.github.artcraftandroid.pdfcraft.ui.viewer.QuickTool>()
@@ -277,6 +287,9 @@ class HomeController internal constructor(private val vm: AppViewModel) {
 
     /** The file at [uri] is about to open: a tool waiting for a file is this one's, or goes (#1248). */
     internal fun toolOpening(uri: Uri, fromOtherApp: Boolean) = waitingTool.opening(uri.toString(), fromOtherApp)
+
+    /** The file at [from] is already open at [to] (#1320). */
+    internal fun toolFileIs(from: Uri, to: Uri) = waitingTool.fileIs(from.toString(), to.toString())
 
     /** A tool that starts by choosing a PDF: pick one, open it, then start the tool. */
     fun toolForFile(tool: io.github.artcraftandroid.pdfcraft.ui.viewer.QuickTool) {
@@ -367,10 +380,7 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     }
 
     fun removeRecents(rows: List<io.github.artcraftandroid.pdfcraft.ui.home.FileRow>) {
-        vm.viewModelScope.launch {
-            withContext(Dispatchers.IO) { vm.recents.remove(rows.map { it.key }.toSet()) }
-            vm.refreshRecents()
-        }
+        vm.viewModelScope.launch { takeOffRecent { rows.map { it.key } } }
     }
 
     fun shareFile(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow) = shareFiles(listOf(row))
@@ -520,6 +530,9 @@ class HomeController internal constructor(private val vm: AppViewModel) {
             // the file has its new name by now: one of these that can't be written is logged, and the
             // rename is still done
             val follow = listOf<Pair<String, () -> Unit>>(
+                // changes still owed to the file, and strokes no save has yet: only PdfCraft has them (#1321)
+                "owed_changes" to { if (vm.files.fileRenamed(uri, target, name)) Diag.event(DiagArea.App, "file_renamed_owed_changes") },
+                "ink_journal" to { io.github.artcraftandroid.pdfcraft.ui.viewer.moveInkJournal(File(app.noBackupFilesDir, "ink_journal"), key, now) },
                 "cards" to { vm.study.flashcards.moveDeck(key, now, name) },
                 "study_time" to { vm.study.studyStats.move(key, now, oldName, name) },
                 "notebook" to { vm.notebooks.move(key, now) },
@@ -562,15 +575,17 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     /** The place chosen for a file row's Save a copy. */
     internal fun copyRowTo(row: io.github.artcraftandroid.pdfcraft.ui.home.FileRow, target: Uri) {
         vm.viewModelScope.launch {
+            var writing = false
             runCatching {
                 val f = localFileOf(row)
                 withContext(Dispatchers.IO) {
+                    writing = true
                     try { vm.files.writeBack(f, target) } finally { if (temporary(row)) f.delete() }
                 }
             }.onSuccess { vm.tell(text(R.string.msg_saved_copy)) }.onFailure {
                 Diag.failure(DiagArea.Home, "save_copy", it)
-                // the picker made the file before anything was written to it
-                withContext(Dispatchers.IO) { vm.files.deleteIfEmpty(target) }
+                // the picker made the file before anything was written to it; a half-written one goes too (#1325)
+                if (target.toString() != row.key) withContext(Dispatchers.IO) { if (writing) vm.files.deleteFailedCopy(target) else vm.files.deleteIfEmpty(target) }
                 vm.fail(it.userMessage)
             }
         }

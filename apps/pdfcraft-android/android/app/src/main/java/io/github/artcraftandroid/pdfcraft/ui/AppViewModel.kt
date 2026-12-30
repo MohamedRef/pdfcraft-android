@@ -161,6 +161,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         viewModelScope.launch(Dispatchers.Main) {
             application.engine.await().onSuccess { engine = it }.onFailure { engineProblem = it.userMessage }
             refreshRecents()
+            // versions saved just before the app was closed still go to the backup folder (#1323)
+            backups.resumeWaiting()
             // the signers the reader trusts, before any signature is checked
             // (a document opened from another app meanwhile is checked again)
             engine?.let { eng ->
@@ -305,6 +307,37 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     private var openingUri: String? = null
     private var openStartedAt = 0L
 
+    /** The latest open request's work. */
+    private var openJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Open the files another app shared together, each in its own tab, one after the other (#1326).
+     * At most [MAX_SHARED_OPEN]; one that asks for something (a password, a copy) stops the rest.
+     * A message says how many opened when not all did.
+     */
+    fun openShared(uris: List<Uri>, sender: String?) {
+        if (uris.size <= 1) {
+            uris.firstOrNull()?.let { open(it, fromOtherApp = true, sender = sender) }
+            return
+        }
+        viewModelScope.launch {
+            var asked = 0
+            for (uri in uris.take(MAX_SHARED_OPEN)) {
+                if (passwordRequest != null || readOnlyPrompt != null || resolvingReadOnly) break
+                open(uri, fromOtherApp = true, sender = sender)
+                asked++
+                // an open may hand over to another (the file is in a tab under another address)
+                while (true) {
+                    val job = openJob ?: break
+                    job.join()
+                    if (openJob === job) break
+                }
+            }
+            Diag.event(DiagArea.Open, "shared_several", "files" to uris.size, "opened" to asked)
+            if (asked < uris.size) tell(text(R.string.msg_shared_some_opened, asked, uris.size))
+        }
+    }
+
     /** Shared gate for initial, native and cached-copy open paths. */
     private fun isCurrentOpenRequest(requestId: Long): Boolean = canProceedWithPdfOpen(
         requestId, lastOpenRequest, readOnlyPrompt != null, resolvingReadOnly,
@@ -350,7 +383,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         openingUri = uri.toString()
         // Lock the entire copy/open/replace transaction. A newer external request may arrive
         // while the previous provider streams slowly; only the latest waiting one opens.
-        viewModelScope.launch {
+        openJob = viewModelScope.launch {
           try {
           openMutex.withLock {
             if (!isCurrentOpenRequest(requestId)) return@withLock
@@ -373,6 +406,19 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 if (alias != null && alias.toString() in tabs.sources()) {
                     // The target is a Downloads document, so it cannot re-enter this MediaStore path.
                     open(alias, fromOtherApp = true, sender = sender)
+                    return@withLock
+                }
+            }
+            // one file has several addresses (#1320): two documents of it would save over each other
+            if (password == null && sender != io.github.artcraftandroid.pdfcraft.engine.SenderKind.CHAT_OR_MAIL) {
+                val keys = tabs.sources()
+                val same = if (keys.isEmpty()) null else withContext(Dispatchers.IO) { runCatching { files.sameFileAmong(uri, keys) }.getOrNull() }
+                if (!isCurrentOpenRequest(requestId)) return@withLock
+                if (same != null && same.toString() in tabs.sources()) {
+                    Diag.event(DiagArea.Open, "same_file_in_tab", "from" to files.providerKind(uri), "tab" to files.providerKind(same))
+                    home.toolFileIs(uri, same)
+                    // that address is in the tabs, so it can't come here again
+                    open(same, fromOtherApp = fromOtherApp, sender = sender)
                     return@withLock
                 }
             }
@@ -622,6 +668,16 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             // why a document can or can't be saved where it is (#491)
             Diag.event(DiagArea.Open, "source_access", "doc" to doc.diagNumber, "access" to access, "writable" to doc.writable, "provider" to source?.let { files.providerKind(it) }, "from_other_app" to fromOtherApp, "only_in_app" to doc.onlyInApp, "only_in_app_notice_seen" to doc.onlyInAppNoticeSeenBefore)
             doc.notWrittenBack = source?.let { withContext(Dispatchers.IO) { files.hasPendingWriteBack(it) } } ?: false
+            // what the original holds, so that a save sees another app's changes (#1319); with changes
+            // still owed from an earlier visit, what it held when they were made
+            if (source != null) withContext(Dispatchers.IO) {
+                val now = files.originalPrint(source)
+                doc.originalPrint = if (doc.notWrittenBack) files.owedOriginalPrint(source) else now
+                if (doc.writable && io.github.artcraftandroid.pdfcraft.engine.originalChanged(doc.originalPrint, now)) {
+                    doc.writable = false
+                    doc.readOnlyReason = io.github.artcraftandroid.pdfcraft.engine.WriteAccess.CHANGED_ELSEWHERE
+                }
+            }
             io.github.artcraftandroid.pdfcraft.engine.OpenTiming.milestone("source_access_ready", openStartedAt)
             doc.controller.nightMode = settings.savedNightMode
             doc.controller.darkPaper = source?.let { withContext(Dispatchers.IO) { notebooks.get(it.toString()) } }
@@ -1153,10 +1209,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         // Ink added as the document closes or the app pauses is still being applied: [info]
         // does not show it as changed yet, and a save that went on would close the document
         // with the strokes unsaved (#597).
-        if (doc.pendingEdits.value > 0) {
-            val settled = kotlinx.coroutines.withTimeoutOrNull(PENDING_EDITS_WAIT_MS) { doc.pendingEdits.first { it <= 0 } } != null
-            Diag.event(DiagArea.Save, "pending_edits_wait", "doc" to doc.diagNumber, "trigger" to trigger, "settled" to settled)
-        }
+        awaitPendingEdits(doc, trigger)
         // the strokes the engine has now are in the file once this save succeeds (#680)
         val journalMark = doc.inkJournal?.saveStarted()
         if (!doc.info.dirty && !doc.notWrittenBack) {
@@ -1169,6 +1222,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             Diag.event(DiagArea.Save, "save", "doc" to doc.diagNumber, "trigger" to trigger, "outcome" to "lent_changed")
             return@withLock true
         }
+        // a write that failed may have met something passing (a busy file, a full phone): each later
+        // save tries again rather than leaving the document read-only for the whole visit (#1328)
+        val retrying = !doc.writable && doc.readOnlyReason == OpenDocument.WRITE_FAILED
+        if (retrying) doc.writable = true
         doc.saving = true
         // #97: what each save costs, and what started it (pause, close, an edit, a tool)
         val started = android.os.SystemClock.elapsedRealtime()
@@ -1181,6 +1238,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             markBeforeWorkingCopyChanges(doc)
             stage = "doc_save"
             if (doc.info.dirty) {
+                doc.backupOwed = true
                 val out = Diag.measure(DiagArea.Save, "doc_save", "doc" to doc.diagNumber) {
                     eng.tool("doc_save", mapOf("doc" to doc.id, "save_timings" to true))
                 }
@@ -1194,7 +1252,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             Diag.measure(DiagArea.Save, "refresh", "doc" to doc.diagNumber) { refresh(doc) }
             // a copy for the backup folder, even when writing back fails (#145)
             stage = "backup"
-            Diag.measure(DiagArea.Save, "backup_snapshot", "doc" to doc.diagNumber) { backups.snapshotForBackup(eng, doc) }
+            // once for each change: a save made again only to reach the original has nothing new (#1322)
+            if (doc.backupOwed) {
+                Diag.measure(DiagArea.Save, "backup_snapshot", "doc" to doc.diagNumber) { if (backups.snapshotForBackup(eng, doc)) doc.backupOwed = false }
+            }
             stage = "write_back"
             if (writeBackWaits(deferWriteBack, src?.scheme, src?.path?.let { File(it).canonicalPath }, doc.file.canonicalPath)) {
                 // #97: no whole-file rewrite (or upload) of the original for a picker or the share sheet
@@ -1219,10 +1280,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                     }
                 } else {
                     Diag.measure(DiagArea.Save, "write_back", "doc" to doc.diagNumber, "bytes" to doc.file.length(), "target" to "provider") {
-                        withContext(Dispatchers.IO) {
-                            files.writeBack(doc.file, src)
-                            files.clearPendingWriteBack(src)
-                        }
+                        writeOriginal(doc, src) { files.writeBack(doc.file, src) }
                     }
                 }
                 doc.wroteOriginal = true
@@ -1235,28 +1293,57 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                         return@withLock false
                     }
                     Diag.measure(DiagArea.Save, "write_back", "doc" to doc.diagNumber, "bytes" to doc.file.length(), "target" to "file") {
-                        withContext(Dispatchers.IO) {
-                            doc.file.copyTo(target, overwrite = true)
-                            files.clearPendingWriteBack(src)
-                        }
+                        writeOriginal(doc, src) { doc.file.copyTo(target, overwrite = true) }
                     }
                 }
                 // a file edited in place: the save above already changed it
                 doc.wroteOriginal = true
             }
             doc.notWrittenBack = false
+            if (retrying) doc.readOnlyReason = null
             true
         } catch (e: Exception) {
-            outcome = "failed"
+            val changed = e is io.github.artcraftandroid.pdfcraft.engine.ChangedElsewhereException
+            outcome = if (changed) "changed_elsewhere" else "failed"
             Diag.failure(DiagArea.Save, stage, e)
             doc.writable = false
-            doc.readOnlyReason = OpenDocument.WRITE_FAILED
+            doc.readOnlyReason = if (changed) io.github.artcraftandroid.pdfcraft.engine.WriteAccess.CHANGED_ELSEWHERE else OpenDocument.WRITE_FAILED
             doc.notWrittenBack = true
-            if (!quiet) fail(e.userMessage)
+            // a failure said once isn't said again each time the save is tried again
+            if (!quiet && !(retrying && !changed)) fail(e.userMessage)
             false
         } finally {
             doc.saving = false
             Diag.event(DiagArea.Save, "save", "doc" to doc.diagNumber, "trigger" to trigger, "outcome" to outcome, "ms" to android.os.SystemClock.elapsedRealtime() - started)
+        }
+    }
+
+    /**
+     * Wait for the edits still being applied to [doc] (#597): until then [OpenDocument.info] may
+     * not show it as changed. Returns whether none is left.
+     */
+    internal suspend fun awaitPendingEdits(doc: OpenDocument, trigger: String): Boolean {
+        if (doc.pendingEdits.value <= 0) return true
+        val settled = pendingEditsSettle(doc.pendingEdits, PENDING_EDITS_WAIT_MS)
+        Diag.event(DiagArea.Save, "pending_edits_wait", "doc" to doc.diagNumber, "trigger" to trigger, "settled" to settled)
+        return settled
+    }
+
+    /**
+     * Run [write], which writes [doc]'s changes to its original [src], unless another app changed
+     * it meanwhile (#1319, [io.github.artcraftandroid.pdfcraft.engine.ChangedElsewhereException]);
+     * then remember what the original holds.
+     */
+    private suspend fun writeOriginal(doc: OpenDocument, src: Uri, write: () -> Unit) = withContext(Dispatchers.IO) {
+        val before = doc.originalPrint
+        try {
+            doc.originalPrint = files.writeOriginal(src, before, write)
+        } catch (e: io.github.artcraftandroid.pdfcraft.engine.ChangedElsewhereException) {
+            throw e
+        } catch (e: Exception) {
+            // a write that broke off left the original changed by PdfCraft itself: the next try may go over it
+            doc.originalPrint = before?.takeIf { files.originalPrint(src) == it }
+            throw e
         }
     }
 
@@ -1268,35 +1355,44 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
      */
     private suspend fun writeBackInPlace(eng: Engine, doc: OpenDocument, src: Uri, lent: io.github.artcraftandroid.pdfcraft.engine.LentState): Boolean {
         val working = doc.file.length()
+        withContext(Dispatchers.IO) { files.requireUnchanged(src, doc.originalPrint) }
         val original = withContext(Dispatchers.IO) { files.descriptorSize(src) }
         val mapped = runCatching { io.github.artcraftandroid.pdfcraft.core.lentFileInUse(lent.dev.toULong(), lent.ino.toULong()) }.getOrDefault(true)
         var mode = io.github.artcraftandroid.pdfcraft.engine.inPlaceWriteBack(lent.chainIntact, lent.providerLength, original, working, mapped)
         if (mode == io.github.artcraftandroid.pdfcraft.engine.InPlaceWriteBack.Append) {
             val appended = try {
                 Diag.measure(DiagArea.Save, "write_back", "doc" to doc.diagNumber, "bytes" to working - lent.providerLength, "target" to "provider", "mode" to "append") {
-                    withContext(Dispatchers.IO) { files.appendWriteBack(doc.file, src, lent.providerLength) }
+                    withContext(Dispatchers.IO) {
+                        // killed while it writes, the original isn't what the kept print says, by our own hand
+                        files.markPendingWriteBack(src, doc.file)
+                        files.appendWriteBack(doc.file, src, lent.providerLength)
+                    }
                 }
             } catch (e: Exception) {
                 // the original is cut back to what it had; the changes stay in the working file
                 // (with its recovery marker) and are written over the original at close (#491)
                 Diag.failure(DiagArea.Save, "write_back_append", e)
                 lent.saved(incremental = false)
+                val before = doc.originalPrint
+                doc.originalPrint = withContext(Dispatchers.IO) { before?.takeIf { files.originalPrint(src) == it } }
                 false
             }
             if (appended) {
                 lent.appended(working)
-                withContext(Dispatchers.IO) { files.clearPendingWriteBack(src) }
+                doc.originalPrint = withContext(Dispatchers.IO) {
+                    files.clearPendingWriteBack(src)
+                    files.originalPrint(src)
+                }
                 return true
             }
+            // still owed: what the original holds is kept with the changes again
+            markBeforeWorkingCopyChanges(doc)
             // the provider offered no read-write descriptor, or the original changed meanwhile
             mode = if (mapped) io.github.artcraftandroid.pdfcraft.engine.InPlaceWriteBack.AtClose else io.github.artcraftandroid.pdfcraft.engine.InPlaceWriteBack.Full
         }
         if (mode == io.github.artcraftandroid.pdfcraft.engine.InPlaceWriteBack.Full) {
             Diag.measure(DiagArea.Save, "write_back", "doc" to doc.diagNumber, "bytes" to working, "target" to "provider", "mode" to "full") {
-                withContext(Dispatchers.IO) {
-                    files.writeBack(doc.file, src)
-                    files.clearPendingWriteBack(src)
-                }
+                writeOriginal(doc, src) { files.writeBack(doc.file, src) }
             }
             lent.appended(working)
             return true
@@ -1327,16 +1423,15 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 tell(text(R.string.in_place_write_back_waiting))
                 return
             }
-            val ok = runCatching {
+            val wrote = runCatching {
                 Diag.measure(DiagArea.Save, "write_back", "doc" to doc.diagNumber, "bytes" to doc.file.length(), "target" to "provider", "mode" to "at_close") {
-                    withContext(Dispatchers.IO) {
-                        files.writeBack(doc.file, src)
-                        files.clearPendingWriteBack(src)
-                    }
+                    writeOriginal(doc, src) { files.writeBack(doc.file, src) }
                 }
-            }.onFailure { Diag.failure(DiagArea.Save, "write_back_at_close", it) }.isSuccess
-            if (!ok) {
-                tell(text(R.string.in_place_write_back_waiting))
+            }.onFailure { Diag.failure(DiagArea.Save, "write_back_at_close", it) }
+            wrote.exceptionOrNull()?.let {
+                // another app's changes stay in the file, and PdfCraft's in its copy (#1319)
+                if (it is io.github.artcraftandroid.pdfcraft.engine.ChangedElsewhereException) fail(text(R.string.msg_changed_elsewhere_reopen, doc.name))
+                else tell(text(R.string.in_place_write_back_waiting))
                 return
             }
             lent.writeBackAtClose = false
@@ -1370,7 +1465,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             sharing.saveToDownloads(doc)
             return
         }
-        if (!doc.writable && doc.source != null) {
+        // a save that failed is tried once more first (#1328)
+        val failedBefore = !doc.writable && doc.readOnlyReason == OpenDocument.WRITE_FAILED
+        if (!doc.writable && doc.source != null && !failedBefore) {
             sharing.saveCopyAs(doc)
             return
         }
@@ -1378,7 +1475,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (doc.controller.tool == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerTool.Draw) doc.commitTool?.invoke()
         viewModelScope.launch {
             openMutex.withLock {
-                if (document === doc && readOnlyPrompt == null && !resolvingReadOnly && save(doc, trigger = trigger)) tell(text(R.string.save_state_saved))
+                if (document !== doc || readOnlyPrompt != null || resolvingReadOnly) return@withLock
+                if (save(doc, trigger = trigger)) tell(text(R.string.save_state_saved))
+                else if (failedBefore && doc.source != null) sharing.saveCopyAs(doc)
             }
         }
     }
@@ -1395,7 +1494,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             "file" -> File(requireNotNull(src.path)).canonicalPath != doc.file.canonicalPath
             else -> false
         }
-        if (separate) withContext(Dispatchers.IO) { files.markPendingWriteBack(src, doc.file) }
+        if (separate) withContext(Dispatchers.IO) { files.markPendingWriteBack(src, doc.file, doc.originalPrint) }
     }
 
     /** Read the document's state from the engine again (after an edit, undo or save). */
@@ -2506,8 +2605,15 @@ enum class MarginSide { Right, Bottom, Both }
 internal fun writeBackWaits(deferWriteBack: Boolean, scheme: String?, sourcePath: String?, workingPath: String): Boolean =
     deferWriteBack && (scheme == "content" || (scheme == "file" && sourcePath != null && sourcePath != workingPath))
 
+/** How many files shared together open at once (#1326): as many as Recent keeps of a chat app's files. */
+private const val MAX_SHARED_OPEN = io.github.artcraftandroid.pdfcraft.engine.MAX_ONE_VISIT_IN_RECENT
+
 /** Longest a save waits for edits still being applied (#597). */
 private const val PENDING_EDITS_WAIT_MS = 15_000L
+
+/** Wait until no edit of [pending] is on its way, at most [timeoutMs]; whether none is. */
+internal suspend fun pendingEditsSettle(pending: kotlinx.coroutines.flow.StateFlow<Int>, timeoutMs: Long): Boolean =
+    kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { pending.first { it <= 0 } } != null
 
 /** One edit on its way to [doc]'s engine (#597): counted from now until [done], once. */
 internal class PendingEdit(private val doc: OpenDocument) {

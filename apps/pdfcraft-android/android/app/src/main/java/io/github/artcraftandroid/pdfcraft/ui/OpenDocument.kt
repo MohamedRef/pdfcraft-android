@@ -97,6 +97,12 @@ class OpenDocument(
      */
     var readOnlyReason: String? = null
 
+    /** What [source] held when it was opened or last written (#1319): a save doesn't write over another app's changes. */
+    internal var originalPrint: io.github.artcraftandroid.pdfcraft.engine.OriginalPrint? = null
+
+    /** [file] was saved with changes no backup has yet (#1322): the next save hands it to the backups, once. */
+    internal var backupOwed = false
+
     /** Changes saved into [file] that [source] doesn't have (it couldn't be written): closing offers a copy. */
     var notWrittenBack by mutableStateOf(false)
 

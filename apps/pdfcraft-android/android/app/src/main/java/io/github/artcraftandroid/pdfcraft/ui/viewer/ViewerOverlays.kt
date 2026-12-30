@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.core.CommentInfo
+import io.github.artcraftandroid.pdfcraft.localNumber
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.BarIcon
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
@@ -147,7 +148,7 @@ internal fun BoxScope.Scrubber(v: ViewerState, pageCount: Int, shown: String?, v
             val room by rememberUpdatedState((track - pillH).coerceAtLeast(1f))
             val fraction = (v.scrollY / maxScroll()).coerceIn(0f, 1f)
             val y = fraction * (track - pillH)
-            val label = shown ?: "${v.currentPage + 1}"
+            val label = shown ?: localNumber(v.currentPage + 1)
             val pageOf = if (shown != null) stringResource(R.string.viewer_page_label_of, shown, v.currentPage + 1, pageCount) else stringResource(R.string.viewer_page_of, v.currentPage + 1, pageCount)
             // the pill is drawn 32 dp tall, and takes taps and drags on a 48 dp box around it (#124, #526):
             // the box starts 8 dp above the pill, in the 8 dp the track keeps clear at each end
@@ -776,7 +777,7 @@ internal fun BoxScope.HorizontalScrubber(v: ViewerState, pageCount: Int, shown: 
                     .semantics { contentDescription = pageOf },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(shown ?: "${v.currentPage + 1}", color = c.text, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(shown ?: localNumber(v.currentPage + 1), color = c.text, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
     }
