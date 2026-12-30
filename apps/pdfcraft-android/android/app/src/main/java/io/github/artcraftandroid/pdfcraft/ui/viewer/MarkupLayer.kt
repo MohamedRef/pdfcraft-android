@@ -235,7 +235,8 @@ internal fun MarkupLayer(vm: AppViewModel, doc: OpenDocument) {
                         .conflate()
                         .collect { (end, moved) ->
                             val radius = (hitRadiusPx / doc.viewer.pixelsPerPoint(start.page).coerceAtLeast(0.1f)).coerceIn(0.1f, 24f)
-                            val preview = resolveMarkup(eng, doc, start, end, radius, tap = !moved)
+                            // text that can't be read has no preview; lifting the pen says what went wrong
+                            val preview = textOrNull("markup_preview") { resolveMarkup(eng, doc, start, end, radius, tap = !moved) }
                             if (active === gesture && gesture.latest == end && gesture.moved == moved) {
                                 drag = preview
                                 pendingTap = null
