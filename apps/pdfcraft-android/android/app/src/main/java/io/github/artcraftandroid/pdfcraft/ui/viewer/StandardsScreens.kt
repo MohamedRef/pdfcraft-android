@@ -144,7 +144,7 @@ fun StandardsScreen(vm: AppViewModel, doc: OpenDocument) {
                             for (i in r.issues) {
                                 val where = i.page?.let { stringResource(R.string.std_on_page, it) } ?: ""
                                 val tag = stringResource(if (i.fixable) R.string.std_fixable else R.string.std_not_fixable)
-                                Para("§${i.clause}$where · $tag\n${i.message}")
+                                Para("§${i.clause}$where${stringResource(R.string.common_list_separator)}$tag\n${i.message}")
                             }
                             if (r.issues.any { it.fixable }) {
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
@@ -167,7 +167,14 @@ fun StandardsScreen(vm: AppViewModel, doc: OpenDocument) {
                         if (findings.isNotEmpty()) SectionTitle(stringResource(R.string.std_readiness_findings))
                         for (f in findings) {
                             val where = f.page?.let { stringResource(R.string.std_on_page, it) } ?: ""
-                            Para("${f.severity.uppercase()}$where · ${f.message}", if (f.severity == "error") c.red else c.text)
+                            val severity = stringResource(
+                                when (f.severity) {
+                                    "fail" -> R.string.std_severity_fail
+                                    "warn" -> R.string.std_severity_warn
+                                    else -> R.string.std_severity_info
+                                },
+                            )
+                            Para("$severity$where\n${f.message}", if (f.severity == "fail") c.red else c.text)
                         }
                         SectionTitle(stringResource(R.string.std_readiness_report))
                         // the engine's plain-text report, wrapped to the screen

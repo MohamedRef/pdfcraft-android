@@ -1,5 +1,11 @@
 # Scanner: handover
 
+## Messages in the app's language (#1334, 2026-12-30)
+
+- **Error boxes** (`ScanActivity.error`) showed the internal English reason, or a Java class name, in every language. A message written for the person is now a `ScanNotice` and is shown as it is. Anything else starts with a sentence in the app's language and keeps the reason after it; a full phone is said to be full (`ScanNotice.wordsOf`). **New failures a person can do something about should be thrown as `ScanNotice` with a string resource.**
+- **Adding a language file**, and the Markup eraser's color and size line with its color names for TalkBack, are translated.
+- No testing option: wording only. JVM test: `ScanNoticeTest`. Not run on a phone.
+
 ## Less lost work, fewer freezes, bounded cache (#1260, #1261, #1262, 2026-12-25)
 
 From a code review of the existing scanner; nothing here was reported from a phone.

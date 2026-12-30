@@ -64,7 +64,7 @@ final class PdfOptions {
       ScanActivity activity, long doc, java.util.Set<Long> only, boolean separate, Consumer<PdfOptions> onChoose) {
     activity.job(activity.getString(R.string.scan_caption_preparing_pdf), () -> {
       List<Store.Page> pages = pages(activity, doc, only);
-      if (pages.isEmpty()) throw new IOException(activity.getString(R.string.scan_caption_there_are_no_pages_to_export));
+      if (pages.isEmpty()) throw new ScanNotice(activity.getString(R.string.scan_caption_there_are_no_pages_to_export));
       return render(activity, pages, separate, activity.getString(R.string.scan_caption_original_size), PdfScanDocument.Size.ORIGINAL);
     }, original -> {
       long estimate = original.imageBytes + 8192;

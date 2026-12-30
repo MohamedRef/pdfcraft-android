@@ -69,6 +69,7 @@ import io.github.artcraftandroid.pdfcraft.core.Model3dSpot
 import io.github.artcraftandroid.pdfcraft.core.Model3dView
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 import io.github.artcraftandroid.pdfcraft.engine.Diag
+import io.github.artcraftandroid.pdfcraft.engine.userMessage
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.BarIcon
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
@@ -179,7 +180,7 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
             throw e
         } catch (e: Exception) {
             Diag.event(DiagArea.Model3d, "model_3d_failed", "error" to e.javaClass.simpleName.lowercase())
-            error = failedText.replace("%s", e.message ?: e.javaClass.simpleName)
+            error = failedText.replace("%s", e.userMessage)
         }
     }
     DisposableEffect(open) { onDispose { model?.close() } }
@@ -227,7 +228,7 @@ fun Model3dScreen(vm: AppViewModel, doc: OpenDocument, open: Model3dOpen, onClos
                 throw e
             } catch (e: Exception) {
                 Diag.event(DiagArea.Model3d, "model_3d_export_failed", "format" to format, "error" to e.javaClass.simpleName.lowercase())
-                exportNote = exportFailedText.replace("%s", e.message ?: e.javaClass.simpleName)
+                exportNote = exportFailedText.replace("%s", e.userMessage)
             }
         }
     }

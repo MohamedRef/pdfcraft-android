@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.produceState
+import io.github.artcraftandroid.pdfcraft.localNumber
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.padding
@@ -266,7 +267,7 @@ fun LinkSheet(vm: AppViewModel, edit: LinkEdit) {
                         Text(stringResource(R.string.link_bookmarks_none), color = c.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                     }
                     for ((p, title) in list.orEmpty().take(200)) {
-                        SheetRow(null, "$title · ${p + 1}", { page = (p + 1).toString(); wrong = false; showBookmarks = false }, checked = page == (p + 1).toString())
+                        SheetRow(null, title + stringResource(R.string.common_list_separator) + localNumber(p + 1), { page = (p + 1).toString(); wrong = false; showBookmarks = false }, checked = page == (p + 1).toString())
                     }
                 }
             }

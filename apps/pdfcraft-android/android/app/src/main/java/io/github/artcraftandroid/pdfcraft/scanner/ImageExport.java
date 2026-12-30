@@ -13,7 +13,7 @@ final class ImageExport {
     ArrayList<Uri> uris = new ArrayList<>();
     boolean complete = false;
     try {
-      if (pages.isEmpty()) throw new IOException(context.getString(R.string.scan_caption_the_document_has_no_pages));
+      if (pages.isEmpty()) throw new ScanNotice(context.getString(R.string.scan_caption_the_document_has_no_pages));
       if (strip) {
         String name = "scan-" + UUID.randomUUID() + ".jpg";
         File output = TransferProvider.file(context, name);

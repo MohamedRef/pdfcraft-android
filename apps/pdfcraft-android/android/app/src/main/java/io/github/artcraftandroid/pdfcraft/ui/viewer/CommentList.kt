@@ -317,7 +317,7 @@ fun CommentListScreen(vm: AppViewModel, doc: OpenDocument) {
                     else if (filtering) stringResource(R.string.comments_shown, shown.size, threads.size)
                     else titleCounts(threads).let { (written, drawings) ->
                         // drawings are counted apart, as the list folds them (#740)
-                        threadsTitle(written, drawings, stringResource(R.string.comments_none), { plural(R.plurals.comments_threads, it, it) }) {
+                        threadsTitle(written, drawings, stringResource(R.string.comments_none), stringResource(R.string.common_list_separator), { plural(R.plurals.comments_threads, it, it) }) {
                             plural(R.plurals.comments_drawings, it, it)
                         }
                     },

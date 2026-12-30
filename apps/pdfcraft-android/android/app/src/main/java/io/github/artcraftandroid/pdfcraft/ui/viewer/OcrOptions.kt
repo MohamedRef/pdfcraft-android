@@ -119,15 +119,16 @@ data class OcrOptions(
 
 /**
  * Pages typed as "1-3, 5, 8-" (1-based; an open end runs to the last page), sorted and each once;
+ * with Latin or Arabic commas and digits;
  * null when empty, malformed, or naming no page of a [pageCount]-page document.
  */
 fun parsePageRange(text: String, pageCount: Int): List<Int>? {
     if (pageCount < 1) return null
     val out = sortedSetOf<Int>()
-    for (raw in text.split(',', ';')) {
+    for (raw in text.split(',', ';', '،', '؛')) {
         val part = raw.trim()
         if (part.isEmpty()) continue
-        val m = Regex("""^(\d*)\s*[-–]\s*(\d*)$""").find(part)
+        val m = Regex("""^(\p{Nd}*)\s*[-–]\s*(\p{Nd}*)$""").find(part)
         val (a, b) = if (m != null) {
             val a = m.groupValues[1].toIntOrNull() ?: 1
             val b = m.groupValues[2].toIntOrNull() ?: pageCount
