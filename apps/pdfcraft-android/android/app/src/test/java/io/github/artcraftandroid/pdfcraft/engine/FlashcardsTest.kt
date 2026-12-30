@@ -154,4 +154,17 @@ class FlashcardsTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun ankisOwnBlanksAndBlanksOverTwoLinesWork() {
+        fun card(front: String) = Flashcard("1", "d", "D", front, "")
+        assertEquals("The capital is […].", card("The capital is {{c1::Paris}}.").clozeFront)
+        assertEquals("The capital is Paris.", card("The capital is {{c1::Paris}}.").clozeBack)
+        assertEquals("[city] on the […]", card("{{c1::Paris::city}} on the {{c2::Seine}}").clozeFront)
+        assertEquals("Paris on the Seine", card("{{c1::Paris::city}} on the {{c2::Seine}}").clozeBack)
+        assertTrue(card("Steps: {{mix\nheat}} then cool").isCloze)
+        assertEquals("Steps: […] then cool", card("Steps: {{mix\nheat}} then cool").clozeFront)
+        // two colons in an answer of our own are the answer's
+        assertEquals("std::vector grows", card("{{std::vector}} grows").clozeBack)
+    }
 }

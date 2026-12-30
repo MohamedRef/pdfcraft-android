@@ -88,8 +88,8 @@ data class Flashcard(
     val isNew: Boolean get() = memory == null
 
     /** A cloze card's front with each {{answer}} blanked, and its back with them shown. */
-    val clozeFront: String get() = CLOZE.replace(front) { "[…]" }
-    val clozeBack: String get() = CLOZE.replace(front) { it.groupValues[1] }
+    val clozeFront: String get() = CLOZE.replace(front) { m -> "[${m.groupValues[2].ifBlank { "…" }}]" }
+    val clozeBack: String get() = CLOZE.replace(front) { m -> m.groupValues[1].ifEmpty { m.groupValues[3] } }
     val isCloze: Boolean get() = CLOZE.containsMatchIn(front)
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("deck", deck).put("deckName", deckName).put("front", front).put("back", back)
@@ -98,7 +98,8 @@ data class Flashcard(
         .put("last", lastReview).put("reps", reps).put("lapses", lapses)
 
     companion object {
-        val CLOZE = Regex("""\{\{(.+?)\}\}""")
+        /** {{answer}}, or as Anki writes it {{c1::answer}} and {{c1::answer::hint}}; the answer may run over lines. */
+        val CLOZE = Regex("""\{\{(?:c\d+::(.+?)(?:::(.*?))?|(.+?))\}\}""", RegexOption.DOT_MATCHES_ALL)
 
         fun fromJson(o: JSONObject): Flashcard? {
             val id = o.optString("id").ifEmpty { return null }

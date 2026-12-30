@@ -2,6 +2,7 @@ package io.github.artcraftandroid.pdfcraft.ui
 
 import io.github.artcraftandroid.pdfcraft.core.CommentInfo
 import io.github.artcraftandroid.pdfcraft.ui.viewer.QuizSession
+import io.github.artcraftandroid.pdfcraft.ui.viewer.StudyMask
 import io.github.artcraftandroid.pdfcraft.ui.viewer.StudyState
 import io.github.artcraftandroid.pdfcraft.ui.viewer.TAPE_MARK
 import io.github.artcraftandroid.pdfcraft.ui.viewer.TapePattern
@@ -145,5 +146,19 @@ class StudyTest {
         val masks = listOf(tape.copy(rect = listOf(-10f, -10f, 110f, 110f)))
         assertEquals(tape.key, maskAt(masks, 0, 50f, 50f)?.key)
         assertNull(maskAt(masks, 0, 90f, 10f))
+    }
+
+    @Test
+    fun aHighlightOfTwoLinesCoversOnlyItsWords() {
+        // from the middle of one line to the middle of the next
+        val lines = listOf(200f, 100f, 400f, 115f, 40f, 120f, 150f, 135f)
+        val m = StudyMask("k", 0, listOf(40f, 100f, 400f, 135f), 0, lines = lines)
+        assertEquals(2, m.boxes.size)
+        assertEquals("k", maskAt(listOf(m), 0, 300f, 107f)?.key)
+        assertEquals("k", maskAt(listOf(m), 0, 60f, 128f)?.key)
+        // the words before it, and after it, stay readable
+        assertNull(maskAt(listOf(m), 0, 100f, 107f))
+        assertNull(maskAt(listOf(m), 0, 300f, 128f))
+        assertEquals(listOf(m.rect), m.copy(lines = emptyList()).boxes)
     }
 }

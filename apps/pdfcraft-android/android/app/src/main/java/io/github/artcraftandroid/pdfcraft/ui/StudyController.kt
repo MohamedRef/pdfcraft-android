@@ -157,7 +157,7 @@ class StudyController internal constructor(private val vm: AppViewModel) {
     fun openCardSource(card: io.github.artcraftandroid.pdfcraft.engine.Flashcard) {
         reviewing = null
         if (vm.document?.source?.toString() == card.deck) { if (card.page >= 0) vm.document?.viewer?.goToPage(card.page); return }
-        pendingSearch = if (card.page >= 0) card.page to "" else null
+        pendingSearch = if (card.page >= 0) PendingSearch(card.deck, card.page, "") else null
         vm.open(Uri.parse(card.deck))
     }
 
@@ -534,12 +534,19 @@ class StudyController internal constructor(private val vm: AppViewModel) {
     }
 
     /** After opening, go to this page and search this text (a library search hit). */
-    var pendingSearch: Pair<Int, String>? = null
+    internal var pendingSearch: PendingSearch? = null
+
+    /** The place to show in the file at [uri], once: a file opened after that one failed to open keeps its own. */
+    internal fun takePendingSearch(uri: String?): PendingSearch? {
+        val p = pendingSearch ?: return null
+        pendingSearch = null
+        return p.takeIf { it.uri == uri }
+    }
 
     fun openHit(hit: io.github.artcraftandroid.pdfcraft.engine.SearchHit, query: String) {
         scanIdOf(hit.uri)?.let { return vm.openScan(it, hit.page.takeIf { p -> p >= 0 }) }
-        pendingSearch = if (hit.page >= 0 && hit.kind == io.github.artcraftandroid.pdfcraft.engine.HitKind.Text) hit.page to query.trim() else null
-        if (hit.page >= 0 && hit.kind != io.github.artcraftandroid.pdfcraft.engine.HitKind.Text) pendingSearch = hit.page to ""
+        val words = if (hit.kind == io.github.artcraftandroid.pdfcraft.engine.HitKind.Text) query.trim() else ""
+        pendingSearch = if (hit.page >= 0) PendingSearch(hit.uri, hit.page, words) else null
         vm.open(Uri.parse(hit.uri))
     }
 
@@ -1056,3 +1063,6 @@ class StudyController internal constructor(private val vm: AppViewModel) {
 
 /** How many places Search shows inside one file; opening one finds the rest. */
 private const val INSIDE_PER_FILE = 3
+
+/** A page of the file at [uri] to go to once it shows, and the words to mark there, if any. */
+internal data class PendingSearch(val uri: String, val page: Int, val query: String)
