@@ -61,7 +61,7 @@ class VoicePrompt(val doc: OpenDocument, val at: PagePoint)
 /**
  * Record voice comment: recording starts at once, with a timer and a live waveform, and a stop
  * button. After stopping, the recording can be played back before it is posted, recorded again or
- * thrown away. Closing the sheet while recording keeps what was recorded and posts it.
+ * thrown away. Closing the sheet keeps what was recorded and posts it; only Delete throws it away.
  */
 @Composable
 fun VoiceSheet(vm: AppViewModel, prompt: VoicePrompt) {
@@ -95,6 +95,9 @@ fun VoiceSheet(vm: AppViewModel, prompt: VoicePrompt) {
                 recorder.stop()
                 vm.commenting.postVoice(prompt, file)
             }
+        } else if (recorded) {
+            player.release()
+            vm.commenting.postVoice(prompt, file)
         } else {
             player.release()
             file.delete()

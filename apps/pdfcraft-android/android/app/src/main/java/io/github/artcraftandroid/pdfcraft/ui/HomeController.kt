@@ -537,7 +537,7 @@ class HomeController internal constructor(private val vm: AppViewModel) {
                 "study_time" to { vm.study.studyStats.move(key, now, oldName, name) },
                 "notebook" to { vm.notebooks.move(key, now) },
                 "backups" to { vm.backups.documentMoved(key, now) },
-                "lectures" to { vm.noteTaking.lectures.move(key, now) },
+                "lectures" to { vm.noteTaking.lecturesMoved(key, now) },
                 "keep_awake" to { vm.documentAwakePreferences.move(key, now) },
                 "read_aloud" to { io.github.artcraftandroid.pdfcraft.ui.viewer.ReadAloud.movePosition(app, key, now) },
             )
