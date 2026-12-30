@@ -120,7 +120,7 @@ data class MarkupFollowUp(val doc: OpenDocument, val page: Int, val index: Int, 
 internal val FOLLOW_UP_COLORS = listOf(0xFFFFD100, 0xFF7ED957, 0xFF6EC6FF, 0xFFFF8AD8, 0xFFFF6B6B).map { androidx.compose.ui.graphics.Color(it) }
 
 /** Free text waiting to be typed at a point (Text tool). */
-class TextPrompt(val doc: OpenDocument, val at: PagePoint, val callout: Boolean = false)
+class TextPrompt(val doc: OpenDocument, val at: PagePoint, val callout: Boolean = false, val initial: String = "")
 
 /** A reply waiting to be written. */
 class ReplyPrompt(val doc: OpenDocument, val comment: CommentInfo)
@@ -614,7 +614,7 @@ private fun InlineNoteBar(hint: String, onDismiss: () -> Unit, onPost: (String) 
 @Composable
 fun BoxScope.TextEntry(vm: AppViewModel, prompt: TextPrompt, onDone: (TextPrompt, String) -> Unit) {
     val c = pdfColors
-    var text by remember { mutableStateOf("") }
+    var text by remember(prompt) { mutableStateOf(prompt.initial) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val doc = prompt.doc

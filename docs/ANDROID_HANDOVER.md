@@ -9,6 +9,20 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Right-to-left export, Edit PDF, forms, Compare and Combine (#1357, #1358, 2026-12-30)
+
+Host tests only; nothing here was tried on a phone, and no real Word, Excel or PowerPoint has opened the Arabic files yet.
+
+- **Office export in Arabic (#1357):** a page most of whose letters are right-to-left is laid out as its mirror image (`reading_side` in `crates/export/src/layout.rs`), so everything that follows text from the left follows it from the right. A page with turned text is left as it was. Left-to-right pages take the old path untouched. The rows come in reading order from `right_to_left_row` (`crates/edit/src/text_regions/grouping.rs`), which only reading blocks use: Edit text keeps its runs.
+- **Coordinates:** engine rectangles named `rect` with "origin bottom-left" are the page's own and wrong to draw on a cropped or turned page. Compare and Detect fields now read `view_rects` / `view_rect`. `text_edit`'s `dx`/`dy` are the page's own too: `onPage` turns a drag on screen into them.
+- **Refused text:** `runTool` has `onRefused`; whoever clears what was typed before the engine answered must give it back there. A form field keeps refused text in `EditController.refusedText` and doesn't send it again unchanged, so the field can always be left.
+- **Digits in forms:** a value the form refuses is tried once more with `plainDigits`. A value it takes is never changed.
+- **Check boxes:** turned on by their own export value, not `true`: Yes and No can be one field.
+- **Pictures:** `Pictures.shownSize` is the size after the camera's rotation, as the engine draws it. Replace fits the new picture inside the old one's box (`replacedRect`), as a second undo step; a cropped or stretched picture keeps the box.
+- **Passwords:** Combine asks before it starts (`passwordFor`); Insert pages takes them from an unlocked temporary copy (`unlockedPages`), only when the file allows copying.
+- Formatting kept per paragraph (`editFont`, `editAlign`, `editUnderline`, spacing) is forgotten on undo, redo and when another document shows.
+- Not done: Arabic typed into a PDF still needs an Arabic face in the engine (#1359); in Prepare form, several boxes under one name act as the first.
+
 ## Organize pages: Export as (#1308, #1309, 2026-12-29)
 
 Covered by host tests; none of it has been tried on a phone yet.

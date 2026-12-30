@@ -206,18 +206,30 @@ impl Automation {
             .map_err(failed)?;
         let limit = a.opt_int("limit")?.unwrap_or(500).max(1) as usize;
         let r2 = |r: &[f64; 4]| r.map(|v| (v * 100.0).round() / 100.0);
-        let side =
-            |s: &pdfcraft_engine::compare::Side| json!({ "text": s.text, "page": s.page + 1, "rects": s.rects.iter().map(r2).collect::<Vec<_>>() });
+        // Where each place shows on the page as displayed (cropped, turned), beside the page's own
+        // coordinates (#1358): points from the top-left, as the viewer draws.
+        let shown = |id, page: usize, r: &[f64; 4]| self.session.get(id).map(|d| crate::view_rect(&d.info, page, r.map(|v| v as f32)));
+        let side = |id, s: &pdfcraft_engine::compare::Side| {
+            json!({
+                "text": s.text,
+                "page": s.page + 1,
+                "rects": s.rects.iter().map(r2).collect::<Vec<_>>(),
+                "view_rects": s.rects.iter().filter_map(|r| shown(id, s.page, r)).collect::<Vec<_>>(),
+            })
+        };
         let list: Vec<Value> = c
             .changes
             .iter()
             .take(limit)
-            .map(|ch| json!({ "kind": ch.kind.label().to_lowercase(), "old": side(&ch.old), "new": side(&ch.new) }))
+            .map(|ch| json!({ "kind": ch.kind.label().to_lowercase(), "old": side(old, &ch.old), "new": side(new, &ch.new) }))
             .collect();
         let visual: Vec<Value> = if visual_asked {
             self.session
                 .compare_visual_watched(old, new, 72.0, &mut |done, total| tell("visual", done, total, 0.5 + 0.5 * done as f32 / total.max(1) as f32))
-                .map_err(failed)?.iter().map(|(p, r)| json!({ "page": p + 1, "rect": r2(r) })).collect()
+                .map_err(failed)?
+                .iter()
+                .map(|(p, r)| json!({ "page": p + 1, "rect": r2(r), "view_rect": shown(new, *p, r) }))
+                .collect()
         } else {
             Vec::new()
         };

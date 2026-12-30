@@ -14,7 +14,9 @@ import io.github.artcraftandroid.pdfcraft.ui.copyIntoCache
 import io.github.artcraftandroid.pdfcraft.ui.copyOut
 import io.github.artcraftandroid.pdfcraft.ui.mimeFor
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Edit PDF's picture tools beyond move, resize, quarter turns and delete (#161): crop, flip, turn
@@ -106,6 +108,7 @@ fun editImageFrom(page: Int, o: org.json.JSONObject): EditImage? {
         page = page, number = o.optInt("image"), rect = FloatArray(4) { k -> full.optDouble(k).toFloat() },
         kind = o.optString("kind", "image"), hasCrop = o.optBoolean("has_editor_crop"),
         visible = visible?.let { v -> FloatArray(4) { k -> v.optDouble(k).toFloat() } },
+        pixels = o.optJSONArray("pixels")?.takeIf { it.length() == 2 }?.let { it.optInt(0) to it.optInt(1) },
     )
 }
 
@@ -142,6 +145,29 @@ fun AppViewModel.arrangeImage(doc: OpenDocument, img: EditImage, arrange: Arrang
     }
 }
 
+/**
+ * Where a picture of [size] put in [img]'s place goes so that it keeps its shape: inside the same
+ * box, centred. Null when the box already has that shape, or when the old picture was cropped,
+ * slanted or stretched, whose box doesn't say how the new one would lie in it.
+ */
+internal fun replacedRect(img: EditImage, size: Pair<Int, Int>): FloatArray? {
+    val (pw, ph) = img.pixels ?: return null
+    val w = img.rect[2] - img.rect[0]
+    val h = img.rect[3] - img.rect[1]
+    if (img.hasCrop || w <= 0f || h <= 0f || pw <= 0 || ph <= 0 || size.first <= 0 || size.second <= 0) return null
+    val box = w / h
+    val old = pw.toFloat() / ph
+    fun same(a: Float, b: Float) = kotlin.math.abs(a / b - 1f) < 0.03f
+    val new = size.first.toFloat() / size.second
+    val want = if (same(box, old)) new else if (same(box, 1f / old)) 1f / new else return null
+    if (same(box, want)) return null
+    val nw = if (want > box) w else h * want
+    val nh = if (want > box) w / want else h
+    val x = (img.rect[0] + img.rect[2] - nw) / 2f
+    val y = (img.rect[1] + img.rect[3] - nh) / 2f
+    return floatArrayOf(x, y, x + nw, y + nh)
+}
+
 /** Replace: pick a photo, then draw it where [img] is. Grouped artwork has no picture to replace. */
 fun AppViewModel.replaceImage(doc: OpenDocument, img: EditImage) {
     if (img.kind == "form") {
@@ -152,7 +178,9 @@ fun AppViewModel.replaceImage(doc: OpenDocument, img: EditImage) {
         if (uri == null) return@image
         viewModelScope.launch {
             val f = try {
-                copyIntoCache(getApplication<Application>(), uri, "replace", "-" + files.displayName(uri))
+                val copy = copyIntoCache(getApplication<Application>(), uri, "replace", "-" + files.displayName(uri))
+                // HEIC, WebP and AVIF pictures are made into ones the engine reads, as for Add image (#1277)
+                withContext(Dispatchers.IO) { io.github.artcraftandroid.pdfcraft.engine.Pictures.forEngine(copy) }
             } catch (e: Exception) {
                 fail(text(R.string.msg_picture_unreadable))
                 return@launch
@@ -162,10 +190,20 @@ fun AppViewModel.replaceImage(doc: OpenDocument, img: EditImage) {
                 fail(text(R.string.msg_gif_not_supported))
                 return@launch
             }
-            imageAction(doc, img, "replace", mapOf("path" to f.absolutePath))
-            // the engine has read the file once the edit is in; it isn't needed after
-            kotlinx.coroutines.delay(2_000)
-            f.delete()
+            val rect = withContext(Dispatchers.IO) { io.github.artcraftandroid.pdfcraft.engine.Pictures.shownSize(f) }?.let { replacedRect(img, it) }
+            val target = mapOf("page" to img.page + 1, "image" to img.number)
+            // the new picture takes the old one's box, then the part of it that has its own shape
+            val steps = listOfNotNull(
+                target + mapOf("action" to "replace", "path" to f.absolutePath),
+                rect?.let { r -> target + mapOf("action" to "move", "rect" to r.map { it.toDouble() }) },
+            )
+            runToolBatch(doc, "image_edit", listOf(steps)) { applied ->
+                f.delete()
+                if (applied > 0) {
+                    editEvent(doc, "image_edit", "action" to "replace", "fitted" to (rect != null))
+                    viewModelScope.launch { editor.editImage = readImage(doc, img.page, img.number) }
+                }
+            }
         }
     }
 }

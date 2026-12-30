@@ -1482,9 +1482,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     /**
      * Run engine tool [name] on [doc] (its `doc` argument is filled in), then refresh. [onDone]
-     * gets the result; a refusal is told in a snackbar.
+     * gets the result; a refusal is told in a snackbar, and [onRefused] can then give back what
+     * was typed.
      */
-    fun runTool(doc: OpenDocument, name: String, args: Map<String, Any?> = emptyMap(), onSettled: (() -> Unit)? = null, onDone: (JSONObject) -> Unit = {}) {
+    fun runTool(doc: OpenDocument, name: String, args: Map<String, Any?> = emptyMap(), onSettled: (() -> Unit)? = null, onRefused: (() -> Unit)? = null, onDone: (JSONObject) -> Unit = {}) {
         val eng = engine ?: return
         val pending = PendingEdit(doc)
         viewModelScope.launch {
@@ -1503,6 +1504,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 onDone(r)
             } catch (e: MobileException) {
                 fail(e.userMessage)
+                onRefused?.invoke()
             } finally {
                 pending.done()
                 onSettled?.invoke()
@@ -1594,12 +1596,14 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         // the bar by a new markup names it by its place among the page's comments: after an undo
         // that place may be another comment's (#650)
         commenting.markupFollowUp = null
+        editor.forgetFormatting()
         stepDocument(doc, "edit_undo", { doc.info.undoLabel }) { now -> if (announce) step(doc, text(R.string.msg_undone, now)) }
     }
 
     fun redoDocument(doc: OpenDocument, announce: Boolean) {
         if (doc.info.redoLabel == null) return
         commenting.markupFollowUp = null
+        editor.forgetFormatting()
         stepDocument(doc, "edit_redo", { doc.info.redoLabel }) { now -> if (announce) step(doc, text(R.string.msg_redone, now)) }
     }
 
@@ -2191,7 +2195,22 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 fail(text(R.string.msg_that_file_unreadable))
                 return@launch
             }
-            runTool(doc, "page_insert_file", mapOf("path" to file.absolutePath, "at" to at), onSettled = { dropPicked(listOf(file)) })
+            // a file with a password is asked for it, and its pages come from a copy without one
+            val eng = engine
+            val pages = try {
+                if (eng == null || !withContext(Dispatchers.IO) { mayBeEncrypted(file) }) file else unlockedPages(eng, file)
+            } catch (e: MobileException) {
+                fail(e.userMessage)
+                null
+            }
+            if (pages == null) {
+                dropPicked(listOf(file))
+                return@launch
+            }
+            runTool(doc, "page_insert_file", mapOf("path" to pages.absolutePath, "at" to at), onSettled = {
+                // the copy without a password must not stay behind either
+                dropPicked(listOf(file, pages).distinct())
+            })
         }
     }
 
