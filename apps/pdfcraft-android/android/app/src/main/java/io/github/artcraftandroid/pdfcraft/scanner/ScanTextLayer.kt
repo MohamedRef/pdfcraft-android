@@ -22,8 +22,11 @@ internal object ScanTextLayer {
     /** Every character is half an em wide in the font. */
     private const val ADVANCE = .5f
 
-    /** Which bundled Arabic model reads now: 2 since it knows all ten Arabic digits (#1312). */
-    const val ARABIC_MODEL = 2
+    /**
+     * Which way of reading Arabic pages is used now: 2 since the bundled model knows all ten Arabic
+     * digits (#1312), 3 since photos, barcodes and rules are left out and numbers kept whole (#1316).
+     */
+    const val ARABIC_MODEL = 3
 
     /** [text] in the box from ([left], [top]) to ([right], [bottom]), as shares of the page from its top left. */
     data class Run(
@@ -40,28 +43,15 @@ internal object ScanTextLayer {
     @JvmStatic fun clean(text: String): String = text.filterNot { it in '\u200E'..'\u200F' || it in '\u202A'..'\u202E' || it in '\u2066'..'\u2069' }
 
     /**
-     * The words of [line] (its text in reading order) with their [boxes], as `{"text","box"}`
-     * objects, or null when they don't match one to one. The recognizer may give a right-to-left
-     * word's letters in either order; the line's are always in reading order.
-     */
-    @JvmStatic fun words(line: String, words: List<String>, boxes: List<JSONArray>): JSONArray? {
-        val tokens = line.split(' ', '\t', '\n').filter { it.isNotEmpty() }
-        if (tokens.size != words.size || words.size != boxes.size) return null
-        val out = JSONArray()
-        tokens.forEachIndexed { i, token ->
-            if (token != words[i] && token != words[i].reversed()) return null
-            out.put(JSONObject().put("text", token).put("box", boxes[i]))
-        }
-        return out
-    }
-
-    /**
      * What to write for a page's recognized [layout] (the JSON of [OfflineOcr]): word by word, or
      * a line at a time where the words are not known or the line was corrected by hand.
      */
     @JvmStatic fun runs(layout: String?): List<Run> {
         if (layout.isNullOrEmpty()) return emptyList()
-        val lines = runCatching { JSONObject(layout).optJSONArray("lines") }.getOrNull() ?: return emptyList()
+        val page = runCatching { JSONObject(layout) }.getOrNull() ?: return emptyList()
+        val lines = page.optJSONArray("lines") ?: return emptyList()
+        // a line's height as a share of the page's width: boxes are shares of either side
+        val tall = page.optDouble("pageHeight", 0.0).toFloat() / page.optDouble("pageWidth", 1.0).toFloat()
         val out = ArrayList<Run>()
         for (i in 0 until lines.length()) {
             val line = lines.optJSONObject(i) ?: continue
@@ -72,7 +62,10 @@ internal object ScanTextLayer {
             val known = words?.let { w -> (0 until w.length()).mapNotNull { k -> w.optJSONObject(k)?.let { o -> box(o)?.let { Triple(o.optString("text"), it, sure(o)) } } } }.orEmpty()
             if (known.isNotEmpty() && known.joinToString(" ") { it.first } == text.replace(Regex("\\s+"), " ")) {
                 // the line's height for all its words, so a selection is even along the line
-                known.forEach { (word, b, sure) -> out += Run(word, b[0], box[1], b[2], box[3], i, sure) }
+                known.forEachIndexed { k, (word, b, sure) ->
+                    out += Run(word, b[0], box[1], b[2], box[3], i, sure)
+                    known.getOrNull(k + 1)?.let { (_, next, _) -> space(b, next, box, tall)?.let { out += it.copy(line = i) } }
+                }
             } else {
                 out += Run(text, box[0], box[1], box[2], box[3], i, sure(line))
             }
@@ -80,11 +73,22 @@ internal object ScanTextLayer {
         return out
     }
 
+    /**
+     * A space as wide as the gap between two neighbours [a] and [b] on [line], or null where the
+     * gap is an ordinary one. Without it a label and its value far across the line would be taken
+     * for two columns, and copied apart.
+     */
+    private fun space(a: FloatArray, b: FloatArray, line: FloatArray, tall: Float): Run? {
+        val left = minOf(a[2], b[2])
+        val right = maxOf(a[0], b[0])
+        return if (tall > 0 && right - left > (line[3] - line[1]) * tall) Run(" ", left, line[1], right, line[3]) else null
+    }
+
     private fun sure(o: JSONObject): Float = o.optDouble("confidence", -1.0).toFloat().takeIf { it.isFinite() } ?: -1f
 
     /**
-     * Whether [layout] was read in another language than [language], or by an Arabic model that did
-     * not know the digits ٢ to ٩ (#1312), and can be read again: every line is still as the
+     * Whether [layout] was read in another language than [language], or in Arabic by an earlier
+     * [ARABIC_MODEL], and can be read again: every line is still as the
      * recognizer gave it. A line corrected by hand no longer matches its words, and a layout from
      * before words were kept can't tell, so both are left alone.
      */

@@ -52,68 +52,96 @@ final class OfflineOcr implements AutoCloseable {
   }
 
   org.json.JSONObject read(Bitmap bitmap) throws Exception {
-    engine.setImage(bitmap);
-    return readImage(bitmap.getWidth(), bitmap.getHeight());
+    int width = bitmap.getWidth(), height = bitmap.getHeight();
+    byte[] gray = new byte[width * height];
+    int[] row = new int[width];
+    for (int y = 0; y < height; y++) {
+      bitmap.getPixels(row, 0, width, 0, y, width, 1);
+      for (int x = 0; x < width; x++) {
+        int c = row[x];
+        gray[y * width + x] = (byte) ((299 * (c >> 16 & 255) + 587 * (c >> 8 & 255) + 114 * (c & 255)) / 1000);
+      }
+    }
+    return read(gray, width, height);
   }
 
   /** Reads a grey picture: one byte a pixel, row by row. */
   org.json.JSONObject read(byte[] gray, int width, int height) throws Exception {
-    engine.setImage(gray, width, height, 1, width);
-    return readImage(width, height);
+    java.util.List<OcrLines.Line> lines = lines(gray, width, height);
+    TextInk ink = new TextInk(gray, width, height);
+    byte[] textOnly = ink.textOnly();
+    // photos, barcodes and rules hide the text around them from the recognizer: read again without
+    if (textOnly != null) {
+      lines = OcrLines.combine(lines, lines(textOnly, width, height), ink.pictures);
+      // a rule along a number would fill the spaces between its digits
+      ink = new TextInk(textOnly, width, height);
+    }
+    OcrLines.joinNumbers(lines, ink);
+    OcrLines.separate(lines);
+    StringBuilder text = new StringBuilder();
+    org.json.JSONArray found = new org.json.JSONArray();
+    for (OcrLines.Line line : lines) {
+      if (text.length() > 0) text.append(line.newBlock ? "\n\n" : "\n");
+      text.append(line.text);
+      org.json.JSONArray words = null;
+      if (line.words != null) {
+        words = new org.json.JSONArray();
+        for (OcrLines.Word w : line.words)
+          words.put(new org.json.JSONObject().put("text", w.text).put("box", box(w.box, width, height)).put("confidence", w.confidence));
+      }
+      found.put(
+          new org.json.JSONObject()
+              .put("text", line.text)
+              .put("box", box(line.box, width, height))
+              .put("confidence", line.confidence)
+              .putOpt("words", words));
+    }
+    return new org.json.JSONObject()
+        .put("text", text.toString())
+        .put("language", language)
+        .put("model", ScanTextLayer.ARABIC_MODEL)
+        .put("pageWidth", width)
+        .put("pageHeight", height)
+        .put("lines", found);
   }
 
-  private org.json.JSONObject readImage(int width, int height) throws Exception {
+  private java.util.List<OcrLines.Line> lines(byte[] gray, int width, int height) {
+    java.util.List<OcrLines.Line> lines = new java.util.ArrayList<>();
+    engine.setImage(gray, width, height, 1, width);
     try {
-      String full = engine.getUTF8Text();
-      org.json.JSONArray lines = new org.json.JSONArray();
+      engine.getUTF8Text();
       com.googlecode.tesseract.android.ResultIterator iterator = engine.getResultIterator();
-      if (iterator != null)
-        try {
-          int level = TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE;
-          int word = TessBaseAPI.PageIteratorLevel.RIL_WORD;
-          iterator.begin();
-          boolean more = true;
-          while (more) {
-            // the line first: moving on by words ends at the next line's first one
-            String text = iterator.getUTF8Text(level);
-            int[] bounds = iterator.getBoundingBox(level);
-            double confidence = iterator.confidence(level);
-            java.util.List<String> words = new java.util.ArrayList<>();
-            java.util.List<org.json.JSONArray> boxes = new java.util.ArrayList<>();
-            java.util.List<Double> sure = new java.util.ArrayList<>();
-            do {
-              String one = iterator.getUTF8Text(word);
-              int[] at = iterator.getBoundingBox(word);
-              if (one != null && !one.trim().isEmpty() && at != null && at.length == 4) {
-                words.add(ScanTextLayer.clean(one).trim());
-                boxes.add(box(at, width, height));
-                sure.add((double) iterator.confidence(word));
-              }
-              more = iterator.next(word);
-            } while (more && !iterator.isAtBeginningOf(level));
-            if (text == null || text.trim().isEmpty() || bounds == null || bounds.length != 4)
-              continue;
-            text = ScanTextLayer.clean(text).trim();
-            org.json.JSONArray known = ScanTextLayer.words(text, words, boxes);
-            if (known != null)
-              for (int i = 0; i < known.length(); i++) known.getJSONObject(i).put("confidence", sure.get(i));
-            lines.put(
-                new org.json.JSONObject()
-                    .put("text", text)
-                    .put("box", box(bounds, width, height))
-                    .put("confidence", confidence)
-                    .putOpt("words", known));
-          }
-        } finally {
-          iterator.delete();
+      if (iterator == null) return lines;
+      try {
+        int block = TessBaseAPI.PageIteratorLevel.RIL_PARA;
+        int level = TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE;
+        int word = TessBaseAPI.PageIteratorLevel.RIL_WORD;
+        iterator.begin();
+        boolean more = true;
+        while (more) {
+          // the line first: moving on by words ends at the next line's first one
+          boolean newBlock = iterator.isAtBeginningOf(block);
+          String text = iterator.getUTF8Text(level);
+          int[] bounds = iterator.getBoundingBox(level);
+          double confidence = iterator.confidence(level);
+          java.util.List<OcrLines.Word> words = new java.util.ArrayList<>();
+          do {
+            String one = iterator.getUTF8Text(word);
+            int[] at = iterator.getBoundingBox(word);
+            if (one != null && !one.trim().isEmpty() && at != null && at.length == 4)
+              words.add(new OcrLines.Word(ScanTextLayer.clean(one).trim(), at, iterator.confidence(word)));
+            more = iterator.next(word);
+          } while (more && !iterator.isAtBeginningOf(level));
+          if (text == null || text.trim().isEmpty() || bounds == null || bounds.length != 4) continue;
+          text = ScanTextLayer.clean(text).trim();
+          OcrLines.Line line = new OcrLines.Line(text, bounds, confidence, OcrLines.matched(text, words));
+          line.newBlock = newBlock;
+          lines.add(line);
         }
-      return new org.json.JSONObject()
-          .put("text", full == null ? "" : ScanTextLayer.clean(full).trim())
-          .put("language", language)
-          .put("model", ScanTextLayer.ARABIC_MODEL)
-          .put("pageWidth", width)
-          .put("pageHeight", height)
-          .put("lines", lines);
+      } finally {
+        iterator.delete();
+      }
+      return lines;
     } finally {
       engine.clear();
     }

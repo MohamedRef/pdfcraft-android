@@ -22,6 +22,16 @@ From a code review of the existing scanner; nothing here was reported from a pho
 
 No testing option: these are repairs of failures, with no other look or behaviour to compare. JVM tests: `ScanKeepTest`. Not run on a phone or emulator, and no time or memory was measured.
 
+## Cards: missing lines and scrambled copies (#1316, 2026-12-30)
+
+- **Read twice when something is in the way.** `TextInk` finds photos, emblems, signatures, barcodes and ruled lines by the shape of their ink. When there are any, the page is read again without them and the two readings are put together (`OcrLines.combine`): the second finds the lines around them, the first keeps words on a picture it was sure of (a white title on a dark band). If the result says clearly less than the first reading, the first is kept. Frames and tables are not touched. Only the picture given to the recognizer changes. A page with such things takes about twice as long to read.
+- **Numbers printed wide apart** come back in one piece and in order (`OcrLines.joinNumbers`).
+- **Lines and words don't overlap** any more (`OcrLines.separate`), so two lines are not selected and copied as one. A wide gap inside a line is written as a space (`ScanTextLayer.runs`), so a label and its value are copied together.
+- **The Arabic model** is trained further on numbers and dates printed with wide spaces (set 3 in `tools/ocr-arabic`).
+- **Measured** on a host with Tesseract 5.3.4, Arabic and English together, before against after. 16 drawn cards with a photo, an emblem, a barcode and wide numbers: whole numbers and dates right 6 of 64 against 51 of 64; words right 362 of 486 against 413; wrong or invented words 101 against 42. Ordinary drawn pages: Arabic numbers in fonts never trained on 92 % against 93 %, in lines mixing two languages 89 % against 94 %, words 98 % both; numbers written 0-9 in Arabic text 93 % against 91 %. Of 103 drawn pages, only the 4 with a picture on them were read twice.
+- **Known limits.** One wide number in five still has a wrong digit. Outlined or shadowed titles are still misread, and so is text that touches an emblem. Pages read before need **Read again**; scans not corrected by hand are read again by themselves (`ScanTextLayer.ARABIC_MODEL` is 3).
+- No testing option: these are repairs. JVM tests: `TextInkTest`, `OcrLinesTest`, `ScanTextLayerTest`. Not run on a phone, and the longer reading time was not measured there.
+
 ## Arabic digits (#1312, 2026-12-29)
 
 - **Cause.** The published Arabic model's alphabet has only ٠ and ١ of the ten Arabic digits, so ٢ to ٩ came out as other signs. The other published models that know them (Persian, Urdu, the Arabic script model) got at most 36 % of the numbers right.
