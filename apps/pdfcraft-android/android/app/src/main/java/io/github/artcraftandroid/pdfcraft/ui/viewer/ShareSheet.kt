@@ -57,7 +57,7 @@ enum class ShareChoice(val id: String, @StringRes val label: Int) {
 fun ShareSheet(vm: AppViewModel, doc: OpenDocument) {
     val ctl = doc.controller
     val last = vm.sharing.lastShareChoice
-    PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }) {
+    PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }, scrolls = true) {
         SheetTitle(stringResource(R.string.common_share))
         val hasTape = tapes(doc).isNotEmpty()
         for (choice in ShareChoice.entries) {

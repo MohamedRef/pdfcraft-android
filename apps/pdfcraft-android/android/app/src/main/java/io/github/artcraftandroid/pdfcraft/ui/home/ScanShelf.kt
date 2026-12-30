@@ -108,7 +108,7 @@ internal fun ScanSyncSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     val c = pdfColors
     val shelf = vm.scanShelf
     val on = shelf.syncTree != null
-    PdfSheet(onDismiss = onDismiss, dim = true) {
+    PdfSheet(onDismiss = onDismiss, dim = true, scrolls = true) {
         Text(stringResource(R.string.scan_sync_title), color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
         Text(stringResource(R.string.scan_sync_body), color = c.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
         SwitchRow(stringResource(R.string.scan_sync_title), on) { if (it) shelf.chooseSyncFolder() else shelf.turnOffSync() }
@@ -129,7 +129,7 @@ internal fun ScanPlaceSheet(vm: AppViewModel, ids: List<Long>, title: String, on
     val c = pdfColors
     val shelf = vm.scanShelf
     var editing by remember { mutableStateOf(false) }
-    PdfSheet(onDismiss = onDismiss, dim = true) {
+    PdfSheet(onDismiss = onDismiss, dim = true, scrolls = true) {
         Text(title, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
         Text(stringResource(R.string.scan_folder_label), color = c.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 24.dp, top = 8.dp))
         // several scans have a folder here when they are all in it

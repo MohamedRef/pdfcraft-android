@@ -300,7 +300,7 @@ fun PropertyPicker(vm: AppViewModel, ctl: ViewerController, tool: StyledTool, pi
     val prefs = vm.settings.toolPrefs
     val c = pdfColors
     // over the tool's bar, which stays in view with the picker's button shaded
-    PdfSheet(onDismiss = onDismiss, modifier = Modifier.padding(bottom = (if (tool == StyledTool.Ink) DrawToolbarHeight else BottomBarHeight) + 1.dp).navigationBarsPadding(), bottomBand = false) {
+    PdfSheet(onDismiss = onDismiss, modifier = Modifier.padding(bottom = (if (tool == StyledTool.Ink) DrawToolbarHeight else BottomBarHeight) + 1.dp).navigationBarsPadding(), bottomBand = false, scrolls = true) {
         when (picker) {
             Picker.Color -> {
                 val title = stringResource(
