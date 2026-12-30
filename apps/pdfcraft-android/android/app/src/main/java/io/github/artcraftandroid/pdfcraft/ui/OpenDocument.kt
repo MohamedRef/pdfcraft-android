@@ -215,6 +215,13 @@ class OpenDocument(
     val pageCount: Int get() = info.pages.size
 
     /** The engine's view of the document changed (an edit, undo, save): refresh what follows from it. */
+    /** Which page is which (a number that stays with a page), once known, and as the file on the phone has them. */
+    internal var pageObjects: List<UInt>? = null
+    internal var filePageObjects: List<UInt>? = null
+
+    /** The bookmarks of pages deleted since the document opened, by page, for Undo. */
+    internal var lostBookmarks: Map<UInt, io.github.artcraftandroid.pdfcraft.engine.UserBookmark> = emptyMap()
+
     fun update(newInfo: DocumentInfo, touchedPage: Int? = null) {
         val pagesChanged = newInfo.pages.size != info.pages.size ||
             newInfo.pages.zip(info.pages).any { (a, b) -> a.width != b.width || a.height != b.height }

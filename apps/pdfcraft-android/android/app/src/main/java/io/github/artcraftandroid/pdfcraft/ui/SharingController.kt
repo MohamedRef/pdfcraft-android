@@ -721,26 +721,26 @@ class SharingController internal constructor(private val vm: AppViewModel) {
         val sel = if (fromSelection) doc.selection.selection?.range else null
         if (sel != null) {
             // from the selection's first word
-            readAloud = ReadAloud(app, eng, doc, vm.viewModelScope, sel.page.toInt(), { readAloud = null }, key, startGlyph = sel.start)
+            readAloud = ReadAloud(app, eng, doc, vm.viewModelScope, sel.page.toInt(), { readAloud = null }, key, startGlyph = sel.start, onHeard = vm.study::studyActivity)
             return
         }
         val saved = ReadAloud.savedPosition(app, key)?.takeIf { it.first in 0 until doc.pageCount }
         // a reading that went to the end starts over at the beginning, as the reference's does
         if (saved == ReadAloud.START_OVER) {
-            readAloud = ReadAloud(app, eng, doc, vm.viewModelScope, 0, { readAloud = null }, key)
+            readAloud = ReadAloud(app, eng, doc, vm.viewModelScope, 0, { readAloud = null }, key, onHeard = vm.study::studyActivity)
             return
         }
         if (saved != null) {
-            readAloud = ReadAloud(app, eng, doc, vm.viewModelScope, saved.first, { readAloud = null }, key, resumeAt = saved.second to saved.third)
+            readAloud = ReadAloud(app, eng, doc, vm.viewModelScope, saved.first, { readAloud = null }, key, resumeAt = saved.second to saved.third, onHeard = vm.study::studyActivity)
             vm.tell(text(R.string.msg_read_aloud_resumed), text(R.string.msg_read_aloud_start_over)) {
                 ReadAloud.forgetPosition(app, key)
                 readAloud?.stop()
                 ReadAloud.forgetPosition(app, key)
-                readAloud = ReadAloud(app, eng, doc, vm.viewModelScope, 0, { readAloud = null }, key)
+                readAloud = ReadAloud(app, eng, doc, vm.viewModelScope, 0, { readAloud = null }, key, onHeard = vm.study::studyActivity)
             }
             return
         }
-        readAloud = ReadAloud(app, eng, doc, vm.viewModelScope, doc.viewer.currentPage, { readAloud = null }, key)
+        readAloud = ReadAloud(app, eng, doc, vm.viewModelScope, doc.viewer.currentPage, { readAloud = null }, key, onHeard = vm.study::studyActivity)
     }
 
     /**

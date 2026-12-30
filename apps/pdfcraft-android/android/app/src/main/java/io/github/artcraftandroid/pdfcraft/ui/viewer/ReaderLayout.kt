@@ -67,7 +67,7 @@ internal fun bodyHeight(lines: List<ReadPart>): Float {
 internal fun readerFigureBudget(count: Int): Int = minOf(1_048_576, 2_097_152 / max(1, count))
 
 private val digits = Regex("""\p{Nd}+""")
-private val listStart = Regex("""^(?:[•‣▪◦–—-]|\(?\p{Nd}+[.)]|[A-Za-z]\d+)\s""")
+internal val listStart = Regex("""^(?:[•‣▪◦–—-]|\(?\p{Nd}+[.)]|[A-Za-z]\d+)\s""")
 private val spaces = Regex("""[\p{Zs}\t\u000B\u000C]+""")
 
 // PDF producers often use tabs, narrow non-breaking spaces and padding to place words.
@@ -91,7 +91,7 @@ private fun connect(a: String, b: String): String {
 }
 
 /** Do not suppress a line on its wording alone: it must recur on the same edge of a neighbour. */
-private fun ReadPage.margin(p: ReadPart): String? {
+internal fun ReadPage.margin(p: ReadPart): String? {
     if (p.figure || p.heading || p.text.length > 120) return null
     val edge = when {
         p.box.bottom <= height * .10f -> "top"

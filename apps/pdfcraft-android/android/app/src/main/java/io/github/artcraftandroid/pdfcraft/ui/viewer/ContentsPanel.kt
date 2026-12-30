@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -159,18 +160,28 @@ internal fun decodeContentsPanel(s: String?): Pair<Boolean, ContentsTab>? {
  * nowhere opens or folds instead.
  */
 @Composable
-internal fun ContentsList(doc: OpenDocument, all: List<OutlineEntry>, modifier: Modifier = Modifier, onOpen: (Int, Float?, String?) -> Unit) {
+internal fun ContentsList(
+    doc: OpenDocument, all: List<OutlineEntry>, modifier: Modifier = Modifier,
+    /** The page the reader is on and how far down it (points), when the page view doesn't know. */
+    place: (() -> Pair<Int, Float>)? = null,
+    onOpen: (Int, Float?, String?) -> Unit,
+) {
     val c = pdfColors
     val levels = remember(all) { all.map { it.level.toInt() } }
     val pages = remember(all) { all.map { it.page?.toInt() } }
-    val current = outlineCurrent(pages, doc.viewer.currentPage)
+    val tops = remember(all) { all.map { it.top } }
+    fun currentNow(): Int {
+        val (page, down) = place?.invoke() ?: doc.viewer.currentPage.let { it to doc.viewer.readDownTo(it) }
+        return outlineCurrent(pages, page, tops, down)
+    }
+    val current by remember(all) { derivedStateOf(::currentNow) }
     // the way to the reader's section is open when the list first shows; after that the
     // reader's own opening and folding stands
-    var expanded by remember(all) { mutableStateOf(outlineAncestors(levels, outlineCurrent(pages, doc.viewer.currentPage)).toSet()) }
+    var expanded by remember(all) { mutableStateOf(outlineAncestors(levels, currentNow()).toSet()) }
     val rows = remember(all, expanded) { outlineVisible(levels, expanded) }
     val list = rememberLazyListState()
     LaunchedEffect(all) {
-        val at = rows.indexOf(outlineCurrent(pages, doc.viewer.currentPage))
+        val at = rows.indexOf(currentNow())
         // a row or two of what comes before stays in view above it
         if (at > 1) list.scrollToItem(at - 1)
         Diag.event(DiagArea.Viewer, "contents_listed", "entries" to all.size, "shown" to rows.size, "current" to (at >= 0))

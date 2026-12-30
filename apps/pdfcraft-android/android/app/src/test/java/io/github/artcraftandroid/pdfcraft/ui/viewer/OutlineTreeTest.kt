@@ -111,4 +111,25 @@ class OutlineTreeTest {
         assertTrue(topBarHoldsShare(412))
         assertTrue(topBarHoldsShare(800))
     }
+
+    @Test fun aHeadingFurtherDownThePageIsNotReachedYet() {
+        val pages = listOf<Int?>(0, 4, 4, 4)
+        val tops = listOf<Float?>(null, 72f, 400f, 650f)
+        assertEquals(1, outlineCurrent(pages, 4, tops, 100f))
+        assertEquals(2, outlineCurrent(pages, 4, tops, 420f))
+        assertEquals(3, outlineCurrent(pages, 4, tops, 800f))
+        // above the page's first heading the chapter before still goes on
+        assertEquals(0, outlineCurrent(pages, 4, tops, 20f))
+        // an entry that names only its page is at the page's top
+        assertEquals(1, outlineCurrent(listOf(0, 4), 4, listOf(null, null), 0f))
+    }
+
+    @Test fun howFarDownThePageTheReaderIs() {
+        // an 800 pt page drawn 1600 px high; the screen shows 0..900
+        assertEquals(150f, readDownTo(0f, 1600f, 0f, 900f, 800f), .01f)
+        assertEquals(516.4f, readDownTo(-800f, 801f, 0f, 700f, 800f), .1f)
+        // its end is on the screen: every heading of it was passed
+        assertEquals(800f, readDownTo(-900f, 700f, 0f, 900f, 800f), .01f)
+        assertEquals(Float.MAX_VALUE, readDownTo(900f, 2500f, 0f, 900f, 800f), 0f)
+    }
 }

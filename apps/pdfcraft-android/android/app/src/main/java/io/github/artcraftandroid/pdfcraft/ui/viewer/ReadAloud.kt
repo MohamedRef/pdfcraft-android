@@ -114,6 +114,8 @@ class ReadAloud(
     private val startGlyph: UInt? = null,
     /** Pick up a stopped reading: paragraph and character within [startPage]. */
     private val resumeAt: Pair<Int, Int>? = null,
+    /** The voice said something just now: listening counts as time with the document. */
+    private val onHeard: () -> Unit = {},
 ) {
     var page by mutableIntStateOf(startPage)
         private set
@@ -172,6 +174,21 @@ class ReadAloud(
     /** The utterances of the paragraph being spoken, by id, with where each starts in it (#1208). */
     private var spoken: Map<String, Int> = emptyMap()
     private var lastSpoken = ""
+
+    /** The next page's paragraphs, read ahead when this page's last sentence may go on there. */
+    private var ahead: Pair<Int, List<ReadingBlock>>? = null
+
+    /** What is being said goes over the page, until the voice gets there. */
+    private var crossing: SpokenPages.Joined? = null
+
+    /** Where in the current paragraph the voice stops, when it is not the paragraph's end (it began on the page before). */
+    private var stopsAt = -1
+
+    /** The paragraphs of the pages around the reading, and what stands in their margins. */
+    private val texts = LinkedHashMap<Int, PageText>()
+    private var textsOf = -1L
+
+    private class PageText(val blocks: List<ReadingBlock>, val margins: Map<Int, String>)
 
     /** The voice language for each script met so far, for the chosen language (#1208). */
     private val voices = HashMap<String?, Locale>()
@@ -267,18 +284,33 @@ class ReadAloud(
             override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
                 scope.launch {
                     val from = spoken[utteranceId] ?: return@launch
-                    offset = from + start
-                    markWord(from + start, from + end)
+                    onHeard()
+                    var at = from + start
+                    val over = crossing
+                    if (over != null && at >= over.turn) {
+                        at -= over.turn
+                        turnPage(over)
+                    }
+                    offset = at
+                    markWord(at, at + end - start)
                 }
             }
 
             override fun onDone(utteranceId: String?) {
                 scope.launch {
                     if (!playing || utteranceId != lastSpoken) return@launch
+                    onHeard()
+                    // a voice that doesn't say where it is has not turned the page yet
+                    crossing?.let(::turnPage)
+                    val rest = stopsAt
                     move {
-                        index++
-                        offset = 0
-                        if (index >= blocks.size) nextPage()
+                        if (rest in 0 until (blocks.getOrNull(index)?.text?.length ?: 0)) {
+                            offset = rest
+                        } else {
+                            index++
+                            offset = 0
+                            if (index >= blocks.size) nextPage()
+                        }
                     }
                 }
             }
@@ -293,23 +325,84 @@ class ReadAloud(
     private fun move(step: suspend () -> Unit) {
         val before = moving
         lastSpoken = ""
+        crossing = null
         moving = scope.launch {
             before?.join()
+            crossing = null
+            stopsAt = -1
             step()
-            if (playing && !waitingForSound) speakCurrent()
+            readAhead()
+            // paused, the marks still go to the new place
+            if (playing && !waitingForSound) speakCurrent() else showPlace(word = true)
             keepPlace()
         }
     }
 
     private suspend fun loadPage(p: Int) {
-        val read = withContext(engine.interactive) {
-            runCatching { engine.session.readingBlocks(doc.id, p.toUInt()) }.getOrDefault(emptyList()).mapNotNull(::spokenBlock)
-        }
+        showPage(p, spokenPage(p))
+    }
+
+    private fun showPage(p: Int, read: List<ReadingBlock>) {
+        blockRects = emptyList()
+        wordRects = emptyList()
         page = p
         index = 0
         offset = 0
         blocks = read
         if (doc.viewer.currentPage != p) doc.viewer.goToPage(p)
+    }
+
+    /** The paragraphs of page [p] to say: without the header, footer and number that its neighbours have too. */
+    private suspend fun spokenPage(p: Int): List<ReadingBlock> {
+        val here = pageText(p) ?: return emptyList()
+        val nearby = HashSet<String>()
+        // two pages away as well: a book's left and right pages have different headers
+        for (d in intArrayOf(1, -1, 2, -2)) {
+            if (nearby.containsAll(here.margins.values)) break
+            pageText(p + d)?.let { nearby += it.margins.values }
+        }
+        return SpokenPages.body(here.blocks, here.margins, nearby)
+    }
+
+    private suspend fun pageText(p: Int): PageText? {
+        val size = doc.info.pages.getOrNull(p) ?: return null
+        if (textsOf != doc.info.generation.toLong()) {
+            texts.clear()
+            textsOf = doc.info.generation.toLong()
+        }
+        texts[p]?.let { return it }
+        val made = withContext(engine.interactive) {
+            val blocks = runCatching { engine.session.readingBlocks(doc.id, p.toUInt()) }.getOrDefault(emptyList()).mapNotNull(::spokenBlock)
+            val layout = ReadPage(size.width, size.height, emptyList())
+            val margins = HashMap<Int, String>()
+            for (i in SpokenPages.edges(blocks)) {
+                val r = runCatching { engine.session.textRects(doc.id, blocks[i].range) }.getOrDefault(emptyList())
+                boundsOf(r)?.let { box -> layout.margin(ReadPart(box, readingText(blocks[i].text))) }?.let { margins[i] = it }
+            }
+            PageText(blocks, margins)
+        }
+        while (texts.size >= 8) texts.remove(texts.keys.first())
+        texts[p] = made
+        return made
+    }
+
+    /** Read the next page's text when this page's last paragraph is to be said and may go on there. */
+    private suspend fun readAhead() {
+        val next = page + 1
+        if (index != blocks.lastIndex || next >= doc.pageCount || ahead?.first == next) return
+        ahead = next to spokenPage(next)
+    }
+
+    /** The voice went over the page inside a sentence: the reading is on the next page from now on. */
+    private fun turnPage(over: SpokenPages.Joined) {
+        val (p, read) = ahead ?: return
+        crossing = null
+        stopsAt = over.taken
+        spoken = spoken.mapValues { it.value - over.turn }
+        showPage(p, read)
+        offset = over.taken
+        showPlace()
+        keepPlace()
     }
 
     /** Move to glyph [g] of the loaded page: the start of its paragraph's text from there. */
@@ -365,18 +458,18 @@ class ReadAloud(
     private fun speakCurrent() {
         val block = blocks.getOrNull(index) ?: return
         base = offset.coerceIn(0, block.text.length)
-        scope.launch {
-            val rects = withContext(engine.interactive) { runCatching { engine.session.textRects(doc.id, block.range) }.getOrDefault(emptyList()) }
-            if (stopped || blocks.getOrNull(index) !== block) return@launch
-            blockRects = rects
-            wordRects = emptyList()
-            follow(rects)
-        }
+        showPlace()
+        onHeard()
+        stopsAt = -1
+        // the last sentence of the page is said with its end on the next one
+        val over = ahead?.takeIf { it.first == page + 1 && index == blocks.lastIndex }?.second?.firstOrNull()?.let { SpokenPages.join(block.text, it.text) }
+        crossing = over
+        val words = over?.text ?: block.text
         // #1208: each run of sentences in one script is read by a voice for that script; the
         // language set before each request goes with it, so the queued runs keep their voices.
         // A voice refuses a request over its longest input, so a longer run is asked for in parts
         val runs = VoiceScripts.fitting(
-            block.text, VoiceScripts.runs(block.text, base).ifEmpty { listOf(VoiceScripts.Run(base, block.text.length, null)) },
+            words, VoiceScripts.runs(words, base).ifEmpty { listOf(VoiceScripts.Run(base, words.length, null)) },
             TextToSpeech.getMaxSpeechInputLength() - 1,
         )
         val round = ++utterances
@@ -386,8 +479,24 @@ class ReadAloud(
         lastSpoken = ids.keys.last()
         for ((k, r) in runs.withIndex()) {
             tts.language = voiceFor(r.script)
-            val asked = tts.speak(block.text.substring(r.start, r.end), if (k == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "u$round-${r.start}")
+            val asked = tts.speak(words.substring(r.start, r.end), if (k == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "u$round-${r.start}")
             if (asked != TextToSpeech.SUCCESS) return voiceFailed()
+        }
+    }
+
+    /** Mark the paragraph the reading is on; [word]: and the word it goes on from, while the voice is quiet. */
+    private fun showPlace(word: Boolean = false) {
+        val block = blocks.getOrNull(index) ?: return
+        val at = offset
+        wordRects = emptyList()
+        scope.launch {
+            val rects = withContext(engine.interactive) { runCatching { engine.session.textRects(doc.id, block.range) }.getOrDefault(emptyList()) }
+            if (stopped || finished || blocks.getOrNull(index) !== block) return@launch
+            blockRects = rects
+            follow(rects)
+            if (word && !playing && at in 1 until block.text.length) {
+                markWord(at, block.text.indexOf(' ', at).takeIf { it > at } ?: block.text.length)
+            }
         }
     }
 
@@ -596,6 +705,9 @@ class ReadAloud(
         private val SPEECH: AudioAttributes by lazy {
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
         }
+
+        private fun boundsOf(rects: List<Float>): ReadBox? =
+            rects.chunked(4).filter { it.size == 4 }.map { (a, b, c, d) -> ReadBox(a, b, c, d) }.reduceOrNull(ReadBox::union)
 
         /** [block] with its text as a voice should get it, or null when nothing is left to say. */
         internal fun spokenBlock(block: ReadingBlock): ReadingBlock? {
