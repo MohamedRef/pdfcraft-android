@@ -54,11 +54,15 @@ internal class Model3dWirePainter(private val model: Model3dView) {
         GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, bytes.size, direct, GLES20.GL_DYNAMIC_DRAW)
     }
 
-    /** Draws them with the frame's camera, depth-tested against the triangles. */
-    fun draw(mvp: FloatArray) {
+    /**
+     * Draws them with the frame's camera, depth-tested against the triangles; [clip] sets a cross
+     * section's uniforms, which cut the lines and points with the rest of the model (#1330).
+     */
+    fun draw(mvp: FloatArray, clip: (program: Int) -> Unit) {
         if (lines + points == 0 || program == 0) return
         GLES20.glUseProgram(program)
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "uMvp"), 1, false, mvp, 0)
+        clip(program)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer)
         val pos = GLES20.glGetAttribLocation(program, "aPos")
         val col = GLES20.glGetAttribLocation(program, "aColor")
@@ -86,17 +90,27 @@ internal class Model3dWirePainter(private val model: Model3dView) {
             attribute vec3 aPos;
             attribute vec4 aColor;
             varying vec4 vColor;
+            varying vec3 vPos;
             void main() {
                 vColor = aColor;
+                vPos = aPos;
                 gl_Position = uMvp * vec4(aPos, 1.0);
                 gl_PointSize = 6.0;
             }
         """
 
         const val FRAGMENT = """
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
             precision mediump float;
+            #endif
+            uniform vec4 uClip;
+            uniform float uClipOn;
             varying vec4 vColor;
+            varying vec3 vPos;
             void main() {
+                if (uClipOn > 0.5 && dot(uClip.xyz, vPos) > uClip.w) discard;
                 gl_FragColor = vColor;
             }
         """

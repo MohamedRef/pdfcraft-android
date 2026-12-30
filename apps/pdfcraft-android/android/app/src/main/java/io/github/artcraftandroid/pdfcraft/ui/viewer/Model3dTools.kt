@@ -165,6 +165,11 @@ fun model3dMeasureLabel(m: Model3dMeasure): String {
 class Model3dToolsGl {
     private var program = 0
 
+    /** The program belongs to a lost context once the surface is made again. */
+    fun forget() {
+        program = 0
+    }
+
     fun clipUniforms(program: Int, tools: Model3dTools?) {
         val s = tools?.section
         val n = s?.normal

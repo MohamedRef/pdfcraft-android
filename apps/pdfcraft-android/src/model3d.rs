@@ -323,6 +323,11 @@ impl Model3dView {
     /// The meshes drawn now, each with the opacity its part is shown at (moved where a U3D
     /// animation has them now).
     fn drawn(&self) -> Vec<(std::borrow::Cow<'_, WorldMesh>, f64)> {
+        self.drawn_at().into_iter().map(|(_, m, alpha)| (m, alpha)).collect()
+    }
+
+    /// As [`Self::drawn`], each with its index into `meshes`.
+    fn drawn_at(&self) -> Vec<(usize, std::borrow::Cow<'_, WorldMesh>, f64)> {
         let (on, alpha) = self.parts().per_placement(&self.tree, self.placements);
         self.meshes
             .iter()
@@ -331,16 +336,9 @@ impl Model3dView {
             .filter(|(_, p)| on.get(**p).copied().unwrap_or(true))
             .map(|((i, m), p)| {
                 let m = self.u3d.as_ref().map_or(std::borrow::Cow::Borrowed(m), |u| u.mesh_now(i, m));
-                (m, alpha.get(*p).copied().unwrap_or(1.0))
+                (i, m, alpha.get(*p).copied().unwrap_or(1.0))
             })
             .collect()
-    }
-
-    /// The indices into `meshes` of the shown parts' meshes (#1164: lines, boxes and materials
-    /// follow the parts list).
-    fn shown(&self) -> Vec<usize> {
-        let (on, _) = self.parts().per_placement(&self.tree, self.placements);
-        self.placement_of.iter().enumerate().filter(|(_, p)| on.get(**p).copied().unwrap_or(true)).map(|(i, _)| i).collect()
     }
 
     fn camera_of(&self, aspect: f64) -> Result<Camera, MobileError> {

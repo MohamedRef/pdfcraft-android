@@ -127,6 +127,11 @@ fn a_u3d_animation_moves_points_and_meshes() {
     let at = corners(&view.mesh().unwrap().vertices);
     let shift = at.iter().zip(&rest).map(|(a, b)| a[0] - b[0]).sum::<f32>() / rest.len() as f32;
     assert!(shift > 10.0, "mean x shift {shift}");
+    // So do the lines and part boxes of the wireframe and box modes (#1330).
+    for bytes in [view.lines("edges".into()).unwrap().vertices, view.lines("box".into()).unwrap().vertices, view.box_faces().unwrap().vertices] {
+        let drawn = corners(&bytes);
+        assert!(!drawn.is_empty() && drawn.iter().all(|c| at.iter().any(|p| (p[0] - c[0]).abs() < 1e-3)), "lines left behind");
+    }
     assert!(view.set_animation_time(0.0));
     assert_eq!(corners(&view.mesh().unwrap().vertices), rest);
     // The still box from box.u3d does not move.
@@ -151,7 +156,7 @@ fn a_u3d_texture_reaches_the_gpu_with_its_triangles() {
     // every corner's coordinates lie on the picture (the sample doesn't repeat it)
     let f = |at: usize| f32::from_le_bytes(t.vertices[at..at + 4].try_into().unwrap());
     for corner in 0..t.vertex_count as usize {
-        let (u, v) = (f(corner * 36 + 28), f(corner * 36 + 32));
+        let (u, v) = (f(corner * 24 + 16), f(corner * 24 + 20));
         assert!((-0.01..=1.01).contains(&u) && (-0.01..=1.01).contains(&v), "{u} {v}");
     }
 }

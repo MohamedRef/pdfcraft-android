@@ -591,6 +591,7 @@ internal class Model3dRenderer(private val model: Model3dView, private val backg
     override fun onSurfaceCreated(unused: GL10?, config: EGLConfig?) {
         program = link(Model3dLookPainter.VERTEX, Model3dLookPainter.FRAGMENT)
         painter.forget()
+        toolsGl.forget()
         buffer = 0
         upload()
         wires.create()
@@ -666,7 +667,7 @@ internal class Model3dRenderer(private val model: Model3dView, private val backg
         else painter.draw(program, width, height, buffer, corners, opaqueCorners, background)
         GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glDepthMask(true)
-        wires.draw(mvp)
+        wires.draw(mvp) { toolsGl.clipUniforms(it, tools) }
         toolsGl.draw(mvp, tools)
         if (moving) fitFrameTime(frameStarted)
     }

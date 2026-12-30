@@ -52,8 +52,47 @@ fn corners(m: &WorldMesh, t: usize) -> Option<[[f64; 3]; 3]> {
     Some([p(0)?, p(1)?, p(2)?])
 }
 
-/// Pack `meshes` within `max_triangles` (0: no limit) over the box `min`..`max`.
-pub(super) fn pack(meshes: &[(&WorldMesh, f64)], max_triangles: u64, min: [f64; 3], max: [f64; 3]) -> Model3dPackedMesh {
+/// The grid packed positions sit on: 65,536 steps a side over the box of what is drawn. Layers
+/// drawn over the same triangles use the same grid, or their depth would differ from the
+/// triangles' by up to half a step and patches of them would be hidden (#1330).
+#[derive(Clone, Copy)]
+pub(super) struct Grid {
+    min: [f64; 3],
+    size: [f64; 3],
+}
+
+impl Grid {
+    pub(super) fn new(min: [f64; 3], max: [f64; 3]) -> Grid {
+        let size = [0, 1, 2].map(|k| {
+            let s = max[k] - min[k];
+            if s.is_finite() && s > 0.0 { s } else { 1.0 }
+        });
+        Grid { min, size }
+    }
+
+    /// The first 12 bytes of a corner: `p` as three `u16` and two bytes of padding, then the
+    /// normal as three `i8` and one of padding.
+    pub(super) fn corner(&self, out: &mut Vec<u8>, p: [f64; 3], n: [f64; 3]) {
+        for k in 0..3 {
+            let q = (((p[k] - self.min[k]) / self.size[k]).clamp(0.0, 1.0) * 65535.0).round() as u16;
+            out.extend_from_slice(&q.to_le_bytes());
+        }
+        out.extend_from_slice(&[0, 0]);
+        out.extend(n.map(|c| (c.clamp(-1.0, 1.0) * 127.0).round() as i8 as u8));
+        out.push(0);
+    }
+
+    pub(super) fn origin(&self) -> Vec<f32> {
+        self.min.iter().map(|x| *x as f32).collect()
+    }
+
+    pub(super) fn extent(&self) -> Vec<f32> {
+        self.size.iter().map(|x| *x as f32).collect()
+    }
+}
+
+/// Pack `meshes` within `max_triangles` (0: no limit) on `grid`.
+pub(super) fn pack(meshes: &[(&WorldMesh, f64)], max_triangles: u64, grid: Grid) -> Model3dPackedMesh {
     let mut picks = Vec::new();
     for (i, &(m, alpha)) in meshes.iter().enumerate() {
         for t in 0..m.mesh.triangles.len() {
@@ -82,12 +121,6 @@ pub(super) fn pack(meshes: &[(&WorldMesh, f64)], max_triangles: u64, min: [f64; 
     let (mut opaque, mut clear): (Vec<Pick>, Vec<Pick>) = picks.into_iter().partition(|p| p.opaque);
     opaque.sort_by(largest_first);
     clear.sort_by_key(|p| (p.mesh, p.tri));
-    let size: [f64; 3] = [0, 1, 2].map(|k| {
-        let s = max[k] - min[k];
-        if s.is_finite() && s > 0.0 { s } else { 1.0 }
-    });
-    let quant = |p: [f64; 3]| -> [u16; 3] { [0, 1, 2].map(|k| (((p[k] - min[k]) / size[k]).clamp(0.0, 1.0) * 65535.0).round() as u16) };
-    let snorm = |v: f64| (v.clamp(-1.0, 1.0) * 127.0).round() as i8;
     let mut out = Vec::with_capacity((opaque.len() + clear.len()) * 3 * PACKED_STRIDE);
     for p in opaque.iter().chain(&clear) {
         let (m, alpha) = meshes[p.mesh as usize];
@@ -98,12 +131,7 @@ pub(super) fn pack(meshes: &[(&WorldMesh, f64)], max_triangles: u64, min: [f64; 
         let stored = m.mesh.triangle_normals.get(t);
         for (k, point) in at.iter().enumerate() {
             let n = stored.and_then(|s| m.mesh.normals.get(s[k] as usize).copied()).and_then(unit).unwrap_or(face);
-            for q in quant(*point) {
-                out.extend_from_slice(&q.to_le_bytes());
-            }
-            out.extend_from_slice(&[0, 0]);
-            out.extend(n.map(|c| snorm(c) as u8));
-            out.push(0);
+            grid.corner(&mut out, *point, n);
             out.extend_from_slice(&colour);
         }
     }
@@ -111,9 +139,26 @@ pub(super) fn pack(meshes: &[(&WorldMesh, f64)], max_triangles: u64, min: [f64; 
         vertex_count: u32::try_from(out.len() / PACKED_STRIDE).unwrap_or(u32::MAX),
         opaque_vertex_count: u32::try_from(opaque.len() * 3).unwrap_or(u32::MAX),
         vertices: out.into(),
-        origin: min.iter().map(|x| *x as f32).collect(),
-        size: size.iter().map(|x| *x as f32).collect(),
+        origin: grid.origin(),
+        size: grid.extent(),
         dropped_triangles: dropped,
+    }
+}
+
+impl Model3dView {
+    /// The grid over the box of what is drawn now (`drawn`): a U3D motion can move parts past the
+    /// opening box.
+    pub(super) fn grid<'a>(&self, drawn: impl Iterator<Item = &'a WorldMesh>) -> Grid {
+        let (mut min, mut max) = (self.bounds.min, self.bounds.max);
+        if self.u3d.is_some() {
+            for p in drawn.flat_map(|m| &m.mesh.positions).filter(|p| p.iter().all(|c| c.is_finite())) {
+                for k in 0..3 {
+                    min[k] = min[k].min(p[k]);
+                    max[k] = max[k].max(p[k]);
+                }
+            }
+        }
+        Grid::new(min, max)
     }
 }
 
@@ -125,17 +170,7 @@ impl Model3dView {
         catch_panic("model_3d_packed_mesh", || {
             let drawn = self.drawn();
             let refs: Vec<(&WorldMesh, f64)> = drawn.iter().map(|(m, a)| (&**m, *a)).collect();
-            // the box of what is drawn now: a U3D motion can move parts past the opening box
-            let (mut min, mut max) = (self.bounds.min, self.bounds.max);
-            if self.u3d.is_some() {
-                for p in refs.iter().flat_map(|(m, _)| &m.mesh.positions).filter(|p| p.iter().all(|c| c.is_finite())) {
-                    for k in 0..3 {
-                        min[k] = min[k].min(p[k]);
-                        max[k] = max[k].max(p[k]);
-                    }
-                }
-            }
-            let mesh = pack(&refs, max_triangles, min, max);
+            let mesh = pack(&refs, max_triangles, self.grid(refs.iter().map(|(m, _)| *m)));
             if mesh.dropped_triangles > 0 {
                 log::info!("model_3d_over_budget budget={max_triangles} dropped={}", mesh.dropped_triangles);
             }
