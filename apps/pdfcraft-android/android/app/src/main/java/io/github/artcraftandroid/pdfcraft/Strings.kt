@@ -3,6 +3,7 @@ package io.github.artcraftandroid.pdfcraft
 import android.content.Context
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import java.util.Locale
 
 /**
  * The app's text lives in `res/values/strings.xml` (a translation is a `values-<language>` copy
@@ -28,3 +29,6 @@ fun plural(@PluralsRes id: Int, count: Int, vararg args: Any): String = appConte
  */
 fun appLanguage(): String =
     if (::appContext.isInitialized) appContext.resources.configuration.locales[0].language else "en"
+
+/** [n] in the digits of the app's language, as a formatted string writes it, so one screen never mixes ٥ and 5. */
+fun localNumber(n: Int): String = String.format(Locale.getDefault(Locale.Category.FORMAT), "%d", n)
