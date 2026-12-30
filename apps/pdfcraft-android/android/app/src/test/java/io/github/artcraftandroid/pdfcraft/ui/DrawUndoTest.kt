@@ -56,6 +56,51 @@ class DrawUndoTest {
         assertEquals(listOf("a"), h.steps)
     }
 
+    @Test fun aChangeToSavedInkStandsAmongTheDraftsInOrder() {
+        val d = InkDrafts()
+        val first = DraftInkEdit.Added(listOf(stroke()))
+        d.edits.add(first)
+        d.undone.add(DraftInkEdit.Added(listOf(stroke())))
+        // sent with only the first stroke there; a second was drawn before it was done
+        val second = DraftInkEdit.Added(listOf(stroke()))
+        d.edits.add(second)
+        d.documentTook(null, first)
+        assertEquals(3, d.edits.size)
+        assertTrue(d.edits[0] === first && d.edits[2] === second)
+        assertEquals(1, (d.edits[1] as DraftInkEdit.OfDocument).steps)
+        assertTrue("redo is over", d.undone.isEmpty())
+    }
+
+    @Test fun oneGestureOverDraftsAndSavedInkIsOneStep() {
+        val d = InkDrafts()
+        val (a, b) = stroke() to stroke()
+        d.strokes.addAll(listOf(a, b))
+        val erased = DraftInkEdit.Erased(listOf(a, b), listOf(a))
+        applyDraftInkEdit(d.strokes, erased, forward = true)
+        d.edits.add(erased)
+        // its text markups and its ink
+        repeat(2) { d.documentTook(erased, erased) }
+        val step = d.edits.single() as DraftInkEdit.OfDocument
+        assertEquals(2, step.steps)
+        applyDraftInkEdit(d.strokes, step, forward = false)
+        assertEquals(listOf(a, b), d.strokes.toList())
+        applyDraftInkEdit(d.strokes, step, forward = true)
+        assertEquals(listOf(a), d.strokes.toList())
+        // the next change to saved ink goes above it
+        d.documentTook(null, erased)
+        assertEquals(listOf(2, 1), d.edits.map { (it as DraftInkEdit.OfDocument).steps })
+    }
+
+    @Test fun withNoDraftsLeftTheDocumentsHistoryHasTheOrder() {
+        val d = InkDrafts()
+        d.documentTook(null, null)
+        val saved = DraftInkEdit.Added(listOf(stroke()))
+        d.edits.add(saved)
+        d.takeForSaving()
+        d.documentTook(null, saved)
+        assertTrue(d.edits.isEmpty())
+    }
+
     @Test fun refusedDraftsComeBackBeforeNewerOnesAndUndoable() {
         val d = InkDrafts()
         val (a, b, c) = List(3) { stroke() }

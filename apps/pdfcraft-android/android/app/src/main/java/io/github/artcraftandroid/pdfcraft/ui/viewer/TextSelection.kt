@@ -35,7 +35,7 @@ class TextSelectionState(private val engine: Engine, private val doc: ULong, pri
     /** Select the word at [p]; false if no text lies within [slopPoints]. */
     suspend fun selectWordAt(p: PagePoint, slopPoints: Float): Boolean {
         val id = ++revision
-        val range = timed("word_at") {
+        val range = query("word_at") {
             engine.session.wordAt(doc, p.page.toUInt(), p.x, p.y, slopPoints)
         } ?: return false
         if (id != revision) return false
@@ -57,10 +57,10 @@ class TextSelectionState(private val engine: Engine, private val doc: ULong, pri
                 val (a, b) = span ?: break
                 span = null
                 val page = a.page.toUInt()
-                val (ga, gb) = timed("drag") {
+                val (ga, gb) = query("drag") {
                     engine.session.nearestGlyph(doc, page, a.x, a.y) to
                         engine.session.nearestGlyph(doc, page, b.x, b.y)
-                }
+                } ?: continue
                 if (id != revision) break
                 if (span != null || ga == null || gb == null) continue
                 show(TextRange(page, minOf(ga, gb), maxOf(ga, gb) + 1u), id)
@@ -71,7 +71,7 @@ class TextSelectionState(private val engine: Engine, private val doc: ULong, pri
     fun selectPage(page: Int) {
         val id = ++revision
         scope.launch {
-            val n = timed("select_all") { engine.session.glyphCount(doc, page.toUInt()) }
+            val n = query("select_all") { engine.session.glyphCount(doc, page.toUInt()) } ?: return@launch
             if (n == 0u || id != revision) return@launch
             show(TextRange(page.toUInt(), 0u, n), id)
         }
@@ -114,7 +114,7 @@ class TextSelectionState(private val engine: Engine, private val doc: ULong, pri
             while (true) {
                 val request = handlePending ?: break
                 handlePending = null
-                val g = timed("handle") {
+                val g = query("handle") {
                     engine.session.nearestGlyph(doc, request.point.page.toUInt(), request.point.x, request.point.y)
                 } ?: continue
                 if (id != revision) break
@@ -128,13 +128,13 @@ class TextSelectionState(private val engine: Engine, private val doc: ULong, pri
 
     /** Native text/geometry is validated before it becomes visible on screen. */
     private suspend fun show(range: TextRange, id: Int) {
-        val (rects, start, end) = timed("show") {
+        val (rects, start, end) = query("show") {
             Triple(
                 engine.session.textRects(doc, range),
                 engine.session.glyphRect(doc, range.page, range.start),
                 engine.session.glyphRect(doc, range.page, range.end - 1u),
             )
-        }
+        } ?: return
         if (id != revision) return
         val boxes = markupLineRects(rects.toList())
         if (boxes.isEmpty() || start.size != 4 || end.size != 4) return
@@ -147,7 +147,7 @@ class TextSelectionState(private val engine: Engine, private val doc: ULong, pri
     /** The selected text exactly as the page holds it. */
     suspend fun pageText(): String? {
         val sel = selection ?: return null
-        return timed("copy") { engine.session.textOf(doc, sel.range) }
+        return query("copy") { engine.session.textOf(doc, sel.range) }
     }
 
     fun clear() {
@@ -167,10 +167,12 @@ class TextSelectionState(private val engine: Engine, private val doc: ULong, pri
     /**
      * A text query on the interactive queue. One taking 100 ms or more, waiting included, is
      * logged (#88): a long press or a handle drag that waits behind other work shows up there.
+     * Null when the page's text can't be read: a large document still being prepared, or a damaged
+     * page. There is then nothing to select, and it must not stop the app.
      */
-    private suspend fun <T> timed(kind: String, block: suspend kotlinx.coroutines.CoroutineScope.() -> T): T {
+    private suspend fun <T : Any> query(kind: String, block: suspend kotlinx.coroutines.CoroutineScope.() -> T?): T? {
         val started = android.os.SystemClock.elapsedRealtime()
-        val result = withContext(engine.interactive, block)
+        val result = textOrNull(kind) { withContext(engine.interactive, block) }
         val ms = android.os.SystemClock.elapsedRealtime() - started
         if (ms >= SLOW_QUERY_MS) Diag.event(DiagArea.Text, "slow_selection", "kind" to kind, "ms" to ms)
         return result
@@ -179,4 +181,14 @@ class TextSelectionState(private val engine: Engine, private val doc: ULong, pri
     private companion object {
         const val SLOW_QUERY_MS = 100L
     }
+}
+
+/** [read]'s result, or null when the engine can't read the page's text; the log says which query it was. */
+internal suspend fun <T> textOrNull(kind: String, read: suspend () -> T?): T? = try {
+    read()
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Diag.failure(DiagArea.Text, kind, e)
+    null
 }

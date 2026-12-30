@@ -706,7 +706,7 @@ private val TAPE_PATTERN_NAMES = mapOf(
 private fun TapeChoice(label: String, picked: Boolean, onClick: () -> Unit) {
     val c = pdfColors
     Text(
-        label, color = if (picked) Color.White else c.text, fontSize = 14.sp, fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal,
+        label, color = if (picked) c.onAccent else c.text, fontSize = 14.sp, fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal,
         modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(if (picked) c.accent else Color.Transparent)
             .border(0.5.dp, c.divider, RoundedCornerShape(16.dp))
             .selectable(selected = picked, role = Role.RadioButton, onClick = onClick).heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 8.dp),
@@ -750,7 +750,7 @@ private fun QuizBar(doc: OpenDocument, q: QuizSession, modifier: Modifier) {
 @Composable
 private fun QuizButton(label: String, color: Color, filled: Boolean = true, onClick: () -> Unit) {
     Text(
-        label, color = if (filled) Color.White else color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+        label, color = if (filled) pdfColors.onAccent else color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
         modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (filled) color else Color.Transparent)
             .clickable(role = Role.Button, onClick = onClick).heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 10.dp),
     )

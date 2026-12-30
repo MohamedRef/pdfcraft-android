@@ -238,7 +238,7 @@ private fun CutPreview(vm: AppViewModel, doc: OpenDocument, page: Int, at: Float
 private fun HalfNumber(number: Int, modifier: Modifier) {
     Box(modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
         Box(Modifier.size(32.dp).clip(CircleShape).background(pdfColors.toolAccent), contentAlignment = Alignment.Center) {
-            Text(localNumber(number), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(localNumber(number), color = pdfColors.onAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

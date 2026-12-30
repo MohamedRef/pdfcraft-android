@@ -262,7 +262,7 @@ fun LibraryTab(vm: AppViewModel) {
     }
     collectionMenu?.let { id ->
         var confirmDelete by remember { mutableStateOf(false) }
-        PdfSheet(onDismiss = { collectionMenu = null }, dim = true) {
+        PdfSheet(onDismiss = { collectionMenu = null }, dim = true, scrolls = true) {
             SheetRow(LucideIcons.Pencil, stringResource(R.string.common_rename), { collectionMenu = null; naming = id to (data.collection(id)?.name ?: "") })
             SheetRow(LucideIcons.Trash2, stringResource(R.string.library_delete_collection), { confirmDelete = true }, tint = c.red)
             Spacer(Modifier.height(12.dp))

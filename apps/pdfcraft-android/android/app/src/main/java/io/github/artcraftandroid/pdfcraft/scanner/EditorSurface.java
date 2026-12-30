@@ -641,6 +641,24 @@ final class EditorSurface {
         || !Objects.equals(page.ocrLayout, snapshotOcrLayout);
   }
 
+  /** Whether this visit changed the page's look: its filter, adjustments or options, not its marks, turn or crop. */
+  private boolean lookChanged() {
+    return snapshot == null || page.filter != snapshot[0]
+        || page.brightness != snapshot[1] || page.contrast != snapshot[2] || page.sharpness != snapshot[3]
+        || (snapshot.length > 5 && page.lookOptions != snapshot[5]);
+  }
+
+  /**
+   * Stores what this visit to Enhance changed. The look goes to every page only when the look is
+   * what changed (or Apply to All was ticked here): signing or turning one page used to give its
+   * filter to all the others and clear their recognized text.
+   */
+  void storeVisit() {
+    boolean changed = filterChanged();
+    if (changed || leavePropagates())
+      storeEdit(applyAll && (batchEdit || allTickedHere || lookChanged()), changed);
+  }
+
   /**
    * Leaving a page copies its look to the others only when this visit changed the look or ticked
    * Apply to All Pages (#849). The box is remembered ticked, so opening one page and going back used
@@ -743,9 +761,7 @@ final class EditorSurface {
         return true;
       }
       if (a.embeddedScan()) {
-        boolean changed = filterChanged();
-        boolean propagate = leavePropagates();
-        if (changed || propagate) storeEdit(applyAll, changed);
+        storeVisit();
         snapshot = null;
         if (a.getIntent().getBooleanExtra(ScanActivity.EXTRA_INSERT, false)) {
           a.openScannedPdf();
@@ -1047,7 +1063,9 @@ final class EditorSurface {
       cropper.setPadding(dp(15), dp(15), dp(15), dp(15));
       layout.addView(cropper, imageArea);
       if (batchCropNavigation()) {
-        cropper.onSwipe = step -> jumpCrop(index + step);
+        // a page turns the way the text runs, as on Edit and Enhance
+        cropper.onSwipe = step ->
+            jumpCrop(index + (cropper.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -step : step));
         pageNavigation(this::jumpCrop);
       }
       LinearLayout bar = line(BAR);
@@ -1131,6 +1149,10 @@ final class EditorSurface {
 
   /** Takes the crop on screen into the page. Batch Edit stores it at once, so moving pages keeps it. */
   private void acceptCrop() {
+    // What Enhance changed before Crop opened is only on this screen in Batch Edit. It is stored
+    // first, with its reach, because [remember] below makes this state the one later changes are
+    // compared with.
+    if (cropReturn == FILTER && snapshot != null) storeVisit();
     String corners = page.corners;
     int turns = page.turns, options = page.lookOptions;
     boolean curved = page.curvedCrop;
@@ -1139,6 +1161,9 @@ final class EditorSurface {
     float[] selected = confirmedCorners(corners, turns, cropTurns, cropper, cropWorking.displayWidth, cropWorking.displayHeight);
     page.corners = CaptureScenes.editedCrop(corners, selected);
     page.turns = cropTurns % 4;
+    if (!Objects.equals(corners, page.corners))
+      page.ink = PageInk.resized(page.ink, Images.corners(corners), Images.corners(page.corners),
+          cropWorking.displayWidth, cropWorking.displayHeight);
     boolean moved = !Objects.equals(corners, page.corners) || turns != page.turns
         || options != page.lookOptions || curved != page.curvedCrop;
     if (!batchEdit || moved) storeEdit();
@@ -1404,7 +1429,8 @@ final class EditorSurface {
               "Sign",
               false,
               () -> {
-                if (!batchEdit) storeEdit();
+                // the recognized text stays unless the page was turned or cropped: Sign may be cancelled
+                if (!batchEdit) storeEdit(false, geometryChanged());
                 PageInk.show(a, page, true, this::show);
               });
           break;
@@ -1421,10 +1447,9 @@ final class EditorSurface {
     done(
         tools,
         () -> {
-          boolean changed = filterChanged();
-          boolean propagate = leavePropagates();
-          if (changed || propagate) storeEdit(applyAll, changed);
+          storeVisit();
           snapshot = null;
+          boolean wasBatch = batchEdit;
           batchEdit = false;
           if (a.batch != null) {
             a.batch.finished("filter");
@@ -1436,7 +1461,13 @@ final class EditorSurface {
             boolean toDocument = ScanFlowFacts.straightToDocument(shared, ScanFlowFacts.optionOn(a));
             ScanFlowFacts.afterEnhance(toDocument, shared);
             if (toDocument) leave();
-            else {
+            else if (wasBatch) {
+              // This screen holds only the pages the pass edited, and Apply to All ticked for it:
+              // the page opens afresh, or the next look would reach pages that were not selected.
+              a.active = page.id;
+              a.nextEditor = EDIT;
+              a.draw();
+            } else {
               screen = EDIT;
               show();
             }
@@ -1444,7 +1475,7 @@ final class EditorSurface {
           if (!a.embeddedScan() && page.galleryPending && !a.extractAfterScan) a.publishScansToGallery(page.doc,page.id);
           if (a.extractAfterScan) {
             a.extractAfterScan = false;
-            a.readText(page);
+            a.readText(a.editor != null && a.editor.page.id == page.id ? a.editor.page : page);
           }
         });
   }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -16,9 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -28,7 +31,10 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.engine.Flashcard
@@ -120,6 +126,41 @@ class PolishedScreensTest {
         show { HomeRoot(vm) {} }
         assertEquals(emptyList<String>(), silent())
         capture("home_ar_384x832")
+    }
+
+    /** #1335: a phone on its side is shorter than six tabs of 64 dp, and Search was cut off with no way to it. */
+    @Test @Config(qualifiers = "ar-w800dp-h360dp-land-xhdpi")
+    fun everyTabIsInViewOnAPhoneOnItsSide() {
+        show { HomeRoot(vm) {} }
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val tabs = rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).fetchSemanticsNodes()
+            .filter { dp(it.size.width.toFloat()) in 79f..81f }
+        assertEquals(6, tabs.size)
+        for (t in tabs) {
+            assertTrue("a tab is cut off", dp(t.boundsInRoot.bottom) <= dp(root.bottom) && dp(t.boundsInRoot.height) >= 48f)
+        }
+        capture("home_ar_800x360")
+    }
+
+    /** #1335: More tools, View settings, Share and other sheets were cut at the bottom on a phone on its side. */
+    @Test @Config(qualifiers = "ar-w800dp-h360dp-land-xhdpi")
+    fun aTallSheetScrollsToItsLastRow() {
+        show { PdfSheet(onDismiss = {}, scrolls = true) { for (i in 1..12) SheetRow(null, "Row $i", {}) } }
+        rule.onNodeWithText("Row 12").performScrollTo().assertIsDisplayed()
+    }
+
+    /** #1335: tighter letters made Arabic words measure narrower than they are drawn, so رسم was split in two. */
+    @Test @Config(qualifiers = "ar-w360dp-h760dp-xhdpi")
+    fun anArabicToolbarNameIsNotSplit() {
+        val names = listOf("رسم", "تعليق", "تظليل", "تصدير")
+        show(fontScale = 1.6f) {
+            Column { for (n in names) Box(Modifier.width(47.dp)) { WordWrapLabel(n, pdfColors.text, 10.5.sp, 13.sp, letterSpacing = (-0.5).sp) } }
+        }
+        for (n in names) {
+            val laid = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            rule.onNodeWithText(n).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(laid)
+            assertEquals(n, 1, laid.single().lineCount)
+        }
     }
 
     private fun widest(vararg labels: String) = labels.maxOf { dp(rule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.width) }

@@ -716,12 +716,23 @@ fn is_variation_selector(c: char) -> bool {
 /// PdfCraft patch: whether `name`, a `/BaseFont` without its subset tag, is one of the four
 /// faces of Arial or Times New Roman as exporters name them: `ArialMT`, `Arial-BoldMT`,
 /// `Arial-ItalicMT`, `Arial-BoldItalicMT`, `TimesNewRomanPSMT`, `TimesNewRomanPS-BoldMT` and so
-/// on, or `Arial` or `TimesNewRoman` followed by `,Bold`, `,Italic` or `,BoldItalic`. Both
+/// on, or `Arial`, `TimesNewRoman` or `Times New Roman` (#1329) followed by `,Bold`, `,Italic` or `,BoldItalic`. Both
 /// number their first 258 glyphs in the standard Macintosh order. Arial Narrow, Arial Black,
 /// Arial Unicode MS and Arial Rounded are other fonts, numbered their own way. Letter case
 /// doesn't matter, `MT` included.
 fn numbers_glyphs_in_mac_order(name: &str) -> bool {
-    let (family, style) = name.split_once([',', '-', ' ']).unwrap_or((name, ""));
+    // The family as Windows names it, spaces and all, reads as `TimesNewRoman`.
+    const SPACED: &str = "Times New Roman";
+    let (family, style) = match name.get(..SPACED.len()) {
+        Some(start) if start.eq_ignore_ascii_case(SPACED) => {
+            let rest = &name[SPACED.len()..];
+            if !rest.is_empty() && !rest.starts_with([',', '-', ' ']) {
+                return false;
+            }
+            ("TimesNewRoman", rest)
+        }
+        _ => name.split_once([',', '-', ' ']).unwrap_or((name, "")),
+    };
     let style: String = style
         .chars()
         .filter(|c| !matches!(c, ',' | '-' | ' '))

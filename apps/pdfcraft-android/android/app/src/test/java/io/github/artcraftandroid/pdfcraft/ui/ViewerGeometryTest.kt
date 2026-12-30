@@ -244,6 +244,55 @@ class ViewerGeometryTest {
         assertTrue(tiles.all { (it.tile!!.x + it.tile!!.width).toInt() <= pw })
     }
 
+    /** The engine caps a whole-page image, so a page filling a wide screen takes tiles before any zoom. */
+    @Test
+    fun aPageWiderThanItsCappedImageIsDrawnFromTiles() {
+        val phone = state(listOf(letter), w = 1440f, h = 3000f)
+        assertNull(phone.tileLevel(0))
+        assertTrue(phone.requests(1, 100f).all { it.tile == null })
+
+        val tablet = state(List(3) { letter }, w = 2560f, h = 1600f)
+        assertEquals(0, tablet.tileLevel(0))
+        val asked = tablet.requests(1, 100f)
+        assertTrue("the whole page still comes first", asked.first().key.isBase)
+        val tiles = asked.filter { it.tile != null }
+        assertTrue(tiles.isNotEmpty())
+        assertTrue("one tile pixel for each screen pixel", tiles.all { kotlin.math.abs(it.scale - tablet.pixelsPerPoint(0)) < 0.001f })
+        assertTrue("only what is on screen", tiles.maxOf { it.tile!!.y.toInt() } < 1600)
+        // zoomed out, the page is small enough for its image again
+        tablet.zoomTo(0.6f, Offset.Zero)
+        assertNull(tablet.tileLevel(0))
+    }
+
+    @Test
+    fun aSinglePageBarelyZoomedGoesBackToFitWidth() {
+        val s = state(List(3) { letter })
+        s.switchMode(PageMode.SinglePage)
+        assertNull(s.pinchRest())
+        s.zoomTo(1.04f, Offset(540f, 700f))
+        assertEquals(1f, s.pinchRest()!!, 0f)
+        s.zoomTo(1.5f, Offset(540f, 700f))
+        assertNull(s.pinchRest())
+    }
+
+    @Test
+    fun aZoomedSinglePageDoesNotRestBetweenTwoPages() {
+        val s = state(List(3) { letter })
+        s.switchMode(PageMode.SinglePage)
+        s.zoomTo(2f, Offset(0f, 0f))
+        val slot = 2160f
+        s.setScroll(500f, 0f)
+        assertNull("inside the page", s.zoomedRest())
+        s.setScroll(slot - 1080f + 200f, 0f)
+        assertEquals("mostly the first page", slot - 1080f, s.zoomedRest()!!, 0.5f)
+        s.setScroll(slot - 200f, 0f)
+        assertEquals("mostly the second", slot, s.zoomedRest()!!, 0.5f)
+        s.setScroll(slot, 0f)
+        assertNull(s.zoomedRest())
+        s.setScroll(1e6f, 0f)
+        assertNull("the end of the document", s.zoomedRest())
+    }
+
     @Test
     fun switchingToSinglePageKeepsThePage() {
         val s = state(List(8) { letter })

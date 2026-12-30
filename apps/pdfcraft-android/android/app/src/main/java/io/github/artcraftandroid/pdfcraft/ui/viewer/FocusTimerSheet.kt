@@ -94,7 +94,7 @@ fun FocusTimerSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     val c = pdfColors
     val t = vm.study.focusTimer
     val now = rememberNow(vm)
-    PdfSheet(onDismiss = onDismiss, dim = true) {
+    PdfSheet(onDismiss = onDismiss, dim = true, scrolls = true) {
         Column(Modifier.padding(bottom = 16.dp)) {
             SheetTitle(stringResource(R.string.focus_timer))
             Text(
@@ -103,7 +103,10 @@ fun FocusTimerSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
             if (!t.active) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                androidx.compose.foundation.layout.FlowRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     for ((work, rest) in PRESETS) {
                         val selected = t.workMs == work * 60_000L && t.breakMs == rest * 60_000L
                         val shape = RoundedCornerShape(16.dp)

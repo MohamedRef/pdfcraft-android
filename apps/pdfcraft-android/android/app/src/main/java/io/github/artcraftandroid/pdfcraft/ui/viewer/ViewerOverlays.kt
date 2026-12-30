@@ -563,17 +563,19 @@ fun ReplySheet(vm: AppViewModel, prompt: ReplyPrompt) {
 /**
  * The note bar the reference docks above the keyboard: up to three lines of text with no box,
  * then the microphone (record instead of typing, while nothing is typed) and, after a short
- * divider, the send arrow, blue once there is text. Back or a tap above it cancels.
+ * divider, the send arrow, blue once there is text. Back or a tap above it cancels an empty one and
+ * posts what is typed, as leaving the Text tool places its text: words are never dropped.
  */
 @Composable
-private fun InlineNoteBar(hint: String, onDismiss: () -> Unit, onPost: (String) -> Unit, onVoice: (() -> Unit)?, author: String = "", onAuthor: (() -> Unit)? = null) {
+internal fun InlineNoteBar(hint: String, onDismiss: () -> Unit, onPost: (String) -> Unit, onVoice: (() -> Unit)?, author: String = "", onAuthor: (() -> Unit)? = null) {
     val c = pdfColors
     var text by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    androidx.activity.compose.BackHandler(onBack = onDismiss)
+    fun leave() { if (text.isBlank()) onDismiss() else onPost(text) }
+    androidx.activity.compose.BackHandler(onBack = ::leave)
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } })
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { leave() } })
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()
                 .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(c.surface),

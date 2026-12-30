@@ -102,7 +102,7 @@ internal fun PageRangeSheet(count: Int, onDismiss: () -> Unit, onSelect: (Set<In
     var typed by remember { mutableStateOf("") }
     val pages = parsePageRange(typed, count)
     val focus = remember { FocusRequester() }
-    PdfSheet(onDismiss = onDismiss, dim = true) {
+    PdfSheet(onDismiss = onDismiss, dim = true, scrolls = true) {
         LaunchedEffect(Unit) { focus.requestFocus() }
         SheetTitle(stringResource(R.string.pages_range_title))
         PdfField(

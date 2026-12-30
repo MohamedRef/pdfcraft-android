@@ -39,9 +39,13 @@ final class DocumentSurface {
   android.graphics.drawable.BitmapDrawable ghost;
   static final String PICK = "pick";
 
+  /** Pages across in the grid; the screen is made again when its width changes. */
+  private final int columns;
+
   DocumentSurface(ScanActivity a) {
     this.a = a;
     pages = a.store.pages(a.doc);
+    columns = columnsFor(a.getResources().getConfiguration().screenWidthDp);
     incoming = a.openingPhotos;
     INK = a.theme.ink;
     SURFACE = a.theme.surface;
@@ -184,7 +188,7 @@ final class DocumentSurface {
     }
     if (multi) {
       GridView grid = new GridView(a);
-      grid.setNumColumns(2);
+      grid.setNumColumns(columns);
       grid.setHorizontalSpacing(dp(8));
       grid.setVerticalSpacing(dp(8));
       list=grid;
@@ -567,14 +571,19 @@ final class DocumentSurface {
     tile.addView(message, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
   }
 
+  /** Pages across for a screen [widthDp] wide: two on a phone, more on a tablet or a phone on its side. */
+  static int columnsFor(int widthDp) {
+    return Math.max(2, Math.min(6, widthDp / 200));
+  }
+
   int tileHeight(View parent, boolean multi) {
     android.util.DisplayMetrics dm = a.getResources().getDisplayMetrics();
-    return multi ? Math.max(dp(120), (parent.getWidth()-dp(32))*2/3) : Math.max(dp(260), (int) (dm.heightPixels * .61));
+    return multi ? Math.max(dp(120), (parent.getWidth()-dp(24)-dp(8)*(columns-1))*4/(3*columns)) : Math.max(dp(260), (int) (dm.heightPixels * .61));
   }
 
   int previewPixels(View parent, boolean multi) {
     int viewWidth = parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight();
-    return Math.max(tileHeight(parent, multi), multi ? viewWidth/2 : viewWidth);
+    return Math.max(tileHeight(parent, multi), multi ? viewWidth/columns : viewWidth);
   }
 
   String token(Store.Page p, int previewPixels) {

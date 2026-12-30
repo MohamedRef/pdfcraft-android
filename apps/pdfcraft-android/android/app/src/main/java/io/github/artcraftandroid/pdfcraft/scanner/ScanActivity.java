@@ -120,8 +120,8 @@ public final class ScanActivity extends Activity {
       replacePage = b.getLong("replacePage");
       insertAfter = b.getLong("insertAfter");
       replacementLook = b.getIntArray("replacementLook");
-      restoredEditor = b.getBundle("editor");
-      batch = BatchEditSession.from(b.getBundle("batch"));
+      restoredEditor = StateTexts.fill(this, "editor", b.getBundle("editor"));
+      batch = BatchEditSession.from(StateTexts.fill(this, "batch", b.getBundle("batch")));
       docTab = b.getInt("docTab");
       gridState = b.getParcelable("gridState");
       gridDoc = b.getLong("gridDoc");
@@ -212,8 +212,8 @@ public final class ScanActivity extends Activity {
     b.putLong("gridDoc", gridDoc);
     b.putInt("docTab", docTab);
     b.putBoolean("extractAfterScan", extractAfterScan);
-    if (editor != null) b.putBundle("editor", editor.save());
-    if (batch != null) b.putBundle("batch", batch.save());
+    if (editor != null) b.putBundle("editor", StateTexts.slim(this, "editor", editor.save()));
+    if (batch != null) b.putBundle("batch", StateTexts.slim(this, "batch", batch.save()));
     PageInk.keepOpen(this);
   }
 
@@ -916,9 +916,12 @@ public final class ScanActivity extends Activity {
             if (files.isEmpty()) throw new ScanNotice(ScanActivity.this.getString(R.string.scan_caption_there_are_no_pages_in_this_selection));
             for (Store.Page p : store.pages(dest)) if (p.id == replace) old = p;
             int[] uprightTurns = new int[files.size()];
+            // both halves of a stored spread are cut from its photo, so both lie as it did
+            boolean halves = capture != null && capture.getBooleanExtra("fromStoredPage", false);
             for (int i = 0; i < files.size(); i++) {
               int found = i < scene.turns.size() ? scene.turns.get(i) : -1;
-              if (old != null && i == 0) uprightTurns[i] = old.turns;
+              // a new photo has its own way up: the old one's turn is kept only when nothing checks it
+              if (old != null && (halves || i == 0 && !autoUpright)) uprightTurns[i] = old.turns;
               else if (found >= 0) uprightTurns[i] = found;
               else if (autoUpright && !asIsPages.contains(files.get(i))) {
                 if (stage != null) stage.step(R.string.scan_photo_align, i, files.size());
@@ -1149,7 +1152,21 @@ public final class ScanActivity extends Activity {
     return capture == null && pages > 1;
   }
 
+  /** The two halves take the page's place as new photos, so marks drawn on it can't come along: asked first. */
   void splitStoredSpread(Store.Page page) {
+    if (page.ink == null || page.ink.isEmpty() || page.ink.equals("[]")) {
+      splitSpread(page);
+      return;
+    }
+    new AlertDialog.Builder(this)
+        .setTitle(getString(R.string.root_discard_title, getString(R.string.scan_caption_markup)))
+        .setMessage(R.string.root_discard_body)
+        .setPositiveButton(R.string.root_discard, (d, w) -> splitSpread(page))
+        .setNegativeButton(R.string.scan_caption_cancel, null)
+        .show();
+  }
+
+  private void splitSpread(Store.Page page) {
     job(ScanActivity.this.getString(R.string.scan_caption_opening_book_spread), () -> Images.readPage(new File(store.photos,page.file), 1000), preview ->
         CaptureScenes.bookDialog(this,preview,new File(store.photos,page.file),worker,shape -> {
           String tempName="capture-"+UUID.randomUUID()+".jpg";

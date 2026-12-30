@@ -109,6 +109,9 @@ fun PageCanvas(
     // device pixels per point beyond which a whole page isn't worth more pixels (tiles take over)
     val maxScale = with(density) { 4.dp.toPx() }
     val flinger = remember { arrayOfNulls<Job>(1) }
+    // how fast a fling moves the pages now (pixels/s; 0 at rest), and whether the last touch stopped one
+    val flingSpeed = remember { floatArrayOf(0f) }
+    val stoppedFling = remember { booleanArrayOf(false) }
     val mouseSelect by rememberUpdatedState(onMouseSelect)
     val mouseHover by rememberUpdatedState(onMouseHover)
     val wheelZoom by rememberUpdatedState(onWheelZoom)
@@ -141,7 +144,8 @@ fun PageCanvas(
                             if (state.mode == PageMode.SinglePage && to <= 1f) state.goToPage(state.currentPage)
                         }
                     },
-                    onTap = { p -> onTap(p, state.screenToPage(p)) },
+                    // a touch that stopped a fling only stops it, as in any list
+                    onTap = { p -> if (!stoppedFling[0]) onTap(p, state.screenToPage(p)) },
                     onLongPress = { p -> onLongPress(p, state.screenToPage(p)) },
                     onPress = { flinger[0]?.cancel() },
                 )
@@ -152,6 +156,8 @@ fun PageCanvas(
                 if (!gesturesEnabled) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    // seen first here, before the gestures below stop the fling
+                    stoppedFling[0] = flingSpeed[0] > with(density) { FLING_STOP_SPEED.toPx() }
                     val slop = viewConfiguration.touchSlop
                     val limit = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
                     while (true) {
@@ -279,8 +285,14 @@ fun PageCanvas(
                         if (rest != null) {
                             val anim = Animatable(state.zoom)
                             anim.animateTo(rest, tween(DOUBLE_TAP_MS)) { state.zoomTo(value, centroid) }
+                            // a single page back at fit-width comes to rest on its own slot
+                            if (state.mode == PageMode.SinglePage) settle(state, Offset.Zero, density.density) {}
                         } else {
-                            settle(state, velocity, density.density)
+                            try {
+                                settle(state, velocity, density.density) { flingSpeed[0] = it }
+                            } finally {
+                                flingSpeed[0] = 0f
+                            }
                         }
                     }
                 }
@@ -296,28 +308,48 @@ fun PageCanvas(
     }
 }
 
-/** After a gesture: fling (with decay), or in single-page mode come to rest on a page. */
-private suspend fun settle(state: ViewerState, velocity: Offset, density: Float) {
+/** After a gesture: fling (with decay, its [speed] reported), or in single-page mode come to rest on a page. */
+private suspend fun settle(state: ViewerState, velocity: Offset, density: Float, speed: (Float) -> Unit) {
     if (state.mode == PageMode.SinglePage && state.zoom <= 1.01f) {
         val target = state.snapTarget(velocity.x)
         val anim = Animatable(state.scrollX)
         anim.animateTo(target, spring(stiffness = 600f), initialVelocity = -velocity.x) { state.setScroll(value, 0f) }
         return
     }
-    if (velocity.getDistance() < 50f) return
-    val anim: Animatable<Offset, AnimationVector2D> = Animatable(Offset.Zero, Offset.VectorConverter)
-    var last = Offset.Zero
-    anim.animateDecay(velocity, splineBasedDecay(androidx.compose.ui.unit.Density(density))) {
-        val d = value - last
-        last = value
-        val left = state.scrollBy(d.x, d.y)
-        // stop at the ends instead of decaying against them
-        if (abs(left.x) > 0.5f && abs(left.y) > 0.5f) throw CancellationException("at the edge")
+    if (velocity.getDistance() >= 50f) fling(state, velocity, density, speed)
+    // zoomed in, a move past the page's edge doesn't stop between two pages
+    state.zoomedRest()?.let { target ->
+        Animatable(state.scrollX).animateTo(target, spring(stiffness = 600f)) { state.setScroll(value, state.scrollY) }
     }
 }
 
+private suspend fun fling(state: ViewerState, velocity: Offset, density: Float, speed: (Float) -> Unit) {
+    val anim: Animatable<Offset, AnimationVector2D> = Animatable(Offset.Zero, Offset.VectorConverter)
+    var last = Offset.Zero
+    try {
+        anim.animateDecay(velocity, splineBasedDecay(androidx.compose.ui.unit.Density(density))) {
+            val d = value - last
+            last = value
+            val left = state.scrollBy(d.x, d.y)
+            // the decay gives NaN for an axis that was flung at exactly 0
+            val now = this.velocity
+            speed(maxOf(if (now.x.isNaN()) 0f else abs(now.x), if (now.y.isNaN()) 0f else abs(now.y)))
+            // stop at the ends instead of decaying against them
+            if (d.getDistance() > 0.5f && (d - left).getDistance() < 0.01f) throw FlingEnded()
+        }
+    } catch (_: FlingEnded) {
+        // nothing left to scroll that way
+    }
+    speed(0f)
+}
+
+/** Ends a fling's animation from inside its frame. */
+private class FlingEnded : CancellationException("at the edge")
+
+/** A touch on pages moving faster than this stops them and is not a tap; slower, they look at rest. */
+private val FLING_STOP_SPEED = 60.dp
+
 private fun DrawScope.drawPages(state: ViewerState, images: PageImages, gens: PageGenerations, look: CanvasLook, maxScale: Float) {
-    val level = state.detailLevel()
     for (i in state.visiblePages()) {
         val r = state.pageRectOnScreen(i)
         // a thin shadow line around the paper, as a printed page on a grey desk
@@ -329,7 +361,8 @@ private fun DrawScope.drawPages(state: ViewerState, images: PageImages, gens: Pa
             drawImageIn(base, r, look.invert)
             images.reportFirstDraw()
         }
-        if (level > 0) {
+        val level = state.tileLevel(i)
+        if (level != null) {
             val s = state.levelScale(i, level, maxScale)
             val k = state.pixelsPerPoint(i) / s
             // every tile of this page at this level that is ready

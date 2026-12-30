@@ -205,10 +205,14 @@ private fun HomeTab.icon(): ImageVector = when (this) {
     HomeTab.Search -> LucideIcons.Search
 }
 
-/** The tabs down the side on a wide screen (#613): the same tabs as the bottom bar, 80 dp wide. */
+/**
+ * The tabs down the side on a wide screen (#613): the same tabs as the bottom bar, 80 dp wide. On a
+ * phone on its side they sit closer, so the last one is in view, and the rail scrolls if it must (#1335).
+ */
 @Composable
 private fun SideRail(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
     val c = pdfColors
+    val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
     Column(
         Modifier.fillMaxHeight().width(80.dp).background(c.home).safeTopPadding().navigationBarsPadding()
             .drawBehind {
@@ -216,15 +220,15 @@ private fun SideRail(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
                 val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) 0f else size.width
                 drawLine(c.divider, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
             }
-            .padding(top = 12.dp),
+            .verticalScroll(rememberScrollState()).padding(top = if (short) 4.dp else 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(if (short) 0.dp else 4.dp),
     ) {
         for (t in HomeTab.entries) {
             val tint = if (t == selected) c.toolAccent else c.icon
             val label = stringResource(t.label)
             Column(
-                Modifier.width(80.dp).heightIn(min = 64.dp).selectable(selected = t == selected, role = Role.Tab) { onSelect(t) }.semantics { contentDescription = label },
+                Modifier.width(80.dp).heightIn(min = if (short) 52.dp else 64.dp).selectable(selected = t == selected, role = Role.Tab) { onSelect(t) }.semantics { contentDescription = label },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -233,7 +237,7 @@ private fun SideRail(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
                     Modifier.size(56.dp, 32.dp).clip(RoundedCornerShape(16.dp)).background(if (t == selected) c.toolAccent.copy(alpha = 0.12f) else Color.Transparent),
                     contentAlignment = Alignment.Center,
                 ) { Icon(t.icon(), null, tint = tint, modifier = Modifier.size(22.dp)) }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(if (short) 0.dp else 4.dp))
                 Text(label, color = tint, fontSize = tabLabelSize(11), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -424,7 +428,7 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
         ) { Icon(LucideIcons.Plus, null, modifier = Modifier.size(26.dp)) }
     }
     if (fabMenu) {
-        PdfSheet(onDismiss = { fabMenu = false }, dim = true) {
+        PdfSheet(onDismiss = { fabMenu = false }, dim = true, scrolls = true) {
             SheetRow(LucideIcons.FolderOpen, stringResource(R.string.home_open_file), { fabMenu = false; onBrowse() })
             SheetRow(LucideIcons.FolderOpen, stringResource(R.string.toolbar_label_recent_scans), { fabMenu = false; vm.openScanLibrary() })
             SheetRow(LucideIcons.Camera, stringResource(R.string.home_new_scan), { fabMenu = false; vm.startScan() })

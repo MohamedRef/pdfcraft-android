@@ -198,12 +198,11 @@ class CommentsController internal constructor(private val vm: AppViewModel) {
         }
         val (lines, width, height) = FreeTextLayout.layout(text, size, (page.width - at.x - 6f).coerceAtLeast(size * 4))
         val wrapped = lines.joinToString("\n")
-        val x1 = (at.x + width).coerceAtMost(page.width)
-        val y1 = (at.y + height).coerceAtMost(page.height)
+        val box = freeTextBox(at.x, at.y, width, height, page.width, page.height)
         vm.runTool(
             prompt.doc, "comment_add",
             mapOf(
-                "page" to at.page + 1, "type" to "textbox", "rect" to listOf(at.x, at.y, x1, y1).map { it.toDouble() },
+                "page" to at.page + 1, "type" to "textbox", "rect" to box.map { it.toDouble() },
                 "contents" to wrapped, "color" to vm.settings.toolPrefs.color(StyledTool.FreeText).hex(), "font_size" to size.toDouble(), "author" to author,
             ),
         )
@@ -685,4 +684,11 @@ class CommentsController internal constructor(private val vm: AppViewModel) {
             }
         }
     }
+}
+
+/** The box of typed text placed at [x], [y]: near the page's right or bottom edge it moves in instead of being cut there. */
+internal fun freeTextBox(x: Float, y: Float, width: Float, height: Float, pageWidth: Float, pageHeight: Float): List<Float> {
+    val left = x.coerceAtMost(pageWidth - width).coerceAtLeast(0f)
+    val top = y.coerceAtMost(pageHeight - height).coerceAtLeast(0f)
+    return listOf(left, top, (left + width).coerceAtMost(pageWidth), (top + height).coerceAtMost(pageHeight))
 }
