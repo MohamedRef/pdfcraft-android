@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Names of the accessibility rules and of what takes space in a file, which the engine gives in English. -->
+<resources>
+    <string name="a11y_rule_permission_flag">إذن إمكانية الوصول</string>
+    <string name="a11y_rule_image_only">ملف PDF من صور فقط</string>
+    <string name="a11y_rule_tagged_pdf">ملف PDF موسوم</string>
+    <string name="a11y_rule_logical_reading_order">ترتيب القراءة المنطقي</string>
+    <string name="a11y_rule_primary_language">اللغة الأساسية</string>
+    <string name="a11y_rule_title">العنوان</string>
+    <string name="a11y_rule_bookmarks">الإشارات المرجعية</string>
+    <string name="a11y_rule_color_contrast">تباين الألوان</string>
+    <string name="a11y_rule_tagged_content">وسم المحتوى</string>
+    <string name="a11y_rule_tagged_annotations">وسم التعليقات والروابط</string>
+    <string name="a11y_rule_tab_order">ترتيب التنقل</string>
+    <string name="a11y_rule_character_encoding">ترميز الحروف</string>
+    <string name="a11y_rule_tagged_multimedia">وسم الوسائط</string>
+    <string name="a11y_rule_screen_flicker">وميض الشاشة</string>
+    <string name="a11y_rule_scripts">البرامج النصية</string>
+    <string name="a11y_rule_timed_responses">الردود المحددة بوقت</string>
+    <string name="a11y_rule_navigation_links">روابط التنقل</string>
+    <string name="a11y_rule_tagged_form_fields">وسم حقول النموذج</string>
+    <string name="a11y_rule_field_descriptions">وصف الحقول</string>
+    <string name="a11y_rule_figures_alt_text">النص البديل للصور</string>
+    <string name="a11y_rule_nested_alt_text">نص بديل متداخل</string>
+    <string name="a11y_rule_alt_text_associated">نص بديل مرتبط بمحتوى</string>
+    <string name="a11y_rule_alt_text_hides_annotation">نص بديل يُخفي تعليقًا أو رابطًا</string>
+    <string name="a11y_rule_other_elements_alt_text">النص البديل للعناصر الأخرى</string>
+    <string name="a11y_rule_table_rows">صفوف الجداول</string>
+    <string name="a11y_rule_table_cells">خلايا الجداول (TH وTD)</string>
+    <string name="a11y_rule_table_headers">رؤوس الجداول</string>
+    <string name="a11y_rule_table_regularity">انتظام الجداول</string>
+    <string name="a11y_rule_table_summary">ملخص الجدول</string>
+    <string name="a11y_rule_list_items">عناصر القوائم</string>
+    <string name="a11y_rule_lbl_lbody">علامة العنصر ونصه (Lbl وLBody)</string>
+    <string name="a11y_rule_heading_nesting">تسلسل مستويات العناوين</string>
+    <string name="space_images">الصور</string>
+    <string name="space_content">محتوى الصفحات</string>
+    <string name="space_fonts">الخطوط</string>
+    <string name="space_xobjects">رسومات متكررة</string>
+    <string name="space_structure">وسوم البنية</string>
+    <string name="space_bookmarks">الإشارات المرجعية</string>
+    <string name="space_thumbnails">الصور المصغّرة</string>
+    <string name="space_comments">التعليقات</string>
+    <string name="space_forms">النماذج</string>
+    <string name="space_destinations">وجهات الروابط</string>
+    <string name="space_colors">بيانات الألوان</string>
+    <string name="space_shadings">التدرجات</string>
+    <string name="space_patterns">النقوش</string>
+    <string name="space_graphics">إعدادات الرسم</string>
+    <string name="space_files">الملفات المرفقة</string>
+    <string name="space_overhead">بنية الملف</string>
+</resources>

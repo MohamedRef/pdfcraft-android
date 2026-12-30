@@ -428,7 +428,7 @@ public final class ScanActivity extends Activity {
     if (!isFinishing() && !isDestroyed())
       new AlertDialog.Builder(this)
           .setTitle(ScanActivity.this.getString(R.string.scan_caption_couldn_t_finish))
-          .setMessage(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())
+          .setMessage(ScanNotice.wordsOf(this, e))
           .setOnDismissListener(dialog -> {
             if (doc == 0 && embeddedScan()) finish();
           })
@@ -581,7 +581,7 @@ public final class ScanActivity extends Activity {
       startActivityForResult(shot, CAMERA);
     } catch (ActivityNotFoundException e) {
       cameraFile = "";
-      error(new Exception(ScanActivity.this.getString(R.string.scan_caption_no_camera_application_is_available_you_can_import_images_instead)));
+      error(new ScanNotice(ScanActivity.this.getString(R.string.scan_caption_no_camera_application_is_available_you_can_import_images_instead)));
     }
   }
 
@@ -745,9 +745,9 @@ public final class ScanActivity extends Activity {
           ScanActivity.this.getString(R.string.scan_caption_saving_original_page_images),
           () -> {
             List<Store.Page> pages = store.pages(source);
-            if (pages.isEmpty()) throw new IOException(ScanActivity.this.getString(R.string.scan_caption_this_document_has_no_pages));
+            if (pages.isEmpty()) throw new ScanNotice(ScanActivity.this.getString(R.string.scan_caption_this_document_has_no_pages));
             try (OutputStream stream = getContentResolver().openOutputStream(output, "wt")) {
-              if (stream == null) throw new IOException(ScanActivity.this.getString(R.string.scan_caption_could_not_open_the_zip_destination));
+              if (stream == null) throw new ScanNotice(ScanActivity.this.getString(R.string.scan_caption_could_not_open_the_zip_destination));
               try (java.util.zip.ZipOutputStream zip =
                   new java.util.zip.ZipOutputStream(new BufferedOutputStream(stream))) {
                 zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION);
@@ -782,7 +782,7 @@ public final class ScanActivity extends Activity {
           ScanActivity.this.getString(R.string.scan_caption_saving_pdf),
           () -> {
             try (OutputStream stream = getContentResolver().openOutputStream(output, "wt")) {
-              if (stream == null) throw new IOException(ScanActivity.this.getString(R.string.scan_caption_document_provider_did_not_open_this_file));
+              if (stream == null) throw new ScanNotice(ScanActivity.this.getString(R.string.scan_caption_document_provider_did_not_open_this_file));
               if (selectedPdf.isEmpty()) Images.pdf(store, store.pages(source), stream);
               else {
                 File cached = TransferProvider.file(this,selectedPdf);
@@ -913,7 +913,7 @@ public final class ScanActivity extends Activity {
             // #1207: one read of each photo for both its edges and its upright check
             else scene.prepare(store, inputs, preferred, stage, asIsPages,
                 autoUpright && readOnce ? (file, crop, photo) -> classifyUpright(file, crop, photo) : null);
-            if (files.isEmpty()) throw new IOException(ScanActivity.this.getString(R.string.scan_caption_there_are_no_pages_in_this_selection));
+            if (files.isEmpty()) throw new ScanNotice(ScanActivity.this.getString(R.string.scan_caption_there_are_no_pages_in_this_selection));
             for (Store.Page p : store.pages(dest)) if (p.id == replace) old = p;
             int[] uprightTurns = new int[files.size()];
             // both halves of a stored spread are cut from its photo, so both lie as it did
@@ -929,7 +929,7 @@ public final class ScanActivity extends Activity {
               }
             }
             if (stage != null) stage.saving();
-            String title = getString(R.string.scan_caption_scan) + " · "
+            String title = getString(R.string.scan_caption_scan) + getString(R.string.common_list_separator)
                 + new SimpleDateFormat("MMM d, HH:mm", getResources().getConfiguration().getLocales().get(0)).format(new Date());
             android.database.sqlite.SQLiteDatabase db = store.getWritableDatabase();
             db.beginTransaction();
@@ -1205,7 +1205,7 @@ public final class ScanActivity extends Activity {
     if (editor != null) editor.detach();
     job(getString(R.string.scan_caption_preparing_pdf), () -> {
       List<Store.Page> pages = store.pages(document);
-      if (pages.isEmpty()) throw new IOException(getString(R.string.scan_caption_there_are_no_pages_to_export));
+      if (pages.isEmpty()) throw new ScanNotice(getString(R.string.scan_caption_there_are_no_pages_to_export));
       File dir = new File(getFilesDir(), "scan-pdfs");
       java.nio.file.Files.createDirectories(dir.toPath());
       // A PDF already opened in a host tab may have its own annotations and edits.
@@ -1222,7 +1222,7 @@ public final class ScanActivity extends Activity {
       }
       if (ScanPreferences.gallery(this) && pages.stream().anyMatch(p -> p.galleryPending)) {
         try { GalleryOutput.publish(this, store, document, 0); }
-        catch (IOException failure) { handler.post(() -> Toast.makeText(this, failure.getMessage(), Toast.LENGTH_LONG).show()); }
+        catch (IOException failure) { handler.post(() -> Toast.makeText(this, ScanNotice.wordsOf(this, failure), Toast.LENGTH_LONG).show()); }
       }
       return androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".files",
           pdf, store.title(document) + ".pdf");

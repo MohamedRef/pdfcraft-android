@@ -3,6 +3,7 @@ package io.github.artcraftandroid.pdfcraft.scanner;
 import android.content.Context;
 import android.graphics.Bitmap;
 import com.googlecode.tesseract.android.TessBaseAPI;
+import io.github.artcraftandroid.pdfcraft.R;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -188,27 +189,27 @@ final class OfflineOcr implements AutoCloseable {
       if (c != null && c.moveToFirst()) name = c.getString(0);
     }
     if (name == null || !name.matches("[A-Za-z0-9_]{2,40}\\.traineddata"))
-      throw new IOException("Choose a language-code.traineddata model.");
+      throw new ScanNotice(context.getString(R.string.scan_model_wrong_name));
     File dir = new File(prepareModels(context), "tessdata");
     String language = name.substring(0, name.length() - 12);
     File destination = new File(dir, name);
-    if (destination.exists()) throw new IOException("This language model is already available.");
+    if (destination.exists()) throw new ScanNotice(context.getString(R.string.scan_model_present));
     File temp = File.createTempFile("model-", ".part", dir);
     boolean installed = false;
     try {
       try (InputStream in = context.getContentResolver().openInputStream(uri);
           FileOutputStream output = new FileOutputStream(temp)) {
-        if (in == null) throw new IOException("Cannot read this model.");
+        if (in == null) throw new ScanNotice(context.getString(R.string.scan_model_unreadable));
         byte[] buffer = new byte[65536];
         int n;
         while ((n = in.read(buffer)) != -1) output.write(buffer, 0, n);
       }
       if (temp.length() == 0 || !temp.renameTo(destination))
-        throw new IOException("Cannot store the model.");
+        throw new ScanNotice(context.getString(R.string.scan_model_not_stored));
       TessBaseAPI check = new TessBaseAPI();
       try {
         if (!check.init(dir.getParent(), language))
-          throw new IOException("The selected file is not a compatible language model.");
+          throw new ScanNotice(context.getString(R.string.scan_model_not_usable));
       } finally {
         check.recycle();
       }

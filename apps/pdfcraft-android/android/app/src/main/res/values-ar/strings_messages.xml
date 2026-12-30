@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Joins, failure messages and names the engine gives in English. -->
+<resources>
+    <string name="common_list_separator">"، "</string>
+    <string name="scan_eraser_choice">اللون #%1$s، الفرشاة %2$d dp</string>
+    <string name="scan_eraser_choose">اللون #%1$s</string>
+    <string name="scan_model_wrong_name">اختر ملف لغة اسمه مثل ara.traineddata.</string>
+    <string name="scan_model_present">هذه اللغة متاحة بالفعل.</string>
+    <string name="scan_model_unreadable">تعذّرت قراءة ملف اللغة هذا.</string>
+    <string name="scan_model_not_stored">تعذّر حفظ ملف اللغة هذا.</string>
+    <string name="scan_model_not_usable">هذا الملف ليس ملف لغة يستطيع الماسح الضوئي استخدامه.</string>
+    <string name="std_severity_fail">مشكلة</string>
+    <string name="std_severity_warn">تحذير</string>
+    <string name="std_severity_info">ملاحظة</string>
+</resources>
