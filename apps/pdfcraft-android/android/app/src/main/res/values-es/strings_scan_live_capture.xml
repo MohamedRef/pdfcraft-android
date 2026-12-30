@@ -5,6 +5,7 @@
     <string name="scan_lab_camera_focus_release">Cámara: el enfoque tocado vuelve a automático tras 5 segundos</string>
     <string name="scan_lab_camera_sharp_preview">Cámara: visor más nítido (hasta 1080p)</string>
     <string name="scan_lab_camera_outline_on_view">Cámara: dibujar el contorno de la página donde la vista previa la muestra</string>
+    <string name="scan_lab_camera_auto_once">Cámara: la captura automática toma cada página una sola vez en un lote</string>
     <string name="scan_lab_sharp_trim">Pro Scan: enderezar la página con un muestreo más nítido (bicúbico)</string>
     <string name="scan_lab_master_q75">Pro Scan: guardar las páginas con calidad JPEG 75 en vez de 60</string>
 </resources>

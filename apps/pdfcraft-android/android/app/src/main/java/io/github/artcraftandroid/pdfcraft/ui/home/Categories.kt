@@ -112,7 +112,7 @@ fun CategoryChooser(vm: AppViewModel, uri: String, name: String, from: String, m
 @Composable
 fun CategorySheet(vm: AppViewModel, uri: String, name: String, from: String, onDismiss: () -> Unit) {
     val c = pdfColors
-    PdfSheet(onDismiss = onDismiss, dim = true) {
+    PdfSheet(onDismiss = onDismiss, dim = true, scrolls = true) {
         Text(name.removeSuffix(".pdf"), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         CategoryChooser(vm, uri, name, from)
         Spacer(Modifier.size(16.dp))

@@ -1,5 +1,44 @@
 # Scanner: handover
 
+## Editor, camera and markup repairs (#1331, #1332, #1333, 2026-12-30)
+
+From a code review of the existing scanner; nothing here was reported from a phone.
+
+**Editor and Batch Edit (#1331)**
+- Signing, turning or cropping one page no longer gives its look to every page or clears their recognized text. The look goes to all only when the look changed, or Apply to All was ticked on that visit (`EditorSurface.storeVisit`). Batch Edit is as before.
+- What Enhance changed is stored before Crop, opened from it, closes.
+- After Batch Edit's tick the page opens afresh, so the next look can't reach pages that were not selected.
+- Batch Edit's Cancel leaves a page alone if Retake gave it another photo (`BatchEditSession.restore`); it used to put the old crop and marks on the new one.
+- Undo of changed marks clears the recognized text read with them (`PageHistory.move`).
+- A long receipt lying at a slant keeps its top edge in Pro Scan (`ProScanPageCache.trimOrder`). Cache key: `|top-v1`, so these pages are made again once.
+- Long marks and text are kept in a file instead of the saved screen state, which Android limits to about 1 MB for the whole app (`StateTexts`). Log: `editing_state_in_file`.
+- Retake and Split turn the new pages correctly; Split asks first when the page has marks. Swiping between pages in Batch Edit's Crop follows the text direction.
+
+**Camera (#1332)**
+- In a batch, Auto takes each page once: it waits until the view changes, or the page is gone for 1.5 s (`AutoOnce`). Testing option `cameraAutoOnce` (on). Log: `camera_auto_next`.
+- A shot that failed or was turned down can be taken again, by Auto and in Book. Nothing is taken behind a photo under review.
+- A camera taken by another app in split screen opens again on a tap or when the app is back in front.
+- The preview is not stretched on tablets whose camera is mounted sideways, or after turning straight from one landscape side to the other (`CameraActivity.previewMatrix`). Dark mode or resizing the window no longer restarts the camera screen.
+- A failure while looking for edges keeps the photo whole, marked for a check.
+
+**Markup (#1333)**
+- Words, stamps and shapes turn with the page. New marks store the page's turn (`quarter`); older ones are drawn as before.
+- Cropping again keeps the size of marks on the print (`PageInk.resized`), so what an eraser covered stays covered.
+- A signature is placed when the finger lifts, so a pinch doesn't drop it, and moves whole inside the page near an edge. A dragged mark stays under the finger where it was taken.
+- Done with nothing changed keeps the recognized text. Editing words keeps their size unless another is picked.
+- Switching Flatten in Markup draws the page again, so marks are placed on the page as it will be.
+
+**Looked at, nothing changed:** PDF, long image, gallery and PDF import code. The filters, edge finders, trim and JPEG writer were run on 16 picture sizes from 1 × 1 to 413 × 311 (white, noise and lines) on a host, without the trained models: no crash and no wrong output size.
+
+**Known limits.** Switching Flatten in Enhance or Crop on a curved page that has marks still shifts them. A photo still under review is lost if Android kills the app.
+
+JVM tests: `EditorVisitTest`, `StateTextsTest`, `AutoOnceTest`, `MarkupTurnCropTest`. Not run on a phone or emulator.
+
+## More pages across on wide screens (#1335, 2026-12-30)
+
+- The page grid and the import screen had two columns on every screen. On a 1280 dp tablet one page was about 830 dp tall, so less than one row fitted. Now there is a column for every 200 dp, from two to six (`DocumentSurface.columnsFor`); a phone held upright keeps two, with the same tile size and the same kept tiles. Tiles are made at the size they are shown.
+- No testing option: a layout repair, nothing changes in a page. JVM test: `GridColumnsTest`. Not run on a phone or tablet.
+
 ## Messages in the app's language (#1334, 2026-12-30)
 
 - **Error boxes** (`ScanActivity.error`) showed the internal English reason, or a Java class name, in every language. A message written for the person is now a `ScanNotice` and is shown as it is. Anything else starts with a sentence in the app's language and keeps the reason after it; a full phone is said to be full (`ScanNotice.wordsOf`). **New failures a person can do something about should be thrown as `ScanNotice` with a string resource.**

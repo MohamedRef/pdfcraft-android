@@ -161,4 +161,11 @@ class StudyTest {
         assertNull(maskAt(listOf(m), 0, 300f, 128f))
         assertEquals(listOf(m.rect), m.copy(lines = emptyList()).boxes)
     }
+
+    @Test
+    fun aPlaceToShowFollowsItsFileToTheTabItIsOpenIn() {
+        val place = PendingSearch("content://a/1", 4, "word")
+        assertEquals(PendingSearch("content://b/1", 4, "word"), place.fileIs("content://a/1", "content://b/1"))
+        assertEquals(place, place.fileIs("content://a/2", "content://b/1"))
+    }
 }

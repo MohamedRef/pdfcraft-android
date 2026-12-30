@@ -1466,6 +1466,11 @@ fn android_markup_and_shape_tools_make_real_annotation_types() {
     }
     assert!(!subtypes.iter().any(|t| t == "Ink"));
     let comments = s.comments(doc).unwrap();
+    // the eraser and the lasso test a shape by its line (points, top-left origin)
+    let points = |want: &str| -> Vec<i32> { comments.iter().find(|c| c.subtype == want).unwrap().points.iter().map(|v| v.round() as i32).collect() };
+    assert_eq!(points("Line"), vec![10, 300, 200, 300]);
+    assert_eq!(points("PolyLine"), vec![110, 400, 200, 400, 160, 460]);
+    assert!(points("Square").is_empty());
     let caret = comments.iter().find(|c| c.subtype == "Caret" && c.contents.as_deref() == Some("inserted"));
     assert!(caret.is_some(), "insert text keeps its words");
 }

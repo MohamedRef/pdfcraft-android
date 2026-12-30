@@ -19,4 +19,10 @@
     <string name="all_files_now_writable">تُحفظ تغييراتك الآن في الملف الأصلي.</string>
     <string name="lent_file_changed">غيّر تطبيق آخر هذا الملف أثناء فتحه هنا. افتحه مرة أخرى لتراه كما هو الآن. فُقدت التغييرات التي لم تُحفظ فيه من قبل.</string>
     <string name="lent_file_open_again">فتح مرة أخرى</string>
+    <string name="msg_changed_elsewhere">غيّر تطبيق آخر هذا الملف، لذلك لم تُحفظ تغييراتك فوقه. احفظ نسخة للاحتفاظ بها.</string>
+    <string name="msg_changed_elsewhere_reopen">غيّر تطبيق آخر %1$s، لذلك لم تُحفظ تغييراتك فوقه. تغييراتك محفوظة في PdfCraft: افتح الملف مرة أخرى واحفظ نسخة.</string>
+    <string name="root_changed_title">تغيّر الملف في تطبيق آخر</string>
+    <string name="root_changed_body">غيّر تطبيق آخر %1$s، لذلك لم تُحفظ تغييراتك فوقه. احفظ نسخة للاحتفاظ بها.</string>
+    <string name="msg_edits_not_ready">ما زالت آخر تغييراتك تُضاف. حاول مرة أخرى بعد لحظات.</string>
+    <string name="msg_shared_some_opened">فُتح %1$d من أصل %2$d من الملفات. شارك البقية مرة أخرى لفتحها.</string>
 </resources>

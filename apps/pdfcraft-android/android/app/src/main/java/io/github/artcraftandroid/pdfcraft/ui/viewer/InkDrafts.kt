@@ -23,6 +23,13 @@ internal sealed class DraftInkEdit {
     data class BecameMarkup(val index: Int, val stroke: InkStroke, val ownStep: Int) : DraftInkEdit()
     /** The eraser over drafts: all of them [before] and after it, in paint order. */
     data class Erased(val before: List<InkStroke>, val after: List<InkStroke>) : DraftInkEdit()
+    /**
+     * [steps] steps the document took from Draw (saved ink erased, moved, deleted) while drafts
+     * were waiting: kept among the drafts' own edits, so Undo takes the newest change back first,
+     * whichever of the two it changed. [draft] is what the same gesture did to the drafts: the
+     * two are undone together.
+     */
+    class OfDocument(val steps: Int, val draft: DraftInkEdit? = null) : DraftInkEdit()
 }
 
 internal fun applyDraftInkEdit(strokes: SnapshotStateList<InkStroke>, edit: DraftInkEdit, forward: Boolean) {
@@ -45,6 +52,8 @@ internal fun applyDraftInkEdit(strokes: SnapshotStateList<InkStroke>, edit: Draf
             strokes.clear()
             strokes.addAll(others + (if (forward) edit.after else edit.before))
         }
+        // Only the drafts' side; the caller undoes or redoes the document's steps.
+        is DraftInkEdit.OfDocument -> edit.draft?.let { applyDraftInkEdit(strokes, it, forward) }
         is DraftInkEdit.Moved -> {
             val d = if (forward) edit.offset else -edit.offset
             edit.strokes.forEach { stroke ->
@@ -90,6 +99,25 @@ internal class InkDrafts {
             if (strokes.toList() != before) { strokes.clear(); strokes.addAll(before) }
         }
         eraseBefore = null
+    }
+
+    /**
+     * The document took one step from a Draw edit. [draft] is what the edit's gesture did to the
+     * drafts, when it did; else [below] is the newest of [edits] as the edit was sent. The step goes
+     * with the first or right after the second, so strokes drawn while it ran stay above it. With
+     * neither there (no drafts, or saved meanwhile) the document's own history has the order.
+     */
+    fun documentTook(draft: DraftInkEdit?, below: DraftInkEdit?) {
+        undone.clear()
+        fun find(e: DraftInkEdit?) = if (e == null) -1 else edits.indexOfLast { it === e || (it is DraftInkEdit.OfDocument && it.draft === e) }
+        val own = find(draft)
+        if (own >= 0) {
+            val was = edits[own]
+            edits[own] = if (was is DraftInkEdit.OfDocument) DraftInkEdit.OfDocument(was.steps + 1, was.draft) else DraftInkEdit.OfDocument(1, was)
+            return
+        }
+        val after = find(below)
+        if (after >= 0) edits.add(after + 1, DraftInkEdit.OfDocument(1))
     }
 
     /** Strokes the document did not take are drafts (again): before anything drawn since, and undoable. */

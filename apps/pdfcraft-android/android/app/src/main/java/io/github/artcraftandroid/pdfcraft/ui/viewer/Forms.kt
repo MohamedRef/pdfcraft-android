@@ -63,8 +63,8 @@ import io.github.artcraftandroid.pdfcraft.ui.SheetTitle
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import kotlin.math.roundToInt
 
-/** A field being filled in: the widget tapped. */
-class FieldEdit(val doc: OpenDocument, val widget: WidgetInfo)
+/** A field being filled in: the widget tapped, and what was typed there before when the form refused it. */
+class FieldEdit(val doc: OpenDocument, val widget: WidgetInfo, val refused: String? = null)
 
 /**
  * Filling in a field where it is: a text field over its box with the field toolbar (Reset,
@@ -83,9 +83,9 @@ fun BoxScope.FieldEditor(vm: AppViewModel, edit: FieldEdit) {
         }
         return
     }
-    var text by remember(w) { mutableStateOf(w.value.orEmpty()) }
+    var text by remember(edit) { mutableStateOf(edit.refused ?: w.value.orEmpty()) }
     val focus = remember(w) { FocusRequester() }
-    LaunchedEffect(w) {
+    LaunchedEffect(edit) {
         // bring the field into the upper part of the screen, clear of the keyboard
         val top = doc.viewer.pageToScreen(w.page.toInt(), w.rect[0], w.rect[1]).y
         val want = doc.viewer.padTop + doc.viewer.viewH * 0.12f
@@ -100,18 +100,19 @@ fun BoxScope.FieldEditor(vm: AppViewModel, edit: FieldEdit) {
     // the field's own text size on the page (most forms set about 60 % of a one-line box)
     val fontSize = with(density) { (if (w.multiline) minOf(heightPx * 0.25f, 12f * doc.viewer.pixelsPerPoint(page)) else heightPx * 0.6f).toSp() }
     // what the document has, or is being given: leaving the app and then the field fills it once
-    var given by remember(w) { mutableStateOf(w.value.orEmpty()) }
+    // (what the form refused is not sent again unchanged, so the field can be left)
+    var given by remember(edit) { mutableStateOf(edit.refused ?: w.value.orEmpty()) }
     fun commit() {
         if (text != given) {
             given = text
-            vm.editor.fillField(doc, w.field, text)
+            vm.editor.fillField(doc, w.field, text, typedIn = w)
             if (!w.password) vm.editor.rememberSuggestion(text)
         }
     }
     // Back keeps what was typed and leaves the field, not the document (#1276)
     BackHandler { commit(); vm.editor.fieldEdit = null }
     // a tap off the field commits it
-    Box(Modifier.fillMaxSize().pointerInput(w) { detectTapGestures { commit(); vm.editor.fieldEdit = null } })
+    Box(Modifier.fillMaxSize().pointerInput(edit) { detectTapGestures { commit(); vm.editor.fieldEdit = null } })
     Box(Modifier.atScreen { IntOffset(a.x.roundToInt(), a.y.roundToInt()) }) {
         BasicTextField(
             value = text,
@@ -143,11 +144,11 @@ fun BoxScope.FieldEditor(vm: AppViewModel, edit: FieldEdit) {
         }
     }
     // the top bar's Reset and arrows act on this field
-    DisposableEffect(w) {
+    DisposableEffect(edit) {
         val fillable = doc.widgets.filter { !it.readOnly && (it.kind == "text" || it.kind == "combo" || it.kind == "list") }
         val i = fillable.indexOfFirst { it.field == w.field && it.page == w.page && it.rect == w.rect }
         vm.editor.fieldActions = FieldActions(
-            reset = { text = "" },
+            reset = { vm.editor.resetField(doc, w) },
             step = { forward -> commit(); vm.editor.nextField(doc, w, forward) },
             canBack = i > 0,
             canForward = i in 0 until fillable.size - 1,

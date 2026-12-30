@@ -1336,6 +1336,7 @@
     <string name="msg_saved_downloads_continues">Saved as %1$s in Downloads. You\'re now working in that file.</string>
     <!-- "Open file" is the name of the button on Home that picks a file. -->
     <string name="msg_file_access_lost">PdfCraft can\'t open this file any more. Open it again from the app it\'s in, or with Open file.</string>
+    <string name="msg_file_too_large">This file is larger than 512 MB, the most PdfCraft can open.</string>
 
     <!-- Messages: undo and redo. %1$s is the name of the edit, as the engine gives it (for example "Add comment"). -->
     <string name="msg_undone">%1$s undone</string>

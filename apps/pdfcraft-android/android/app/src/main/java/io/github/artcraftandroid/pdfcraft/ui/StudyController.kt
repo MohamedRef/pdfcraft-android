@@ -543,6 +543,11 @@ class StudyController internal constructor(private val vm: AppViewModel) {
         return p.takeIf { it.uri == uri }
     }
 
+    /** The file at [from] is already in a tab under [to] (#1320): the place to show goes along. */
+    internal fun pendingFileIs(from: Uri, to: Uri) {
+        pendingSearch = pendingSearch?.fileIs(from.toString(), to.toString())
+    }
+
     fun openHit(hit: io.github.artcraftandroid.pdfcraft.engine.SearchHit, query: String) {
         scanIdOf(hit.uri)?.let { return vm.openScan(it, hit.page.takeIf { p -> p >= 0 }) }
         val words = if (hit.kind == io.github.artcraftandroid.pdfcraft.engine.HitKind.Text) query.trim() else ""
@@ -1065,4 +1070,7 @@ class StudyController internal constructor(private val vm: AppViewModel) {
 private const val INSIDE_PER_FILE = 3
 
 /** A page of the file at [uri] to go to once it shows, and the words to mark there, if any. */
-internal data class PendingSearch(val uri: String, val page: Int, val query: String)
+internal data class PendingSearch(val uri: String, val page: Int, val query: String) {
+    /** The same place, when the file at [from] turns out to be open at [to]. */
+    fun fileIs(from: String, to: String) = if (uri == from) copy(uri = to) else this
+}

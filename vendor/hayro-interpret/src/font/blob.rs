@@ -250,10 +250,80 @@ fn with_loca_format_fixed(data: &[u8], index: u32) -> Option<Vec<u8>> {
     Some(fixed)
 }
 
+/// PdfCraft patch (111, #1329): a copy of the font whose `glyf` and `loca` tables hold the glyphs
+/// in order, or `None` when every glyph already ends where the next one starts or later. A glyph's
+/// length is the difference between its offset and the next one's, so a font that stores its
+/// glyphs in another order gives negative lengths, and those letters were not drawn (pdf.js
+/// `issue11131_reduced.pdf`). In such a font a glyph runs to the nearest offset any glyph starts
+/// at, or to the end of `glyf`; one whose offset equals the next one's is empty, as always.
+fn with_glyphs_in_order(data: &[u8], index: u32) -> Option<Vec<u8>> {
+    use skrifa::raw::types::Tag;
+    const GLYF: Tag = Tag::new(b"glyf");
+    const LOCA: Tag = Tag::new(b"loca");
+    const HEAD: Tag = Tag::new(b"head");
+    const FORMAT_AT: usize = 50;
+    let f = FontRef::from_index(data, index).ok()?;
+    let long = f.head().ok()?.index_to_loc_format() == 1;
+    let glyf = f.table_data(GLYF)?.as_bytes();
+    let loca = f.table_data(LOCA)?.as_bytes();
+    let count = usize::from(f.maxp().ok()?.num_glyphs()).checked_add(1)?;
+    let offsets: Vec<usize> = if long {
+        loca.as_chunks::<4>().0.iter().take(count).map(|b| u32::from_be_bytes(*b) as usize).collect()
+    } else {
+        loca.as_chunks::<2>().0.iter().take(count).map(|b| usize::from(u16::from_be_bytes(*b)) * 2).collect()
+    };
+    if offsets.is_sorted() {
+        return None;
+    }
+    let mut starts = offsets.clone();
+    starts.push(glyf.len());
+    starts.sort_unstable();
+    let mut ordered = Vec::with_capacity(glyf.len());
+    let mut new_loca = Vec::with_capacity(offsets.len() * 4);
+    for pair in offsets.windows(2) {
+        new_loca.extend_from_slice(&u32::try_from(ordered.len()).ok()?.to_be_bytes());
+        let (start, next) = (pair[0], pair[1]);
+        let end = if next == start {
+            start
+        } else {
+            starts.get(starts.partition_point(|&s| s <= start)).copied().unwrap_or(glyf.len())
+        };
+        // A glyph past the table draws nothing, as before.
+        ordered.extend_from_slice(glyf.get(start..end.min(glyf.len())).unwrap_or_default());
+        // Glyphs that share bytes are copied for each: a hostile font could name them all alike.
+        if ordered.len() > glyf.len().saturating_mul(4) {
+            return None;
+        }
+        ordered.resize(ordered.len().next_multiple_of(4), 0);
+    }
+    new_loca.extend_from_slice(&u32::try_from(ordered.len()).ok()?.to_be_bytes());
+
+    // Both tables go after the rest of the file, and the directory points at them there.
+    let mut fixed = data.to_vec();
+    let records = f.table_directory.table_records();
+    let directory = f.table_directory.offset_data().as_bytes().as_ptr() as usize - data.as_ptr() as usize;
+    for (tag, table) in [(GLYF, &ordered), (LOCA, &new_loca)] {
+        fixed.resize(fixed.len().next_multiple_of(4), 0);
+        let at = u32::try_from(fixed.len()).ok()?;
+        fixed.extend_from_slice(table);
+        let record = directory + 12 + 16 * records.iter().position(|r| r.tag() == tag)?;
+        fixed.get_mut(record + 8..record + 12)?.copy_from_slice(&at.to_be_bytes());
+        fixed.get_mut(record + 12..record + 16)?.copy_from_slice(&u32::try_from(table.len()).ok()?.to_be_bytes());
+    }
+    let format = (records.iter().find(|r| r.tag() == HEAD)?.offset() as usize).checked_add(FORMAT_AT)?;
+    fixed.get_mut(format..format.checked_add(2)?)?.copy_from_slice(&1_i16.to_be_bytes());
+    Some(fixed)
+}
+
 impl OpenTypeFontBlob {
     pub(crate) fn new(data: FontData, index: u32) -> Option<Self> {
         // PdfCraft patch (83): see `with_loca_format_fixed`.
         let data = match with_loca_format_fixed(data.as_ref().as_ref(), index) {
+            Some(fixed) => Arc::new(fixed) as FontData,
+            None => data,
+        };
+        // PdfCraft patch (111): see `with_glyphs_in_order`.
+        let data = match with_glyphs_in_order(data.as_ref().as_ref(), index) {
             Some(fixed) => Arc::new(fixed) as FontData,
             None => data,
         };

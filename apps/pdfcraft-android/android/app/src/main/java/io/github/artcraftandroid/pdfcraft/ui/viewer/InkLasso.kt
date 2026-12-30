@@ -52,7 +52,7 @@ private fun onSegment(p: Offset, a: Offset, b: Offset): Boolean =
         p.x >= minOf(a.x, b.x) - 0.0001f && p.x <= maxOf(a.x, b.x) + 0.0001f &&
         p.y >= minOf(a.y, b.y) - 0.0001f && p.y <= maxOf(a.y, b.y) + 0.0001f
 
-private fun segmentsMeet(a: Offset, b: Offset, c: Offset, d: Offset): Boolean {
+internal fun segmentsMeet(a: Offset, b: Offset, c: Offset, d: Offset): Boolean {
     val abC = cross(a, b, c)
     val abD = cross(a, b, d)
     val cdA = cross(c, d, a)
@@ -114,11 +114,19 @@ internal fun boundedInkLassoMove(
     if (b == null) return Offset.Zero
     if (!valid(requested) || !pageWidth.isFinite() || !pageHeight.isFinite() || pageWidth <= 0f || pageHeight <= 0f)
         return Offset.Zero
-    if (b.left < 0f || b.top < 0f || b.right > pageWidth || b.bottom > pageHeight) return Offset.Zero
-    return Offset(
-        requested.x.coerceIn(-b.left, pageWidth - b.right),
-        requested.y.coerceIn(-b.top, pageHeight - b.bottom),
-    )
+    return Offset(boundedAlong(b.left, b.right, requested.x, pageWidth), boundedAlong(b.top, b.bottom, requested.y, pageHeight))
+}
+
+/**
+ * [by] held so that [from]..[to] stays within 0..[size]. Ink at a page's edge has a rectangle a
+ * little past it (it is grown by the line's width), and a resize can take a selection further out:
+ * what is past an edge may move back in but no further out, and what is larger than the page may
+ * move until its other edge reaches the page's.
+ */
+private fun boundedAlong(from: Float, to: Float, by: Float, size: Float): Float {
+    val start = -from
+    val end = size - to
+    return by.coerceIn(minOf(start, end, 0f), maxOf(start, end, 0f))
 }
 
 /** Saved comments the lasso may select: drawings and shapes the user placed, not text markup or replies. */
@@ -134,6 +142,20 @@ internal fun lassoRectOutline(rect: List<Float>): List<Offset>? {
     val l = minOf(rect[0], rect[2]); val r = maxOf(rect[0], rect[2])
     val t = minOf(rect[1], rect[3]); val b = maxOf(rect[1], rect[3])
     return listOf(Offset(l, t), Offset(r, t), Offset(r, b), Offset(l, b), Offset(l, t))
+}
+
+/**
+ * Whether the lasso takes the saved comment [c]: a drawing ([strokes] are its lines, as the engine
+ * reads them) or a shape when it crosses or encloses its line, as for drafts, so a word looped
+ * inside a big circle does not take the circle; anything else, and a drawing whose lines are not
+ * known, by its rectangle.
+ */
+internal fun inkLassoHitsSaved(polygon: List<Offset>, c: io.github.artcraftandroid.pdfcraft.core.CommentInfo, strokes: List<ErasableInkStroke>?): Boolean {
+    if (!inkLassoHitsRect(polygon, c.rect)) return false
+    val lines = if (c.subtype == "Ink") strokes?.filter { it.index == c.index.toInt() }?.map { it.points } else shapeOutline(c)?.let { listOf(it) }
+    if (lines.isNullOrEmpty()) return true
+    // a dot is one point: as a line it goes nowhere
+    return lines.any { inkLassoHitsStroke(polygon, if (it.size == 1) it + it else it) }
 }
 
 /** A lasso selects a saved comment when it crosses or contains its rectangle, or lies inside it. */

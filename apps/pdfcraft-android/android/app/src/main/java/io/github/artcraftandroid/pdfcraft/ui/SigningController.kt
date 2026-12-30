@@ -74,6 +74,8 @@ class SigningController internal constructor(private val vm: AppViewModel) {
             FillElement.Signature, FillElement.Initials -> args["path"] = signatures.fileFor(element == FillElement.Initials).absolutePath
             else -> Unit
         }
+        // in the Fill & Sign colour, as everything else it places
+        if (element == FillElement.Text) args["color"] = androidx.compose.ui.graphics.Color(vm.settings.toolPrefs.fillColor).hex()
         vm.runTool(doc, "fill_sign_add", args)
     }
 
@@ -376,6 +378,7 @@ class SigningController internal constructor(private val vm: AppViewModel) {
                         throw e
                     }
                     doc.notWrittenBack = true
+                    doc.backupOwed = true
                 }
                 certSign = null
                 certSignError = null

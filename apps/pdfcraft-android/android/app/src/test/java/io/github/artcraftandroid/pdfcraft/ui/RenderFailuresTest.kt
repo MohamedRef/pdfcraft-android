@@ -45,4 +45,15 @@ class RenderFailuresTest {
         assertEquals(setOf(newer), f.blocked(0))
         assertEquals(1, f.size)
     }
+
+    @Test fun aPageGivenUpOnIsTriedAfreshOnceItLeftTheView() {
+        val f = RenderFailures()
+        repeat(RENDER_ATTEMPTS) { f.record(page, 0) }
+        f.forgetGivenUp(setOf(page))
+        assertTrue("still in view: left out", page in f.blocked(Long.MAX_VALUE - 1))
+        val waiting = page.copy(page = 4)
+        f.record(waiting, 0)
+        f.forgetGivenUp(emptySet())
+        assertEquals("one still being retried keeps its count", setOf(waiting), f.blocked(0))
+    }
 }

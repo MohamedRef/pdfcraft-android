@@ -87,7 +87,7 @@ final class ProScanPageCache {
         // Store gives each source JPEG its own immutable name. A crop edit selects a different master.
         String key = digest(VERSION + "|" + source.getName() + "|" + source.length() + "|" +
                             source.lastModified() + "|" + page.corners + "|" + ProScanOptions.forFilter(3, page.lookOptions) + ScanFilters.portableRecipe(store.context, 3)
-                            + ProScanFinishOption.recipe(store.context) + (flattened(page) ? "|flat-trim-v2" + CurvedPage.recipe() : ""));
+                            + ProScanFinishOption.recipe(store.context) + (flattened(page) ? "|flat-trim-v2" + CurvedPage.recipe() : "|top-v1"));
         return new File[] {new File(keyDir, key + "-trim.jpg"), new File(keyDir, key + "-pro.jpg")};
     }
 
@@ -153,7 +153,7 @@ final class ProScanPageCache {
     static synchronized File render(android.content.Context context, File source, float[] corners, int preset, int strength, int brightness, int contrast, int detail) throws IOException {
         File directory = new File(context.getCacheDir(), "scan-page-masters");
         Files.createDirectories(directory.toPath());
-        String key = digest(VERSION + "|" + source.getCanonicalPath() + "|" + source.length() + "|" + source.lastModified() + "|" + Arrays.toString(corners));
+        String key = digest(VERSION + "|" + source.getCanonicalPath() + "|" + source.length() + "|" + source.lastModified() + "|top-v1|" + Arrays.toString(corners));
         String treatment = ScanFilters.portableRecipe(context, preset) + ProScanFinishOption.recipe(context);
         if (!treatment.isEmpty()) key = digest(key + treatment);
         File trim = new File(directory, key + "-trim.jpg");
@@ -308,7 +308,19 @@ final class ProScanPageCache {
     }
 
     private static Bitmap allocate(int w, int h) { return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); }
-    // The corners by angle around their centre, from the upper of the two leftmost, in source pixels.
+    /**
+     * The corners from the page's top left, clockwise, with the same top edge as every other look
+     * (ClassicRectifier): a narrow page lying tilted came out turned a quarter.
+     */
+    static int[] trimOrder(int[] xy) {
+        int[] angled = BorderGeometry.orderForDewarp(xy), top;
+        try { top = ClassicRectifier.canonical(xy); }
+        catch (IllegalArgumentException notConvex) { return angled; }
+        // canonical runs the other way: top right, top left, bottom left, bottom right
+        return new int[] {top[2], top[3], top[0], top[1], top[6], top[7], top[4], top[5]};
+    }
+
+    // The corners in [trimOrder], in source pixels, then the page's size.
     private static int[] trimGeometry(float[] normalized, int width, int height) {
         if (normalized == null || normalized.length != 8) throw new IllegalArgumentException("Four page corners are required");
         int[] xy = new int[8];
@@ -318,7 +330,7 @@ final class ProScanPageCache {
             // A crop coordinate is on a page boundary, including its right and bottom edges.
             xy[i] = Math.max(0, Math.min(bound, Math.round(normalized[i] * bound)));
         }
-        int[] geometry = Arrays.copyOf(BorderGeometry.orderForDewarp(xy), 10);
+        int[] geometry = Arrays.copyOf(trimOrder(xy), 10);
         int[] size = BorderGeometry.trimSize(geometry);
         if (size == null) throw new IllegalArgumentException("Invalid page trim");
         geometry[8] = size[0]; geometry[9] = size[1];

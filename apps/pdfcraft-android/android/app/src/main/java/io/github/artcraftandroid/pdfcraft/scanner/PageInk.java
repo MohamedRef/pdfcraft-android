@@ -33,7 +33,7 @@ final class PageInk {
 
     static final class Stroke {
         int color;
-        final float width;
+        float width;
         String effect="ink";
         /** Whiteout and Erase rectangle drawn by the engine's eraser (#858): MarkupFill.PAPER, EDGE or COLOUR; null for the flat colour of older pages. */
         String fill;
@@ -50,6 +50,8 @@ final class PageInk {
          * its opacity 0–1. Its [size] is the words' width as a share of the page's diagonal.
          */
         float angle,alpha=1f;
+        /** Words and shapes: the page's quarter turns clockwise from the photo when they were put on it, so they turn with it; -1 not kept (older marks). */
+        int quarter=-1;
         /** Set on a mark that took another's place (moved, changed or removed, effect "none"): undo puts that one back where it was. */
         Stroke replaces;int replacedAt;
         /** Set on the mark (effect "none") that Remove marks left (#864): the marks one drag took away, and where each was, in the order taken. */
@@ -69,6 +71,7 @@ final class PageInk {
                 stroke.effect=item.optString("effect","ink");
                 if(item.has("fill"))stroke.fill=item.getString("fill");
                 if(item.has("text")){stroke.text=item.getString("text");stroke.size=(float)item.optDouble("size",TEXT_SIZES[1]);}
+                stroke.quarter=item.optInt("quarter",-1);
                 if(watermark(stroke)){stroke.angle=(float)item.optDouble("angle",MarkupWatermark.DIAGONAL);stroke.alpha=(float)item.optDouble("alpha",MarkupWatermark.OPACITY);}
                 if(item.has("style")){
                     stroke.style=item.getString("style");stroke.widthPt=(float)item.optDouble("widthPt",2);stroke.varies=item.optBoolean("varies",false);
@@ -124,10 +127,8 @@ final class PageInk {
     /** A shape (#862): its kind in [Stroke.style], its two points where the drag began and ended. */
     private static void drawShape(Canvas canvas,RectF area,Matrix sourceToPage,Stroke s){
         if(s.points.size()<2||!MarkupShapes.known(s.style))return;
-        float[] page=penPage(area),a=new float[2],b=new float[2];
-        sourceToPage.mapPoints(a,s.points.get(0));sourceToPage.mapPoints(b,s.points.get(s.points.size()-1));
-        float[][] parts=MarkupShapes.parts(s.style,a[0]*page[0],a[1]*page[1],b[0]*page[0],b[1]*page[1],page[0],page[1]);
-        float k=area.width()/page[0];
+        float[][] parts=shapeParts(area,sourceToPage,s);
+        float k=area.width()/penPage(area)[0];
         Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);paint.setColor(s.color|0xff000000);paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStrokeWidth(Math.max(1,s.widthPt*k));
         for(float[] part:parts){
@@ -143,10 +144,8 @@ final class PageInk {
         float[] page=penPage(area),p=new float[2];float k=area.width()/page[0];
         if(s.effect.equals("shape")){
             if(s.points.size()<2||!MarkupShapes.known(s.style))return false;
-            float[] a=new float[2],b=new float[2];
-            sourceToPage.mapPoints(a,s.points.get(0));sourceToPage.mapPoints(b,s.points.get(s.points.size()-1));
             float half=Math.max(1,s.widthPt*k)/2;
-            for(float[] part:MarkupShapes.parts(s.style,a[0]*page[0],a[1]*page[1],b[0]*page[0],b[1]*page[1],page[0],page[1])){
+            for(float[] part:shapeParts(area,sourceToPage,s)){
                 float[] xy=new float[part.length];
                 for(int i=0;i+1<part.length;i+=2){xy[i]=area.left+part[i]*k;xy[i+1]=area.top+part[i+1]*k;}
                 if(near(xy,false,x,y,reach+half))return true;
@@ -164,8 +163,44 @@ final class PageInk {
     /** Whether (x, y) is within [reach] of a text box, stamp or watermark (turned as it is drawn). */
     static boolean wordsHit(RectF area,Matrix sourceToPage,Stroke s,Paint paint,float x,float y,float reach){
         float[] b=textLayout(area,sourceToPage,s,paint);
-        float degrees=watermark(s)?MarkupWatermark.canvasDegrees(s.angle,sourceTurn(area,sourceToPage,s)):0;
-        return MarkupWatermark.hits(b[0],b[1],b[2],b[3],degrees,x,y,reach);
+        return MarkupWatermark.hits(b[0],b[1],b[2],b[3],wordsTurn(area,sourceToPage,s),x,y,reach);
+    }
+    /** Quarter turns clockwise the page is turned from the photo: 0 to 3. */
+    static int quarter(RectF area,Matrix sourceToPage){
+        // read at the photo's centre: near an edge of a slanted photo it could round the other way
+        float[] q={.5f,.5f,.51f,.5f};
+        sourceToPage.mapPoints(q);
+        double degrees=Math.toDegrees(Math.atan2((q[3]-q[1])*area.height(),(q[2]-q[0])*area.width()));
+        return Math.floorMod((int)Math.round(degrees/90),4);
+    }
+    /** Quarter turns the page took since words or a shape were put on it; 0 for marks from before this was kept. */
+    static int turnedSince(RectF area,Matrix sourceToPage,Stroke s){
+        return s.quarter<0?0:Math.floorMod(quarter(area,sourceToPage)-s.quarter,4);
+    }
+    /** Degrees clockwise words are drawn turned: a watermark's own turn, or the page's turns since. */
+    private static float wordsTurn(RectF area,Matrix sourceToPage,Stroke s){
+        return watermark(s)?MarkupWatermark.canvasDegrees(s.angle,sourceTurn(area,sourceToPage,s)):90*turnedSince(area,sourceToPage,s);
+    }
+    /**
+     * A shape's lines in pen points on [area]. They are made on the page as it was turned when the
+     * shape was drawn, then turned with it: a right triangle would otherwise change corners.
+     */
+    static float[][] shapeParts(RectF area,Matrix sourceToPage,Stroke s){
+        float[] page=penPage(area),a=new float[2],b=new float[2];
+        sourceToPage.mapPoints(a,s.points.get(0));sourceToPage.mapPoints(b,s.points.get(s.points.size()-1));
+        int turned=turnedSince(area,sourceToPage,s);
+        float w=turned%2==0?page[0]:page[1],h=turned%2==0?page[1]:page[0];
+        turnBack(a,turned);turnBack(b,turned);
+        float[][] parts=MarkupShapes.parts(s.style,a[0]*w,a[1]*h,b[0]*w,b[1]*h,w,h);
+        if(turned!=0)for(float[] part:parts)for(int i=0;i+1<part.length;i+=2){
+            float[] p={part[i]/w,part[i+1]/h};turnBack(p,4-turned);
+            part[i]=p[0]*page[0];part[i+1]=p[1]*page[1];
+        }
+        return parts;
+    }
+    /** (x, y) in shares of a page, on the page [turns] quarter turns clockwise earlier. */
+    private static void turnBack(float[] p,int turns){
+        for(int i=0;i<turns%4;i++){float x=p[0];p[0]=p[1];p[1]=1-x;}
     }
     /** Degrees clockwise the source picture's x axis is turned on [area] at mark [s]: the page's quarter turns. */
     static float sourceTurn(RectF area,Matrix sourceToPage,Stroke s){
@@ -214,6 +249,9 @@ final class PageInk {
         float[] box=textLayout(area,sourceToPage,s,paint);
         Paint.FontMetrics m=paint.getFontMetrics();
         boolean stamp=s.effect.equals("stamp");
+        float degrees=wordsTurn(area,sourceToPage,s);
+        boolean turned=degrees!=0;
+        if(turned){canvas.save();canvas.rotate(degrees,box[0],box[1]);}
         float lineHeight=m.descent-m.ascent,pad=box[4]*(stamp?.4f:.15f),top=box[1]-box[3]/2+pad;
         if(stamp){
             // the stamp's frame, a little inside its box
@@ -223,8 +261,6 @@ final class PageInk {
             canvas.drawRoundRect(r,box[4]*.3f,box[4]*.3f,frame);
         }
         String[] lines=s.text.split("\n",-1);
-        boolean turned=watermark(s);
-        if(turned){canvas.save();canvas.rotate(MarkupWatermark.canvasDegrees(s.angle,sourceTurn(area,sourceToPage,s)),box[0],box[1]);}
         // each line centred in the box, as a label reads
         for(int i=0;i<lines.length;i++)canvas.drawText(lines[i],box[0]-paint.measureText(lines[i])/2,top-m.ascent+i*lineHeight,paint);
         if(turned)canvas.restore();
@@ -238,6 +274,7 @@ final class PageInk {
             JSONObject item=new JSONObject().put("color",stroke.color).put("width",(double)stroke.width).put("effect",stroke.effect).put("points",xy);
             if(stroke.fill!=null)item.put("fill",stroke.fill);
             if(stroke.text!=null)item.put("text",stroke.text).put("size",(double)stroke.size);
+            if(stroke.quarter>=0)item.put("quarter",stroke.quarter);
             if(watermark(stroke))item.put("angle",(double)stroke.angle).put("alpha",(double)stroke.alpha);
             if(stroke.style!=null){
                 item.put("style",stroke.style).put("widthPt",(double)stroke.widthPt).put("varies",stroke.varies);
@@ -283,8 +320,39 @@ final class PageInk {
         float[] centre={(box[0]+box[2])/2,(box[1]+box[3])/2};
         toSource.mapPoints(centre);
         words.points.add(centre);
+        words.quarter=quarter(new RectF(0,0,pageW,pageH),forward(page));
         strokes.add(words);
         return encode(strokes);
+    }
+    /** [at] moved so that a mark reaching from [low] to [high] around it stays on the page (0 to 1). */
+    static float inside(float at,float low,float high){
+        return high-low>=1?.5f-(low+high)/2:Math.max(-low,Math.min(1-high,at));
+    }
+    /**
+     * [ink] for a page cut out at [after] instead of [before] (corners as shares of a photo [w] × [h]
+     * in size). Widths and text sizes are kept as shares of the page, so a tighter crop drew them
+     * smaller on the same print, and what an eraser had covered showed at its edges.
+     */
+    static String resized(String ink,float[] before,float[] after,float w,float h){
+        if(ink==null||ink.isEmpty()||ink.equals("[]"))return ink;
+        float[] was=sides(before,w,h),now=sides(after,w,h);
+        float brush=Math.min(was[0],was[1])/Math.min(now[0],now[1]),line=Math.max(was[0],was[1])/Math.max(now[0],now[1]);
+        if(!(brush>0&&line>0)||Float.isInfinite(brush)||Float.isInfinite(line))return ink;
+        try{
+            List<Stroke> strokes=decode(ink);
+            for(Stroke s:strokes){
+                s.width*=brush;s.widthPt*=line;
+                // a watermark is fitted to the page, whatever its size
+                if(!watermark(s))s.size*=line;
+            }
+            return encode(strokes);
+        }catch(JSONException e){throw new IllegalArgumentException("Cannot resize the marks.",e);}
+    }
+    private static float[] sides(float[] q,float w,float h){
+        return new float[]{(side(q,0,1,w,h)+side(q,3,2,w,h))/2,(side(q,0,3,w,h)+side(q,1,2,w,h))/2};
+    }
+    private static float side(float[] q,int a,int b,float w,float h){
+        return (float)Math.hypot((q[2*a]-q[2*b])*w,(q[2*a+1]-q[2*b+1])*h);
     }
     static void paint(Bitmap rendered,Store.Page page) {
         if(page.ink==null||page.ink.isEmpty()||page.ink.equals("[]"))return;
@@ -425,9 +493,17 @@ final class PageInk {
     static void show(ScanActivity a, Store.Page page, boolean signing, Runnable refresh) {
         show(a,page,signing,refresh,null);
     }
+    /** The page to draw on, cut out with [options] (flattening moves a curved page's lines). */
+    private static Bitmap base(ScanActivity a,Store.Page page,int options) throws java.io.IOException {
+        Store.Page made=new Store.Page();
+        made.id=page.id;made.doc=page.doc;made.file=page.file;made.corners=page.corners;made.turns=page.turns;
+        made.curvedCrop=page.curvedCrop;made.filter=page.filter;made.lookOptions=options;
+        made.brightness=page.brightness;made.contrast=page.contrast;made.sharpness=page.sharpness;made.batchRender=page.batchRender;
+        return Images.renderBase(a.store,made,1200);
+    }
     private static void show(ScanActivity a, Store.Page page, boolean signing, Runnable refresh, Kept from) {
         // cutting out a full-size photo takes a while: the page is made beside the screen
-        a.job(a.getString(R.string.scan_caption_preparing_images),()->Images.renderBase(a.store,page,1200),
+        a.job(a.getString(R.string.scan_caption_preparing_images),()->base(a,page,from==null?page.lookOptions:from.options),
             preview->show(a,page,signing,refresh,from,preview));
     }
     private static void show(ScanActivity a, Store.Page page, boolean signing, Runnable refresh, Kept from, Bitmap preview) {
@@ -453,7 +529,7 @@ final class PageInk {
         marks.add(sheet.strokes);
         try{before[0]=encode(sheet.strokes);}catch(JSONException e){android.util.Log.w("PdfCraftScan","Marks not compared",e);}
         if(from!=null){
-            sheet.strokes.clear();sheet.strokes.addAll(decode(from.ink));
+            sheet.strokes.clear();sheet.strokes.addAll(decode(from.ink));sheet.rebake();
             stagedLookOptions[0]=from.options;
         }
         final boolean deferBatchSave = a.editor != null && a.editor.batchEdit;
@@ -462,6 +538,8 @@ final class PageInk {
         Button done=button(a,a.getString(R.string.scan_caption_done),()->{
             try{
                 String value=encode(sheet.strokes);
+                // nothing drawn and no option changed: the page keeps its recognized text
+                if(value.equals(before[0])&&stagedLookOptions[0]==page.lookOptions){dialog.dismiss();refresh.run();return;}
                 String old=page.ink, oldOcr=page.ocr, oldOcrLayout=page.ocrLayout;
                 int oldOptions=page.lookOptions;
                 page.ink=value; page.lookOptions=stagedLookOptions[0]; page.ocr="";page.ocrLayout="";
@@ -555,7 +633,20 @@ final class PageInk {
         if(!signing)inkViews[2]=row.tool("highlighter",inks[2],a.getString(R.string.scan_caption_highlight),()->{tool[0]=TOOL_HIGHLIGHTER;use[0].run();},()->penMenu[0].run());
         if (!signing) {
             PageOptionStrip strip = new PageOptionStrip(a, page.filter, stagedLookOptions[0],
-                    options -> stagedLookOptions[0] = options);
+                    options -> {
+                        boolean flatten=((options^stagedLookOptions[0])&ProScanOptions.FLATTEN)!=0;
+                        stagedLookOptions[0]=options;
+                        if(!flatten)return;
+                        // flattening moves a curved page's lines: marks are drawn on the page as it will be
+                        a.job(a.getString(R.string.scan_caption_preparing_images),()->base(a,page,options),again->{
+                            try{
+                                Kept k=new Kept();
+                                k.page=page.id;k.signing=signing;k.options=stagedLookOptions[0];k.ink=encode(sheet.strokes);
+                                dialog.dismiss();
+                                show(a,page,signing,refresh,k,again);
+                            }catch(JSONException e){a.error(e);}
+                        });
+                    });
             strip.attachTo(stage, null);
             // Keep every page pixel reachable with the pen, including when labels grow with font scale.
             strip.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
@@ -794,7 +885,7 @@ final class PageInk {
         Bitmap baked;List<Stroke> bakedOf=new ArrayList<>();int generation;
         final java.util.concurrent.ExecutorService baker=java.util.concurrent.Executors.newSingleThreadExecutor();
         float anchorX,anchorY;
-        int initialCount;List<Stroke> placement;float placeWidth=.28f;
+        float gripX,gripY;int initialCount;List<Stroke> placement;boolean placing;float placeWidth=.28f;
         /** Zoom and pan (#863): the page fitted to the view, how far it is zoomed and moved, and the gesture under way. */
         final RectF fit=new RectF();float zoom=1,panX,panY,lastFx,lastFy;boolean gesture;
         /** Redo as it was when the finger came down, so a pinch that drops the first finger's mark keeps it (#1009). */
@@ -889,7 +980,7 @@ final class PageInk {
         private void startGesture(MotionEvent e){
             boolean dropped=active!=null||live!=null||moving!=null;
             if(active!=null){strokes.remove(active);active=null;}
-            live=null;loupe=false;offPage=false;
+            live=null;loupe=false;offPage=false;placing=false;
             putBackMoving();
             grabbed=null;moving=null;moved=false;
             // a Remove marks drag cut short puts back what it took, as a cancel does
@@ -1044,9 +1135,16 @@ final class PageInk {
             if(("text".equals(effect)||"stamp".equals(effect)||"watermark".equals(effect))&&placement==null)return textTouch(e);
             if("shape".equals(effect)&&placement==null)return shapeTouch(e);
             if("remove".equals(effect)&&placement==null)return removeTouch(e);
+            if(placing&&type!=MotionEvent.ACTION_DOWN){
+                if(type==MotionEvent.ACTION_MOVE)return true;
+                placing=false;
+                if(type==MotionEvent.ACTION_UP&&placement!=null){placeSignature(x,y);if(changed!=null)changed.run();performClick();}
+                return true;
+            }
             if(type==MotionEvent.ACTION_DOWN){
                 if(!bounds.contains(x,y))return false;
-                if(placement!=null){placeSignature(x,y);return true;}
+                // placed once the finger lifts, so a pinch to find the line does not drop it
+                if(placement!=null){placing=true;return true;}
                 anchorX=x; anchorY=y;
                 float strokeWidth=width;
                 if(effect.equals("whiteout"))strokeWidth=brushDp*getResources().getDisplayMetrics().density/Math.max(1f,Math.min(bounds.width(),bounds.height()));
@@ -1073,7 +1171,7 @@ final class PageInk {
             if(type==MotionEvent.ACTION_DOWN){
                 if(!bounds.contains(x,y))return false;
                 active=new Stroke(color,0);active.effect="shape";active.style=shape;active.widthPt=penWidthPt;
-                active.points.add(source(x,y));active.points.add(source(x,y));
+                active.points.add(source(x,y));active.points.add(source(x,y));active.quarter=quarter(bounds,matrix);
                 strokes.add(active);redo.clear();getParent().requestDisallowInterceptTouchEvent(true);
                 invalidate();return true;
             }
@@ -1081,9 +1179,7 @@ final class PageInk {
             if(type==MotionEvent.ACTION_CANCEL){strokes.remove(active);active=null;invalidate();return true;}
             active.points.set(1,source(x,y));
             if(type==MotionEvent.ACTION_UP){
-                float[] page=penPage(bounds),a=new float[2],b=new float[2];
-                matrix.mapPoints(a,active.points.get(0));matrix.mapPoints(b,active.points.get(1));
-                if(MarkupShapes.parts(shape,a[0]*page[0],a[1]*page[1],b[0]*page[0],b[1]*page[1],page[0],page[1]).length==0)strokes.remove(active);
+                if(shapeParts(bounds,matrix,active).length==0)strokes.remove(active);
                 active=null;if(changed!=null)changed.run();performClick();
             }
             invalidate();
@@ -1162,7 +1258,7 @@ final class PageInk {
             inverse.mapPoints(p);return p;
         }
         private Stroke textCopy(Stroke s){
-            Stroke c=new Stroke(s.color,0);c.effect=s.effect;c.text=s.text;c.size=s.size;c.angle=s.angle;c.alpha=s.alpha;c.points.add(s.points.get(0).clone());
+            Stroke c=new Stroke(s.color,0);c.effect=s.effect;c.text=s.text;c.size=s.size;c.angle=s.angle;c.alpha=s.alpha;c.quarter=s.quarter;c.points.add(s.points.get(0).clone());
             return c;
         }
         /** The text box under (x, y), the top one first, with a finger's room around it. */
@@ -1187,8 +1283,13 @@ final class PageInk {
             if(type==MotionEvent.ACTION_MOVE&&grabbed!=null){
                 if(!moved&&Math.hypot(x-downX,y-downY)>ViewConfiguration.get(getContext()).getScaledTouchSlop())moved=true;
                 if(moved){
-                    if(moving==null){moving=textCopy(grabbed);replace(grabbed,moving);}
-                    moving.points.set(0,source(x,y));invalidate();
+                    if(moving==null){
+                        // the mark stays under the finger where it was taken, not centred on it
+                        float[] centre=new float[2];matrix.mapPoints(centre,grabbed.points.get(0));
+                        gripX=bounds.left+centre[0]*bounds.width()-downX;gripY=bounds.top+centre[1]*bounds.height()-downY;
+                        moving=textCopy(grabbed);replace(grabbed,moving);
+                    }
+                    moving.points.set(0,source(x+gripX,y+gripY));invalidate();
                 }
             } else if(type==MotionEvent.ACTION_UP){
                 Stroke hit=grabbed;boolean wasMoved=moved;
@@ -1249,7 +1350,7 @@ final class PageInk {
             final int own=labels.size()-1;
             StampChosen done=(words,size)->{
                 if(old==null){stampWords=words;stampSize=size;Toast.makeText(c,c.getString(R.string.viewer_hint_stamp),Toast.LENGTH_SHORT).show();return;}
-                Stroke next=textCopy(old);next.text=words;next.size=TEXT_SIZES[size];next.color=keptColour(old);
+                Stroke next=textCopy(old);next.text=words;if(size!=sizeOf(old.size))next.size=TEXT_SIZES[size];next.color=keptColour(old);
                 replace(old,next);invalidate();if(changed!=null)changed.run();
             };
             android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(c)
@@ -1271,13 +1372,13 @@ final class PageInk {
         private static int sizeOf(float size){int at=1;for(int i=0;i<TEXT_SIZES.length;i++)if(Math.abs(TEXT_SIZES[i]-size)<1e-4f)at=i;return at;}
         private void placeStamp(float x,float y){
             if(stampWords==null){chooseStamp(null);return;}
-            Stroke s=new Stroke(color,0);s.effect="stamp";s.text=stampWords;s.size=TEXT_SIZES[stampSize];s.points.add(source(x,y));
+            Stroke s=new Stroke(color,0);s.effect="stamp";s.text=stampWords;s.size=TEXT_SIZES[stampSize];s.points.add(source(x,y));s.quarter=quarter(bounds,matrix);
             strokes.add(s);redo.clear();invalidate();if(changed!=null)changed.run();
         }
         private void addText(float x,float y){
             float[] at=source(x,y);
             textDialog(getContext().getString(R.string.scan_markup_add_text),"",textSize,false,(text,size)->{
-                Stroke s=new Stroke(color,0);s.effect="text";s.text=text;s.size=TEXT_SIZES[size];textSize=size;s.points.add(at);
+                Stroke s=new Stroke(color,0);s.effect="text";s.text=text;s.size=TEXT_SIZES[size];textSize=size;s.points.add(at);s.quarter=quarter(bounds,matrix);
                 strokes.add(s);redo.clear();invalidate();if(changed!=null)changed.run();
             },null);
         }
@@ -1353,7 +1454,7 @@ final class PageInk {
         private void editText(Stroke old){
             int size=1;for(int i=0;i<TEXT_SIZES.length;i++)if(Math.abs(TEXT_SIZES[i]-old.size)<1e-4f)size=i;
             textDialog(getContext().getString(R.string.scan_markup_edit_text),old.text,size,true,(text,chosenSize)->{
-                Stroke next=textCopy(old);next.text=text;next.size=TEXT_SIZES[chosenSize];next.color=keptColour(old);
+                Stroke next=textCopy(old);next.text=text;if(chosenSize!=sizeOf(old.size))next.size=TEXT_SIZES[chosenSize];next.color=keptColour(old);
                 replace(old,next);invalidate();if(changed!=null)changed.run();
             },()->{
                 Stroke gone=new Stroke(old.color,0);gone.effect="none";
@@ -1418,8 +1519,13 @@ final class PageInk {
                 }).show()).show();
         }
         void placeSignature(float x,float y){
+            // near an edge the whole signature moves in: holding each point back flattened it
+            float high=placeWidth*bounds.width()/bounds.height();
+            RectF ext=new RectF(0,0,0,0);
+            for(Stroke item:placement)for(float[] s:item.points)ext.union(s[0]*placeWidth,s[1]*high);
+            float cx=inside((x-bounds.left)/bounds.width(),ext.left,ext.right),cy=inside((y-bounds.top)/bounds.height(),ext.top,ext.bottom);
             for(Stroke item:placement){Stroke copy=new Stroke(item.color,item.width);
-                for(float[] s:item.points){float[] p={(x-bounds.left)/bounds.width()+s[0]*placeWidth,(y-bounds.top)/bounds.height()+s[1]*placeWidth*bounds.width()/bounds.height()};
+                for(float[] s:item.points){float[] p={cx+s[0]*placeWidth,cy+s[1]*high};
                     p[0]=Math.max(0,Math.min(1,p[0]));p[1]=Math.max(0,Math.min(1,p[1]));inverse.mapPoints(p);copy.points.add(p);}strokes.add(copy);}
             placement=null;redo.clear();invalidate();
         }

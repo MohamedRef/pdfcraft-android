@@ -8,7 +8,8 @@ mod pictures;
 
 use super::as_docx::{rgb8, room_for};
 use super::as_html::{allowed, language_tag};
-use super::layout::{Image, Item, Page, Table, body_size, items, reading_order};
+use super::layout::{Image, Item, Page, Table, body_size, items, mirrored, reading_order, reading_side, rtl_page, rtl_para, rtl_table};
+use craft_wordmodel::bidi::has_rtl;
 use craft_wordmodel::para::{Anchor, Float, ShapeKind, Wrap};
 use craft_wordmodel::props::{Border, BorderStyle, Borders, CellProps, LineSpacing, TableProps};
 use craft_wordmodel::{Block, CharProps, Document, InlineObject, ParaProps, Paragraph, PartKind, Rgb, SectionProps, Style, StyleSheet, TextColor};
@@ -49,6 +50,7 @@ pub(crate) fn table(t: &Table) -> craft_wordmodel::Table {
     let inside = t.ruled.is_some();
     let rule = |drawn: bool| Some(if drawn { Border { style: BorderStyle::Single, width: 0.5, color: None, space: 0.0 } } else { Border::default() });
     let props = TableProps {
+        bidi_visual: rtl_table(t),
         borders: Some(Borders {
             top: rule(top),
             left: rule(left),
@@ -69,6 +71,7 @@ pub(crate) fn table(t: &Table) -> craft_wordmodel::Table {
                 let span = c.span.max(1);
                 let w: f32 = widths.iter().skip(column).take(span).sum();
                 let mut p = Paragraph::new();
+                p.props.bidi = has_rtl(&c.text).then_some(true);
                 push_text(&mut p, &c.text, chr(c.size, c.bold, c.italic, c.color));
                 cells.push(craft_wordmodel::Cell {
                     props: CellProps { width: Some(w), span: span as u32, ..CellProps::default() },
@@ -230,6 +233,7 @@ impl<'a> Builder<'a> {
                 if matches!(lvl, 1 | 2) {
                     p.props.style = Some(format!("Heading{lvl}"));
                 }
+                p.props.bidi = rtl_para(&runs).then_some(true);
                 for r in &runs {
                     push_text(&mut p, &r.text, chr(r.block.size, r.block.bold, r.block.italic, r.block.color));
                 }
@@ -303,6 +307,7 @@ pub(crate) fn flow_doc(pages: &[Page], meta: &Meta) -> (Document, Vec<usize>) {
 }
 
 fn flow_doc_with_budget(pages: &[Page], meta: &Meta, budget: pictures::Budget) -> (Document, Vec<usize>) {
+    let pages = &*reading_side(pages);
     let mut b = Builder::new(pages, meta, Some(budget));
     let mut sec = pages.first().map(section).unwrap_or_default();
     for it in items(pages) {
@@ -375,13 +380,17 @@ fn positioned_page<'a>(b: &mut Builder<'a>, page: &'a Page) {
     let mut anchor = Paragraph::new();
     anchor.props = exact_1pt();
     let body = body_size(std::slice::from_ref(page)).max(1.0);
+    // A page that reads right to left comes mirrored (`reading_side`); its boxes go where they are.
+    let rtl = rtl_page(&page.blocks);
+    let place = |rect: [f64; 4]| if rtl { mirrored(rect, page.width) } else { rect };
     // The text boxes in reading order, which a screen reader follows; the file's block order isn't
     // the reading order.
     let blocks = reading_order(page, page.blocks.iter().map(|bl| (bl.rect, bl.size, bl)).collect());
     for (i, bl) in blocks.into_iter().enumerate() {
+        let rect = place(bl.rect);
         let rotation = layout_number(-bl.rotation).rem_euclid(360.0);
         let (sin, cos) = rotation.to_radians().sin_cos();
-        let (bw, bh) = (layout_number(bl.rect[2] - bl.rect[0]).max(1.0), layout_number(bl.rect[3] - bl.rect[1]).max(1.0));
+        let (bw, bh) = (layout_number(rect[2] - rect[0]).max(1.0), layout_number(rect[3] - rect[1]).max(1.0));
         let h = if bl.rotation.abs() > 0.1 { layout_number(bl.size).max(1.0) } else { bh };
         // Recover the unrotated width from the axis-aligned box. Use the larger axis so quarter
         // turns and 45-degree watermarks do not divide by (nearly) zero.
@@ -393,9 +402,9 @@ fn positioned_page<'a>(b: &mut Builder<'a>, page: &'a Page) {
             (bh - h * cos.abs()) / sin.abs()
         };
         let w = layout_number(w).max(1.0);
-        let (x, y) = (layout_number(bl.rect[0] + (bw - w) / 2.0), layout_number(page.height - bl.rect[3] + (bh - h) / 2.0));
+        let (x, y) = (layout_number(rect[0] + (bw - w) / 2.0), layout_number(page.height - rect[3] + (bh - h) / 2.0));
         let mut p = Paragraph::new();
-        p.props = ParaProps { space_before: Some(0.0), space_after: Some(0.0), ..ParaProps::default() };
+        p.props = ParaProps { bidi: has_rtl(&bl.text).then_some(true), space_before: Some(0.0), space_after: Some(0.0), ..ParaProps::default() };
         push_text(&mut p, &bl.text, chr(bl.size, bl.bold, bl.italic, bl.color));
         let story = b.doc.add_part(PartKind::TextBox, vec![craft_wordmodel::para_block(p)]);
         if let Some(part) = b.doc.parts.get_mut(&story) {
@@ -432,9 +441,10 @@ fn positioned_page<'a>(b: &mut Builder<'a>, page: &'a Page) {
         anchor.push_object(shape, &CharProps::default());
     }
     for (n, im) in page.images.iter().enumerate() {
+        let rect = place(im.rect);
         let Some(media) = b.add_media(im) else { continue };
         let (w, h) = (layout_number(im.size[0]).max(1.0), layout_number(im.size[1]).max(1.0));
-        let (x, y) = (layout_number((im.rect[0] + im.rect[2] - w) / 2.0), layout_number(page.height - (im.rect[1] + im.rect[3] + h) / 2.0));
+        let (x, y) = (layout_number((rect[0] + rect[2] - w) / 2.0), layout_number(page.height - (rect[1] + rect[3] + h) / 2.0));
         let rotation = layout_number(-im.rotation).rem_euclid(360.0);
         let order = u32::try_from(n).unwrap_or(0).min(Z_TEXT - Z_PICTURE - 1);
         let float = Float {
@@ -458,6 +468,7 @@ fn positioned_page<'a>(b: &mut Builder<'a>, page: &'a Page) {
 /// positioned text boxes and pictures, and the others flow as paragraphs, tables and pictures.
 /// Each page is a section of its own size, and its headings are told from its own body size.
 pub(crate) fn word_doc(pages: &[Page], meta: &Meta) -> Document {
+    let pages = &*reading_side(pages);
     let mut b = Builder::new(pages, meta, None);
     let mut last = SectionProps::default();
     for (i, page) in pages.iter().enumerate() {

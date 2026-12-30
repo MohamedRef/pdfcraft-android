@@ -277,6 +277,7 @@ impl Automation {
         let pages = if a.opt_ints("pages")?.is_some() { self.pages(a, "pages")? } else { Vec::new() };
         let id = self.doc(a)?.id;
         let found = self.session.detect_fields(id, &pages);
+        let doc = self.doc(a)?;
         let list: Vec<Value> = found
             .iter()
             .map(|(p, c)| {
@@ -286,6 +287,8 @@ impl Automation {
                     pdfcraft_engine::detect::Kind::Comb { cells } => ("text", Some(cells)),
                 };
                 let mut v = json!({ "page": p + 1, "kind": kind, "name": c.name, "rect": c.rect.map(|v| (v * 100.0).round() / 100.0) });
+                // where it shows on the page as displayed, which form_add_field takes (#1358)
+                v["view_rect"] = json!(crate::view_rect(&doc.info, *p, c.rect.map(|v| v as f32)));
                 if let Some(cells) = comb {
                     v["comb"] = json!(cells);
                 }

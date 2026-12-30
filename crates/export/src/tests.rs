@@ -1741,3 +1741,71 @@ fn checked_rtf_reports_omitted_pictures_once_per_page_without_dropping_text() {
     assert!(output.contains("Surviving last-page text"));
     assert_eq!(output, crate::rtf_with_title(&pages, "Partial"));
 }
+
+/// An Arabic page: a title whose number is a run of its own, a line with an English name in it, a
+/// paragraph wrapped over two lines, and a table read from the right.
+fn arabic_page() -> Page {
+    let b = |t: &str, x: [f64; 2], y: f64, size: f64, bold: bool| Block {
+        text: t.into(),
+        rect: [x[0], y, x[1], y + size],
+        size,
+        bold,
+        italic: false,
+        color: [0.0; 3],
+        rotation: 0.0,
+        space_around: [false; 2],
+    };
+    Page {
+        width: 612.0,
+        height: 792.0,
+        blocks: vec![
+            b("تقرير الشهر", [400.0, 540.0], 700.0, 24.0, true),
+            b("واحدة ثم يستمر الكلام حتى نهاية السطر هنا", [72.0, 300.0], 650.0, 12.0, false),
+            b("English Name", [306.0, 380.0], 650.0, 12.0, true),
+            b("هذا نص عربي فيه كلمة", [386.0, 540.0], 650.0, 12.0, false),
+            b("السعر", [100.0, 140.0], 600.0, 12.0, false),
+            b("العدد", [300.0, 340.0], 600.0, 12.0, false),
+            b("الاسم", [500.0, 540.0], 600.0, 12.0, false),
+            b("3.50", [110.0, 140.0], 580.0, 12.0, false),
+            b("12", [320.0, 340.0], 580.0, 12.0, false),
+            b("تفاح", [510.0, 540.0], 580.0, 12.0, false),
+            b("1.25", [110.0, 140.0], 560.0, 12.0, false),
+            b("7", [330.0, 340.0], 560.0, 12.0, false),
+            b("موز", [510.0, 540.0], 560.0, 12.0, false),
+        ],
+        images: Vec::new(),
+        background: None,
+        rules: Vec::new(),
+    }
+}
+
+/// Where each of `parts` starts in `text`, which must hold them all.
+fn places(text: &str, parts: &[&str]) -> Vec<usize> {
+    parts.iter().map(|p| text.find(p).unwrap_or_else(|| panic!("{p} is missing from {text}"))).collect()
+}
+
+#[test]
+fn an_arabic_page_is_exported_in_the_order_it_is_read() {
+    let pages = [arabic_page()];
+    let read = ["تقرير الشهر", "هذا نص عربي فيه كلمة", "English Name", "واحدة ثم", "الاسم", "العدد", "السعر", "تفاح", "12", "3.50", "موز"];
+    for (name, out) in [("markdown", markdown(&pages)), ("html", html(&pages, "t"))] {
+        let body = out.rsplit("<body").next().unwrap();
+        assert!(places(body, &read).is_sorted(), "{name}: {out}");
+    }
+    assert!(html(&pages, "t").contains("<html dir=\"rtl\""));
+    let doc = part(&docx(&pages, "t"), "word/document.xml");
+    let body = doc.rsplit("<w:body").next().unwrap();
+    assert!(places(body, &read).is_sorted(), "{doc}");
+    assert!(doc.contains("w:bidi") && doc.contains("w:bidiVisual"), "{doc}");
+    let sheet = part(&xlsx(&pages, &[1]), "xl/worksheets/sheet1.xml");
+    assert!(places(&sheet, &read).is_sorted() && sheet.contains("rightToLeft=\"1\""), "{sheet}");
+}
+
+#[test]
+fn an_english_page_keeps_its_direction_and_order() {
+    let pages = [page()];
+    assert!(matches!(layout::reading_side(&pages), std::borrow::Cow::Borrowed(_)));
+    assert!(!html(&pages, "t").contains("dir="));
+    let sheet = part(&xlsx(&pages, &[1]), "xl/worksheets/sheet1.xml");
+    assert!(!sheet.contains("rightToLeft"));
+}

@@ -426,8 +426,9 @@ pub struct CommentInfo {
     /// The PDF hides it (`/F` Hidden or NoView): the page raster leaves it out, and so must the
     /// app's own sticky-note overlay (#115).
     pub hidden: bool,
-    /// A polygon's corners, `x0, y0, x1, y1, …` (points, top-left origin), so the app can draw
-    /// the freehand study tape it makes (#350); empty for other comments.
+    /// A polygon's or connected lines' corners, or a line's two ends, `x0, y0, x1, y1, …` (points,
+    /// top-left origin): the freehand study tape is drawn from them (#350), and the Draw eraser
+    /// and the lasso test a shape by its line; empty for other comments.
     pub points: Vec<f32>,
     /// A text markup's lines (Highlight, Underline, StrikeOut, Squiggly), one box per quad,
     /// `x0, y0, x1, y1, …` (points, top-left origin): what the Draw eraser touches (#660), not the
@@ -2017,7 +2018,7 @@ fn comment_records(snapshot: &pdfcraft_engine::OverlaySnapshot) -> Vec<CommentIn
                 width: props.as_ref().and_then(|p| p.width).map(|w| w as f32).filter(|w| w.is_finite() && *w >= 0.0),
                 hidden: props.as_ref().is_some_and(|p| p.hidden),
                 points: match (a.subtype.as_str(), snapshot.pages.get(a.page)) {
-                    ("Polygon", Some(p)) => a.points.iter().flat_map(|q| p.user_to_view(q[0], q[1])).collect(),
+                    ("Polygon" | "PolyLine" | "Line", Some(p)) => a.points.iter().flat_map(|q| p.user_to_view(q[0], q[1])).collect(),
                     _ => Vec::new(),
                 },
                 lines: match (a.subtype.as_str(), snapshot.pages.get(a.page)) {

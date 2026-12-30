@@ -198,12 +198,11 @@ class CommentsController internal constructor(private val vm: AppViewModel) {
         }
         val (lines, width, height) = FreeTextLayout.layout(text, size, (page.width - at.x - 6f).coerceAtLeast(size * 4))
         val wrapped = lines.joinToString("\n")
-        val x1 = (at.x + width).coerceAtMost(page.width)
-        val y1 = (at.y + height).coerceAtMost(page.height)
+        val box = freeTextBox(at.x, at.y, width, height, page.width, page.height)
         vm.runTool(
             prompt.doc, "comment_add",
             mapOf(
-                "page" to at.page + 1, "type" to "textbox", "rect" to listOf(at.x, at.y, x1, y1).map { it.toDouble() },
+                "page" to at.page + 1, "type" to "textbox", "rect" to box.map { it.toDouble() },
                 "contents" to wrapped, "color" to vm.settings.toolPrefs.color(StyledTool.FreeText).hex(), "font_size" to size.toDouble(), "author" to author,
             ),
         )
@@ -671,8 +670,25 @@ class CommentsController internal constructor(private val vm: AppViewModel) {
         val h = (c.rect[3] - c.rect[1]) * factor
         if (w < 3f || h < 3f || w > 2000f || h > 2000f) return
         val rect = listOf(c.rect[0], c.rect[1], c.rect[0] + w, c.rect[1] + h).map { it.toDouble() }
-        vm.runTool(doc, "comment_edit", commentArgs(c) + ("rect" to rect)) {
-            selectedFill = doc.comments.firstOrNull { it.page == c.page && it.index == c.index }
+        val eng = vm.engine ?: return
+        vm.viewModelScope.launch {
+            // typed text grows with its size: a bigger box alone leaves the letters as they are
+            val size = if (c.subtype != "FreeText") null else runCatching {
+                val listed = eng.tool("comment_list", mapOf("doc" to doc.id, "page" to c.page.toInt() + 1)).optJSONArray("comments")
+                (0 until (listed?.length() ?: 0)).mapNotNull { listed?.optJSONObject(it) }.firstOrNull { it.optInt("index") == c.index.toInt() + 1 }
+                    ?.optDouble("font_size")?.takeIf { !it.isNaN() && it > 0 }
+            }.getOrNull()
+            val typed = size?.let { mapOf("font_size" to (it * factor).coerceIn(4.0, 300.0)) }.orEmpty()
+            vm.runTool(doc, "comment_edit", commentArgs(c) + typed + ("rect" to rect)) {
+                selectedFill = doc.comments.firstOrNull { it.page == c.page && it.index == c.index }
+            }
         }
     }
+}
+
+/** The box of typed text placed at [x], [y]: near the page's right or bottom edge it moves in instead of being cut there. */
+internal fun freeTextBox(x: Float, y: Float, width: Float, height: Float, pageWidth: Float, pageHeight: Float): List<Float> {
+    val left = x.coerceAtMost(pageWidth - width).coerceAtLeast(0f)
+    val top = y.coerceAtMost(pageHeight - height).coerceAtLeast(0f)
+    return listOf(left, top, (left + width).coerceAtMost(pageWidth), (top + height).coerceAtMost(pageHeight))
 }

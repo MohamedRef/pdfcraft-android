@@ -18,6 +18,44 @@ Found by reading the code and covered by host tests; none of it has been tried o
 - **Read Aloud (#1349):** `SpokenPages` leaves out headers, footers and page numbers that come back on a page nearby, and says a sentence that goes on over the page in one go (`turnPage` moves the reading on when the voice gets there). A saved place counts the paragraphs that are said, so one from before may be a paragraph off, once. From Android 13 the notification's buttons are the media session's: a new one goes in `ReadAloudService.playbackState` too. Listening counts as study time.
 - **Study (#1351):** a quiz covers a highlight's own lines (`StudyMask.boxes`). Anki's `{{c1::answer::hint}}` and answers over several lines are blanks. The place to go to in a file about to open names its file (`PendingSearch`).
 
+## Right-to-left export, Edit PDF, forms, Compare and Combine (#1357, #1358, 2026-12-30)
+
+Host tests only; nothing here was tried on a phone, and no real Word, Excel or PowerPoint has opened the Arabic files yet.
+
+- **Office export in Arabic (#1357):** a page most of whose letters are right-to-left is laid out as its mirror image (`reading_side` in `crates/export/src/layout.rs`), so everything that follows text from the left follows it from the right. A page with turned text is left as it was. Left-to-right pages take the old path untouched. The rows come in reading order from `right_to_left_row` (`crates/edit/src/text_regions/grouping.rs`), which only reading blocks use: Edit text keeps its runs.
+- **Coordinates:** engine rectangles named `rect` with "origin bottom-left" are the page's own and wrong to draw on a cropped or turned page. Compare and Detect fields now read `view_rects` / `view_rect`. `text_edit`'s `dx`/`dy` are the page's own too: `onPage` turns a drag on screen into them.
+- **Refused text:** `runTool` has `onRefused`; whoever clears what was typed before the engine answered must give it back there. A form field keeps refused text in `EditController.refusedText` and doesn't send it again unchanged, so the field can always be left.
+- **Digits in forms:** a value the form refuses is tried once more with `plainDigits`. A value it takes is never changed.
+- **Check boxes:** turned on by their own export value, not `true`: Yes and No can be one field.
+- **Pictures:** `Pictures.shownSize` is the size after the camera's rotation, as the engine draws it. Replace fits the new picture inside the old one's box (`replacedRect`), as a second undo step; a cropped or stretched picture keeps the box.
+- **Passwords:** Combine asks before it starts (`passwordFor`); Insert pages takes them from an unlocked temporary copy (`unlockedPages`), only when the file allows copying.
+- Formatting kept per paragraph (`editFont`, `editAlign`, `editUnderline`, spacing) is forgotten on undo, redo and when another document shows.
+- Not done: Arabic typed into a PDF still needs an Arabic face in the engine (#1359); in Prepare form, several boxes under one name act as the first.
+
+## Draw, notes and lectures: faults found by reading (2026-12-30)
+
+Most were reproduced in the real app on a computer (Robolectric with the host engine) before and after the fix; none of it has been tried on a phone yet.
+
+- **Undo in Draw:** a change to saved ink made while drafts wait is a `DraftInkEdit.OfDocument` among the drafts' edits, so Undo goes newest first. Any new Draw edit goes through `documentEdit` (pass `with` when the same gesture changed drafts) and any change to drafts through `drafted`.
+- **Lasso:** saved ink and shapes are tested by their line (`inkLassoHitsSaved`), not their box; the ink's lines come from the engine, so a loop is answered through `whenLoopKnown`, which also waits for an edit under way.
+- **Eraser:** shapes drawn in Draw are annotations, not ink. It removes them whole when it touches their line (`shapeOutline`), never study tape. `CommentInfo.points` has the corners or ends of polygons, connected lines and lines.
+- **Zoom pad:** touches come through `eachPadTouch`; it erases with the eraser, and a resting palm no longer blocks the pen.
+- **Lectures:** a stroke keeps the moment it was begun (`InkStroke.lecture`; copies of a stroke must carry it) and `lectureWritten` marks it on save, also after the recording has ended.
+- **Typed notes and voice comments:** leaving the bar or the sheet posts what is there. Only an empty note, or Delete, throws it away.
+
+## Saving, Home and sharing (#1318 to #1328, 2026-12-30)
+
+Found by reading the code, host-tested only; nothing here ran on a phone.
+
+- A save never writes over another app's changes: `OpenDocument.originalPrint` is what the original held when it was opened or last written, and `DocumentFiles.writeOriginal` compares it first. A mismatch leaves the file alone, keeps the changes in PdfCraft (`WriteAccess.CHANGED_ELSEWHERE`) and offers Save a copy. Anything new that writes a document's original goes through it.
+- One file opened under two addresses goes to the tab it is open in (`DocumentFiles.sameFileAmong`: same path in shared storage and same bytes). Chat and mail files keep their own copy.
+- A copy the viewer goes on in waits for the edits on their way (`AppViewModel.awaitPendingEdits`) and takes in what was drawn while it was written.
+- A file with changes only PdfCraft has stays in Recent, and a rename takes those changes and the ink journal along.
+- `OpenDocument.backupOwed` gives each change one backup. Versions waiting to be copied out have a `.base` note in `cache/backup`, so the next start finishes them.
+- A failed save is tried again by the next one instead of staying read-only for the visit.
+- A folder's grant stays while On this device (`LocalFiles.isAdded`), backups or scan sync use it. Folders added before this change are known only once they are picked again.
+- Up to five PDFs shared together open, each in its tab.
+
 ## Organize pages: Export as (#1308, #1309, 2026-12-29)
 
 Covered by host tests; none of it has been tried on a phone yet.
