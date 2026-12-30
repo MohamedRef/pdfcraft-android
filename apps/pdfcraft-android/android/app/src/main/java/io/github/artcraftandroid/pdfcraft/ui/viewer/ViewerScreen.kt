@@ -259,13 +259,17 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         }
     }
     var indicatorVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(ctl.lastMoved) {
-        if (ctl.lastMoved == 0L) return@LaunchedEffect
-        indicatorVisible = true
-        delay(ViewerController.INDICATOR_MS)
-        indicatorVisible = false
-        // scrolling came to a stop: offer the way back after a recent jump again
-        ctl.showJumpChip()
+    // read in the effect, not in the composition: it changes with every frame of a scroll, and the
+    // whole viewer would be composed again for each
+    LaunchedEffect(ctl) {
+        snapshotFlow { ctl.lastMoved }.collectLatest { moved ->
+            if (moved == 0L) return@collectLatest
+            indicatorVisible = true
+            delay(ViewerController.INDICATOR_MS)
+            indicatorVisible = false
+            // scrolling came to a stop: offer the way back after a recent jump again
+            ctl.showJumpChip()
+        }
     }
 
     // "‹ Page N" after a jump, for a while; Back goes back through the jumps while it shows.
@@ -414,13 +418,16 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
             // a right click: a comment's menu, else what a long press gives (a word, a picture, the page menu)
             onSecondaryClick = { p, at ->
                 if (at != null && (gesturesForTool && vm.commenting.tapComment(doc, at))) Unit
+                else if (at != null && doc.info.preparing) vm.tell(context.getString(R.string.document_preparing))
                 else if (at != null && gesturesForTool) scope.launch {
                     val slop = 12f / doc.viewer.pixelsPerPoint(at.page).coerceAtLeast(0.1f) * density.density
                     if (!selection.selectWordAt(at, slop) && ctl.tool == ViewerTool.None && !vm.settings.readingMode) vm.editor.longPressPage(doc, at, p)
                 }
             },
             onLongPress = { p, at ->
-                if (at != null) scope.launch {
+                // a large file's text can't be read in its first moments: say so
+                if (at != null && doc.info.preparing) vm.tell(context.getString(R.string.document_preparing))
+                else if (at != null) scope.launch {
                     val slop = 12f / doc.viewer.pixelsPerPoint(at.page).coerceAtLeast(0.1f) * density.density
                     // no word there: a picture, or the page menu, as the reference's long press
                     if (!selection.selectWordAt(at, slop) && ctl.tool == ViewerTool.None && !vm.settings.readingMode) vm.editor.longPressPage(doc, at, p)
