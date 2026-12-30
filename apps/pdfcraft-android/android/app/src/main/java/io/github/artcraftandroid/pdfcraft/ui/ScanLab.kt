@@ -100,6 +100,8 @@ internal data class ScanLab(
     val cameraSharpPreview: Boolean = true,
     /** The live outline is drawn where the preview shows the page, through the preview's crop (#1212). Off: drawn over the whole camera picture squeezed into the view, as before. */
     val cameraOutlineOnView: Boolean = true,
+    /** In a batch, Auto capture takes a page once and waits for it to leave or change (#1332). Off: again every few seconds, as before. */
+    val cameraAutoOnce: Boolean = true,
     /** The Pro Scan page is straightened with bicubic sampling where magnified (to 3000 px), so text edges stay steeper. Off: bilinear, as before. */
     val sharpTrim: Boolean = true,
     /** The Pro Scan master, which is also the PDF's page image, is saved at JPEG quality 75 instead of 60 (70 at 2 MP or less). Off: 60, as before. */
@@ -142,6 +144,7 @@ internal data class ScanLab(
         "import_grid_first" to importGridFirst, "camera_frames_off_ui" to cameraFramesOffUi,
         "batch_recovery" to batchRecovery, "camera_steady_shot" to cameraSteadyShot, "camera_focus_release" to cameraFocusRelease,
         "camera_sharp_preview" to cameraSharpPreview, "camera_outline_on_view" to cameraOutlineOnView,
+        "camera_auto_once" to cameraAutoOnce,
         "sharp_trim" to sharpTrim, "master_q75" to masterQuality75,
     )
 
@@ -179,6 +182,7 @@ internal data class ScanLab(
         "import_grid_first" to importGridFirst, "camera_frames_off_ui" to cameraFramesOffUi,
         "batch_recovery" to batchRecovery, "camera_steady_shot" to cameraSteadyShot, "camera_focus_release" to cameraFocusRelease,
         "camera_sharp_preview" to cameraSharpPreview, "camera_outline_on_view" to cameraOutlineOnView,
+        "camera_auto_once" to cameraAutoOnce,
         "sharp_trim" to sharpTrim, "master_q75" to masterQuality75,
     ).joinToString(";") { (k, v) -> "$k=${if (v) "1" else "0"}" }
 
@@ -243,6 +247,7 @@ internal data class ScanLab(
                 cameraFocusRelease = on("camera_focus_release", default.cameraFocusRelease),
                 cameraSharpPreview = on("camera_sharp_preview", default.cameraSharpPreview),
                 cameraOutlineOnView = on("camera_outline_on_view", default.cameraOutlineOnView),
+                cameraAutoOnce = on("camera_auto_once", default.cameraAutoOnce),
                 sharpTrim = on("sharp_trim", default.sharpTrim),
                 masterQuality75 = on("master_q75", default.masterQuality75),
             )
