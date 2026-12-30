@@ -112,7 +112,33 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
     /** Add a bookmark on the current page, or remove the one there. */
     fun toggleBookmark(doc: OpenDocument) {
         val (b, added) = bookmarkStore.toggle(docKey(doc), doc.viewer.currentPage)
+        if (added && doc.pageObjects == null) vm.viewModelScope.launch { notePages(doc) }
         vm.tell(text(if (added) R.string.msg_bookmark_added else R.string.msg_bookmark_removed, b.name))
+    }
+
+    /** Learn which page of [doc] is which, when it has bookmarks to keep on their pages. */
+    internal suspend fun notePages(doc: OpenDocument) {
+        if (doc.info.preparing || (bookmarks.list(doc).isEmpty() && doc.lostBookmarks.isEmpty())) return
+        doc.pageObjects = pageObjects(doc)
+    }
+
+    private suspend fun pageObjects(doc: OpenDocument): List<UInt>? =
+        runCatching { vm.engine?.command { pageObjects(doc.id) } }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    /** [doc] was edited, perhaps its pages: its bookmarks go with their pages. */
+    internal suspend fun followPages(doc: OpenDocument) {
+        val before = doc.pageObjects ?: return notePages(doc)
+        val after = pageObjects(doc) ?: return
+        doc.lostBookmarks = bookmarkStore.follow(docKey(doc), before, after, doc.lostBookmarks)
+        doc.pageObjects = after
+    }
+
+    /** [doc] closed without its changes: its bookmarks go back to the pages the file has. */
+    internal fun pagesDiscarded(doc: OpenDocument) {
+        val now = doc.pageObjects ?: return
+        val file = doc.filePageObjects ?: return
+        doc.lostBookmarks = bookmarkStore.follow(docKey(doc), now, file, doc.lostBookmarks)
+        doc.pageObjects = file
     }
 
     /** Delete all bookmarks of a document: waiting for confirmation. */

@@ -1406,6 +1406,12 @@ impl MobileSession {
         self.with_doc(doc, document_info)
     }
 
+    /// Which page is which: a number for each page of document `doc`, in order, that stays with it
+    /// when pages are moved, added or deleted, and comes back with it on Undo.
+    pub fn page_objects(&self, doc: u64) -> Result<Vec<u32>, MobileError> {
+        self.with_doc(doc, |d| d.page_objects())
+    }
+
     /// The editing parser's repair count, not the renderer's repairs or compatibility fallback.
     /// A count only, never the notes; detailed open timings identify other expensive stages.
     pub fn repair_count(&self, doc: u64) -> Result<u32, MobileError> {

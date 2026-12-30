@@ -646,6 +646,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             if (!info.preparing) {
                 viewModelScope.launch {
                     doc.images.awaitFirstCanvas()
+                    if (doc.pageObjects == null) settings.notePages(doc)
                     if (document === doc) {
                         loadLinks(eng, doc)
                         if (doc.info.signed) signing.announceSignatures(doc)
@@ -695,6 +696,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 complete.timings.forEach { io.github.artcraftandroid.pdfcraft.engine.OpenTiming.duration(it.stage, it.durationMs.toLong()) }
                 io.github.artcraftandroid.pdfcraft.engine.OpenTiming.milestone("native_ready", startedAt, pages = complete.document.pages.size)
                 doc.update(complete.document)
+                settings.notePages(doc)
                 Diag.event(DiagArea.Open, "reading_open_completed", "doc" to doc.diagNumber, "front" to (document === doc), "newer_open" to !isCurrentOpenRequest(requestId))
                 // links, fields and signatures load for the document in front only
                 androidx.compose.runtime.snapshotFlow { document === doc || !isOpen(doc) }.first { it }
@@ -1032,6 +1034,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     internal suspend fun closeQuietly(eng: Engine, doc: OpenDocument, discarded: Boolean = false) {
         closeInkJournal(doc, discarded)
+        if (discarded) settings.pagesDiscarded(doc)
         runCatching { eng.command { close(doc.id, true) } }
         doc.images.close()
         doc.search.clear()
@@ -1403,7 +1406,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val eng = engine ?: return
         val info = runCatching { eng.command { document(doc.id) } }.getOrNull() ?: return
         val changed = info.generation != doc.info.generation
+        // until this edit the file had these pages
+        if (changed && !doc.info.dirty && !doc.notWrittenBack) doc.filePageObjects = doc.pageObjects
         doc.update(info, touchedPage)
+        if (changed && touchedPage == null) settings.followPages(doc)
         // an Undo button that would now undo a later edit goes (#618)
         if (changed) messageBoard.ownerChanged(doc)
         if (changed) loadLinks(eng, doc)
