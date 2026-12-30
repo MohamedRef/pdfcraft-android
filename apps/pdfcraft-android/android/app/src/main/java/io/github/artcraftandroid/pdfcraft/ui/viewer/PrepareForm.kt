@@ -277,8 +277,11 @@ fun AppViewModel.detectFields(doc: OpenDocument) {
                 val f = fs.getJSONObject(i)
                 val page = f.optInt("page", 0) - 1
                 val ph = doc.info.pages.getOrNull(page)?.height ?: return@mapNotNull null
-                val a = f.optJSONArray("rect") ?: return@mapNotNull null
-                DetectedField(page, f.optString("kind"), f.optString("name"), flipRect(FloatArray(4) { a.getDouble(it).toFloat() }, ph), if (f.has("comb")) f.optInt("comb") else null)
+                // as displayed, which form_add_field takes: right on cropped and turned pages too (#1358)
+                val shown = f.optJSONArray("view_rect")
+                val a = shown ?: f.optJSONArray("rect") ?: return@mapNotNull null
+                val box = FloatArray(4) { a.getDouble(it).toFloat() }
+                DetectedField(page, f.optString("kind"), f.optString("name"), if (shown != null) box else flipRect(box, ph), if (f.has("comb")) f.optInt("comb") else null)
             }
             editEvent(doc, "form_detect_found", "found" to list.size)
             if (list.isEmpty()) tell(appText(R.string.form_detect_none)) else tools.prepareForm.detected = list

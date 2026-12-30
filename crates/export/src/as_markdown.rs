@@ -1,5 +1,5 @@
 //! PDF layout mapping into the shared extracted-text Markdown writer.
-use super::layout::{Cell, Item, Page, items};
+use super::layout::{Cell, Item, Page, items, reading_side};
 use craft_markdown::extracted::{TableCell, Writer};
 
 #[cfg(test)]
@@ -24,7 +24,7 @@ impl TableCell for Cell {
 /// Image omission is this export's policy; formatting and syntax live in the shared writer.
 pub fn markdown(pages: &[Page]) -> String {
     let mut writer = Writer::new();
-    for item in items(pages) {
+    for item in items(&reading_side(pages)) {
         match item {
             Item::Para(runs, level) => {
                 // Heading weight comes from the heading marker, as in the HTML export.

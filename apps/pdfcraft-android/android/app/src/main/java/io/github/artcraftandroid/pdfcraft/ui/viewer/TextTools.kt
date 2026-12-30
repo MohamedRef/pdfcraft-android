@@ -140,11 +140,19 @@ private fun displayName(ctx: Application, uri: Uri): String? = runCatching {
     ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
 }.getOrNull()
 
+/** What a change from [old] to [new] asks of the engine: only the spacing that changed, so the other stays the paragraph's own. */
+internal fun spacingArgs(old: Spacing, new: Spacing): Map<String, Any?> = buildMap {
+    if (new.line != old.line) put("line_spacing", new.line.toDouble())
+    if (new.letter != old.letter) put("char_spacing", new.letter.toDouble())
+}
+
 /** Set [para]'s line and letter spacing. */
 fun AppViewModel.spaceParagraph(doc: OpenDocument, para: Paragraph, s: Spacing) {
+    val change = spacingArgs(editor.textFormat.spacing[para.page to para.number] ?: Spacing(), s)
+    if (change.isEmpty()) return
     editor.textFormat.spacing[para.page to para.number] = s
     editEvent(doc, "text_spacing", "line" to s.line, "letter" to s.letter)
-    editor.styleParagraph(doc, para, mapOf("line_spacing" to s.line.toDouble(), "char_spacing" to s.letter.toDouble()))
+    editor.styleParagraph(doc, para, change)
 }
 
 /** A moment after typing stops, measure the draft as Apply would set it, to warn before it overflows. */

@@ -11,9 +11,11 @@ import io.github.artcraftandroid.pdfcraft.engine.DocumentFiles
 import io.github.artcraftandroid.pdfcraft.engine.userMessage
 import io.github.artcraftandroid.pdfcraft.text
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /*
  * Compress, Combine, Protect and the space audit (#730: moved out of AppViewModel.kt as they were).
@@ -108,10 +110,21 @@ internal fun AppViewModel.combine(name: String) = job(text(R.string.msg_busy_com
         }
         withdrawCancel()
         tools.busyProgress = null
+        // files with a password are asked for it before the combining starts
+        val passwords = arrayOfNulls<String>(paths.size)
+        for ((i, path) in paths.withIndex()) {
+            if (!withContext(Dispatchers.IO) { mayBeEncrypted(File(path)) }) continue
+            val given = passwordFor(eng, File(path), combineFiles.getOrNull(i)?.name ?: File(path).name)
+            if (given == null) {
+                out.delete()
+                return@job
+            }
+            passwords[i] = given.password
+        }
         val bytes = copies.sumOf { it.length() }
         tools.busyNote = busyLargeFileNote(bytes)
         // the combining itself, step by step, with Cancel (#634): the file is written last
-        watchedTool(eng, null, "combine", "doc_combine", mapOf("paths" to paths, "out" to out.absolutePath),
+        watchedTool(eng, null, "combine", "doc_combine", mapOf("paths" to paths, "out" to out.absolutePath) + (if (passwords.any { it != null }) mapOf("passwords" to passwords.toList()) else emptyMap()),
             text(R.string.busy_cancel_combine_step), ::combineLine, bytes = bytes, pages = 0) ?: run {
             Diag.event(DiagArea.Pages, "job_cancelled", "job" to "combine", "copied" to copies.size, "files" to combineFiles.size)
             out.delete()

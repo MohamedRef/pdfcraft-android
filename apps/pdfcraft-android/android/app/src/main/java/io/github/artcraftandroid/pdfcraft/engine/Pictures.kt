@@ -2,6 +2,7 @@ package io.github.artcraftandroid.pdfcraft.engine
 
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.media.ExifInterface
 import java.io.File
 import kotlin.math.sqrt
 
@@ -26,6 +27,18 @@ internal object Pictures {
         val scale = sqrt(maxPixels.toDouble() / pixels)
         return (w * scale).toInt().coerceAtLeast(1) to (h * scale).toInt().coerceAtLeast(1)
     }
+
+    /** The width and height [file] is shown at: turned as the camera says, which is how the engine draws it. Null: no picture. */
+    fun shownSize(file: File): Pair<Int, Int>? {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val turn = runCatching { ExifInterface(file.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }.getOrDefault(1)
+        return if (liesDown(turn)) bounds.outHeight to bounds.outWidth else bounds.outWidth to bounds.outHeight
+    }
+
+    /** Whether EXIF orientation [turn] is a quarter turn, which swaps width and height. */
+    fun liesDown(turn: Int): Boolean = turn in 5..8
 
     /** Whether a file starting with [head] is a picture the engine refuses: WebP, or an ISO media picture (HEIC, HEIF, AVIF). */
     fun needsConverting(head: ByteArray): Boolean {

@@ -97,6 +97,95 @@ pub(crate) fn count_lookup_steps(_n: usize) {
     LOOKUP_STEPS.with(|c| c.set(c.get().saturating_add(_n)));
 }
 
+/// Letters of the right-to-left scripts.
+fn rtl_letter(c: char) -> bool {
+    craft_wordmodel::bidi::is_rtl_script(c) && c.is_alphabetic()
+}
+
+/// Whether text with these letters reads right to left: most of its letters do.
+fn reads_rtl<'a>(texts: impl Iterator<Item = &'a str>) -> bool {
+    let (mut rtl, mut ltr) = (0usize, 0usize);
+    for c in texts.flat_map(str::chars).filter(|c| c.is_alphabetic()) {
+        if rtl_letter(c) { rtl += 1 } else { ltr += 1 }
+    }
+    rtl > ltr
+}
+
+/// Whether a paragraph reads right to left.
+pub(crate) fn rtl_para(runs: &[Run]) -> bool {
+    reads_rtl(runs.iter().map(|r| r.text.as_str()))
+}
+
+/// Whether a table's columns read right to left.
+pub(crate) fn rtl_table(t: &Table) -> bool {
+    reads_rtl(t.rows.iter().flatten().map(|c| c.text.as_str()))
+}
+
+/// Whether a page reads right to left: most of its letters do, and no text is turned.
+pub(crate) fn rtl_page(blocks: &[Block]) -> bool {
+    !blocks.iter().any(|b| b.rotation.abs() > 0.1) && reads_rtl(blocks.iter().map(|b| b.text.as_str()))
+}
+
+/// `rect` seen in a mirror standing across a page `width` wide.
+pub(crate) fn mirrored(rect: [f64; 4], width: f64) -> [f64; 4] {
+    [width - rect[2], rect[1], width - rect[0], rect[3]]
+}
+
+/// `pages` as the layout below reads them. It follows text from left to right: columns, table
+/// cells, the runs of a line and where a line wraps. A page that reads right to left is laid out
+/// as its mirror image, so all of that follows it from right to left.
+pub(crate) fn reading_side(pages: &[Page]) -> std::borrow::Cow<'_, [Page]> {
+    if !pages.iter().any(|p| rtl_page(&p.blocks)) {
+        return std::borrow::Cow::Borrowed(pages);
+    }
+    let mut pages = pages.to_vec();
+    for p in pages.iter_mut().filter(|p| rtl_page(&p.blocks)) {
+        let width = p.width;
+        let rects = p.blocks.iter_mut().map(|b| &mut b.rect).chain(p.images.iter_mut().map(|i| &mut i.rect)).chain(&mut p.rules);
+        for r in rects {
+            *r = mirrored(*r, width);
+        }
+    }
+    std::borrow::Cow::Owned(pages)
+}
+
+/// Puts the blocks of one line, which come in the order the page lays them out in (from the right
+/// on a page that reads right to left), in the order they are read: a line of the other
+/// direction is turned round, and so is each stretch of it that reads against the line, such as
+/// two English names in an Arabic sentence.
+fn reading_line(line: &mut [&Block], page_rtl: bool) {
+    if !line.iter().any(|b| b.text.chars().any(rtl_letter)) && !page_rtl {
+        return;
+    }
+    let rtl = reads_rtl(line.iter().map(|b| b.text.as_str()));
+    if rtl != page_rtl {
+        line.reverse();
+    }
+    // Per block, whether it reads against the line; `None` without letters.
+    let against: Vec<Option<bool>> =
+        line.iter().map(|b| b.text.chars().any(char::is_alphabetic).then(|| reads_rtl(std::iter::once(b.text.as_str())) != rtl)).collect();
+    let mut i = 0;
+    while i < line.len() {
+        if against.get(i) != Some(&Some(true)) {
+            i += 1;
+            continue;
+        }
+        // To the last block of the stretch, over any without letters between two of it.
+        let mut end = i;
+        for (j, a) in against.iter().enumerate().skip(i) {
+            match a {
+                Some(true) => end = j,
+                Some(false) => break,
+                None => {}
+            }
+        }
+        if let Some(stretch) = line.get_mut(i..=end) {
+            stretch.reverse();
+        }
+        i = end + 1;
+    }
+}
+
 /// The body text size: the size most of the document's characters are set in.
 pub(crate) fn body_size(pages: &[Page]) -> f64 {
     // Sizes in first-seen order (which breaks ties), and where each one is in it.
@@ -245,16 +334,21 @@ pub(crate) fn paragraphs<'a>(blocks: &'a [Block], skip: &[bool]) -> Vec<Vec<Run<
             m.push(bi);
         }
     }
+    let page_rtl = rtl_page(blocks);
     members
         .into_iter()
         .filter(|m| !m.is_empty())
         .map(|m| {
             let mut runs: Vec<Run<'a>> = Vec::with_capacity(m.len());
-            for b in m.into_iter().filter_map(|bi| blocks.get(bi)) {
+            let mut line: Vec<&'a Block> = m.into_iter().filter_map(|bi| blocks.get(bi)).collect();
+            reading_line(&mut line, page_rtl);
+            for b in line {
                 if let Some(prev) = runs.last_mut()
                     && !prev.text.ends_with(char::is_whitespace)
                     && !b.text.starts_with(char::is_whitespace)
-                    && (prev.block.space_around[1] || b.space_around[0] || b.rect[0] - prev.block.rect[2] > b.size * WORD_GAP)
+                    && (prev.block.space_around[1]
+                        || b.space_around[0]
+                        || (b.rect[0] - prev.block.rect[2]).max(prev.block.rect[0] - b.rect[2]) > b.size * WORD_GAP)
                 {
                     prev.text.push(' ');
                 }

@@ -1,7 +1,7 @@
 //! Excel (.xlsx): a sheet per page, in reading order. A table's cells go to the sheet's columns,
 //! every other paragraph to a row of its own; pictures are left out.
 
-use super::layout::{Cell, Item, MAX_COLS, Page, items};
+use super::layout::{Cell, Item, MAX_COLS, Page, items, reading_side, rtl_page};
 use super::{Zip, esc};
 use std::fmt::Write as _;
 
@@ -107,8 +107,12 @@ impl Sheet {
         self.rows.push_str("</row>");
     }
 
-    fn finish(self) -> String {
+    /// The sheet's XML, its first column at the right when it reads right to left (`rtl`).
+    fn finish(self, rtl: bool) -> String {
         let mut out = format!("{HEAD}<worksheet xmlns=\"{MAIN}\">");
+        if rtl {
+            out.push_str("<sheetViews><sheetView rightToLeft=\"1\" workbookViewId=\"0\"/></sheetViews>");
+        }
         if !self.widths.is_empty() {
             out.push_str("<cols>");
             for (i, w) in self.widths.iter().enumerate() {
@@ -146,7 +150,7 @@ fn sheet(page: &Page) -> String {
             Item::Img(_) | Item::PageBreak => {}
         }
     }
-    sheet.finish()
+    sheet.finish(rtl_page(&page.blocks))
 }
 
 /// An Excel workbook (.xlsx) with a sheet for each of `pages`, named by its number in `numbers`
@@ -155,6 +159,7 @@ pub fn xlsx(pages: &[Page], numbers: &[usize]) -> Vec<u8> {
     let blank = [Page::default()];
     // A workbook needs a sheet.
     let pages = if pages.is_empty() { &blank[..] } else { pages };
+    let pages = &*reading_side(pages);
     let (mut types, mut sheets, mut rels) = (String::new(), String::new(), String::new());
     let mut used = std::collections::HashSet::new();
     let mut zip = Zip::default();
@@ -173,6 +178,8 @@ pub fn xlsx(pages: &[Page], numbers: &[usize]) -> Vec<u8> {
         let _ = write!(rels, "<Relationship Id=\"rId{n}\" Type=\"{RELS}/worksheet\" Target=\"worksheets/sheet{n}.xml\"/>");
         zip.add(&format!("xl/worksheets/sheet{n}.xml"), sheet(page).as_bytes(), true);
     }
+    // A sheet's view belongs to the workbook's.
+    let views = if pages.iter().any(|p| rtl_page(&p.blocks)) { "<bookViews><workbookView/></bookViews>" } else { "" };
     let styles = pages.len() + 1;
     let _ = write!(rels, "<Relationship Id=\"rId{styles}\" Type=\"{RELS}/styles\" Target=\"styles.xml\"/>");
     let parts = [
@@ -188,7 +195,7 @@ pub fn xlsx(pages: &[Page], numbers: &[usize]) -> Vec<u8> {
                 "{HEAD}<Relationships xmlns=\"{PACKAGE}/relationships\"><Relationship Id=\"rId1\" Type=\"{RELS}/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"
             ),
         ),
-        ("xl/workbook.xml", format!("{HEAD}<workbook xmlns=\"{MAIN}\" xmlns:r=\"{RELS}\"><sheets>{sheets}</sheets></workbook>")),
+        ("xl/workbook.xml", format!("{HEAD}<workbook xmlns=\"{MAIN}\" xmlns:r=\"{RELS}\">{views}<sheets>{sheets}</sheets></workbook>")),
         ("xl/_rels/workbook.xml.rels", format!("{HEAD}<Relationships xmlns=\"{PACKAGE}/relationships\">{rels}</Relationships>")),
         (
             "xl/styles.xml",
@@ -227,7 +234,7 @@ mod tests {
     fn a_row_places_cells_after_a_wide_one_and_keeps_text_safe() {
         let mut s = Sheet::default();
         s.row(&[("Totals & <sums>\u{1}", true, 2), ("12.50", false, 1), ("", false, 1), ("=1+1", false, 1)], true);
-        let xml = s.finish();
+        let xml = s.finish(false);
         assert!(xml.contains("<c r=\"A1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Totals &amp; &lt;sums&gt;</t>"), "{xml}");
         assert!(xml.contains("<c r=\"C1\" s=\"2\"><v>12.50</v></c>"), "{xml}");
         assert!(!xml.contains("r=\"D1\""), "{xml}");

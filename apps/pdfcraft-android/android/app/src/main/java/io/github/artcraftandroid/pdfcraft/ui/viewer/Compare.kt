@@ -95,9 +95,11 @@ fun parseCompare(o: JSONObject, pageHeights: List<Float>): CompareResult {
     fun side(c: JSONObject?, flip: Boolean): Pair<Int?, FloatArray?> {
         c ?: return null to null
         val page = c.optInt("page", 0).takeIf { it >= 1 }?.minus(1) ?: return null to null
-        val list = c.optJSONArray("rects") ?: return page to null
+        // where it shows on the page as displayed: on a cropped or turned page "rects" is elsewhere (#1358)
+        val shown = c.optJSONArray("view_rects")
+        val list = shown ?: c.optJSONArray("rects") ?: return page to null
         val rects = (0 until list.length()).mapNotNull { i -> list.optJSONArray(i)?.let { r -> FloatArray(4) { r.optDouble(it).toFloat() } } }
-        val box = unionTopLeft(rects, if (flip) pageHeights.getOrNull(page) else null)
+        val box = unionTopLeft(rects, if (flip && shown == null) pageHeights.getOrNull(page) else null)
         return page to box
     }
     val list = o.optJSONArray("changes")
@@ -112,6 +114,7 @@ fun parseCompare(o: JSONObject, pageHeights: List<Float>): CompareResult {
     val regions = (0 until (visual?.length() ?: 0)).mapNotNull { i ->
         val v = visual?.optJSONObject(i) ?: return@mapNotNull null
         val page = v.optInt("page", 0) - 1
+        v.optJSONArray("view_rect")?.let { r -> return@mapNotNull CompareChange("visual", "", "", page, FloatArray(4) { r.optDouble(it).toFloat() }) }
         val r = v.optJSONArray("rect") ?: return@mapNotNull null
         val h = pageHeights.getOrNull(page) ?: return@mapNotNull null
         CompareChange("visual", "", "", page, floatArrayOf(r.optDouble(0).toFloat(), h - r.optDouble(3).toFloat(), r.optDouble(2).toFloat(), h - r.optDouble(1).toFloat()))

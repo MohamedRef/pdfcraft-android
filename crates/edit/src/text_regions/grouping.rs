@@ -231,8 +231,41 @@ fn opens_with_marker(text: &str) -> bool {
 /// A row that opens with a list marker opens its own item: joining it to the row above is what
 /// let an edit of one paragraph delete every item after it (#2564). The other error, splitting
 /// an ordinary paragraph, costs one more paragraph to click and never any text — so err this way.
-fn starts_list_item(row: &[usize], lines: &[TextLine]) -> bool {
+fn starts_list_item(row: &[usize], lines: &[TextLine], reading: Option<&str>) -> bool {
+    if let Some(text) = reading {
+        return opens_with_marker(text.trim_start());
+    }
     row.iter().filter_map(|i| lines.get(*i)).map(|l| l.text.trim_start()).find(|t| !t.is_empty()).is_some_and(opens_with_marker)
+}
+
+/// A reading row that holds right-to-left letters, in the order it is read, with the spaces its
+/// ends had; `None` for any other row. A page draws such a row left to right, so its runs come in
+/// the order they are seen; one kept in reading order (a run's own `/ActualText`) is put in
+/// the seen order first, and the whole row is turned round as one line.
+fn right_to_left_row(row: &[usize], lines: &[TextLine]) -> Option<String> {
+    let runs = || row.iter().filter_map(|i| lines.get(*i));
+    if !runs().any(|l| l.text.chars().any(crate::bidi::is_rtl)) {
+        return None;
+    }
+    if let (Some(only), 1) = (runs().next(), row.len())
+        && only.logical_order
+    {
+        return Some(only.text.clone());
+    }
+    let mut seen = String::new();
+    let mut prev: Option<&TextLine> = None;
+    for line in runs() {
+        let text = if line.logical_order { crate::bidi::to_visual(&line.text) } else { line.text.clone() };
+        if prev.is_some_and(|p| line.frame_rect()[0] - p.frame_rect()[2] > line.size * 0.12)
+            && !seen.ends_with(char::is_whitespace)
+            && !text.starts_with(char::is_whitespace)
+        {
+            seen.push(' ');
+        }
+        seen.push_str(&text);
+        prev = Some(line);
+    }
+    Some(crate::bidi::to_logical(&seen))
 }
 
 fn group_layout(lines: &[TextLine], mixed: bool) -> Vec<TextBlock> {
@@ -280,11 +313,13 @@ fn group_layout(lines: &[TextLine], mixed: bool) -> Vec<TextBlock> {
         let Some(row) = rows.get(row_at) else { continue };
         let Some(first) = row.first().and_then(|i| lines.get(*i)) else { continue };
         let (Some(rect), Some(frame)) = (row_rect(row, lines), frame_row_rect(row, lines)) else { continue };
+        // Edit text keeps the runs apart, already in typing order; a reader gets the whole row.
+        let reading = if mixed { None } else { right_to_left_row(row, lines) };
         let joins = blocks.last().is_some_and(|block| {
             // A bullet of its own opens a list item (#2564): such a row is a new paragraph, and
             // letting it join is what made an edit of the row above delete this item and the ones
             // after it.
-            if starts_list_item(row, lines) {
+            if starts_list_item(row, lines, reading.as_deref()) {
                 return false;
             }
             let Some(prev_row) = block.rows.last() else { return false };
@@ -400,6 +435,18 @@ fn group_layout(lines: &[TextLine], mixed: bool) -> Vec<TextBlock> {
             block.invisible &= line.origin.state.render_mode == 3;
             block.lines.push(index);
             prev_in_row = Some(line);
+        }
+        if let Some(text) = reading {
+            // The runs no longer follow each other as the row reads, so the row is one span.
+            let start = block.spans.iter().rev().take(row.len()).map(|(r, _)| r.start).min().unwrap_or_default();
+            block.editor_text.truncate(start);
+            block.editor_text.push_str(&text);
+            let kept = block.spans.len().saturating_sub(row.len());
+            block.spans.truncate(kept);
+            if let Some(first) = row.first() {
+                block.spans.push((start..block.editor_text.len(), *first));
+            }
+            row_text = text;
         }
         if !block.text.is_empty() {
             if block.text.ends_with('-') {

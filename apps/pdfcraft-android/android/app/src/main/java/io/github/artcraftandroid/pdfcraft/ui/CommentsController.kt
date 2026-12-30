@@ -670,8 +670,18 @@ class CommentsController internal constructor(private val vm: AppViewModel) {
         val h = (c.rect[3] - c.rect[1]) * factor
         if (w < 3f || h < 3f || w > 2000f || h > 2000f) return
         val rect = listOf(c.rect[0], c.rect[1], c.rect[0] + w, c.rect[1] + h).map { it.toDouble() }
-        vm.runTool(doc, "comment_edit", commentArgs(c) + ("rect" to rect)) {
-            selectedFill = doc.comments.firstOrNull { it.page == c.page && it.index == c.index }
+        val eng = vm.engine ?: return
+        vm.viewModelScope.launch {
+            // typed text grows with its size: a bigger box alone leaves the letters as they are
+            val size = if (c.subtype != "FreeText") null else runCatching {
+                val listed = eng.tool("comment_list", mapOf("doc" to doc.id, "page" to c.page.toInt() + 1)).optJSONArray("comments")
+                (0 until (listed?.length() ?: 0)).mapNotNull { listed?.optJSONObject(it) }.firstOrNull { it.optInt("index") == c.index.toInt() + 1 }
+                    ?.optDouble("font_size")?.takeIf { !it.isNaN() && it > 0 }
+            }.getOrNull()
+            val typed = size?.let { mapOf("font_size" to (it * factor).coerceIn(4.0, 300.0)) }.orEmpty()
+            vm.runTool(doc, "comment_edit", commentArgs(c) + typed + ("rect" to rect)) {
+                selectedFill = doc.comments.firstOrNull { it.page == c.page && it.index == c.index }
+            }
         }
     }
 }
