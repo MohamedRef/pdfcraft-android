@@ -194,8 +194,9 @@ internal fun ScannerTab(vm: AppViewModel) {
             DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.updatedMillis))
         }
         val folder = shelf.folderOf(entry.id)?.let { id -> vm.study.libraryData.categories.firstOrNull { it.id == id } }
-        val line = pluralStringResource(R.plurals.scanner_page_count, entry.pageCount, entry.pageCount) + " · " + updated
-        return if (folder != null) categoryName(folder) + " · " + line else line
+        val separator = stringResource(R.string.common_list_separator)
+        val line = pluralStringResource(R.plurals.scanner_page_count, entry.pageCount, entry.pageCount) + separator + updated
+        return if (folder != null) categoryName(folder) + separator + line else line
     }
     @Composable
     fun syncMark(entry: ScanArchive.Entry) {

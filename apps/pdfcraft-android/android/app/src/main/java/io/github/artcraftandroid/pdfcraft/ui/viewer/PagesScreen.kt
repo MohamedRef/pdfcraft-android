@@ -2,6 +2,7 @@ package io.github.artcraftandroid.pdfcraft.ui.viewer
 
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import io.github.artcraftandroid.pdfcraft.localNumber
 import io.github.artcraftandroid.pdfcraft.ui.undoLabel
 import io.github.artcraftandroid.pdfcraft.ui.redoLabel
 import io.github.artcraftandroid.pdfcraft.ui.safeTopPadding
@@ -480,7 +481,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text(if (customLabels) p.label.ifEmpty { "${i + 1}" } else "${i + 1}", color = c.icon, maxLines = 1, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 17.sp)
+                        Text(if (customLabels) p.label.ifEmpty { localNumber(i + 1) } else localNumber(i + 1), color = c.icon, maxLines = 1, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 17.sp)
                         Spacer(Modifier.height(12.dp))
                     }
                 }
@@ -534,7 +535,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                             Modifier.align(Alignment.TopEnd).size(26.dp).clip(CircleShape).background(c.toolAccent),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("${lifted.size}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(localNumber(lifted.size), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

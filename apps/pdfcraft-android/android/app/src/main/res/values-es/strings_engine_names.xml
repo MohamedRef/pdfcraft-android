@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Names of the accessibility rules and of what takes space in a file, which the engine gives in English. -->
+<resources>
+    <string name="a11y_rule_permission_flag">Permiso de accesibilidad</string>
+    <string name="a11y_rule_image_only">PDF solo de imágenes</string>
+    <string name="a11y_rule_tagged_pdf">PDF etiquetado</string>
+    <string name="a11y_rule_logical_reading_order">Orden de lectura lógico</string>
+    <string name="a11y_rule_primary_language">Idioma principal</string>
+    <string name="a11y_rule_title">Título</string>
+    <string name="a11y_rule_bookmarks">Marcadores</string>
+    <string name="a11y_rule_color_contrast">Contraste de color</string>
+    <string name="a11y_rule_tagged_content">Contenido etiquetado</string>
+    <string name="a11y_rule_tagged_annotations">Anotaciones etiquetadas</string>
+    <string name="a11y_rule_tab_order">Orden de tabulación</string>
+    <string name="a11y_rule_character_encoding">Codificación de caracteres</string>
+    <string name="a11y_rule_tagged_multimedia">Multimedia etiquetado</string>
+    <string name="a11y_rule_screen_flicker">Parpadeo de la pantalla</string>
+    <string name="a11y_rule_scripts">Scripts</string>
+    <string name="a11y_rule_timed_responses">Respuestas con tiempo límite</string>
+    <string name="a11y_rule_navigation_links">Enlaces de navegación</string>
+    <string name="a11y_rule_tagged_form_fields">Campos de formulario etiquetados</string>
+    <string name="a11y_rule_field_descriptions">Descripciones de los campos</string>
+    <string name="a11y_rule_figures_alt_text">Texto alternativo de las figuras</string>
+    <string name="a11y_rule_nested_alt_text">Texto alternativo anidado</string>
+    <string name="a11y_rule_alt_text_associated">Asociado al contenido</string>
+    <string name="a11y_rule_alt_text_hides_annotation">Oculta una anotación</string>
+    <string name="a11y_rule_other_elements_alt_text">Texto alternativo de otros elementos</string>
+    <string name="a11y_rule_table_rows">Filas</string>
+    <string name="a11y_rule_table_cells">TH y TD</string>
+    <string name="a11y_rule_table_headers">Encabezados</string>
+    <string name="a11y_rule_table_regularity">Regularidad</string>
+    <string name="a11y_rule_table_summary">Resumen</string>
+    <string name="a11y_rule_list_items">Elementos de lista</string>
+    <string name="a11y_rule_lbl_lbody">Lbl y LBody</string>
+    <string name="a11y_rule_heading_nesting">Anidamiento adecuado</string>
+    <string name="space_images">Imágenes</string>
+    <string name="space_content">Contenido de las páginas</string>
+    <string name="space_fonts">Fuentes</string>
+    <string name="space_xobjects">Gráficos reutilizados</string>
+    <string name="space_structure">Etiquetas de estructura</string>
+    <string name="space_bookmarks">Marcadores</string>
+    <string name="space_thumbnails">Miniaturas</string>
+    <string name="space_comments">Comentarios</string>
+    <string name="space_forms">Formularios</string>
+    <string name="space_destinations">Destinos de enlaces</string>
+    <string name="space_colors">Datos de color</string>
+    <string name="space_shadings">Degradados</string>
+    <string name="space_patterns">Patrones</string>
+    <string name="space_graphics">Ajustes gráficos</string>
+    <string name="space_files">Archivos adjuntos</string>
+    <string name="space_overhead">Estructura del archivo</string>
+</resources>

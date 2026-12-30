@@ -44,9 +44,12 @@ internal fun acceptableExternalPdfUri(action: String?, uri: IncomingPdfUri, priv
     }
 }
 
-/** Prefer a valid URI; broken/unsupported candidates must not hide later ClipData entries. */
-internal fun firstExternalPdfCandidate(action: String?, uris: List<IncomingPdfUri>, privateRoots: List<String> = emptyList()): Int? =
-    uris.indexOfFirst { acceptableExternalPdfUri(action, it, privateRoots) }.takeIf { it >= 0 }
+/**
+ * Every valid URI, in order: broken or unsupported candidates must not hide later ClipData entries.
+ * One named twice (the extras and ClipData repeat each other) counts once (#1326).
+ */
+internal fun externalPdfCandidates(action: String?, uris: List<IncomingPdfUri>, privateRoots: List<String> = emptyList()): List<Int> =
+    uris.indices.filter { acceptableExternalPdfUri(action, uris[it], privateRoots) }.distinctBy { uris[it] }
 
 /** Recreating an Activity must not repeat an open while its retained ViewModel is still active. */
 internal fun shouldRouteInitialPdfIntent(

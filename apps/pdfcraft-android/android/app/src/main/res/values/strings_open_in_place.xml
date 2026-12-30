@@ -20,4 +20,13 @@
     <!-- Translator note: shown when another app shortened or rewrote a PDF that PdfCraft had open in place (#476). -->
     <string name="lent_file_changed">Another app changed this file while it was open here. Open it again to see it as it is now. Changes not saved to it before are lost.</string>
     <string name="lent_file_open_again">Open again</string>
+    <!-- Another app changed the file while PdfCraft had changes to save to it (#1319); %1$s is the file's name -->
+    <string name="msg_changed_elsewhere">Another app changed this file, so your changes weren\'t saved over it. Save a copy to keep them.</string>
+    <string name="msg_changed_elsewhere_reopen">Another app changed %1$s, so your changes weren\'t saved over it. They are kept in PdfCraft: open the file again and save a copy.</string>
+    <string name="root_changed_title">File changed in another app</string>
+    <string name="root_changed_body">Another app changed %1$s, so your changes weren\'t saved over it. Save a copy to keep them.</string>
+    <!-- Strokes just drawn aren't in the document yet, so the copy wasn't made (#1318) -->
+    <string name="msg_edits_not_ready">Your last changes are still being added. Try again in a moment.</string>
+    <!-- Several files shared together (#1326): %1$d opened of %2$d -->
+    <string name="msg_shared_some_opened">Opened %1$d of %2$d files. Share the others again to open them.</string>
 </resources>

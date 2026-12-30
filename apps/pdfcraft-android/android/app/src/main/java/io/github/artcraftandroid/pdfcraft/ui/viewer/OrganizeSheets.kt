@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import io.github.artcraftandroid.pdfcraft.engine.toBitmap
+import io.github.artcraftandroid.pdfcraft.localNumber
 import kotlin.math.roundToInt
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Column
@@ -237,7 +238,7 @@ private fun CutPreview(vm: AppViewModel, doc: OpenDocument, page: Int, at: Float
 private fun HalfNumber(number: Int, modifier: Modifier) {
     Box(modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
         Box(Modifier.size(32.dp).clip(CircleShape).background(pdfColors.toolAccent), contentAlignment = Alignment.Center) {
-            Text("$number", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(localNumber(number), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

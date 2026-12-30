@@ -474,18 +474,21 @@ class SharingController internal constructor(private val vm: AppViewModel) {
         vm.viewModelScope.launch {
             val started = android.os.SystemClock.elapsedRealtime()
             val out = vm.tempFile("pdf")
+            var writing = false
             try {
                 // the engine writes the document as it is now and leaves it unsaved (doc_save copy)
                 vm.saveMutex.withLock {
                     val eng = vm.engine ?: throw IllegalStateException("no engine")
+                    if (!vm.awaitPendingEdits(doc, "export")) throw java.io.IOException(text(R.string.msg_edits_not_ready))
                     eng.tool("doc_save", mapOf("doc" to doc.id, "path" to out.absolutePath, "copy" to true))
                 }
+                writing = true
                 withContext(Dispatchers.IO) { vm.files.writeBack(out, target) }
                 Diag.event(DiagArea.Save, "export_copy", "doc" to doc.diagNumber, "bytes" to out.length(), "ms" to android.os.SystemClock.elapsedRealtime() - started)
                 vm.tell(text(R.string.msg_exported_copy))
             } catch (e: Exception) {
                 Diag.failure(DiagArea.Save, "export_copy", e)
-                withContext(Dispatchers.IO) { vm.files.deleteIfEmpty(target) }
+                removeFailedCopy(doc, target, writing)
                 vm.fail(e.userMessage)
             } finally {
                 doc.holdWriteBack = false
@@ -502,15 +505,26 @@ class SharingController internal constructor(private val vm: AppViewModel) {
         vm.tell(text(if (removed) R.string.msg_copy_request_lost else R.string.msg_copy_request_lost_kept))
     }
 
+    /** The copy at [target] failed: nothing empty or half written stays (#1325). [doc]'s own file is never removed. */
+    private suspend fun removeFailedCopy(doc: OpenDocument, target: Uri, writing: Boolean) {
+        if (target == doc.source) return
+        withContext(Dispatchers.IO) { if (writing) vm.files.deleteFailedCopy(target) else vm.files.deleteIfEmpty(target) }
+    }
+
     private fun copyDocumentTo(doc: OpenDocument, then: (() -> Unit)?, target: Uri) {
         vm.viewModelScope.launch {
+            var copied = false
+            var writing = false
             try {
                 // The Save a copy picker, onPause and auto-save must never race over
                 // the same local PDF; only the successful copy may clear the marker.
                 vm.saveMutex.withLock {
                     saveWorkingCopy(doc)
+                    val file = vm.savedFile(doc, "save_copy")
+                    writing = true
                     withContext(Dispatchers.IO) {
-                        vm.files.writeBack(vm.savedFile(doc, "save_copy"), target)
+                        vm.files.writeBack(file, target)
+                        copied = true
                         if (then != null) doc.source?.let { vm.files.clearPendingWriteBack(it) }
                     }
                     if (then != null) doc.notWrittenBack = false
@@ -528,6 +542,7 @@ class SharingController internal constructor(private val vm: AppViewModel) {
             } catch (e: Exception) {
                 doc.holdWriteBack = false
                 Diag.failure(DiagArea.Save, "copy", e)
+                if (!copied) removeFailedCopy(doc, target, writing)
                 if (then != null && vm.resolvingReadOnly) {
                     vm.readOnlyPrompt = doc
                     vm.resolvingReadOnly = false
@@ -539,11 +554,17 @@ class SharingController internal constructor(private val vm: AppViewModel) {
 
     /** Write [doc]'s unsaved changes to its working file, owed to its original (#103). The caller holds the save lock. */
     private suspend fun saveWorkingCopy(doc: OpenDocument) {
+        // Draw's last strokes may still be on their way to the engine: until they are in, the
+        // document can look unchanged, and the copy it goes on in would lack them (#1318)
+        if (!vm.awaitPendingEdits(doc, "copy")) throw java.io.IOException(text(R.string.msg_edits_not_ready))
+        val journalMark = doc.inkJournal?.saveStarted()
         if (!doc.info.dirty) return
         // The working copy now holds edits its original lacks: mark it first and
         // keep it owed to the original, as any save does (#103).
         vm.markBeforeWorkingCopyChanges(doc)
+        doc.backupOwed = true
         val out = vm.engine?.tool("doc_save", mapOf("doc" to doc.id))
+        journalMark?.let { doc.inkJournal?.saved(it) }
         // an in-place original takes only appended revisions while open (#453)
         doc.lent?.saved(out?.optBoolean("incremental", false) ?: false)
         if (doc.source != null) doc.notWrittenBack = true
@@ -626,6 +647,14 @@ class SharingController internal constructor(private val vm: AppViewModel) {
         var left = false
         vm.openMutex.withLock {
             if (vm.document !== doc) return@withLock
+            // drawn or changed while the copy was being written: it goes into the copy too, since
+            // this document closes without saving to its original (#1318)
+            if (doc.controller.tool == ViewerTool.Draw) doc.commitTool?.invoke()
+            if (doc.info.dirty || doc.pendingEdits.value > 0) vm.saveMutex.withLock {
+                saveWorkingCopy(doc)
+                withContext(Dispatchers.IO) { vm.files.writeBack(doc.file, target) }
+                Diag.event(DiagArea.Save, "copy_topped_up", "doc" to doc.diagNumber, "bytes" to doc.file.length())
+            }
             dropFromRecents?.let { gone -> withContext(Dispatchers.IO) { vm.recents.remove(setOf(gone.toString())) } }
             // a save of this visit still waiting for the close would write the copy's later edits
             // over the original as it closes (#724): the copy has them all

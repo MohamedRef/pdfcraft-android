@@ -495,7 +495,7 @@ private fun LibraryPage(vm: AppViewModel) = Group {
         val label = st.libraryData.category(id.ifEmpty { null })?.let { categoryName(it) } ?: stringResource(R.string.category_no_category)
         parts += stringResource(R.string.study_category_time, label, min / 60, min % 60)
     }
-    val perCategory = parts.joinToString(" · ")
+    val perCategory = parts.joinToString(stringResource(R.string.common_list_separator))
     SettingsRow(stringResource(R.string.category_edit), { editing = true }, summary = perCategory.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.study_week_by_category, it) }, chevron = true)
     if (editing) ManageCategories(vm) { editing = false }
     val clearTitle = stringResource(R.string.study_clear_stats)

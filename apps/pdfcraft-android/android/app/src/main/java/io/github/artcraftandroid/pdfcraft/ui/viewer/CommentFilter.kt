@@ -115,12 +115,12 @@ internal fun titleCounts(threads: List<CommentThread>): Pair<Int, Int> {
     return (threads.size - drawings) to drawings
 }
 
-/** The list's title from [titleCounts] (#740): "N comment threads", "N drawings", both joined by " · ", or [none]. */
-internal fun threadsTitle(threads: Int, drawings: Int, none: String, threadsText: (Int) -> String, drawingsText: (Int) -> String): String = when {
+/** The list's title from [titleCounts] (#740): "N comment threads", "N drawings", both joined by [separator], or [none]. */
+internal fun threadsTitle(threads: Int, drawings: Int, none: String, separator: String, threadsText: (Int) -> String, drawingsText: (Int) -> String): String = when {
     threads == 0 && drawings == 0 -> none
     drawings == 0 -> threadsText(threads)
     threads == 0 -> drawingsText(drawings)
-    else -> threadsText(threads) + " · " + drawingsText(drawings)
+    else -> threadsText(threads) + separator + drawingsText(drawings)
 }
 
 /**

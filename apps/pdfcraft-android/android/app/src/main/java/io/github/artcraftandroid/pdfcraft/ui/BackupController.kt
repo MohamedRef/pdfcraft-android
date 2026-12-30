@@ -11,11 +11,14 @@ import io.github.artcraftandroid.pdfcraft.engine.BackupFolder
 import io.github.artcraftandroid.pdfcraft.engine.BackupNames
 import io.github.artcraftandroid.pdfcraft.engine.BackupOwners
 import io.github.artcraftandroid.pdfcraft.engine.BackupVersion
+import io.github.artcraftandroid.pdfcraft.engine.CacheCleanup
 import io.github.artcraftandroid.pdfcraft.engine.Diag
 import io.github.artcraftandroid.pdfcraft.engine.DiagArea
 import io.github.artcraftandroid.pdfcraft.engine.DocumentFiles
 import io.github.artcraftandroid.pdfcraft.engine.Engine
 import io.github.artcraftandroid.pdfcraft.engine.LocalFiles
+import io.github.artcraftandroid.pdfcraft.engine.WaitingBackup
+import io.github.artcraftandroid.pdfcraft.engine.WaitingBackups
 import io.github.artcraftandroid.pdfcraft.engine.userMessage
 import io.github.artcraftandroid.pdfcraft.text
 import java.io.File
@@ -48,8 +51,7 @@ class BackupController internal constructor(private val vm: AppViewModel) {
     val backupFolderRequests = Channel<Unit>(Channel.CONFLATED)
     private val backupMutex = Mutex()
     /** Snapshots saved but not yet copied out, by document folder name: the newest wins. */
-    private val pendingBackups = java.util.concurrent.ConcurrentHashMap<String, PendingBackup>()
-    private class PendingBackup(val base: String, val time: Long, val pdf: File, val xfdf: File?)
+    private val pendingBackups = java.util.concurrent.ConcurrentHashMap<String, WaitingBackup>()
 
     private val owners = BackupOwners(
         read = { vm.settings.appPrefs.getString("backupOwners", null) },
@@ -69,6 +71,7 @@ class BackupController internal constructor(private val vm: AppViewModel) {
     fun onBackupFolderPicked(tree: Uri?) {
         tree ?: return
         val resolver = app.contentResolver
+        LocalFiles.keepIfListed(app, tree)
         val ok = runCatching { resolver.takePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }.isSuccess
         if (!ok) { vm.fail(text(R.string.backup_folder_not_writable)); return }
         backupTree?.takeIf { it != tree }?.let { old -> releaseBackupGrant(old) }
@@ -83,12 +86,13 @@ class BackupController internal constructor(private val vm: AppViewModel) {
         backupTree = null
         backupFailed = false
         vm.settings.appPrefs.edit().remove("backupTree").apply()
-        pendingBackups.values.forEach { it.pdf.delete(); it.xfdf?.delete() }
+        pendingBackups.values.forEach { it.delete() }
         pendingBackups.clear()
     }
 
     private fun releaseBackupGrant(tree: Uri) {
-        // the folder stays listed under On this device when the user also added it there
+        // the folder stays when the user also added it under On this device, or scans are kept in it (#1324)
+        if (LocalFiles.isAdded(app, tree) || tree == vm.scanShelf.syncTree) return
         val resolver = app.contentResolver
         runCatching { resolver.releasePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
     }
@@ -109,10 +113,11 @@ class BackupController internal constructor(private val vm: AppViewModel) {
      * After a save wrote [doc]'s changes: snapshot the saved file and its comments (XFDF) now,
      * while nothing else writes them, then copy them out in the background. Never blocks the save
      * or the app going to the background (#97); failures are told and retried at the next save.
+     * Returns whether the version was taken.
      */
-    internal suspend fun snapshotForBackup(eng: Engine, doc: OpenDocument) {
-        backupTree ?: return
-        if (doc.info.preparing) return
+    internal suspend fun snapshotForBackup(eng: Engine, doc: OpenDocument): Boolean {
+        backupTree ?: return false
+        if (doc.info.preparing) return false
         val base = folderOf(doc, claim = true)
         val time = System.currentTimeMillis()
         val dir = backupDir()
@@ -126,7 +131,7 @@ class BackupController internal constructor(private val vm: AppViewModel) {
             Diag.failure(DiagArea.Study, "backup_snapshot", e)
             pdf.delete()
             backupFailed = true
-            return
+            return false
         }
         // the comments alone; a document whose comments cannot be exported still gets its PDF copy
         val hasXfdf = runCatching { eng.tool("doc_export_data", mapOf("doc" to doc.id, "path" to xfdf.absolutePath, "what" to "comments")) }.isSuccess && xfdf.isFile
@@ -135,8 +140,26 @@ class BackupController internal constructor(private val vm: AppViewModel) {
             DiagArea.Study, "backup_snapshot", "doc" to doc.diagNumber, "ms" to (System.nanoTime() - started) / 1_000_000,
             "bytes" to pdf.length(), "comments" to hasXfdf, "comment_bytes" to (if (hasXfdf) xfdf.length() else 0L), "waiting" to pendingBackups.size,
         )
-        pendingBackups.put(base, PendingBackup(base, time, pdf, xfdf.takeIf { hasXfdf }))?.let { old -> old.pdf.delete(); old.xfdf?.delete() }
+        val waiting = WaitingBackup(base, time, pdf, xfdf.takeIf { hasXfdf })
+        // should the app be closed before it is copied out, the next start does it (#1323)
+        withContext(Dispatchers.IO) { runCatching { WaitingBackups.keep(waiting) }.onFailure { Diag.failure(DiagArea.Study, "backup_note", it) } }
+        pendingBackups.put(base, waiting)?.delete()
         flushBackups()
+        return true
+    }
+
+    /** At start: copy out the versions the app was closed on, and clear what a broken-off one left (#1323). */
+    internal fun resumeWaiting() {
+        vm.viewModelScope.launch(Dispatchers.IO) {
+            val dir = File(app.cacheDir, "backup")
+            if (backupTree == null || !dir.isDirectory) return@launch
+            val found = WaitingBackups.load(dir, System.currentTimeMillis() - CacheCleanup.SETTLE_MS)
+            // one saved meanwhile is newer
+            for (w in found) pendingBackups.putIfAbsent(w.base, w)?.let { if (it != w) w.delete() }
+            if (found.isEmpty()) return@launch
+            Diag.event(DiagArea.Study, "backup_resumed", "waiting" to found.size)
+            flushBackups()
+        }
     }
 
     /** Copy every waiting snapshot to the backup folder and prune old versions. */
@@ -165,7 +188,7 @@ class BackupController internal constructor(private val vm: AppViewModel) {
                     )
                     if (ok) {
                         // a newer snapshot may have arrived meanwhile; only this one is done
-                        if (pendingBackups.remove(base, p)) { p.pdf.delete(); p.xfdf?.delete() }
+                        if (pendingBackups.remove(base, p)) p.delete()
                     } else failed = true
                 }
                 if (!failed) runCatching { writeAppData(folder) }.onFailure { Diag.failure(DiagArea.Study, "backup_app_data", it) }

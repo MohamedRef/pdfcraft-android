@@ -106,7 +106,7 @@ fun BoxScope.ExternalPresentation(doc: OpenDocument) {
     val next = (doc.viewer.currentPage + 2).takeIf { it <= doc.viewer.pages.size }
     Text(
         stringResource(R.string.present_on_display, shown.name ?: "") +
-            (next?.let { "  ·  " + stringResource(R.string.present_next_page, it) } ?: ""),
+            (next?.let { stringResource(R.string.common_list_separator) + stringResource(R.string.present_next_page, it) } ?: ""),
         color = Color.White, fontSize = 13.sp,
         modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)
             .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
