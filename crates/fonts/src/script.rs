@@ -211,7 +211,10 @@ pub fn script_missing(text: &str) -> Option<char> {
     let charmap = font.charmap();
     let fallback = FontRef::new(INTER_REGULAR).ok();
     let fallback_map = fallback.as_ref().map(|f| f.charmap());
-    text.chars().find(|c| !c.is_whitespace() && charmap.map(*c).is_none() && fallback_map.as_ref().and_then(|m| m.map(*c)).is_none())
+    // Arabic comes from the craft-fonts face, whose direction marks aren't drawn (#1359).
+    let arabic = text.chars().any(crate::shaped_text::drawn_arabic);
+    let shaped = |c: char| arabic && (crate::shaped_text::is_bidi_control(c) || crate::arabic_has(c));
+    text.chars().find(|c| !shaped(*c) && !c.is_whitespace() && charmap.map(*c).is_none() && fallback_map.as_ref().and_then(|m| m.map(*c)).is_none())
 }
 
 /// The outlines of `text` in the script font. Characters it lacks (Cyrillic, Greek, …) are drawn
@@ -221,6 +224,9 @@ pub fn script_missing(text: &str) -> Option<char> {
 pub fn script_outline(text: &str) -> ScriptOutline {
     if text.chars().take(MAX_SIGNATURE_CHARS + 1).count() > MAX_SIGNATURE_CHARS {
         return ScriptOutline::default();
+    }
+    if text.chars().any(crate::shaped_text::drawn_arabic) {
+        return arabic_outline(text);
     }
     let Ok(font) = FontRef::new(FONT) else { return ScriptOutline::default() };
     let loc = LocationRef::default();
@@ -270,8 +276,52 @@ pub fn script_outline(text: &str) -> ScriptOutline {
     ScriptOutline { contours: pen.contours, width: pen.dx, ascent: metrics.ascent as f64 * scale, descent: metrics.descent as f64 * scale }
 }
 
+/// A typed signature with Arabic: joined and ordered as it is read, from the craft-fonts Arabic
+/// face, with its other letters in the script font. Empty when the face can't draw it.
+fn arabic_outline(text: &str) -> ScriptOutline {
+    use crate::shaped_text::{Piece, thai_pieces};
+    let mut out = script_outline(" ");
+    (out.contours, out.width) = (Vec::new(), 0.0);
+    let Ok(pieces) = thai_pieces(text) else { return ScriptOutline::default() };
+    let moved = |contours: Vec<Vec<[f64; 2]>>, x: f64, y: f64| -> Vec<Vec<[f64; 2]>> {
+        contours.into_iter().map(|c| c.into_iter().map(|p| [p[0] + x, p[1] + y]).collect()).collect()
+    };
+    for piece in pieces {
+        match piece {
+            Piece::Latin(s) => {
+                let part = script_outline(&s);
+                out.contours.extend(moved(part.contours, out.width, 0.0));
+                out.width += part.width;
+            }
+            Piece::Shaped(clusters) => {
+                for c in clusters {
+                    for (id, [dx, dy]) in &c.glyphs {
+                        let Ok(g) = crate::shaped_glyph(c.script, *id) else { return ScriptOutline::default() };
+                        out.contours.extend(moved(g.contours, out.width + dx, *dy));
+                    }
+                    out.width += c.advance;
+                }
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_arabic_name_is_joined_and_reads_right_to_left() {
+        if crate::document_arabic_font().is_none() {
+            return;
+        }
+        assert_eq!((super::script_missing("محمد رفعت"), super::script_missing("محمد 张")), (None, Some('张')));
+        let width = |s: &str| super::script_outline(s).width;
+        assert!((width("محمد") - width("م") * 2.0 - width("ح") - width("د")).abs() > 0.05, "the letters join");
+        let (name, latin) = (super::script_outline("محمد Ada"), super::script_outline("Ada"));
+        let first = name.contours.iter().take(latin.contours.len()).flatten().map(|p| p[0]).fold(f64::MAX, f64::min);
+        assert!(first < 0.2, "the Latin after an Arabic name is on its left: {first}");
+    }
+
     #[test]
     fn long_names_keep_every_glyph_with_bounded_outline_work() {
         let text = "Alexandria Catherine Elizabeth Montgomery-Wellington";

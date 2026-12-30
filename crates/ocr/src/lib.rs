@@ -700,7 +700,7 @@ mod tests {
     /// planned word must not inherit its font.
     #[test]
     fn helvetica_is_restored_after_a_planned_word() {
-        if pdfcraft_fonts::CRAFT_FONTS.is_empty() {
+        if pdfcraft_fonts::document_japanese_font().is_none() {
             eprintln!("skipping: built without craft-fonts (set CRAFT_FONTS_DIR to run it)");
             return;
         }
@@ -734,7 +734,7 @@ mod tests {
     /// same exact box fit as the Helvetica words (the matrix x-axis spans across / advance).
     #[test]
     fn planned_words_draw_in_their_font_with_the_same_exact_fit() {
-        if pdfcraft_fonts::CRAFT_FONTS.is_empty() {
+        if pdfcraft_fonts::document_japanese_font().is_none() {
             eprintln!("skipping: built without craft-fonts (set CRAFT_FONTS_DIR to run it)");
             return;
         }
@@ -775,7 +775,7 @@ mod tests {
     /// by the plan.
     #[test]
     fn substitutions_are_written_as_the_font_s_question_mark() {
-        if pdfcraft_fonts::CRAFT_FONTS.is_empty() {
+        if pdfcraft_fonts::document_japanese_font().is_none() {
             eprintln!("skipping: built without craft-fonts (set CRAFT_FONTS_DIR to run it)");
             return;
         }

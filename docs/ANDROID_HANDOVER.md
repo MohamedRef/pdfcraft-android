@@ -9,6 +9,16 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Arabic typed into a PDF (#1359, 2026-12-30)
+
+Host tests only; nothing here was tried on a phone.
+
+- **The face:** `assets/craft-fonts` is a small craft-fonts checkout with one face, Noto Sans Arabic Regular (OFL-1.1, 190 KB). `.cargo/config.toml` points `CRAFT_FONTS_DIR` at it, so every build has it; a `CRAFT_FONTS_DIR` in the environment wins. There is no Japanese, Thai or Hebrew face, so a test that needs one asks for that face, not for `CRAFT_FONTS.is_empty()`.
+- **Where it draws:** Add text, edited paragraphs and Replace already shaped Arabic when a face is there. Form fields (also list boxes and combs, whose cells fill from the right), text boxes, Fill & Sign text, headers, footers, watermarks, typed signatures and the text of a visible signature now do too, through `is_shaped` in `crates/fonts/src/shaped_text.rs`. A form's own font is never used for Arabic: it would leave the letters apart and backwards.
+- **Order:** each line follows the bidirectional algorithm. A wrapped line of a right-to-left paragraph that starts in Latin gets a U+200F from `wrap_with`, which is never drawn.
+- **Alignment is kept as it is:** Arabic in a left-aligned field or text box starts from the left.
+- Still refused with a message: Arabic in a redaction's overlay text, a measurement label and a stamp's "By" line. There is no bold Arabic face.
+
 ## Right-to-left export, Edit PDF, forms, Compare and Combine (#1357, #1358, 2026-12-30)
 
 Host tests only; nothing here was tried on a phone, and no real Word, Excel or PowerPoint has opened the Arabic files yet.
@@ -21,7 +31,7 @@ Host tests only; nothing here was tried on a phone, and no real Word, Excel or P
 - **Pictures:** `Pictures.shownSize` is the size after the camera's rotation, as the engine draws it. Replace fits the new picture inside the old one's box (`replacedRect`), as a second undo step; a cropped or stretched picture keeps the box.
 - **Passwords:** Combine asks before it starts (`passwordFor`); Insert pages takes them from an unlocked temporary copy (`unlockedPages`), only when the file allows copying.
 - Formatting kept per paragraph (`editFont`, `editAlign`, `editUnderline`, spacing) is forgotten on undo, redo and when another document shows.
-- Not done: Arabic typed into a PDF still needs an Arabic face in the engine (#1359); in Prepare form, several boxes under one name act as the first.
+- Not done: in Prepare form, several boxes under one name act as the first.
 
 ## Draw, notes and lectures: faults found by reading (2026-12-30)
 

@@ -2183,7 +2183,7 @@ mod tests {
         let mut out = Session::new();
         let oid = out.open("ocr.pdf", None, bytes, None).unwrap();
         let text = crate::tests::page_texts(&out, oid)[0].clone();
-        if pdfcraft_fonts::CRAFT_FONTS.is_empty() {
+        if pdfcraft_fonts::document_japanese_font().is_none() {
             assert!(text.contains("??????"), "{text}");
         } else {
             assert!(text.contains("Привет"), "{text}");
@@ -2196,7 +2196,7 @@ mod tests {
     /// the Latin word elsewhere on the page stays.
     #[test]
     fn the_editable_type3_layer_is_redacted_end_to_end() {
-        if pdfcraft_fonts::CRAFT_FONTS.is_empty() {
+        if pdfcraft_fonts::document_japanese_font().is_none() {
             eprintln!("skipping: built without craft-fonts (set CRAFT_FONTS_DIR to run it)");
             return;
         }
@@ -2246,7 +2246,7 @@ mod tests {
     /// shows page 1's text.
     #[test]
     fn editable_output_keeps_each_pages_own_words() {
-        if pdfcraft_fonts::CRAFT_FONTS.is_empty() {
+        if pdfcraft_fonts::document_japanese_font().is_none() {
             eprintln!("skipping: built without craft-fonts (set CRAFT_FONTS_DIR to run it)");
             return;
         }
