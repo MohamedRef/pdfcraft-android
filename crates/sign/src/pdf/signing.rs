@@ -62,7 +62,7 @@ impl AppearanceLabels {
     /// can't draw, and that character. Signing refuses such a label when it is shown, so an
     /// interface checks its translated labels here and falls back to [`Default`] if one fails.
     pub fn first_undrawable(&self) -> Option<(&'static str, char)> {
-        self.fields().into_iter().find_map(|(field, text)| pdfcraft_fonts::first_undrawable(text).map(|c| (field, c)))
+        self.fields().into_iter().find_map(|(field, text)| pdfcraft_fonts::shaped_text::first_undrawable(text).map(|c| (field, c)))
     }
 }
 
@@ -494,7 +494,8 @@ pub fn display_date(pdf: &str) -> String {
 /// `turn` is the widget's `/MK /R` (0, 90, 180 or 270; anything else counts as 0): the layout is
 /// drawn upright in the box as turned by it, and a `/Matrix` maps that box onto `rect`.
 fn appearance(doc: &mut Document, rect: [f64; 4], turn: i64, name: &str, cert: &Certificate, opts: &SignOptions) -> Result<Stream, SignError> {
-    use pdfcraft_fonts::{first_undrawable, helvetica_width, inter_width, literal, undrawable_message, win_ansi, wrap, wrap_with};
+    use pdfcraft_fonts::shaped_text::{self, first_undrawable, is_shaped};
+    use pdfcraft_fonts::{helvetica_width, inter_width, literal, undrawable_message, win_ansi, wrap_with};
     let turn = if matches!(turn, 90 | 180 | 270) { turn } else { 0 };
     let (rw, rh) = ((rect[2] - rect[0]).max(0.0), (rect[3] - rect[1]).max(0.0));
     // The upright layout box: a quarter turn swaps its sides.
@@ -515,7 +516,8 @@ fn appearance(doc: &mut Document, rect: [f64; 4], turn: i64, name: &str, cert: &
                 && first_undrawable(s).is_some()
             {
                 for c in s.chars() {
-                    if matches!(c, '\n' | '\r') {
+                    // Thai and Arabic are drawn from their own faces.
+                    if matches!(c, '\n' | '\r') || is_shaped(c) || shaped_text::is_bidi_control(c) {
                         continue;
                     }
                     if !pdfcraft_fonts::embedding::covers(pdfcraft_fonts::INTER_REGULAR, &c.to_string()) {
@@ -587,11 +589,11 @@ fn appearance(doc: &mut Document, rect: [f64; 4], turn: i64, name: &str, cert: &
         fonts.set(b"Helv".to_vec(), Object::Dict(font));
         ("Helv".to_string(), None)
     };
-    let measure = |s: &str, sz: f64| -> f64 { if needs_unicode { inter_width(s, sz) } else { helvetica_width(s, sz) } };
-    let wrap_text =
-        |s: &str, sz: f64, max_w: f64| -> Vec<String> { if needs_unicode { wrap_with(s, sz, max_w, inter_width) } else { wrap(s, sz, max_w) } };
-    let encode_line =
-        |l: &str| -> Vec<u8> { if let Some(m) = &metrics { literal(&m.encode(l).unwrap_or_else(|| win_ansi(l))) } else { literal(&win_ansi(l)) } };
+    let plain_width = |s: &str, sz: f64| -> f64 { if needs_unicode { inter_width(s, sz) } else { helvetica_width(s, sz) } };
+    let measure = |s: &str, sz: f64| -> f64 { shaped_text::thai_width(s, sz, plain_width) };
+    let wrap_text = |s: &str, sz: f64, max_w: f64| -> Vec<String> { wrap_with(s, sz, max_w, measure) };
+    let encode = |l: &str| -> Vec<u8> { metrics.as_ref().and_then(|m| m.encode(l)).unwrap_or_else(|| win_ansi(l)) };
+    let encode_line = |l: &str| -> Vec<u8> { literal(&encode(l)) };
     if w > 1.0 && h > 1.0 {
         let pad = (h * 0.06).clamp(1.0, 6.0);
         let (left_w, right_x) = match (&opts.graphic, a.name) {
@@ -606,6 +608,8 @@ fn appearance(doc: &mut Document, rect: [f64; 4], turn: i64, name: &str, cert: &
             image = im;
         }
         out.extend_from_slice(b"BT\n0 g\n");
+        // The lines to draw (where, at what size, and what).
+        let mut shown: Vec<(f64, f64, f64, String)> = Vec::new();
         if a.name && opts.graphic.is_none() {
             // The name fills the left half.
             let mut size = (h * 0.4).min(36.0);
@@ -615,10 +619,8 @@ fn appearance(doc: &mut Document, rect: [f64; 4], turn: i64, name: &str, cert: &
             let words = wrap_text(name, size, fit);
             let total = words.len() as f64 * size * 1.1;
             let mut y = (h + total) / 2.0 - size * 0.85;
-            for l in &words {
-                out.extend(format!("/{font_tag} {} Tf 1 0 0 1 {} {} Tm ", fmt(size), fmt(pad), fmt(y)).bytes());
-                out.extend(encode_line(l));
-                out.extend_from_slice(b" Tj\n");
+            for l in words {
+                shown.push((pad, y, size, l));
                 y -= size * 1.1;
             }
         }
@@ -632,11 +634,22 @@ fn appearance(doc: &mut Document, rect: [f64; 4], turn: i64, name: &str, cert: &
             size *= 0.9;
         };
         let mut y = h - pad - size * 0.9;
-        for l in &wrapped {
-            out.extend(format!("/{font_tag} {} Tf 1 0 0 1 {} {} Tm ", fmt(size), fmt(right_x), fmt(y)).bytes());
-            out.extend(encode_line(l));
-            out.extend_from_slice(b" Tj\n");
+        for l in wrapped {
+            shown.push((right_x, y, size, l));
             y -= size * 1.15;
+        }
+        // A line with Thai or Arabic is drawn as form fields draw it, from Type 3 glyphs beside the font.
+        let texts: Vec<String> = shown.iter().map(|(.., l)| l.clone()).collect();
+        let (pieces, shaped) = shaped_text::appearance_lines(&texts, &mut fonts);
+        shaped_text::store_streams(doc, &mut fonts);
+        for ((x, y, size, l), pieces) in shown.iter().zip(&pieces) {
+            out.extend(format!("/{font_tag} {} Tf 1 0 0 1 {} {} Tm ", fmt(*size), fmt(*x), fmt(*y)).bytes());
+            if l.chars().any(is_shaped) {
+                shaped.show_line(&mut out, pieces, *x, *y, *size, &font_tag, encode, |s| plain_width(s, *size), &mut None);
+            } else {
+                out.extend(encode_line(l));
+                out.extend_from_slice(b" Tj\n");
+            }
         }
         out.extend_from_slice(b"ET\n");
     }
