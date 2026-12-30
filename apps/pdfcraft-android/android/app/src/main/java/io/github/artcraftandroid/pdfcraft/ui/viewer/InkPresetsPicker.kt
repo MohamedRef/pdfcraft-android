@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.pdfcraft.R
+import io.github.artcraftandroid.pdfcraft.localNumber
 import io.github.artcraftandroid.pdfcraft.text
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
@@ -421,7 +422,7 @@ internal fun PenStylePicker(vm: AppViewModel) {
         }) { Text(stringResource(R.string.ink_eyedropper), color = c.accent) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.toolbar_opacity), color = c.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Text("${(pen.opacity * 100).toInt()}%", color = c.text, fontSize = 13.sp)
+            Text(localNumber((pen.opacity * 100).toInt()) + "%", color = c.text, fontSize = 13.sp)
         }
         OpacitySlider(color, pen.opacity) { prefs.setOpacity(StyledTool.Ink, it) }
         Spacer(Modifier.height(8.dp))

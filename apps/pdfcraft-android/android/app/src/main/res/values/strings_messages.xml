@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Joins, failure messages and names the engine gives in English. -->
+<resources>
+    <string name="common_list_separator">" · "</string>
+    <string name="scan_eraser_choice">Color #%1$s, brush %2$d dp</string>
+    <string name="scan_eraser_choose">Color #%1$s</string>
+    <string name="scan_model_wrong_name">Choose a language file named like ara.traineddata.</string>
+    <string name="scan_model_present">This language is already available.</string>
+    <string name="scan_model_unreadable">This language file can\'t be read.</string>
+    <string name="scan_model_not_stored">This language file couldn\'t be saved.</string>
+    <string name="scan_model_not_usable">This file isn\'t a language file the scanner can use.</string>
+    <string name="std_severity_fail">Problem</string>
+    <string name="std_severity_warn">Warning</string>
+    <string name="std_severity_info">Note</string>
+</resources>

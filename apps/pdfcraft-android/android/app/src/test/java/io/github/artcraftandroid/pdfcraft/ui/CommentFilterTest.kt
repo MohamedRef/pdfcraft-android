@@ -25,7 +25,7 @@ class CommentFilterTest {
     private fun ink() = listOf(comment("Ink"))
 
     private fun title(threads: List<List<CommentInfo>>): String = titleCounts(threads).let { (written, drawings) ->
-        threadsTitle(written, drawings, "No comments", { if (it == 1) "1 comment thread" else "$it comment threads" }) {
+        threadsTitle(written, drawings, "No comments", " · ", { if (it == 1) "1 comment thread" else "$it comment threads" }) {
             if (it == 1) "1 drawing" else "$it drawings"
         }
     }

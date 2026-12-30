@@ -325,8 +325,8 @@ private fun SpaceAuditDialog(vm: AppViewModel, doc: OpenDocument, onDismiss: () 
         Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
             for ((label, bytes, percent) in list.filter { it.second > 0 }) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    Text(label, color = c.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Text("${io.github.artcraftandroid.pdfcraft.ui.viewer.formatSize(bytes)} · ${"%.1f".format(percent)} %", color = c.textSecondary, fontSize = 13.sp)
+                    Text(io.github.artcraftandroid.pdfcraft.ui.viewer.spaceCategoryTitle(label)?.let { stringResource(it) } ?: label, color = c.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text("${io.github.artcraftandroid.pdfcraft.ui.viewer.formatSize(bytes)}${stringResource(R.string.common_list_separator)}${"%.1f".format(percent)}%", color = c.textSecondary, fontSize = 13.sp)
                 }
                 Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.divider)) {
                     Box(Modifier.fillMaxWidth((percent / 100.0).toFloat().coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.toolAccent))
