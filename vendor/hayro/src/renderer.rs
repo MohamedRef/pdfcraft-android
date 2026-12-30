@@ -2106,8 +2106,14 @@ impl Renderer {
                         } else {
                             0.0
                         };
+                        // PdfCraft patch (110, #1329): nor is a cell mostly gap between the
+                        // tiles worth its pixels when only the first shows. cairo 1.8 writes
+                        // `/XStep 2876` for a picture fill drawn once: sixty of them on a page
+                        // made as many 2876 × 2876 cells.
                         if usable_cell_scale(xs, ys)
-                            && (xs * t.x_step.abs() > MAX_PIXMAP_SIZE || ys * t.y_step.abs() > MAX_PIXMAP_SIZE)
+                            && (xs * t.x_step.abs() > MAX_PIXMAP_SIZE
+                                || ys * t.y_step.abs() > MAX_PIXMAP_SIZE
+                                || mostly_gap((xs, ys), (t.x_step, t.y_step), bbox))
                             && shows_one_cell(&t.matrix, path_transform, path, reach, bbox, t.x_step, t.y_step)
                         {
                             const BORDER: f64 = 1.0;
@@ -3028,14 +3034,16 @@ fn draw_soft_mask(mask: &SoftMask<'_>, settings: RenderSettings, width: u16, hei
     };
 
     if let Some(transfer_function) = mask.transfer_function() {
-        let mut map = Vec::new();
+        // PdfCraft patch (109, #1329): a mask holds 256 values at most, so the function (often a
+        // PostScript program) runs once for each instead of once for every pixel.
+        let table: Vec<u8> = (0..=u8::MAX)
+            .map(|value| (transfer_function.apply(f32::from(value) / 255.0) * 255.0 + 0.5) as u8)
+            .collect();
+        let mut map = Vec::with_capacity(usize::from(rendered_mask.width()) * usize::from(rendered_mask.height()));
 
         for y in 0..rendered_mask.height() {
             for x in 0..rendered_mask.width() {
-                map.push(
-                    (transfer_function.apply(rendered_mask.sample(x, y) as f32 / 255.0) * 255.0
-                        + 0.5) as u8,
-                );
+                map.push(table[usize::from(rendered_mask.sample(x, y))]);
             }
         }
 
@@ -3240,6 +3248,16 @@ pub(crate) fn shows_one_cell(matrix: &Affine, path_transform: &Affine, path: &Be
         && bounds.x0 > bbox.x1 - sx
         && bounds.y1 < bbox.y0 + sy
         && bounds.y0 > bbox.y1 - sy
+}
+
+/// PdfCraft patch (110, #1329): whether a cell pixmap one step a side is over a million pixels
+/// and more than four times the size of the `/BBox` it holds, the rest being the gap to the next
+/// tile.
+fn mostly_gap((xs, ys): (f32, f32), (x_step, y_step): (f32, f32), bbox: Rect) -> bool {
+    const LARGE: f64 = 1_000_000.0;
+    let (xs, ys) = (f64::from(xs), f64::from(ys));
+    let step = (xs * f64::from(x_step.abs())) * (ys * f64::from(y_step.abs()));
+    step > LARGE && step > 4.0 * (xs * bbox.width()) * (ys * bbox.height())
 }
 
 /// PdfCraft patch: the scale for a tiling cell, lowered so that the cell pixmap (`|step| ×
