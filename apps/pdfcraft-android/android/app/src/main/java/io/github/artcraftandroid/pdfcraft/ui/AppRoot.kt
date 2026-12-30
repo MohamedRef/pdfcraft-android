@@ -186,7 +186,9 @@ fun AppRoot(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () -> 
                     ) { Text(stringResource(R.string.root_discard_body), color = c.text, fontSize = 14.sp) }
                 } else {
                     PdfDialog(
-                        onDismiss = { vm.answerReadOnly(null) }, title = stringResource(R.string.root_read_only_title),
+                        onDismiss = { vm.answerReadOnly(null) }, title = stringResource(
+                            if (d.readOnlyReason == io.github.artcraftandroid.pdfcraft.engine.WriteAccess.CHANGED_ELSEWHERE) R.string.root_changed_title else R.string.root_read_only_title,
+                        ),
                         // a chat or mail app's file (#881): Downloads is where it can be kept
                         confirm = stringResource(if (d.onlyInApp) R.string.common_save_downloads else R.string.common_save_copy), onConfirm = { vm.answerReadOnly(true) },
                         dismiss = stringResource(R.string.root_keep_editing), onDismissButton = { vm.answerReadOnly(null) },
@@ -196,6 +198,7 @@ fun AppRoot(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () -> 
                             d.onlyInApp -> R.string.root_read_only_body_only_in_app
                             else -> when (d.readOnlyReason) {
                             io.github.artcraftandroid.pdfcraft.ui.OpenDocument.WRITE_FAILED -> R.string.root_read_only_body_failed
+                            io.github.artcraftandroid.pdfcraft.engine.WriteAccess.CHANGED_ELSEWHERE -> R.string.root_changed_body
                             io.github.artcraftandroid.pdfcraft.engine.WriteAccess.READ_GRANT_ONLY -> R.string.root_read_only_body_lent
                             else -> R.string.root_read_only_body
                             }

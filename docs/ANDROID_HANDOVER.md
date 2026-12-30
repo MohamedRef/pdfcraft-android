@@ -23,6 +23,19 @@ Host tests only; nothing here was tried on a phone, and no real Word, Excel or P
 - Formatting kept per paragraph (`editFont`, `editAlign`, `editUnderline`, spacing) is forgotten on undo, redo and when another document shows.
 - Not done: Arabic typed into a PDF still needs an Arabic face in the engine (#1359); in Prepare form, several boxes under one name act as the first.
 
+## Saving, Home and sharing (#1318 to #1328, 2026-12-30)
+
+Found by reading the code, host-tested only; nothing here ran on a phone.
+
+- A save never writes over another app's changes: `OpenDocument.originalPrint` is what the original held when it was opened or last written, and `DocumentFiles.writeOriginal` compares it first. A mismatch leaves the file alone, keeps the changes in PdfCraft (`WriteAccess.CHANGED_ELSEWHERE`) and offers Save a copy. Anything new that writes a document's original goes through it.
+- One file opened under two addresses goes to the tab it is open in (`DocumentFiles.sameFileAmong`: same path in shared storage and same bytes). Chat and mail files keep their own copy.
+- A copy the viewer goes on in waits for the edits on their way (`AppViewModel.awaitPendingEdits`) and takes in what was drawn while it was written.
+- A file with changes only PdfCraft has stays in Recent, and a rename takes those changes and the ink journal along.
+- `OpenDocument.backupOwed` gives each change one backup. Versions waiting to be copied out have a `.base` note in `cache/backup`, so the next start finishes them.
+- A failed save is tried again by the next one instead of staying read-only for the visit.
+- A folder's grant stays while On this device (`LocalFiles.isAdded`), backups or scan sync use it. Folders added before this change are known only once they are picked again.
+- Up to five PDFs shared together open, each in its tab.
+
 ## Organize pages: Export as (#1308, #1309, 2026-12-29)
 
 Covered by host tests; none of it has been tried on a phone yet.

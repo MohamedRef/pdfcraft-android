@@ -378,6 +378,7 @@ class SigningController internal constructor(private val vm: AppViewModel) {
                         throw e
                     }
                     doc.notWrittenBack = true
+                    doc.backupOwed = true
                 }
                 certSign = null
                 certSignError = null

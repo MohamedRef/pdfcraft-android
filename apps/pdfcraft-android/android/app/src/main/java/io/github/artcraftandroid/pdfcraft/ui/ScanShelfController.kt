@@ -121,6 +121,7 @@ class ScanShelfController internal constructor(private val vm: AppViewModel) {
     fun onSyncFolderPicked(tree: Uri?) {
         tree ?: return
         val resolver = app.contentResolver
+        LocalFiles.keepIfListed(app, tree)
         val ok = runCatching { resolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }.isSuccess
         if (!ok) { vm.fail(text(R.string.backup_folder_not_writable)); return }
         val previous = syncTree
@@ -152,7 +153,7 @@ class ScanShelfController internal constructor(private val vm: AppViewModel) {
 
     private fun releaseGrant(tree: Uri) {
         // the grant stays when the same folder is also the backup folder or one listed under On this device
-        if (tree == vm.backups.backupTree) return
+        if (tree == vm.backups.backupTree || LocalFiles.isAdded(app, tree)) return
         runCatching { app.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
     }
 
