@@ -85,12 +85,12 @@ class ExternalOpenPolicyTest {
             IncomingPdfUri("content", "com.samsung.android.myfiles", "/document/42"),
             IncomingPdfUri("content", "another.provider", "/document/43"),
         )
-        assertEquals(2, firstExternalPdfCandidate(view, candidates))
-        assertEquals(2, firstExternalPdfCandidate(send, candidates))
-        assertEquals(2, firstExternalPdfCandidate(multiple, candidates))
-        assertNull(firstExternalPdfCandidate("invalid-action", candidates))
-        assertNull(firstExternalPdfCandidate(view, candidates.take(2)))
-        assertNull(firstExternalPdfCandidate(view, emptyList()))
+        assertEquals(2, externalPdfCandidates(view, candidates).firstOrNull())
+        assertEquals(2, externalPdfCandidates(send, candidates).firstOrNull())
+        assertEquals(2, externalPdfCandidates(multiple, candidates).firstOrNull())
+        assertNull(externalPdfCandidates("invalid-action", candidates).firstOrNull())
+        assertNull(externalPdfCandidates(view, candidates.take(2)).firstOrNull())
+        assertNull(externalPdfCandidates(view, emptyList()).firstOrNull())
     }
 }
 
@@ -145,5 +145,14 @@ class AttachmentPolicyTest {
         assertFalse(isCommentsType("application/pdf"))
         assertFalse(isCommentsType("application/octet-stream"))
         assertFalse(isCommentsType(null))
+    }
+
+    /** #1326: several files shared together are all opened, each once. */
+    @Test fun everySharedFileCountsOnce() {
+        val a = IncomingPdfUri("content", "files", "/a.pdf")
+        val b = IncomingPdfUri("content", "files", "/b.pdf")
+        val bad = IncomingPdfUri("https", "example.org", "/c.pdf")
+        // the extras list them, and ClipData lists them again
+        assertEquals(listOf(0, 2), externalPdfCandidates("android.intent.action.SEND_MULTIPLE", listOf(a, bad, b, a, b)))
     }
 }
