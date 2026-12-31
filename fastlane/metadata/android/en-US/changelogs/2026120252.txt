@@ -1,0 +1,1 @@
+Tablets and sideways phones show more of the page, with a toolbar that stays out of the way. New: hide side margins, auto-scroll, peek at a link, volume keys to turn pages. Replace also offers other spellings. Arabic shows in XFA forms and check reports. Scanner, flashcard and voice comment fixes.
