@@ -41,7 +41,7 @@ pub(crate) fn add_resources(doc: &mut Document, page: &pdfcraft_model::Page, opa
 }
 
 /// The fonts a page draws with: its own resources' or the ones it inherits.
-pub(crate) fn page_fonts(doc: &Document, page: &pdfcraft_model::Page) -> Dict {
+pub fn page_fonts(doc: &Document, page: &pdfcraft_model::Page) -> Dict {
     let res = page.dict.get(b"Resources").map(|r| doc.resolve(r)).and_then(|r| r.as_dict().cloned()).unwrap_or_default();
     res.get(b"Font").map(|f| doc.resolve(f)).and_then(|f| f.as_dict().cloned()).unwrap_or_default()
 }
@@ -79,6 +79,16 @@ pub(crate) fn add_page_fonts(doc: &mut Document, page: &pdfcraft_model::Page, fo
     // The page gets its own (possibly copied) resources; shared dictionaries stay untouched.
     doc.update_dict(page.obj, |d| d.set(b"Resources".to_vec(), Object::Dict(res)))?;
     Ok(())
+}
+
+/// Add `fonts` (resource name, font) to the resources of page `page` (0-based), beside its own.
+pub fn add_fonts(doc: &mut Document, page: usize, fonts: &Dict) -> Result<(), EditError> {
+    if fonts.is_empty() {
+        return Ok(());
+    }
+    let all = page_list(doc);
+    check(&[page], all.len())?;
+    all.get(page).map_or(Ok(()), |p| add_page_fonts(doc, p, fonts))
 }
 
 /// Add the standard `faces` (resource name, base font) and an opacity state to the page's own

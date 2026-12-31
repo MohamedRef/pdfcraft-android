@@ -6270,6 +6270,54 @@ fn redact_mark_finds_arabic_written_another_way() {
     assert!(matches!(a.call("redact_mark", &wrong), Err(ToolError::InvalidArgs(_))));
 }
 
+/// Android adaptation (#1363): a redaction covered with Arabic goes through the whole path the app
+/// takes, its check included, and the saved file shows the label and not what was removed.
+#[test]
+fn redact_apply_draws_an_arabic_overlay_and_passes_its_check() {
+    if pdfcraft_fonts::document_arabic_font().is_none() {
+        return;
+    }
+    let dir = workdir("redact-arabic-overlay");
+    std::fs::write(dir.join("memo.txt"), "Private 123-45-6789\nPublic").unwrap();
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_create", json!({ "from": "text", "path": "memo.txt" }))["doc"].as_u64().unwrap();
+    assert_eq!(ok(&mut a, "redact_mark", json!({ "doc": doc, "find": "Private 123-45-6789", "overlay": "محجوب" }))["marked"], 1);
+    ok(&mut a, "redact_apply", json!({ "doc": doc }));
+    ok(&mut a, "doc_save", json!({ "doc": doc, "path": "covered.pdf" }));
+    let re = ok(&mut a, "doc_open", json!({ "path": "covered.pdf" }))["doc"].as_u64().unwrap();
+    let text = page_text(&mut a, re).join("\n");
+    assert!(text.contains("محجوب") && text.contains("Public") && !text.contains("Private") && !text.contains("6789"), "{text}");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Android adaptation (#1363): a page that shows Arabic typed into a form field or a text box can
+/// still be redacted, also once those are flattened into it (their Type 3 fonts were written in
+/// place, which a redaction refuses).
+#[test]
+fn a_page_with_typed_arabic_can_still_be_redacted() {
+    if pdfcraft_fonts::document_arabic_font().is_none() {
+        return;
+    }
+    let dir = workdir("redact-beside-arabic");
+    std::fs::write(dir.join("memo.txt"), "Private 123-45-6789\nPublic").unwrap();
+    for flatten in [false, true] {
+        let mut a = auto(&dir);
+        let doc = ok(&mut a, "doc_create", json!({ "from": "text", "path": "memo.txt" }))["doc"].as_u64().unwrap();
+        ok(&mut a, "form_add_field", json!({ "doc": doc, "page": 1, "type": "text", "name": "name", "rect": [100, 300, 300, 324] }));
+        ok(&mut a, "form_fill", json!({ "doc": doc, "values": { "name": "محمد" } }));
+        ok(&mut a, "comment_add", json!({ "doc": doc, "page": 1, "type": "textbox", "rect": [100, 400, 300, 440], "contents": "ملاحظة" }));
+        if flatten {
+            ok(&mut a, "doc_flatten", json!({ "doc": doc }));
+        }
+        ok(&mut a, "redact_mark", json!({ "doc": doc, "find": "Private 123-45-6789", "overlay": "محجوب" }));
+        ok(&mut a, "redact_apply", json!({ "doc": doc }));
+        let text = page_text(&mut a, doc).join("\n");
+        assert!(text.contains("محجوب") && !text.contains("Private"), "flattened: {flatten}: {text}");
+        assert!(text.contains("محمد") && text.contains("ملاحظة"), "flattened: {flatten}: {text}");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn redact_mark_respects_single_page_and_rejects_conflicting_selectors() {
     let dir = workdir("redact-single-page");

@@ -122,7 +122,7 @@ fn family_face(name: &str) -> Option<Std14> {
     }
 }
 
-fn is_bold(f: Std14) -> bool {
+pub(crate) fn is_bold(f: Std14) -> bool {
     matches!(
         f,
         Std14::HelveticaBold

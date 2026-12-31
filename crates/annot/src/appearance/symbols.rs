@@ -1,4 +1,4 @@
-use super::{Blend, Dict, Object, PartOpacity, PdfString, Rgb, Stream, color, ext_gstate, form, literal, n, nums, rg, rg_stroke, text_width, win_ansi};
+use super::{Blend, Dict, Object, PartOpacity, PdfString, Rgb, Stream, color, ext_gstate, form, literal, n, nums, rg, rg_stroke, show_label, text_width, win_ansi};
 
 /// The label and colour of a standard rubber stamp name (ISO 32000-2 Table 184), for a stamp
 /// another program wrote without an appearance. Names are matched byte for byte, as PDF names
@@ -364,6 +364,7 @@ pub(super) fn stamp(label: &str, sign_here: bool, rect: [f64; 4], col: Rgb, by: 
     );
     out.extend(literal(&win_ansi(label)));
     out.extend_from_slice(b" Tj\n");
+    let mut shaped_fonts = Dict::new();
     if let Some(b) = by {
         let mut s = by_h;
         let bw = text_width(b, s);
@@ -371,11 +372,16 @@ pub(super) fn stamp(label: &str, sign_here: bool, rect: [f64; 4], col: Rgb, by: 
             s *= (text_area.1 - text_area.0 - 4.0) / bw;
         }
         let bw = text_width(b, s);
-        out.extend(
-            format!("/Helv {} Tf\n1 0 0 1 {} {} Tm ", n(s), n(text_area.0 + (text_area.1 - text_area.0 - bw) / 2.0), n(y0 + h * 0.18)).bytes(),
-        );
-        out.extend(literal(&win_ansi(b)));
-        out.extend_from_slice(b" Tj\n");
+        let at = [text_area.0 + (text_area.1 - text_area.0 - bw) / 2.0, y0 + h * 0.18];
+        out.extend(format!("/Helv {} Tf\n", n(s)).bytes());
+        match show_label(b, at, s, &mut shaped_fonts) {
+            Some(shown) => out.extend(shown),
+            None => {
+                out.extend(format!("1 0 0 1 {} {} Tm ", n(at[0]), n(at[1])).bytes());
+                out.extend(literal(&win_ansi(b)));
+                out.extend_from_slice(b" Tj\n");
+            }
+        }
     }
     out.extend_from_slice(b"ET\n");
     let font = |base: &str| {
@@ -386,7 +392,7 @@ pub(super) fn stamp(label: &str, sign_here: bool, rect: [f64; 4], col: Rgb, by: 
         f.set(b"Encoding".to_vec(), Object::name("WinAnsiEncoding"));
         Object::Dict(f)
     };
-    let mut fonts = Dict::new();
+    let mut fonts = shaped_fonts;
     fonts.set(b"HelvB".to_vec(), font("Helvetica-Bold"));
     fonts.set(b"Helv".to_vec(), font("Helvetica"));
     res.set(b"Font".to_vec(), Object::Dict(fonts));

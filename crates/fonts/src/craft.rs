@@ -32,10 +32,17 @@ pub fn ui_arabic_fonts() -> Vec<&'static EmbeddedFace> {
     arabic(CRAFT_FONTS.iter())
 }
 
-/// The face for Arabic text written into PDFs: the first `Arab` face. `None` when built without
-/// craft-fonts or when its revision has no Arabic face.
+/// The face for Arabic text written into PDFs: the first `Arab` face that isn't bold. `None` when
+/// built without craft-fonts or when its revision has no Arabic face.
 pub fn document_arabic_font() -> Option<&'static EmbeddedFace> {
-    ui_arabic_fonts().into_iter().next()
+    let faces = ui_arabic_fonts();
+    faces.iter().find(|f| f.style != "Bold").or_else(|| faces.first()).copied()
+}
+
+/// The face for bold Arabic text written into PDFs: the `Arab` face whose style is Bold, or `None`
+/// (bold text then draws its Arabic in [`document_arabic_font`]).
+pub fn document_arabic_bold_font() -> Option<&'static EmbeddedFace> {
+    ui_arabic_fonts().into_iter().find(|f| f.style == "Bold")
 }
 
 fn arabic<'a>(faces: impl IntoIterator<Item = &'a EmbeddedFace>) -> Vec<&'a EmbeddedFace> {

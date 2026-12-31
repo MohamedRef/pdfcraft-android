@@ -66,7 +66,7 @@ pub(super) fn draw_laid_shaped(
             Object::Ref(doc.add(o))
         })
         .map_err(|(e, c)| match c.script {
-            ShapedScript::Arabic => arabic_error(e, &c.text),
+            ShapedScript::Arabic | ShapedScript::ArabicBold => arabic_error(e, &c.text),
             ShapedScript::Hebrew => hebrew_error(e, &c.text),
             ShapedScript::Thai => thai_error(e, &c.text),
             ShapedScript::Latin => EditError::Invalid(pdfcraft_fonts::shaped_text::latin_message(e, &c.text)),

@@ -1580,3 +1580,70 @@ fn page_content(doc: &Document) -> String {
     let (_, data) = page_streams(doc, &p.dict, 0).unwrap();
     data.iter().map(|d| String::from_utf8_lossy(d).into_owned()).collect::<Vec<_>>().join("\n")
 }
+
+/// Overlay text in Arabic is drawn joined, in Type 3 fonts of its own, once or repeated, and the
+/// proof still tells it from what was removed: here the very word the label says (#1363).
+#[test]
+fn an_arabic_overlay_is_drawn_and_the_proof_still_holds() {
+    if pdfcraft_fonts::document_arabic_font().is_none() {
+        return;
+    }
+    for repeat in [false, true] {
+        let mut doc = open(build_with(b"BT /F1 10 Tf 10 100 Td (Account 1234) Tj ET", Spec::default()));
+        let look = pdfcraft_annot::OverlayLook { size: 6.0, repeat, ..Default::default() };
+        let shape = Shape::Redact { quads: vec![rect_quad([8.0, 90.0, 190.0, 130.0])], overlay: "محجوب Account".into(), look };
+        let style = Style::default_for(&shape);
+        let new = NewAnnotation { page: 0, shape, style, contents: String::new(), author: "T".into() };
+        add_annotation(&mut doc, &new, &Meta::default()).unwrap();
+        let (result, proof) = run(&mut doc);
+        let report = result.unwrap();
+        assert!(proof.passed(), "{}", proof.to_text());
+        assert_eq!(report.overlays.len(), 1);
+        let Object::Stream(s) = &*doc.get(report.overlays[0]) else { panic!("an overlay stream") };
+        let drawn = String::from_utf8_lossy(&s.decoded().unwrap()).into_owned();
+        assert!(!drawn.contains('?') && drawn.contains("/PCRed") && drawn.contains("(Account) Tj"), "{drawn}");
+        assert_eq!(drawn.matches("(Account) Tj").count() > 1, repeat, "{drawn}");
+        // The page names the fonts, whose glyphs are objects of the file.
+        let page = pdfcraft_model::pages(&doc).swap_remove(0);
+        let fonts = pdfcraft_edit::page_fonts(&doc, &page);
+        let (_, font) = fonts.iter().find(|(name, _)| name.starts_with(b"PCRed")).unwrap();
+        let font = doc.resolve(font);
+        assert!(font.as_dict().unwrap().reference(b"ToUnicode").is_some());
+    }
+}
+
+/// The dots under a final ya stay inside a mark as high as a line of text (#1363).
+#[test]
+fn an_arabic_overlay_keeps_its_ink_inside_a_low_mark() {
+    let Some([lo, hi]) = pdfcraft_fonts::shaped_text::thai_reach("القاضي") else { return };
+    let mark = Mark {
+        rects: vec![[10.0, 100.0, 200.0, 114.0]],
+        overlay: "القاضي".into(),
+        fill: Some([0.0; 3]),
+        ..marks(&marked(Spec::default()))[0].clone()
+    };
+    let mut remaining = overlay::MAX_BYTES;
+    let (drawn, _) = overlay::prepare(&[&mark], &Dict::new(), &mut remaining).unwrap();
+    let drawn = String::from_utf8_lossy(&drawn).into_owned();
+    let last = |s: &str| s.rsplit(' ').next().and_then(|v| v.parse::<f64>().ok()).unwrap();
+    let (y, size) = (last(drawn.split(" cm ").next().unwrap()), last(drawn.split(" Tf ").next().unwrap()));
+    assert!(y + lo * size >= 99.99 && y + hi * size <= 114.01, "baseline {y} at {size}: {drawn}");
+}
+
+/// An Arabic label repeated over a huge area is refused before anything changes, like a Latin one.
+#[test]
+fn an_oversized_arabic_overlay_is_refused() {
+    if pdfcraft_fonts::document_arabic_font().is_none() {
+        return;
+    }
+    let look = pdfcraft_annot::OverlayLook { size: 2.0, repeat: true, ..Default::default() };
+    let mark = Mark {
+        rects: vec![[0.0, 0.0, 16000.0, 16000.0]],
+        overlay: "محجوب".into(),
+        look,
+        fill: Some([0.0; 3]),
+        ..marks(&marked(Spec::default()))[0].clone()
+    };
+    let mut remaining = overlay::MAX_BYTES;
+    assert_eq!(overlay::prepare(&[&mark], &Dict::new(), &mut remaining).map(|_| ()), Err(RedactError::OverlayLimit));
+}

@@ -1291,7 +1291,7 @@ fn thai_a_field_font_cannot_hold_is_drawn_from_the_thai_face() {
         let ap = String::from_utf8_lossy(&s.decoded().unwrap()).into_owned();
         assert!(!ap.contains('?') && ap.contains("/PCTh1 ") && ap.contains("(: ) Tj"), "{ap}");
         let fonts = s.dict.get(b"Resources").and_then(|r| r.as_dict()).and_then(|r| r.get(b"Font")).and_then(|f| f.as_dict()).unwrap();
-        let font = fonts.get(b"PCTh1").and_then(|f| f.as_dict()).unwrap();
+        let font = fonts.get(b"PCTh1").and_then(|f| doc.resolve(f).as_dict().cloned()).unwrap();
         assert_eq!(font.name(b"Subtype"), Some(&b"Type3"[..]));
         let Object::Stream(cmap) = &*doc.get(font.reference(b"ToUnicode").unwrap()) else { panic!("ToUnicode is a stream object") };
         assert!(String::from_utf8_lossy(&cmap.decoded().unwrap()).contains("<0E190E490E33>"), "น้ำ copies as typed");
@@ -1358,7 +1358,7 @@ fn greek_a_field_font_cannot_hold_is_drawn_from_the_bundled_face() {
         assert!(!ap.contains(&b'?'), "{name}: {}", String::from_utf8_lossy(&ap));
         let (key, font) = fonts.iter().find(|(k, _)| k.starts_with(b"PCLa")).expect("a font from the bundled face");
         assert!(has(&ap, &[&b"/"[..], key.as_slice(), &b" "[..]].concat()), "{name} shows it");
-        let font = font.as_dict().unwrap();
+        let font = doc.resolve(font).as_dict().cloned().unwrap();
         assert_eq!(font.name(b"Subtype"), Some(&b"Type3"[..]));
         let Object::Stream(cmap) = &*doc.get(font.reference(b"ToUnicode").unwrap()) else { panic!("ToUnicode is a stream object") };
         let cmap = String::from_utf8_lossy(&cmap.decoded().unwrap()).into_owned();
@@ -7849,4 +7849,93 @@ fn page_scripts_are_the_pages_own_then_each_annotations_in_order() {
     let got: Vec<(Option<&str>, &str)> = close.iter().map(|s| (s.field.as_deref(), s.script.trim())).collect();
     assert_eq!(got, [(None, "close()"), (Some("anim"), "stop();")], "a URI action is not a script");
     assert!(page_scripts(&doc, 1, PageEvent::Open).is_empty(), "no such page");
+}
+
+/// Arabic a field's alignment says nothing about starts at the right edge, in every kind of field;
+/// Latin and a centred field stay where they were (#1363).
+#[test]
+fn arabic_nobody_aligned_starts_at_the_right() {
+    if pdfcraft_fonts::document_arabic_font().is_none() {
+        return;
+    }
+    let field_of = |n: usize, extra: &str, y: usize| {
+        format!("<< /Type /Annot /Subtype /Widget /T (f{n}) /DA (/Helv 12 Tf 0 g) {extra} /Rect [50 {y} 350 {}] /P 3 0 R >>", y + 40)
+    };
+    let opts = "/Opt [<FEFF0645062D0645062F> (Ada)]";
+    let objs: Vec<String> = vec![
+        "<< /Type /Catalog /Pages 2 0 R /AcroForm 4 0 R >>".into(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 600 800] >>".into(),
+        "<< /Type /Page /Parent 2 0 R /Annots [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R] >>".into(),
+        "<< /Fields [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >> >>".into(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".into(),
+        field_of(1, "/FT /Tx", 700),
+        field_of(2, "/FT /Tx /Ff 4096", 600),
+        field_of(3, "/FT /Tx /Q 1", 500),
+        field_of(4, &format!("/FT /Ch /Ff 131072 {opts}"), 400),
+        field_of(5, &format!("/FT /Ch {opts}"), 300),
+    ];
+    let mut doc = document(&objs);
+    for (name, value) in [("f1", "محمد"), ("f2", "محمد\nAda"), ("f3", "محمد")] {
+        set_value(&mut doc, name, &FieldValue::Text(value.into())).unwrap();
+    }
+    for name in ["f4", "f5"] {
+        set_value(&mut doc, name, &FieldValue::Choice(vec!["محمد".into()])).unwrap();
+    }
+    let all = fields(&doc);
+    let starts = |name: &str| -> Vec<f64> {
+        ap(&doc, &field(&all, name).widgets[0]).split(" Tm").filter_map(|s| s.rsplit(' ').nth(1)?.parse().ok()).collect()
+    };
+    for name in ["f1", "f4"] {
+        assert!(starts(name).iter().all(|x| *x > 260.0), "{name}: {:?}", starts(name));
+    }
+    for name in ["f2", "f5"] {
+        // The Latin line under it is drawn last, at the left.
+        let xs = starts(name);
+        let (latin, arabic) = xs.split_last().unwrap();
+        assert!(*latin < 5.0 && arabic.iter().all(|x| *x > 260.0), "{name}: {xs:?}");
+    }
+    assert!(starts("f3").iter().all(|x| (120.0..180.0).contains(x)), "{:?}", starts("f3"));
+    // Typed Latin still starts at the left.
+    set_value(&mut doc, "f1", &FieldValue::Text("Ada محمد".into())).unwrap();
+    assert!(ap(&doc, &field(&fields(&doc), "f1").widgets[0]).contains("1 0 0 1 2 "));
+}
+
+/// A field in a bold font draws its Arabic from the bold face; a push button's caption draws Arabic
+/// too, joined, in its own font's weight (#1363).
+#[test]
+fn bold_fields_and_button_captions_draw_arabic() {
+    if pdfcraft_fonts::document_arabic_bold_font().is_none() {
+        return;
+    }
+    let objs: Vec<String> = vec![
+        "<< /Type /Catalog /Pages 2 0 R /AcroForm 4 0 R >>".into(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 600 800] >>".into(),
+        "<< /Type /Page /Parent 2 0 R /Annots [7 0 R 8 0 R 9 0 R] >>".into(),
+        "<< /Fields [7 0 R 8 0 R 9 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 5 0 R /HeBo 6 0 R >> >> >>".into(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".into(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>".into(),
+        "<< /Type /Annot /Subtype /Widget /FT /Tx /T (bold) /DA (/HeBo 12 Tf 0 g) /Rect [50 700 250 720] /P 3 0 R >>".into(),
+        "<< /Type /Annot /Subtype /Widget /FT /Btn /T (go) /Ff 65536 /MK << /CA <FEFF0625063106330627064400200031> >> /Rect [50 600 250 630] /P 3 0 R >>".into(),
+        "<< /Type /Annot /Subtype /Widget /FT /Btn /T (gobold) /Ff 65536 /DA (/HeBo 9 Tf 0 0 1 rg) /MK << /CA <FEFF06250631063306270644> >> /Rect [50 500 250 530] /P 3 0 R >>".into(),
+    ];
+    let mut doc = document(&objs);
+    set_value(&mut doc, "bold", &FieldValue::Text("محمد Ada".into())).unwrap();
+    redraw_field(&mut doc, "go").unwrap();
+    redraw_field(&mut doc, "gobold").unwrap();
+    let doc = reopen(&doc);
+    assert!(undrawn_fields(&doc).is_empty());
+    for (name, weight) in [("bold", "NotoSansArabic-Bold"), ("go", "NotoSansArabic"), ("gobold", "NotoSansArabic-Bold")] {
+        let w = field(&fields(&doc), name).widgets[0].clone();
+        let content = ap(&doc, &w);
+        assert!(!content.contains('?') && content.contains("/PCTh1 "), "{name}: {content}");
+        let n = doc.get(w.obj).as_dict().unwrap().get(b"AP").unwrap().as_dict().unwrap().reference(b"N").unwrap();
+        let stream = doc.get(n);
+        let res = doc.resolve(stream.as_dict().unwrap().get(b"Resources").unwrap());
+        let fonts = doc.resolve(res.as_dict().unwrap().get(b"Font").unwrap());
+        let font = doc.resolve(fonts.as_dict().unwrap().get(b"PCTh1").unwrap());
+        let descriptor = doc.resolve(font.as_dict().unwrap().get(b"FontDescriptor").unwrap());
+        assert_eq!(descriptor.as_dict().unwrap().name(b"FontName"), Some(weight.as_bytes()), "{name}");
+        let procs = doc.resolve(font.as_dict().unwrap().get(b"CharProcs").unwrap());
+        assert!(procs.as_dict().unwrap().iter().all(|(_, g)| matches!(g, Object::Ref(_))), "{name}: glyphs are objects of the file");
+    }
 }

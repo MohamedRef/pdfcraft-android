@@ -18,15 +18,18 @@ Found by reading the code and covered by host tests; none of it has been tried o
 - **Read Aloud (#1349):** `SpokenPages` leaves out headers, footers and page numbers that come back on a page nearby, and says a sentence that goes on over the page in one go (`turnPage` moves the reading on when the voice gets there). A saved place counts the paragraphs that are said, so one from before may be a paragraph off, once. From Android 13 the notification's buttons are the media session's: a new one goes in `ReadAloudService.playbackState` too. Listening counts as study time.
 - **Study (#1351):** a quiz covers a highlight's own lines (`StudyMask.boxes`). Anki's `{{c1::answer::hint}}` and answers over several lines are blanks. The place to go to in a file about to open names its file (`PendingSearch`).
 
-## Arabic typed into a PDF (#1359, 2026-12-30)
+## Arabic typed into a PDF (#1359, #1363, 2026-12-31)
 
 Host tests only; nothing here was tried on a phone.
 
-- **The face:** `assets/craft-fonts` is a small craft-fonts checkout with one face, Noto Sans Arabic Regular (OFL-1.1, 190 KB). `.cargo/config.toml` points `CRAFT_FONTS_DIR` at it, so every build has it; a `CRAFT_FONTS_DIR` in the environment wins. There is no Japanese, Thai or Hebrew face, so a test that needs one asks for that face, not for `CRAFT_FONTS.is_empty()`.
+- **The face:** `assets/craft-fonts` is a small craft-fonts checkout with two faces, Noto Sans Arabic Regular and Bold (OFL-1.1, 190 KB each). `.cargo/config.toml` points `CRAFT_FONTS_DIR` at it, so every build has it; a `CRAFT_FONTS_DIR` in the environment wins. There is no Japanese, Thai or Hebrew face, so a test that needs one asks for that face, not for `CRAFT_FONTS.is_empty()`.
 - **Where it draws:** Add text, edited paragraphs and Replace already shaped Arabic when a face is there. Form fields (also list boxes and combs, whose cells fill from the right), text boxes, Fill & Sign text, headers, footers, watermarks, typed signatures and the text of a visible signature now do too, through `is_shaped` in `crates/fonts/src/shaped_text.rs`. A form's own font is never used for Arabic: it would leave the letters apart and backwards.
 - **Order:** each line follows the bidirectional algorithm. A wrapped line of a right-to-left paragraph that starts in Latin gets a U+200F from `wrap_with`, which is never drawn.
-- **Alignment is kept as it is:** Arabic in a left-aligned field or text box starts from the left.
-- Still refused with a message: Arabic in a redaction's overlay text, a measurement label and a stamp's "By" line. There is no bold Arabic face.
+- **Side (#1363):** a PDF's alignment 0 means both "left" and "nobody chose", so Arabic that reads right to left (`starts_at_right`) starts at the right there: form fields, list and combo boxes, text boxes and the text of a visible signature. Each paragraph goes by its own first letter. Centre and right are kept. Add text (`page_add_text`) keeps the alignment it is given.
+- **Bold (#1363):** the functions ending in `_weighted` take whether the font beside the Arabic is bold, and then shape it with `ShapedScript::ArabicBold`. Measure and draw with the same weight, or lines wrap in the wrong place. Headers, watermarks, labels and signatures have no bold.
+- **Labels (#1363):** a line's caption, a measurement's label, a stamp's "By" line and a push button's caption go through `show_label` or `draw_lines`. A redaction's overlay text gets Type 3 fonts of its own on the page (`PCRed…`, `overlay::prepare`), prepared before anything changes and counted in the overlay budget; the check after a redaction knows the overlay stream by its digest, as before.
+- **Fonts are objects (#1363):** `store_streams` stores each Type 3 font as an object of its own. Written in place, as the first version did, it made a redaction refuse any page whose form fields or text boxes held Arabic, or whose flattened content did.
+- Still not drawn: Arabic in the page information of printer marks, and in the text of an XFA form laid out again.
 
 ## Right-to-left export, Edit PDF, forms, Compare and Combine (#1357, #1358, 2026-12-30)
 

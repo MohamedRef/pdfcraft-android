@@ -1,2 +1,3 @@
 # Family | Style | file | scripts | licence | licence file | sha256 | source
 Noto Sans Arabic | Regular | fonts/NotoSansArabic-Regular.ttf | Arab | OFL-1.1 | fonts/OFL-NotoSansArabic.txt | 252629ca0e87b6233851249b8cbf7b43445211a8caf199f1b306a19202251508 | https://registry.npmjs.org/@expo-google-fonts/noto-sans-arabic/-/noto-sans-arabic-0.4.3.tgz (package/400Regular/NotoSansArabic_400Regular.ttf)
+Noto Sans Arabic | Bold | fonts/NotoSansArabic-Bold.ttf | Arab | OFL-1.1 | fonts/OFL-NotoSansArabic.txt | a86a704ff8b315082f4859b04c2f8f746f4cefb14553ef10505f143e0d4829d3 | https://registry.npmjs.org/@expo-google-fonts/noto-sans-arabic/-/noto-sans-arabic-0.4.3.tgz (package/700Bold/NotoSansArabic_700Bold.ttf)

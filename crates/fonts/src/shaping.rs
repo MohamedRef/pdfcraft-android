@@ -26,6 +26,8 @@ pub struct ShapedCluster {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ShapedScript {
     Arabic,
+    /// Arabic in the bold face ([`crate::document_arabic_bold_font`]).
+    ArabicBold,
     Hebrew,
     Thai,
     /// Latin, Greek and Cyrillic letters in the bundled Inter face
@@ -38,6 +40,7 @@ impl ShapedScript {
     pub fn font(self) -> Option<&'static crate::EmbeddedFace> {
         match self {
             Self::Arabic => crate::document_arabic_font(),
+            Self::ArabicBold => crate::document_arabic_bold_font(),
             Self::Hebrew => crate::document_hebrew_font(false),
             Self::Thai => crate::document_thai_font(),
             Self::Latin => crate::document_latin_fonts(false).into_iter().next(),
@@ -47,11 +50,13 @@ impl ShapedScript {
 
 fn face(script: ShapedScript) -> Option<&'static (FontRef<'static>, ShaperData)> {
     static FACE: OnceLock<Option<(FontRef<'static>, ShaperData)>> = OnceLock::new();
+    static ARABIC_BOLD: OnceLock<Option<(FontRef<'static>, ShaperData)>> = OnceLock::new();
     static HEBREW: OnceLock<Option<(FontRef<'static>, ShaperData)>> = OnceLock::new();
     static THAI: OnceLock<Option<(FontRef<'static>, ShaperData)>> = OnceLock::new();
     static LATIN: OnceLock<Option<(FontRef<'static>, ShaperData)>> = OnceLock::new();
     let cache = match script {
         ShapedScript::Arabic => &FACE,
+        ShapedScript::ArabicBold => &ARABIC_BOLD,
         ShapedScript::Hebrew => &HEBREW,
         ShapedScript::Thai => &THAI,
         ShapedScript::Latin => &LATIN,
@@ -75,6 +80,15 @@ pub fn arabic_has(c: char) -> bool {
 /// [`GlyphError::Missing`] when it lacks a character.
 pub fn shape_arabic(text: &str, rtl: bool) -> Result<Vec<ShapedCluster>, GlyphError> {
     shape_script(text, rtl, ShapedScript::Arabic)
+}
+
+/// [`shape_arabic`] in the bold face with `bold`; in the regular one without a bold face, or when
+/// it lacks a character the regular one has.
+pub fn shape_arabic_weighted(text: &str, rtl: bool, bold: bool) -> Result<Vec<ShapedCluster>, GlyphError> {
+    match bold.then(|| shape_script(text, rtl, ShapedScript::ArabicBold)) {
+        Some(Ok(clusters)) => Ok(clusters),
+        _ => shape_arabic(text, rtl),
+    }
 }
 
 /// Whether the Hebrew document face has a glyph for `c` (false without the face).
@@ -138,7 +152,7 @@ fn shape_script(text: &str, rtl: bool, kind: ShapedScript) -> Result<Vec<ShapedC
     buffer.push_str(text);
     buffer.set_direction(if rtl { Direction::RightToLeft } else { Direction::LeftToRight });
     buffer.set_script(match kind {
-        ShapedScript::Arabic => script::ARABIC,
+        ShapedScript::Arabic | ShapedScript::ArabicBold => script::ARABIC,
         ShapedScript::Hebrew => script::HEBREW,
         ShapedScript::Thai => script::THAI,
         ShapedScript::Latin => match latin_run(text) {
@@ -149,7 +163,7 @@ fn shape_script(text: &str, rtl: bool, kind: ShapedScript) -> Result<Vec<ShapedC
     });
     // Preserve the historical Arabic per-character mapping; Hebrew, Thai and Latin marks stay with their base.
     buffer.set_cluster_level(match kind {
-        ShapedScript::Arabic => BufferClusterLevel::Characters,
+        ShapedScript::Arabic | ShapedScript::ArabicBold => BufferClusterLevel::Characters,
         ShapedScript::Hebrew | ShapedScript::Thai | ShapedScript::Latin => BufferClusterLevel::MonotoneGraphemes,
     });
     let shaped = shaper.shape(buffer, ShapeOptions::new());

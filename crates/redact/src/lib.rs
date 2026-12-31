@@ -659,9 +659,10 @@ fn apply_within(doc: &mut Document, pages: Option<&[usize]>, images: pdfcraft_co
     if chosen.is_empty() {
         return Err(RedactError::NothingToApply);
     }
-    // Overlay text is drawn in Helvetica; applying can't be undone in the file, so text it can't
-    // draw (a mark another program made) is refused before anything changes, never burnt in as `?`.
-    if let Some((m, c)) = chosen.iter().find_map(|m| pdfcraft_fonts::first_undrawable(&m.overlay).map(|c| (m, c))) {
+    // Overlay text is drawn in a standard font, its Thai and Arabic in theirs; applying can't be
+    // undone in the file, so text they can't draw (a mark another program made) is refused before
+    // anything changes, never burnt in as `?`.
+    if let Some((m, c)) = chosen.iter().find_map(|m| pdfcraft_fonts::shaped_text::first_undrawable(&m.overlay).map(|c| (m, c))) {
         return Err(RedactError::Undrawable(format!(
             "{}; change or clear that mark's overlay text, then apply again (nothing was redacted)",
             pdfcraft_fonts::undrawable_message(&format!("the overlay text of a redaction mark on page {}", m.page + 1), c)
@@ -692,7 +693,10 @@ fn apply_within(doc: &mut Document, pages: Option<&[usize]>, images: pdfcraft_co
     let mut remaining = overlay::MAX_BYTES;
     let overlays = groups
         .iter()
-        .map(|&(pi, page_marks)| overlay::content(page_marks, &mut remaining).map(|content| (pi, content)))
+        .map(|&(pi, page_marks)| {
+            let taken = source_pages.get(pi).map(|page| pdfcraft_edit::page_fonts(doc, page)).unwrap_or_default();
+            overlay::prepare(page_marks, &taken, &mut remaining).map(|(content, fonts)| (pi, content, fonts))
+        })
         .collect::<Result<Vec<_>, _>>()?;
     report.pages = seen_pages.len();
     localize_resources(doc, &by_page)?;
@@ -870,8 +874,10 @@ fn apply_within(doc: &mut Document, pages: Option<&[usize]>, images: pdfcraft_co
     }
 
     // 4. The boxes.
-    for (pi, content) in overlays {
+    for (pi, content, mut fonts) in overlays {
         if !content.is_empty() {
+            pdfcraft_fonts::shaped_text::store_streams(doc, &mut fonts);
+            pdfcraft_edit::add_fonts(doc, pi, &fonts)?;
             report.overlays.push(pdfcraft_edit::stamp(doc, pi, "Redaction", content)?);
         }
     }

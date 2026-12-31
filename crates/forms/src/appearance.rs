@@ -150,7 +150,7 @@ impl TextBox {
         };
         let latin = !self.font.as_ref().is_some_and(|enc| can_show(enc, false));
         let font = self.font.as_ref().filter(|enc| can_show(enc, latin)).unwrap_or(&FontText::WinAnsi);
-        let width_of = |t: &str, size: f64| shaped_text::fallback_width(t, size, arabic, latin, |s, size| font.width(s, size));
+        let width_of = |t: &str, size: f64| shaped_text::fallback_width_weighted(t, size, arabic, latin, font.bold(), |s, size| font.width(s, size));
         // The smallest an automatic size goes ([`auto_text_size_by`]).
         let size = self.size.unwrap_or(4.0);
         if self.multiline {
@@ -322,6 +322,11 @@ impl FontText {
         }
     }
 
+    /// Whether the font is bold, so that Arabic beside it is drawn from the bold Arabic face.
+    fn bold(&self) -> bool {
+        matches!(self, Self::Simple(metrics) if metrics.bold)
+    }
+
     fn can_encode(&self, s: &str) -> bool {
         match self {
             Self::Simple(metrics) => metrics.encode(&s.replace('\t', " ")).is_some(),
@@ -388,22 +393,41 @@ fn dr_font(doc: &Document, name: &str) -> Option<(Object, FontText)> {
 
 /// A push button's caption, centered in a `width` × `height` box, in the font, size and color its
 /// `/DA` asks for: the font from the form's `/DR`, else Helvetica, and the size `auto` when the
-/// `/DA` leaves it to the viewer (0). Returns the content operators, the font resource (name and
-/// object), and the first character drawn as `?` because the font can't show it.
-pub(crate) fn button_caption(doc: &Document, da: &str, caption: &str, width: f64, height: f64, auto: f64) -> (Vec<u8>, String, Object, Option<char>) {
+/// `/DA` leaves it to the viewer (0). Thai and Arabic are drawn as in a field's text, from Type 3
+/// fonts whose streams [`shaped_text::store_streams`] stores with the appearance. Returns the
+/// content operators, the font resources, and the first character drawn as `?` because the font
+/// can't show it.
+pub(crate) fn button_caption(doc: &Document, da: &str, caption: &str, width: f64, height: f64, auto: f64) -> (Vec<u8>, Dict, Option<char>) {
     let da = parse_da(da);
-    let (name, font, enc) = match dr_font(doc, &da.font).filter(|(_, enc)| enc.can_encode(caption)) {
+    let dr = dr_font(doc, &da.font);
+    // Arabic always, joined and in order (#1363); Thai when the button's font can't hold it.
+    let shaped = shaped_text::thai_refusal(caption).is_none()
+        && (caption.chars().any(shaped_text::drawn_arabic)
+            || caption.chars().any(shaped_text::is_thai) && !dr.as_ref().is_some_and(|(_, enc)| enc.first_unencodable(caption).is_none()));
+    let rest: String = caption.chars().filter(|c| !(shaped && shaped_text::is_shaped(*c))).collect();
+    let (name, font, enc) = match dr.filter(|(_, enc)| enc.can_encode(&rest)) {
         Some((o, enc)) => (da.font.clone(), o, enc),
         None => ("Helv".to_string(), helvetica(), FontText::WinAnsi),
     };
-    let missing = enc.first_unencodable(caption);
+    let missing = enc.first_unencodable(&rest);
     let size = if da.size > 0.0 { da.size } else { auto };
+    if shaped {
+        let tw = shaped_text::fallback_width_weighted(caption, size, true, false, enc.bold(), |s, size| enc.width(s, size));
+        let line = [((width - tw) / 2.0, (height - size * 0.7) / 2.0, caption.to_string())];
+        let (body, fonts, _) = draw_lines(&line, size, &name, font, &enc, true, false);
+        let mut out = format!("BT /{name} {size:.2} Tf {}\n", da.color).into_bytes();
+        out.extend(body);
+        out.extend_from_slice(b"ET\n");
+        return (out, fonts, missing);
+    }
     let tw = enc.width(caption, size);
     let mut out =
         format!("BT /{name} {size:.2} Tf {} 1 0 0 1 {:.3} {:.3} Tm ", da.color, (width - tw) / 2.0, (height - size * 0.7) / 2.0).into_bytes();
     out.extend(literal(&enc.encode(caption)));
     out.extend_from_slice(b" Tj ET\n");
-    (out, name, font, missing)
+    let mut fonts = Dict::new();
+    fonts.set(name.into_bytes(), font);
+    (out, fonts, missing)
 }
 
 /// A non-embedded Helvetica font dictionary in WinAnsi encoding, the fallback when the form's
@@ -871,8 +895,13 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
         Some((o, enc)) => (da.font.clone(), o, enc),
         None => ("Helv".to_string(), helvetica(), FontText::WinAnsi),
     };
+    let bold = enc.bold();
     let width_of = |text: &str, size: f64| {
-        if thai || latin { shaped_text::fallback_width(text, size, thai, latin, |s, size| enc.width(s, size)) } else { enc.width(text, size) }
+        if thai || latin {
+            shaped_text::fallback_width_weighted(text, size, thai, latin, bold, |s, size| enc.width(s, size))
+        } else {
+            enc.width(text, size)
+        }
     };
     // How far a line's ink reaches below and above its baseline (em), where Thai stacks or
     // descenders reach past the form font's (Helvetica's) -0.207 and 0.718; `None` otherwise.
@@ -887,12 +916,15 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
         // A line break in a single-line value is a space, as in viewers (multiline text is split).
         shown.push((x, y, text.chars().map(|c| if matches!(c, '\n' | '\r') { ' ' } else { c }).collect()));
     };
+    // Where text nobody aligned starts: at the left, or at the right when it is Arabic that reads
+    // from there (#1363). `/Q` is 0 both when it says left and when it says nothing.
+    let start_x = |text: &str, tw: f64| if arabic && shaped_text::starts_at_right(text) { width - pad - tw } else { pad };
     let x_for = |text: &str, size: f64| -> f64 {
         let tw = width_of(text, size);
         match q {
             1 => pad + (inner_w - tw) / 2.0,
             2 => width - pad - tw,
-            _ => pad,
+            _ => start_x(text, tw),
         }
     };
     let mut size = da.size;
@@ -916,7 +948,7 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
                 if picked.binary_search(&i).is_ok() {
                     c.push_str(&format!("0.6 0.75 0.86 rg\n{} {} {} {} re f\n", n(bw), n(y - line), n(width - 2.0 * bw), n(line)));
                 }
-                show(pad, y - line + size * 0.25, display);
+                show(start_x(display, width_of(display, size)), y - line + size * 0.25, display);
                 y -= line;
             }
         }
@@ -1043,7 +1075,7 @@ fn draw_lines(
     fonts.set(font_name.as_bytes().to_vec(), font);
     let lines: Vec<String> = shown.iter().map(|(_, _, text)| text.clone()).collect();
     let (pieces, shaped) = if thai || latin {
-        shaped_text::fallback_appearance_lines(&lines, thai, latin, &mut fonts)
+        shaped_text::fallback_appearance_lines_weighted(&lines, thai, latin, enc.bold(), &mut fonts)
     } else {
         (lines.into_iter().map(|l| vec![Piece::Latin(l)]).collect(), ShapedFonts::default())
     };
@@ -1260,9 +1292,9 @@ pub(crate) fn push_button_shown(doc: &Document, f: &Field, w: &Widget) -> Stream
         let da = wd.get(b"DA").and_then(|o| doc.resolve(o).as_string().map(|s| s.to_text()));
         // The automatic size PdfCraft's own buttons use.
         let auto = ((height - 4.0) * 0.6).clamp(4.0, 14.0);
-        let (ops, name, font, _) = button_caption(doc, da.as_deref().unwrap_or(&f.da), &caption, width, height, auto);
+        let ops;
+        (ops, fonts, _) = button_caption(doc, da.as_deref().unwrap_or(&f.da), &caption, width, height, auto);
         content.extend(ops);
-        fonts.set(name.into_bytes(), font);
     }
     let mut res = Dict::new();
     res.set(b"Font".to_vec(), Object::Dict(fonts));
