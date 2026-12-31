@@ -91,6 +91,35 @@ pub(super) fn find(page: &PageText, query: &str, sensitive: bool, whole_words: b
     kept
 }
 
+/// Android adaptation (#1377): how the page writes `hit`, a match of `query` that [`find`] made with
+/// `plain_arabic`: its letters as they are, a word gap or line break as one space, invisible
+/// characters left out, and a word divided at a line end in the reading that `query` matches, so
+/// that searching for the result as typed finds the same letters.
+pub(super) fn spelling(page: &PageText, query: &str, hit: &Range<usize>) -> String {
+    let plain = |s: &str| plain_letters(fold_case(&ligature_letters(s.to_owned())));
+    let wanted: String = plain(query).chars().filter(|&c| !is_invisible(c)).collect();
+    let wanted = wanted.split_whitespace().collect::<Vec<_>>().join(" ");
+    // The lines the hit stands on are enough: `characters` looks no further.
+    let part = PageText {
+        glyphs: page.glyphs.get(hit.clone()).unwrap_or_default().to_vec(),
+        line_of: page.line_of.get(hit.clone()).unwrap_or_default().to_vec(),
+        space_before: page.space_before.get(hit.clone()).unwrap_or_default().to_vec(),
+        truncated: false,
+    };
+    let texts: Vec<String> = part.glyphs.iter().map(|g| g.text.clone()).collect();
+    let divided: Vec<bool> = (0..texts.len()).map(|i| divides(&part, &texts, i)).collect();
+    let read = |reading| -> String { characters(&part, &texts, &divided, reading).0.into_iter().map(|(c, _)| c).collect() };
+    if divided.contains(&true) {
+        for reading in [Hyphen::Joined, Hyphen::Kept] {
+            let written = read(reading);
+            if plain(&written) == wanted {
+                return written;
+            }
+        }
+    }
+    read(Hyphen::Written)
+}
+
 /// Android adaptation (#812): a page's search key, its text case-folded as [`find`] folds it, with
 /// every space, visible hyphen ([`is_hyphen`]) and invisible character ([`is_invisible`]) left out.
 /// Every reading [`find`] searches is the folded glyph texts in order, less some of those

@@ -49,9 +49,6 @@ object SearchFold {
     /** Whether [source] has the folded [query] in it; every text has an empty one. */
     fun contains(source: String, query: String): Boolean = query in of(source).text
 
-    /** Whether an accent or Arabic spelling can make [typed] match text that is written differently. */
-    fun varies(typed: String): Boolean = typed.any(Char::isLetterOrDigit)
-
     /** What each character reads as, filled as characters are met: a page repeats very few. */
     private val known = arrayOfNulls<String>(0x10000)
 

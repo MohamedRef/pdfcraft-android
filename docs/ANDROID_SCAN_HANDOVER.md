@@ -1,5 +1,10 @@
 # Scanner: handover
 
+## Colors called by name (#1376, 2026-12-31)
+
+- TalkBack, tooltips and the eraser's settings line say a color's name rather than its code: its swatch's name, or "Gray 14%" by how dark it is (`MarkupColours.nameOf`). A picked color that is neither keeps its code.
+- No testing option: wording only. JVM test: `MarkupColoursTest`. Not run on a phone.
+
 ## Marks on flattened pages, and a photo under review (#1368, #1369, 2026-12-31)
 
 - **Marks stay on their print** when Flatten is switched on or off for one page or for all, in Enhance, Crop or Markup, and when a flattened page is cropped again (#1368). Each mark keeps the page it was put on (`placed` in the saved marks: `photo`, or `flat|` and the crop; written only where it changes from the mark before). It is moved through the two pages' curves when the page is drawn or Markup opens (`MarkPlace.settle`); the saved numbers change only at Markup's Done. Undo needs nothing of its own. Log: `markup_moved`.

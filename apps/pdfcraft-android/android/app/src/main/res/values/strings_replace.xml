@@ -8,4 +8,7 @@
     <string name="viewer_replaced">Replaced %1$d</string>
     <string name="viewer_replaced_skipped">Replaced %1$d, %2$d could not be changed</string>
     <string name="viewer_replace_nothing">Nothing replaced: no match here can be edited</string>
+    <!-- Before the other spellings found, such as "résumé (3)" when "resume" is replaced -->
+    <string name="viewer_replace_also">Also replace</string>
+    <string name="viewer_replace_spelling">%1$s (%2$s)</string>
 </resources>

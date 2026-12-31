@@ -181,6 +181,13 @@ impl PageText {
         search::find(self, needle, case_sensitive, whole_words, true, usize::MAX)
     }
 
+    /// Android adaptation (#1377): the letters of `hit`, a match [`Self::find_plain_arabic`] found
+    /// for `needle`, as the page writes them. [`Self::find_opts`] finds the match when searched for
+    /// them.
+    pub fn spelling(&self, needle: &str, hit: &std::ops::Range<usize>) -> String {
+        search::spelling(self, needle, hit)
+    }
+
     /// Android adaptation (#812): this page's search key. A page can have a hit for a query only
     /// where `search_key().contains(&search_query_key(query))`, whatever the find options, so a
     /// caller that keeps the key can skip reading the page again for a query it lacks.

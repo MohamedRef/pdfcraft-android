@@ -1,9 +1,7 @@
 package io.github.artcraftandroid.pdfcraft.engine
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Text as the app's searches compare it (#1228). */
@@ -35,13 +33,5 @@ class SearchFoldTest {
         assertEquals("كِتَابٌ", found("كِتَابٌ", "كتاب"))
         // a letter of a ligature marks the whole ligature
         assertEquals("\uFEFB", found("\uFEFB", "ا"))
-    }
-
-    @Test
-    fun onlyArabicAndDigitsCanVary() {
-        assertTrue(SearchFold.varies("كتاب"))
-        assertTrue(SearchFold.varies("page 7"))
-        assertTrue(SearchFold.varies("Cafe"))
-        assertFalse(SearchFold.varies("- ?"))
     }
 }

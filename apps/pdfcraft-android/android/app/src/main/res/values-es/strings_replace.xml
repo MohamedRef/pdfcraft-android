@@ -7,4 +7,7 @@
     <string name="viewer_replaced">Reemplazados: %1$d</string>
     <string name="viewer_replaced_skipped">Reemplazados: %1$d; no se pudieron cambiar: %2$d</string>
     <string name="viewer_replace_nothing">No se reemplazó nada: ninguna coincidencia aquí se puede editar</string>
+    <!-- Before the other spellings found, such as "résumé (3)" when "resume" is replaced -->
+    <string name="viewer_replace_also">Reemplazar también</string>
+    <string name="viewer_replace_spelling">%1$s (%2$s)</string>
 </resources>

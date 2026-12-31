@@ -377,6 +377,7 @@ impl Automation {
         };
         let query = pdfcraft_engine::find_replace::Replace {
             find: a.str("find")?.to_owned(),
+            also: if a.get("also").is_some() { a.strs("also")?.into_iter().map(str::to_owned).collect() } else { Vec::new() },
             with: a.str("replace")?.to_owned(),
             case_sensitive: a.opt_bool("case_sensitive")?.unwrap_or(false),
             whole_words: a.opt_bool("whole_words")?.unwrap_or(false),
@@ -392,7 +393,7 @@ impl Automation {
             for (p, text) in self.page_text_results(id, &pages, &mut *extract)? {
                 match text {
                     Ok(text) => {
-                        found.insert(p, text.find_opts(&query.find, query.case_sensitive, query.whole_words).len());
+                        found.insert(p, query.matches_on(&text, usize::MAX).len());
                     }
                     Err(e) => unreadable.push((p, e)),
                 }
@@ -410,7 +411,7 @@ impl Automation {
                     self.page_text_results(id, &pages[start..end], &mut *extract)?.into_iter().collect();
                 for p in &pages[start..end] {
                     match results.remove(p) {
-                        Some(Ok(text)) if text.find_opts_limited(&query.find, query.case_sensitive, query.whole_words, 1).is_empty() => {}
+                        Some(Ok(text)) if query.matches_on(&text, 1).is_empty() => {}
                         Some(Ok(text)) => {
                             texts.push((*p, text));
                             break 'search;

@@ -278,6 +278,7 @@ pub fn tools() -> Vec<ToolDef> {
             .with(schema(
                 json!({
                     "doc": doc(), "find": { "type": "string", "minLength": 1 }, "replace": { "type": "string" },
+                    "also": { "type": "array", "items": { "type": "string" }, "description": "Other spellings of find to replace too." },
                     "pages": pages("to search (default: all)"),
                     "case_sensitive": { "type": "boolean" }, "whole_words": { "type": "boolean" },
                     "all": { "type": "boolean", "description": "Every match (default) or only the first." },

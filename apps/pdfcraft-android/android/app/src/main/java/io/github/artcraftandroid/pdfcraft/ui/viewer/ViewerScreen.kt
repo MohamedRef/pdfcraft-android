@@ -596,12 +596,9 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                         var replaceOpen by remember(doc) { mutableStateOf(false) }
                         var replacement by remember(doc) { mutableStateOf("") }
                         var replacing by remember(doc) { mutableStateOf(false) }
-                        // Replace changes the letters as typed, so while it is open only those are hits (#1228)
-                        LaunchedEffect(doc, replaceOpen) {
-                            if (search.exact == replaceOpen) return@LaunchedEffect
-                            search.exact = replaceOpen
-                            if (io.github.artcraftandroid.pdfcraft.engine.SearchFold.varies(search.query)) runSearch(vm, doc, search.query)
-                        }
+                        // Replace changes the letters as typed, so while it is open only those are hits (#1228),
+                        // with the other spellings chosen in its bar
+                        LaunchedEffect(doc, replaceOpen) { keepingHit(doc) { search.exact = replaceOpen } }
                         Column {
                         SearchBar(
                             query = query,
@@ -636,12 +633,14 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             val find = search.query
                             val run = { page: Int? ->
                                 replacing = true
-                                replaceText(vm, doc, find, replacement, page) { replacing = false }
+                                replaceText(vm, doc, find, search.spellings.filter { it.chosen }.map { it.text }, replacement, page) { replacing = false }
                             }
                             ReplaceBar(
                                 replacement = replacement,
                                 onReplacement = { replacement = it },
-                                enabled = find.isNotEmpty() && query.trim() == find && !search.running && !replacing,
+                                enabled = find.isNotEmpty() && query.trim() == find && !search.running && !replacing && search.hits.isNotEmpty(),
+                                spellings = search.spellings,
+                                onSpelling = { s -> if (!replacing) keepingHit(doc) { search.choose(s) } },
                                 onThisPage = { run(doc.viewer.currentPage + 1) },
                                 onAll = { run(null) },
                             )
@@ -914,16 +913,24 @@ private fun toolHint(tool: ViewerTool, markup: TextMarkup, doc: OpenDocument): S
     else -> null
 }
 
+/** Run [change], which may take the hit on screen away, and go to the one in its place. */
+private fun keepingHit(doc: OpenDocument, change: () -> Unit) {
+    val before = doc.search.currentHit
+    change()
+    doc.search.currentHit?.let { if (it != before) showHit(doc, it) }
+}
+
 /**
- * Replace every match of [find] with [replacement] (#1033), on [page] (1-based) or in the whole
+ * Replace every match of [find], and of its other spellings in [also], with [replacement] (#1033), on [page] (1-based) or in the whole
  * document, with Find's case and whole-word choices, as one undo step; then say how many were
  * replaced and search again so the hits left show. [onSettled] runs when the engine has answered.
  */
-internal fun replaceText(vm: AppViewModel, doc: OpenDocument, find: String, replacement: String, page: Int?, onSettled: () -> Unit) {
+internal fun replaceText(vm: AppViewModel, doc: OpenDocument, find: String, also: List<String>, replacement: String, page: Int?, onSettled: () -> Unit) {
     if (find.isEmpty()) return onSettled()
     val search = doc.search
     val args = buildMap<String, Any?> {
         put("find", find)
+        if (also.isNotEmpty()) put("also", also)
         put("replace", replacement)
         put("case_sensitive", search.caseSensitive)
         put("whole_words", search.wholeWords)
@@ -934,7 +941,7 @@ internal fun replaceText(vm: AppViewModel, doc: OpenDocument, find: String, repl
         val replaced = r.optInt("replaced")
         val skipped = r.optInt("skipped")
         if (Diag.enabled()) {
-            Diag.event(DiagArea.Text, "replace", "scope" to (if (page == null) "all" else "page"), "replaced" to replaced, "skipped" to skipped,
+            Diag.event(DiagArea.Text, "replace", "scope" to (if (page == null) "all" else "page"), "replaced" to replaced, "skipped" to skipped, "spellings" to also.size,
                 "skipped_by" to (r.optJSONObject("skipped_by")?.toString() ?: ""))
         }
         when {
