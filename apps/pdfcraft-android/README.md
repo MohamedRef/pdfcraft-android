@@ -5,14 +5,14 @@ a touch UI written in Jetpack Compose. It is one more frontend next to the deskt
 server and the web build, and like the CLI it drives the engine through the automation tools
 (`page_rotate`, `comment_add`, `form_fill`…) and render requests. Nothing of the egui UI is used.
 
-Status: beta. You can open PDFs from anywhere (files, other apps, Recent), read them (continuous
-or single page, Reading Mode, Night Mode, find, text selection, links, bookmarks and the table of
-contents, attachments, Read Aloud), comment (notes, voice comments, highlight, underline,
+Status: stable. The [main README](../../README.md) shows what the app does. You can open PDFs from anywhere (files, other apps, Recent), read them (continuous
+or single page, Reading Mode, Night Mode, hidden side margins, auto-scroll, find, text selection,
+links, bookmarks and the table of contents, attachments, Read Aloud, 3D models), comment (notes, voice comments, highlight, underline,
 strikethrough, drawing with snap to shape, text), fill forms (fields, or Fill & Sign with text,
-marks and a drawn or imported signature), edit text and add text and images, organize pages, and
-make new files (compress, combine, set password, create from images, text or office documents,
-crop, export to Word, RTF, Excel, PowerPoint or images, scan, recognize text). The quick toolbar
-can be customised. Changes are saved as you go, back into the file you opened.
+marks and a drawn or imported signature), type Arabic in all of these, edit text and add text and
+images, redact, compare files, organize pages, and make new files (compress, combine, set password, create from images, text or office documents,
+crop, export to Word, RTF, Excel, PowerPoint or images, scan, recognize Arabic and English text).
+The quick toolbar can be customised and moved to any edge. Changes are saved as you go, back into the file you opened.
 
 The screens follow the reference phone app's layout and behaviour. The icons are Lucide (ISC,
 `assets/icons`, turned into Compose path data at build time); the font is Inter; the name and the
@@ -60,9 +60,9 @@ only what changed. Gradle finds `cargo` in `~/.cargo/bin` (or `$CARGO`).
 
 - **One session per process.** `PdfcraftApplication` loads the engine once on a background thread;
   `AppViewModel` holds the open document and everything around it.
-- **Files.** A document opened from another app (a `content://` URI) is copied into the app's files
-  and the engine works on that copy; saving writes it back over the original when the app may
-  write there, and otherwise offers Save a copy. Saves are incremental, so signatures over earlier
+- **Files.** A document is opened where it is stored, and saving writes back into the same file when
+  the app may write there; otherwise it offers Save a copy. A file shared from a chat app is copied
+  into the app's files first. Saves are incremental, so signatures over earlier
   revisions stay valid. The app saves when it goes to the background and when the document closes,
   as the reference does. Results of the tools (compressed, combined, protected, created, scanned)
   go to Downloads through MediaStore.
