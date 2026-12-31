@@ -1,15 +1,21 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
+import android.content.Context
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,7 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Tables in reading mode: what is a header and a row's name, and when a table becomes cards. */
+/** Tables in reading mode: their header, their widths, and when they scroll sideways. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w1000dp-h1200dp-mdpi")
 class ReaderTableTest {
@@ -41,21 +47,45 @@ class ReaderTableTest {
         widths = listOf(30, 120, 250, 60),
     )
 
-    @Test fun aRowIsNamedByItsFirstColumnOfWords() {
+    @Test fun onlyABoldFirstRowOverPlainOnesIsAHeader() {
         assertTrue(books.header)
-        assertEquals(1, books.nameColumn)
-        assertTrue(books.readsAsCards)
         // a form's rows are all data
         assertFalse(table(listOf("Name", "Mona"), listOf("City", "Cairo"), bold = false).header)
-        // four unnamed columns say nothing apart
-        assertFalse(table(listOf("a", "b", "c", "d"), listOf("e", "f", "g", "h"), bold = false).readsAsCards)
     }
 
-    @Test fun anArabicTableIsReadFromItsRight() {
-        val t = table(listOf("السعر", "الصنف", "م"), listOf("٢٠", "قلم", "١"), listOf("٥٠", "دفتر", "٢"))
+    @Test fun aRowIsNamedByItsFirstColumnOfWords() {
+        assertEquals(1, books.nameColumn)
+        assertTrue(books.readsAsCards)
+        // four unnamed columns say nothing apart
+        assertFalse(table(listOf("a", "b", "c", "d"), listOf("e", "f", "g", "h"), bold = false).readsAsCards)
+        val arabic = table(listOf("السعر", "الصنف", "م"), listOf("٢٠", "قلم", "١"), listOf("٥٠", "دفتر", "٢"))
+        assertEquals(listOf("م", "الصنف", "السعر"), arabic.row(0).map { it.text })
+        assertEquals(1, arabic.nameColumn)
+    }
+
+    @Test fun cardsShowEachRowUnderItsNameWithTheColumnsNamed() {
+        rule.setContent { ReaderTableView(books, 18f, Color.Black, Color.White, emptyList(), Modifier.width(360.dp), cards = true) }
+        fun at(text: String) = rule.onNodeWithText(text, substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(at("1  Rivers").bottom <= at("210").top)
+        assertTrue(at("210").bottom <= at("2  Clouds").top)
+        assertEquals(2, rule.onAllNodesWithText("Pages", useUnmergedTree = true).fetchSemanticsNodes().size)
+        rule.onNodeWithText("Book", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun theChoiceOfCardsIsKept() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("tables", Context.MODE_PRIVATE)
+        assertFalse(ReaderState().apply { restore(prefs) }.tableCards)
+        ReaderState().apply { tableCards = true }.remember(prefs)
+        assertTrue(ReaderState().apply { restore(prefs) }.tableCards)
+    }
+
+    @Test fun anArabicTableTooWideOpensAtItsRight() {
+        val t = table(listOf("السعر", "الصنف", "م"), listOf("٢٠", "قلم", "١"), listOf("٥٠", "دفتر", "٢"), widths = listOf(200, 200, 200))
         assertTrue(t.rtl)
-        assertEquals(listOf("م", "الصنف", "السعر"), t.row(0).map { it.text })
-        assertEquals(1, t.nameColumn)
+        rule.setContent { ReaderTableView(t, 18f, Color.Black, Color.White, emptyList(), Modifier.width(360.dp)) }
+        val number = rule.onNodeWithText("١").getUnclippedBoundsInRoot()
+        assertTrue(number.right <= 360.dp && number.left > 0.dp)
+        assertTrue(rule.onNodeWithText("٢٠").getUnclippedBoundsInRoot().left < 0.dp)
     }
 
     @Test fun columnsFillTheRoomOrGiveALittleButNeverBreakAWord() {
@@ -63,25 +93,23 @@ class ReaderTableTest {
         val squeezed = tableWidths(listOf(100f, 350f), listOf(90f, 60f), 400f)!!
         assertEquals(400f, squeezed.sum(), .01f)
         assertTrue(squeezed[0] >= 90f)
-        assertNull(tableWidths(listOf(310f, 310f), listOf(20f, 20f), 400f))
+        assertNull(tableWidths(listOf(300f, 300f), listOf(20f, 20f), 400f))
         assertNull(tableWidths(listOf(200f, 250f), listOf(210f, 210f), 400f))
     }
 
-    @Test fun aWideScreenShowsTheTableAndANarrowOneItsRows() {
+    @Test fun aTableFillsAWideScreenAndScrollsSidewaysOnANarrowOne() {
         val wide = mutableStateOf(900.dp)
-        rule.setContent { ReaderTableView(books, 18f, Color.Black, Color.White, emptyList(), Modifier.width(wide.value)) }
-        val a = rule.onNodeWithText("Rivers").getUnclippedBoundsInRoot()
-        val b = rule.onNodeWithText("210").getUnclippedBoundsInRoot()
-        assertEquals(a.top, b.top)
-        assertTrue(b.left > a.right)
-        rule.onNodeWithText("Book").assertIsDisplayed()
+        rule.setContent { ReaderTableView(books, 18f, Color.Black, Color.White, emptyList(), Modifier.width(wide.value).testTag("table")) }
+        fun at(text: String) = rule.onNodeWithText(text).getUnclippedBoundsInRoot()
+        assertEquals(at("Rivers").top, at("210").top)
+        assertTrue(at("210").right <= 900.dp)
         wide.value = 360.dp
         rule.waitForIdle()
-        // one card: the number and name, then each column under its own name
-        rule.onNodeWithText("1  Rivers", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("Book").assertDoesNotExist()
-        val card = rule.onNodeWithText("2  Clouds", substring = true).getUnclippedBoundsInRoot()
-        assertTrue(card.top > rule.onNodeWithText("1  Rivers", substring = true).getUnclippedBoundsInRoot().bottom)
+        assertEquals(at("Rivers").top, at("210").top)
+        assertTrue(at("210").left > 360.dp)
+        rule.onNodeWithTag("table").performTouchInput { repeat(3) { swipeLeft() } }
+        rule.waitForIdle()
+        assertTrue(at("210").right <= 360.dp)
     }
 
     @Test fun aCellAcrossRowsBelongsToEachOfThem() {
@@ -104,13 +132,5 @@ class ReaderTableTest {
         assertEquals("closes sim-to-real gap", connect("closes sim-to-", "real gap"))
         assertEquals("photographs", connect("photo-", "graphs"))
         assertEquals("yes / no", connect("yes /", "no"))
-    }
-
-    @Test fun aTableTooWideForCardsScrollsSideways() {
-        rule.setContent { ReaderTableView(books, 18f, Color.Black, Color.White, emptyList(), Modifier.width(360.dp), WideTable.Scroll) }
-        val name = rule.onNodeWithText("Rivers").getUnclippedBoundsInRoot()
-        val pages = rule.onNodeWithText("210").getUnclippedBoundsInRoot()
-        assertEquals(name.top, pages.top)
-        assertTrue(pages.left > 360.dp)
     }
 }

@@ -53,6 +53,9 @@ internal fun ReaderPanels(vm: AppViewModel, doc: OpenDocument, page: Int, entrie
                 ReadStep(stringResource(R.string.reader_tracking), "%.1f".format(r.tracking), r.tracking, 0f, 2f, .2f) { r.tracking = it }
                 SheetRow(LucideIcons.Type, stringResource(R.string.tools_reset), r::reset)
                 GroupDivider()
+                SheetRow(LucideIcons.Grid3x3, stringResource(R.string.reader_tables_grid), { r.tableCards = false }, checked = !r.tableCards)
+                SheetRow(LucideIcons.Rows3, stringResource(R.string.reader_tables_cards), { r.tableCards = true }, checked = r.tableCards)
+                GroupDivider()
                 SheetRow(LucideIcons.BookOpen, stringResource(R.string.reader_flow), {
                     r.panel = null
                     r.flow = !r.flow

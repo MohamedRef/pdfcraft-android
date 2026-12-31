@@ -610,7 +610,7 @@ impl Document {
         self.editor.as_ref().and_then(|e| pdfcraft_organize::pages(&e.cos).ok()).map(|p| p.iter().map(|r| r.obj.num).collect()).unwrap_or_default()
     }
 
-    /// Android adaptation (#TABLES): the ruled lines page `page` (0-based) draws, each as its box
+    /// Android adaptation (#1399): the ruled lines page `page` (0-based) draws, each as its box
     /// `[left, top, right, bottom]` in the page's view, in points with y down. Empty while the
     /// document is read only for display, and for a page whose content can't be read whole.
     pub fn page_rules(&self, page: usize) -> Vec<[f32; 4]> {

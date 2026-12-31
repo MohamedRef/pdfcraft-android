@@ -101,17 +101,24 @@ internal fun tableWidths(natural: List<Float>, least: List<Float>, room: Float):
     val sum = want.sum()
     if (sum <= room) return want.map { it * room / sum }
     val floor = least.sum()
-    if (sum > room * 1.5f || floor > room) return null
+    if (sum > room * 1.4f || floor > room) return null
     val give = (room - floor) / (sum - floor)
     return want.zip(least) { w, l -> l + (w - l) * give }
 }
 
-/** How a table too wide for the screen is shown. */
-internal enum class WideTable { Cards, Scroll }
-
-/** [table] as a table where it fits, else a card for each row; the rows with [spoken] in them are marked. */
+/**
+ * [table] in the screen's width where it fits, else wider and scrolled sideways; with [cards], a card for each row
+ * where a row still makes sense on its own. The rows with [spoken] in them are marked.
+ */
 @Composable
-internal fun ReaderTableView(table: ReadTable, size: Float, ink: Color, paper: Color, spoken: List<ReadBox>, modifier: Modifier, wide: WideTable = WideTable.Cards) {
+internal fun ReaderTableView(table: ReadTable, size: Float, ink: Color, paper: Color, spoken: List<ReadBox>, modifier: Modifier, cards: Boolean = false) {
+    val marked = remember(table, spoken) {
+        table.cells.filter { c -> spoken.any { it.overlap(c.box) > .5f * it.width * it.height } }.flatMap { it.row until it.row + it.rows }.toSet()
+    }
+    if (cards && table.readsAsCards) {
+        Box(modifier) { TableCards(table, size, ink, marked) }
+        return
+    }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val style = TextStyle(fontSize = (size * .86f).sp, lineHeight = (size * .86f * 1.4f).sp, textDirection = TextDirection.Content)
@@ -123,24 +130,19 @@ internal fun ReaderTableView(table: ReadTable, size: Float, ink: Color, paper: C
         }
     }
     val natural = remember(table, size, density) {
-        // a line of text is about 1.17 times as high as its font size
-        val scale = with(density) { style.fontSize.toPx() } * 1.17f / table.textHeight.coerceAtLeast(1f)
+        // a line of text is higher than its font size, so a line here holds a little less than the page's
+        val scale = with(density) { style.fontSize.toPx() } / table.textHeight.coerceAtLeast(1f)
         table.pageWidths.map { it * scale }
-    }
-    val marked = remember(table, spoken) {
-        table.cells.filter { c -> spoken.any { it.overlap(c.box) > .5f * it.width * it.height } }.flatMap { it.row until it.row + it.rows }.toSet()
     }
     BoxWithConstraints(modifier) {
         val widths = remember(natural, least, constraints.maxWidth) { tableWidths(natural, least, constraints.maxWidth.toFloat()) }
-        when {
-            widths != null -> TableGrid(table, widths, style, ink, paper, marked)
-            wide == WideTable.Cards && table.readsAsCards -> TableCards(table, size, ink, marked)
-            else -> {
-                val scroll = rememberScrollState(if (table.rtl) Int.MAX_VALUE else 0)
-                // the columns stand as they do on the page, whatever the app's language
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Box(Modifier.horizontalScroll(scroll)) { TableGrid(table, natural.zip(least, ::maxOf), style, ink, paper, marked) }
-                }
+        if (widths != null) TableGrid(table, widths, style, ink, paper, marked)
+        else {
+            // starts at the column that is read first
+            val scroll = rememberScrollState(if (table.rtl) Int.MAX_VALUE else 0)
+            // the columns stand as they do on the page, whatever the app's language
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Box(Modifier.horizontalScroll(scroll)) { TableGrid(table, natural.zip(least, ::maxOf), style, ink, paper, marked) }
             }
         }
     }

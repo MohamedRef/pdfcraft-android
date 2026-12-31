@@ -614,6 +614,36 @@ fn reader_lines_keep_geometry_separate_across_documents() {
 }
 
 #[test]
+fn reader_tables_come_from_the_lines_a_page_draws() {
+    // two columns and two rows between ruled lines, the second row drawn before the first
+    let mut content = String::from("0.5 w 50 700 m 250 700 l S 50 680 m 250 680 l S 50 640 m 250 640 l S 50 640 m 50 700 l S 100 640 m 100 700 l S 250 640 m 250 700 l S ");
+    for (x, y, word) in [(55, 667, "1"), (105, 667, "first"), (105, 650, "second"), (55, 686, "No"), (105, 686, "Name"), (50, 600, "under")] {
+        content += &format!("BT /F1 10 Tf {x} {y} Td ({word}) Tj ET ");
+    }
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 800] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_owned(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+    ];
+    let path = written_pdf("table.pdf", &objects.each_ref().map(String::as_str));
+
+    let s = MobileSession::new();
+    let doc = s.open(path, None).unwrap().id;
+    let tables = s.reader_tables(doc, 0).unwrap();
+    assert_eq!(tables.len(), 1);
+    let cells: Vec<(u32, u32, String)> = tables[0].cells.iter().map(|c| (c.row, c.col, c.lines.join("/"))).collect();
+    let want = [(0, 0, "No"), (0, 1, "Name"), (1, 0, "1"), (1, 1, "first/second")].map(|(r, c, t)| (r, c, t.to_owned()));
+    assert_eq!(cells, want);
+    // the box is where the page draws it, from its top
+    let last = &tables[0].cells[3];
+    assert!((last.left - 100.0).abs() < 1.0 && (last.top - 120.0).abs() < 1.0 && (last.right - 250.0).abs() < 1.0 && (last.bottom - 160.0).abs() < 1.0);
+    let plain = s.open(text_pdf("Lake"), None).unwrap().id;
+    assert!(s.reader_tables(plain, 0).unwrap().is_empty());
+}
+
+#[test]
 fn reading_blocks_split_paragraphs_and_map_characters_to_glyphs() {
     let s = MobileSession::new();
     let doc = s.open(text_pdf("First paragraph here.\n\nSecond one follows."), None).unwrap().id;
