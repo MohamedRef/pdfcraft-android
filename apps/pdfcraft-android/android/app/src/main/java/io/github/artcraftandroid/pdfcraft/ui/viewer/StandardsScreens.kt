@@ -57,7 +57,9 @@ import io.github.artcraftandroid.pdfcraft.ui.parsePageRange
 import io.github.artcraftandroid.pdfcraft.ui.parsePdfaReport
 import io.github.artcraftandroid.pdfcraft.ui.parsePrintFindings
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 private fun Tabs(labels: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
@@ -122,7 +124,7 @@ fun StandardsScreen(vm: AppViewModel, doc: OpenDocument) {
     ToolPage(stringResource(R.string.std_title), { vm.tools.toolScreen = null }, action, actionEnabled, {
         when (tab) {
             0 -> scope.launch { running = true; vm.docTools.report(doc, "pdfa_verify", mapOf("level" to level))?.let { pdfa = parsePdfaReport(it) }; running = false }
-            1 -> scope.launch { running = true; vm.docTools.report(doc, "print_readiness")?.let { readiness = parsePrintFindings(it) to it.optString("text") }; running = false }
+            1 -> scope.launch { running = true; vm.docTools.report(doc, "print_readiness")?.let { readiness = withContext(Dispatchers.Default) { parsePrintFindings(it) to printReport(it) } }; running = false }
             else -> vm.docTools.fixHairlines(doc, fix, pages)
         }
     }) {
@@ -144,7 +146,7 @@ fun StandardsScreen(vm: AppViewModel, doc: OpenDocument) {
                             for (i in r.issues) {
                                 val where = i.page?.let { stringResource(R.string.std_on_page, it) } ?: ""
                                 val tag = stringResource(if (i.fixable) R.string.std_fixable else R.string.std_not_fixable)
-                                Para("§${i.clause}$where${stringResource(R.string.common_list_separator)}$tag\n${i.message}")
+                                Para("\u2066§${i.clause}\u2069$where${stringResource(R.string.common_list_separator)}$tag\n${remember(i) { sayInAppLanguage(i.message, PDFA_SENTENCES) }}")
                             }
                             if (r.issues.any { it.fixable }) {
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
@@ -174,11 +176,11 @@ fun StandardsScreen(vm: AppViewModel, doc: OpenDocument) {
                                     else -> R.string.std_severity_info
                                 },
                             )
-                            Para("$severity$where\n${f.message}", if (f.severity == "fail") c.red else c.text)
+                            Para("$severity$where\n${remember(f) { sayInAppLanguage(f.message, PRINT_SENTENCES) }}", if (f.severity == "fail") c.red else c.text)
                         }
                         SectionTitle(stringResource(R.string.std_readiness_report))
-                        // the engine's plain-text report, wrapped to the screen
-                        Para(text.trim(), c.textSecondary)
+                        // the whole report, wrapped to the screen
+                        Para(text, c.textSecondary)
                     }
                 }
                 else -> {
