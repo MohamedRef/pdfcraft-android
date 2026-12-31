@@ -373,6 +373,9 @@ pub struct SearchHit {
     pub rects: Vec<f32>,
     /// The line the hit is on, for the results list.
     pub context: String,
+    /// How the page writes it, when that is not as typed (#1377); else empty.
+    #[uniffi(default = "")]
+    pub spelling: String,
 }
 
 /// A link on a page: where it is (points, top-left origin: `x0, y0, x1, y1`) and where it goes.
@@ -1792,11 +1795,14 @@ impl MobileSession {
         }
         let text = self.page_text(doc, page, false)?;
         let found = if exact { text.find_opts(&query, case_sensitive, whole_words) } else { text.find_plain_arabic(&query, case_sensitive, whole_words) };
+        let typed: std::collections::HashSet<usize> =
+            if exact || found.is_empty() { Default::default() } else { text.find_opts(&query, case_sensitive, whole_words).into_iter().map(|r| r.start).collect() };
         Ok(found
             .into_iter()
             .map(|r| {
+                let spelling = if exact || typed.contains(&r.start) { String::new() } else { text.spelling(&query, &r) };
                 let context = text.line_at(r.start).map(|(s, e)| text.text_of(s..e.saturating_add(1))).unwrap_or_default();
-                SearchHit { range: TextRange { page, start: r.start as u32, end: r.end as u32 }, rects: flatten_rects(&text.line_rects(r)), context }
+                SearchHit { range: TextRange { page, start: r.start as u32, end: r.end as u32 }, rects: flatten_rects(&text.line_rects(r)), context, spelling }
             })
             .collect())
     }

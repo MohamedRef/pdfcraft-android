@@ -339,3 +339,23 @@ fn nothing_to_find_is_refused() {
     let (s, id) = open(crate::tests::fixture(1));
     assert!(matches!(s.get(id).unwrap().plan_replace(&[0], &query("  ", "x"), Which::All, None), Err(EditError::Invalid(_))));
 }
+
+/// Android adaptation (#1377): the spellings chosen are replaced with the text looked for, in one
+/// step, and any other stays.
+#[test]
+fn chosen_spellings_are_replaced_too() {
+    let content = r"BT /F1 12 Tf 72 700 Td (resume r\351sum\351 r\351sume Resume) Tj ET";
+    let (mut s, id) = open(pdf(content));
+    let mut q = query("resume", "CV");
+    q.also = vec!["r\u{e9}sum\u{e9}".into(), " ".into()];
+    let page = page_text(&s, id, 0);
+    assert_eq!(q.matches_on(&page, usize::MAX).len(), 3);
+    assert_eq!(q.matches_on(&page, 1).len(), 1);
+    let plan = replace_all(&mut s, id, &q);
+    assert_eq!((plan.replaced, plan.skipped_total()), (3, 0));
+    assert_eq!(texts(&s, id, 0), ["CV CV r\u{e9}sume CV"]);
+    // spellings that overlap are one match
+    let q = Replace { also: vec!["CV CV".into()], ..query("CV", "x") };
+    assert_eq!(replace_all(&mut s, id, &q).replaced, 2);
+    assert_eq!(texts(&s, id, 0), ["x r\u{e9}sume x"]);
+}

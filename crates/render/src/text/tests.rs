@@ -4499,6 +4499,45 @@ fn the_find_bar_passes_over_accents() {
     assert!(page("résumés").find_plain_arabic("resume", false, true).is_empty());
 }
 
+/// Android adaptation (#1377): a match is told as the page writes it, and searching for that as typed
+/// finds it again.
+#[test]
+fn a_match_is_told_as_the_page_writes_it() {
+    // a space starts a new word, a line break a new line
+    let page = |text: &str| {
+        let (mut page, mut line, mut space) = (PageText::default(), 0, false);
+        for (i, c) in text.chars().enumerate() {
+            match c {
+                ' ' => space = true,
+                '\n' => line += 1,
+                c => {
+                    let (x, y) = (i as f32 * 6.0, line as f32 * 12.0);
+                    page.glyphs.push(em_box(&c.to_string(), x, y, x + 6.0, y + 10.0));
+                    page.line_of.push(line);
+                    page.space_before.push(std::mem::take(&mut space));
+                }
+            }
+        }
+        page
+    };
+    for (text, query, written) in [
+        ("my résumé here", "resume", "résumé"),
+        ("RÉSUMÉ", "resume", "RÉSUMÉ"),
+        ("un café\nnoir", "cafe noir", "café noir"),
+        ("the résu-\nmé", "resume", "résumé"),
+        ("the café-\nbar", "cafe-bar", "café-bar"),
+        ("ré\u{AD}sumé", "resume", "résumé"),
+        ("ذهب على", "علي", "على"),
+        ("كِتَاب", "كتاب", "كِتَاب"),
+    ] {
+        let page = page(text);
+        let hits = page.find_plain_arabic(query, false, false);
+        assert_eq!(hits.len(), 1, "{query} in {text}");
+        assert_eq!(page.spelling(query, &hits[0]), written, "{query} in {text}");
+        assert_eq!(page.find_opts(written, false, false), hits, "{written} in {text}");
+    }
+}
+
 /// Android adaptation (#1228): the find bar reads Arabic as one spelling however it is written,
 /// in the page and in the query; [`PageText::find_opts`] still wants the letters as they are.
 #[test]

@@ -463,6 +463,7 @@ fun SearchBar(
  * Replace all. The engine's `text_replace` rewrites each match inside its own paragraph, keeping
  * the paragraph's fonts, and the whole replacement is one undo step. [enabled] is false while
  * nothing is searched for or a replacement is still running.
+ * [spellings] are the other ways the text is written in the document, to replace too when chosen.
  */
 @Composable
 fun ReplaceBar(
@@ -471,16 +472,18 @@ fun ReplaceBar(
     enabled: Boolean,
     onThisPage: () -> Unit,
     onAll: () -> Unit,
+    spellings: List<Spelling> = emptyList(),
+    onSpelling: (Spelling) -> Unit = {},
 ) {
     val c = pdfColors
     val label = stringResource(R.string.viewer_replace_with)
-    Row(
-        Modifier.fillMaxWidth().height(TopBarHeight).background(c.surface).drawBehind {
+    Column(
+        Modifier.fillMaxWidth().background(c.surface).drawBehind {
             val line = 1.dp.toPx()
             drawRect(c.divider, Offset(0f, size.height - line), androidx.compose.ui.geometry.Size(size.width, line))
         }.padding(bottom = 1.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
+    Row(Modifier.fillMaxWidth().height(TopBarHeight - 1.dp), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.width(TopBarBackWidth))
         Box(
             Modifier.weight(1f).padding(horizontal = 8.dp).height(40.dp).drawBehind {
@@ -506,6 +509,38 @@ fun ReplaceBar(
         ReplaceButton(stringResource(R.string.viewer_replace_page), enabled, onThisPage)
         ReplaceButton(stringResource(R.string.viewer_replace_all), enabled, onAll)
         Spacer(Modifier.width(6.dp))
+    }
+    if (spellings.isNotEmpty()) SpellingRow(spellings, onSpelling)
+    }
+}
+
+/** The other ways the text looked for is written (#1377): only the chosen ones are replaced with it. */
+@Composable
+private fun SpellingRow(spellings: List<Spelling>, onSpelling: (Spelling) -> Unit) {
+    val c = pdfColors
+    androidx.compose.foundation.lazy.LazyRow(
+        Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+    ) {
+        item { Text(stringResource(R.string.viewer_replace_also), color = c.textSecondary, fontSize = 14.sp) }
+        items(spellings.size, key = { spellings[it].text }) { i ->
+            val s = spellings[i]
+            Box(
+                Modifier.heightIn(min = 48.dp).toggleable(value = s.chosen, role = Role.Checkbox) { onSpelling(s) },
+                contentAlignment = Alignment.Center,
+            ) {
+                val shape = RoundedCornerShape(16.dp)
+                Text(
+                    stringResource(
+                        R.string.viewer_replace_spelling, io.github.artcraftandroid.pdfcraft.engine.ArabicForms.toLetters(s.text),
+                        io.github.artcraftandroid.pdfcraft.localNumber(s.count),
+                    ),
+                    color = if (s.chosen) c.onAccent else c.text, fontSize = 14.sp, maxLines = 1,
+                    modifier = Modifier.clip(shape).background(if (s.chosen) c.accent else c.surface)
+                        .border(1.dp, if (s.chosen) c.accent else c.divider, shape).padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
     }
 }
 

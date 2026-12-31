@@ -46,7 +46,7 @@ class SharingController internal constructor(private val vm: AppViewModel) {
     fun whenSearchDone(doc: OpenDocument) {
         vm.viewModelScope.launch {
             snapshotFlow { doc.search.running }.first { !it }
-            if (doc.search.hits.isEmpty() && doc.search.query.isNotEmpty()) {
+            if (doc.search.foundNothing && doc.search.query.isNotEmpty()) {
                 val eng = vm.engine
                 // pages spread over the whole document, not just its first few: a scan can start
                 // with a typed cover, and a typed document can have scanned pages further on

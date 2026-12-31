@@ -414,6 +414,21 @@ fn selects_words_and_reads_their_text() {
     assert!(s.text_of(doc, TextRange { page: 9, start: 0, end: 1 }).is_err());
 }
 
+/// #1377: a match with other accents says how it is written, and Replace changes it only when asked.
+#[test]
+fn a_match_written_another_way_is_replaced_when_chosen() {
+    let s = MobileSession::new();
+    let doc = s.open(text_pdf("resume r\u{e9}sum\u{e9} Resume"), None).unwrap().id;
+    let written = || s.find_in_page(doc, 0, "resume".into(), false, false, false).unwrap().into_iter().map(|h| h.spelling).collect::<Vec<_>>();
+    assert_eq!(written(), ["", "r\u{e9}sum\u{e9}", ""]);
+    let replace = |more: &str| s.execute("text_replace".into(), format!(r#"{{"doc": {doc}, "find": "resume", "replace": "resume"{more}}}"#)).unwrap();
+    replace("");
+    assert_eq!(written().len(), 3);
+    assert_eq!(written()[1], "r\u{e9}sum\u{e9}");
+    replace(r#", "also": ["r\u00e9sum\u00e9"]"#);
+    assert_eq!(written(), ["", "", ""]);
+}
+
 #[test]
 fn search_options_and_fresh_text_after_an_edit() {
     let s = MobileSession::new();
