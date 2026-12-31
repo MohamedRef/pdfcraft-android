@@ -72,6 +72,7 @@ fun VoiceSheet(vm: AppViewModel, prompt: VoicePrompt) {
     val player = remember(prompt) { VoicePlayer(scope) }
     var recorded by remember(prompt) { mutableStateOf(false) }
     var warned by remember(prompt) { mutableStateOf(false) }
+    var closing by remember(prompt) { mutableStateOf(false) }
 
     fun begin() {
         recorded = false
@@ -90,10 +91,17 @@ fun VoiceSheet(vm: AppViewModel, prompt: VoicePrompt) {
     }
 
     fun close() {
-        if (recorder.recording) {
+        if (closing) return
+        closing = true
+        // also just after a stop, before the recording is ready to play
+        if (recorder.recording || (!recorded && recorder.elapsedMs > 0)) {
             scope.launch {
                 recorder.stop()
-                vm.commenting.postVoice(prompt, file)
+                if (recorder.elapsedMs > 0) vm.commenting.postVoice(prompt, file)
+                else {
+                    file.delete()
+                    vm.commenting.voicePrompt = null
+                }
             }
         } else if (recorded) {
             player.release()
@@ -109,6 +117,18 @@ fun VoiceSheet(vm: AppViewModel, prompt: VoicePrompt) {
     // stopped by the time limit
     LaunchedEffect(recorder.recording) {
         if (!recorder.recording && recorder.elapsedMs >= VOICE_MAX_MS && !recorded) stop()
+    }
+    // stopped by itself: the microphone or the storage failed. What was recorded can be posted.
+    LaunchedEffect(recorder.failures) {
+        if (recorder.failures == 0 || closing) return@LaunchedEffect
+        recorder.stop()
+        recorded = recorder.elapsedMs > 0 && player.load(file)
+        if (recorded) vm.fail(text(R.string.voice_broken_off))
+        else {
+            file.delete()
+            vm.commenting.voicePrompt = null
+            vm.fail(text(R.string.voice_mic_failed))
+        }
     }
     LaunchedEffect(recorder.elapsedMs >= VOICE_WARN_MS) {
         if (recorder.elapsedMs >= VOICE_WARN_MS && !warned) {

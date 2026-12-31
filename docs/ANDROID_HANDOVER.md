@@ -74,6 +74,7 @@ Most were reproduced in the real app on a computer (Robolectric with the host en
 - **Zoom pad:** touches come through `eachPadTouch`; it erases with the eraser, and a resting palm no longer blocks the pen.
 - **Lectures:** a stroke keeps the moment it was begun (`InkStroke.lecture`; copies of a stroke must carry it) and `lectureWritten` marks it on save, also after the recording has ended.
 - **Typed notes and voice comments:** leaving the bar or the sheet posts what is there. Only an empty note, or Delete, throws it away.
+- **Voice recorder:** an error from the microphone or a full storage ends the recording by itself (`VoiceRecorder.capturePcm`, `failures`), and what was recorded until then can be heard and posted.
 
 ## Saving, Home and sharing (#1318 to #1328, 2026-12-30)
 

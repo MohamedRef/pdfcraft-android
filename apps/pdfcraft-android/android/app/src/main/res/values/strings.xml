@@ -538,6 +538,7 @@
     <string name="voice_record_comment">Record voice comment</string>
     <string name="voice_mic_failed">The microphone couldn\'t be started. Another app may be using it.</string>
     <string name="voice_nothing_recorded">Nothing was recorded.</string>
+    <string name="voice_broken_off">Recording stopped by itself. What was recorded until then is kept.</string>
     <string name="voice_limit_warning">Recording stops at 17 minutes.</string>
     <string name="voice_recording">Recording…</string>
     <string name="voice_playing">Playing…</string>

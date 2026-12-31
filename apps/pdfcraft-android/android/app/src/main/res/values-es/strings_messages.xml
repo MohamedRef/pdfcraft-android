@@ -2,8 +2,7 @@
 <!-- Joins, failure messages and names the engine gives in English. -->
 <resources>
     <string name="common_list_separator">" · "</string>
-    <string name="scan_eraser_choice">Color #%1$s, pincel %2$d dp</string>
-    <string name="scan_eraser_choose">Color #%1$s</string>
+    <string name="scan_eraser_choice">Color: %1$s, pincel %2$d dp</string>
     <string name="scan_model_wrong_name">Elige un archivo de idioma con un nombre como ara.traineddata.</string>
     <string name="scan_model_present">Este idioma ya está disponible.</string>
     <string name="scan_model_unreadable">No se puede leer este archivo de idioma.</string>
@@ -12,4 +11,5 @@
     <string name="std_severity_fail">Problema</string>
     <string name="std_severity_warn">Advertencia</string>
     <string name="std_severity_info">Nota</string>
+    <string name="scan_color_gray">Gris %1$s</string>
 </resources>
