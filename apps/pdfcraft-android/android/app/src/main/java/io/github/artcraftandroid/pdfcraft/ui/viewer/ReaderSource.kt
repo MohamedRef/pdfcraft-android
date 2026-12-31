@@ -56,6 +56,23 @@ internal class ReaderSource(private val engine: Engine, doc: OpenDocument) {
         emptyList()
     }
 
+    private suspend fun tables(page: Int, styles: List<ReadStyle>): List<ReadTable> = try {
+        engine.command { readerTables(id, page.toUInt()) }.map { t ->
+            ReadTable(t.cells.map { c ->
+                val box = ReadBox(c.left, c.top, c.right, c.bottom)
+                val inside = styles.filter { it.box.overlap(box) > .5f * it.box.width * it.box.height }
+                val bold = inside.filter { it.bold }.sumOf { it.box.width.toDouble() } * 2 > inside.sumOf { it.box.width.toDouble() }
+                val text = c.lines.map(::readingText).filter { it.isNotEmpty() }.reduceOrNull(::connect).orEmpty()
+                ReadCell(c.row.toInt(), c.col.toInt(), c.rows.toInt(), c.cols.toInt(), box, text, bold)
+            }, t.textHeight)
+        }
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        // its lines then read as the page's other text does
+        emptyList()
+    }
+
     private suspend fun extract(page: Int): ReadPage {
         val w = pages[page].width
         val h = pages[page].height
@@ -73,10 +90,12 @@ internal class ReaderSource(private val engine: Engine, doc: OpenDocument) {
             metadata(page, "text_lines", "lines").take(6000).mapNotNull { l ->
                 l.optJSONArray("rect")?.box()?.let { ReadStyle(it, l.optString("font")) }
             }
+        val tables = if (runs.isEmpty()) emptyList() else tables(page, styles)
         val body = bodyHeight(runs)
-        val parts = runs.mapTo(mutableListOf()) { run ->
+        val parts = runs.filter { run -> tables.none { it.box.overlap(run.box) > .5f * run.box.width * run.box.height } }.mapTo(mutableListOf()) { run ->
             run.emphasized(styles).copy(heading = run.box.height > body * 1.28f && run.text.length <= 180)
         }
+        parts.addAll(tables.map { ReadPart(it.box, it.text, table = it) })
         // For scans and vector-only artwork retain the whole page, including the margins.
         if (parts.isEmpty()) {
             parts.add(ReadPart(ReadBox(0f, 0f, w, h)))

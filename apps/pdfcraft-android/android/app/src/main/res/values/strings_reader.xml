@@ -12,4 +12,6 @@
     <string name="reader_more">Increase %1$s</string>
     <string name="reader_files">Find more PDFs on this device</string>
     <string name="reader_access">Optional. All files access lets PdfCraft list indexed PDFs and save edits directly to shared files. You can choose individual folders instead.</string>
+    <string name="reader_tables_grid">Tables: full table</string>
+    <string name="reader_tables_cards">Tables: a card for each row</string>
 </resources>

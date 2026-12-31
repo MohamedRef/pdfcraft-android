@@ -9,6 +9,14 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Tables in reading mode (#1399, 2026-12-31)
+
+Host tests only; nothing here was tried on a phone.
+
+- `reader_tables.rs` finds a table from the ruled lines the page draws (`Document::page_rules`): lines that touch are one grid, a missing line joins two cells, and a grid with hardly any text (a chart) is no table. The cells take the page's own glyphs, so mixed styles in a cell don't matter. The export's finder (`crates/export/src/layout.rs`, `tables`) goes by text that lines up instead and breaks on such cells.
+- `ReaderTable.kt` shows it: across the screen where every word still fits on a line, else scrolled sideways, from the right for a right-to-left table. "Tables: a card for each row" in Reading preferences is the owner's second choice (`ReaderState.tableCards`, kept for the next file); the table is the default. A table whose rows would not make sense as cards (many columns, or unnamed ones) stays a table.
+- Not covered on purpose: tables with no lines, or only horizontal ones. Text that lines up can be ordinary columns.
+
 ## Replace and other spellings (#1377, 2026-12-31)
 
 Host tests only; nothing here was tried on a phone.

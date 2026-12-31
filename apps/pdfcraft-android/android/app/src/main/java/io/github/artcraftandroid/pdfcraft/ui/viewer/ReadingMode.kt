@@ -84,6 +84,9 @@ class ReaderState {
     var size by mutableFloatStateOf(18f)
     var spacing by mutableFloatStateOf(1.55f)
     var tracking by mutableFloatStateOf(0f)
+
+    /** Tables as a card for each row, instead of as tables. */
+    var tableCards by mutableStateOf(false)
     var resumeAfterSearch = false
     var page = -1
     var offset = 0
@@ -99,10 +102,12 @@ class ReaderState {
         size = prefs.getFloat("readerSize", size).coerceIn(10f, 40f)
         spacing = prefs.getFloat("readerSpacing", spacing).coerceIn(1.15f, 2.15f)
         tracking = prefs.getFloat("readerTracking", tracking).coerceIn(0f, 2f)
+        tableCards = prefs.getBoolean("readerTableCards", tableCards)
     }
 
     fun remember(prefs: SharedPreferences) = prefs.edit()
-        .putFloat("readerSize", size).putFloat("readerSpacing", spacing).putFloat("readerTracking", tracking).apply()
+        .putFloat("readerSize", size).putFloat("readerSpacing", spacing).putFloat("readerTracking", tracking)
+        .putBoolean("readerTableCards", tableCards).apply()
 
     fun reset() {
         size = 18f
@@ -119,7 +124,7 @@ fun ReadingModeContent(vm: AppViewModel, doc: OpenDocument, top: Dp, bottom: Dp,
     remember(doc) { doc.reader.apply { restore(prefs) } }
     LaunchedEffect(doc) {
         val r = doc.reader
-        snapshotFlow { Triple(r.size, r.spacing, r.tracking) }.drop(1).collect { r.remember(prefs) }
+        snapshotFlow { listOf(r.size, r.spacing, r.tracking, r.tableCards) }.drop(1).collect { r.remember(prefs) }
     }
     key(doc, doc.info.generation, doc.reader.flow) {
         val source = remember { ReaderSource(engine, doc) }
@@ -241,7 +246,11 @@ private fun ReaderPages(vm: AppViewModel, doc: OpenDocument, source: ReaderSourc
                     if (page == 0 && flow) Spacer(Modifier.height(12.dp))
                     for ((i, part) in content.withIndex()) {
                         if (i > 0) Spacer(Modifier.height((reader.size * if (part.heading) 1.3f else .8f).dp))
-                        if (part.figure) {
+                        val table = part.table
+                        if (table != null) {
+                            val spoken = if (i in marked) voice?.blockRects.orEmpty().boxes() else emptyList()
+                            ReaderTableView(table, reader.size, ink, paper, spoken, Modifier.fillMaxWidth().spotOf(spots, page, i), reader.tableCards)
+                        } else if (part.figure) {
                             ReaderFigure(doc, page, part.box, content.size == 1, perFigure, ink, vm)
                         } else {
                             val scale = if (part.heading) 1.48f else 1f
@@ -283,7 +292,7 @@ private fun ReaderPages(vm: AppViewModel, doc: OpenDocument, source: ReaderSourc
 private val READ_ALOUD_BAR = 103.dp
 
 /** The paragraph being read aloud: the page's yellow, thin enough for light and dark paper. */
-private val READING = Color(0x40F8D904)
+internal val READING = Color(0x40F8D904)
 
 private suspend fun ReaderSource.readOrPicture(doc: OpenDocument, page: Int, flow: Boolean): List<ReadPart> = try {
     read(page, flow)
