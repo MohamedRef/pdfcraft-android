@@ -132,6 +132,8 @@ public final class CameraActivity extends Activity {
     };
     /** A photo is being reviewed (crop or book dialog): the camera may reopen behind it, but takes nothing. */
     private boolean reviewing;
+    /** The photo under review and the crop it was offered with, kept through the app being killed; null when none is. */
+    private ReviewedShot reviewed;
     /** The camera was taken away while this screen stayed on: it is opened again when the screen is touched or comes back. */
     private boolean cameraLost;
     /** Auto capture takes each page once in a batch ([AutoOnce]). */
@@ -189,6 +191,8 @@ public final class CameraActivity extends Activity {
                 if(kept<reviewedCorners.size())reviewedCorners.remove(kept);
                 if(kept<bookShapes.size())bookShapes.remove(kept);
             }
+            reviewed=ReviewedShot.from(state);
+            if(reviewed!=null)taking=reviewing=true;
             String recorded=state.getString("batchRecord");
             if(recorded!=null)record=CameraBatch.open(new File(getCacheDir(),"capture"),recorded);
             idCard=state.getBoolean("idCard");extractText=state.getBoolean("extractText");highQuality=state.getBoolean("hd",true);batch=state.getBoolean("batch");grid=state.getBoolean("grid");illumination=state.getInt("flash");
@@ -298,6 +302,11 @@ public final class CameraActivity extends Activity {
         recentArea.bottomMargin=dp(10);
         stage.addView(recent,recentArea);
         refreshControls();setContentView(root);
+        if(reviewed!=null){
+            final ReviewedShot waiting=reviewed;final long g=generation;
+            LiveCapture.reviewRestored(pages.size());
+            io.post(()->reviewShot(waiting.getPhoto(),g,waiting.getCrop()));
+        }
         preview.setSurfaceTextureListener(new TextureView.SurfaceTextureListener(){
             public void onSurfaceTextureAvailable(SurfaceTexture t,int w,int h){open();}
             public void onSurfaceTextureSizeChanged(SurfaceTexture t,int w,int h){transform();}
@@ -477,7 +486,7 @@ public final class CameraActivity extends Activity {
         if(preview!=null&&preview.isAvailable())open();
     }
     @Override protected void onPause(){resumed=false;ui.removeCallbacks(outlineLoop);closeCamera();super.onPause();}
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putStringArrayList("pages",new ArrayList<>(pages));b.putBoolean("idCard",idCard);b.putBoolean("extractText",extractText);b.putBoolean("hd",highQuality);b.putBoolean("batch",batch);b.putBoolean("grid",grid);b.putInt("flash",illumination);b.putFloat("zoom",zoom);b.putInt("scene",scene);b.putString("cardLayout",layout);b.putStringArrayList("reviewedCorners",new ArrayList<>(reviewedCorners));b.putStringArrayList("bookShapes",new ArrayList<>(bookShapes));if(record!=null)b.putString("batchRecord",record.getName());}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putStringArrayList("pages",new ArrayList<>(pages));b.putBoolean("idCard",idCard);b.putBoolean("extractText",extractText);b.putBoolean("hd",highQuality);b.putBoolean("batch",batch);b.putBoolean("grid",grid);b.putInt("flash",illumination);b.putFloat("zoom",zoom);b.putInt("scene",scene);b.putString("cardLayout",layout);b.putStringArrayList("reviewedCorners",new ArrayList<>(reviewedCorners));b.putStringArrayList("bookShapes",new ArrayList<>(bookShapes));if(record!=null)b.putString("batchRecord",record.getName());if(reviewed!=null)reviewed.save(b);}
     /** In split screen the camera can go to another app and come back with no new onResume. */
     @Override public void onTopResumedActivityChanged(boolean top){
         super.onTopResumedActivityChanged(top);
@@ -501,7 +510,7 @@ public final class CameraActivity extends Activity {
         if (record != null) record.close();
         super.onDestroy();
     }
-    private void discard(){if(record!=null){record.discarded();record=null;}for(String p:pages)new File(p).delete();pages.clear();reviewedCorners.clear();bookShapes.clear();}
+    private void discard(){if(record!=null){record.discarded();record=null;}for(String p:pages)new File(p).delete();pages.clear();reviewedCorners.clear();bookShapes.clear();if(reviewed!=null){reviewed.getPhoto().delete();reviewed=null;}}
     /** The pages taken so far, kept on disk until they are in a scan (#1221); null with the option off or for a single page. */
     private CameraBatch record;
     private void recordBatch(){
@@ -511,6 +520,8 @@ public final class CameraActivity extends Activity {
         }
         ArrayList<CameraBatch.Page> taken=new ArrayList<>();
         for(int i=0;i<pages.size();i++)taken.add(new CameraBatch.Page(new File(pages.get(i)),reviewedCorners.get(i),bookShapes.get(i)));
+        // still being looked at: it is offered back too if the app never comes back to it
+        if(reviewed!=null)taken.add(reviewed.page());
         CameraBatch target=record;CameraBatch.Contents contents=new CameraBatch.Contents(scene,layout,extractText,taken);
         io.post(()->target.write(contents));
     }
@@ -1050,7 +1061,17 @@ public final class CameraActivity extends Activity {
             try(FileOutputStream out=new FileOutputStream(saved)){
                 ByteBuffer buf=image.getPlanes()[0].getBuffer();while(buf.hasRemaining())out.getChannel().write(buf);
             }
-            final File f=saved;
+        }catch(Exception | OutOfMemoryError e){shotFailed(saved,g);return;}
+        reviewShot(saved,g,"");
+    }
+    private void shotFailed(File saved,long g){
+        // one shown again after the app was killed stays, and is offered back with the batch
+        if(saved!=null&&(reviewed==null||!saved.equals(reviewed.getPhoto())))saved.delete();
+        ui.post(()->{if(g==generation||reviewing){reviewed=null;shotLost();error(CameraActivity.this.getString(R.string.scan_caption_could_not_save_photo_try_again));}});
+    }
+    /** Shows [f] for review, or takes it as it is. [offered]: the crop it was offered with before the app was killed, or "". */
+    private void reviewShot(File f,long g,String offered){
+        try{
             boolean review=batch&&(idCard||scene==CaptureScenes.BOOK||ScanPreferences.reviewEach(this));
             boolean scan=standardScan();
             Bitmap sample=null;
@@ -1063,7 +1084,7 @@ public final class CameraActivity extends Activity {
             }
             final Bitmap display=sample;
             boolean borders=ScanPreferences.autoBorders(this);
-            final String selected=display!=null && scene!=CaptureScenes.BOOK && borders ? guessCrop(f,display,scan) : Store.FULL;
+            final String selected=!offered.isEmpty() ? offered : display!=null && scene!=CaptureScenes.BOOK && borders ? guessCrop(f,display,scan) : Store.FULL;
             final float[] hint=Images.corners(selected);
             final String unreviewed=batch&&!borders ? Store.FULL : "";
             if(scan && !review && showCaptureCard) {
@@ -1079,15 +1100,17 @@ public final class CameraActivity extends Activity {
             } else quickReview = null;
             ui.post(()->{
                 if(!keepShot(g)){
-                    f.delete();if(display!=null)display.recycle();return;
+                    // a photo under review goes with the screen that is made again
+                    if(reviewed==null)f.delete();if(display!=null)display.recycle();return;
                 }
                 if (quickReview != null) singleReview = quickReview;
-                Runnable discard=()->{f.delete();shotLost();refreshControls();};
+                Runnable discard=()->{f.delete();reviewed=null;shotLost();if(record!=null)recordBatch();refreshControls();};
                 // a shot that came in after the app was left has no [taking] any more: nothing else is taken while it is reviewed
-                if(review||scene==CaptureScenes.BOOK)taking=reviewing=true;
+                if(review||scene==CaptureScenes.BOOK){taking=reviewing=true;reviewed=new ReviewedShot(f,selected);recordBatch();}
                 if(scene==CaptureScenes.BOOK)CaptureScenes.bookDialog(this,display,f,command -> io.post(command),shape->acceptCapture(f,"",shape),discard);
                 else if(review)CaptureScenes.cropDialog(this,display,hint,q->{
                     String confirmed=CaptureScenes.editedCrop(selected,q);
+                    reviewed=new ReviewedShot(f,confirmed);
                     if(!scan || !showCaptureCard){acceptCapture(f,confirmed,"");return;}
                     // The crop dialog owns its bitmap and releases it on dismissal.
                     io.post(()->{
@@ -1098,7 +1121,7 @@ public final class CameraActivity extends Activity {
                 },discard);
                 else {if(display!=null)display.recycle();acceptCapture(f,scan?selected:unreviewed,"");}
             });
-        }catch(Exception | OutOfMemoryError e){if(saved!=null)saved.delete();ui.post(()->{if(g==generation){shotLost();error(CameraActivity.this.getString(R.string.scan_caption_could_not_save_photo_try_again));}});}
+        }catch(Exception | OutOfMemoryError e){shotFailed(f,g);}
     }
     /**
      * A photo already on disk belongs to the scan even when the camera closed under it: locking the
@@ -1169,7 +1192,7 @@ public final class CameraActivity extends Activity {
         final Bitmap base=crop,look=filtered;
         ui.post(()->{
             if(!keepShot(g)){
-                if(base!=null)base.recycle();if(look!=null)look.recycle();file.delete();return;
+                if(base!=null)base.recycle();if(look!=null)look.recycle();if(reviewed==null)file.delete();return;
             }
             if(base==null){acceptCapture(file,selected,"");return;}
             if (!batch) singleReview = look != null ? look : base;
@@ -1196,7 +1219,7 @@ public final class CameraActivity extends Activity {
     private void acceptCapture(File file,String crop,String book) {
         if(standardScan())CameraCaptureDiagnostics.captured(this,showCaptureCard,liveFilter,captureLook()[0],crop,batch,modelCameraBounds);
         autoShutter.reset(SystemClock.uptimeMillis());
-        taking=reviewing=false;pages.add(file.getAbsolutePath());reviewedCorners.add(crop);bookShapes.add(book);recordBatch();refreshControls();
+        taking=reviewing=false;reviewed=null;pages.add(file.getAbsolutePath());reviewedCorners.add(crop);bookShapes.add(book);recordBatch();refreshControls();
         if(idCard&&pages.size()==2){complete();return;}
         if(batch)status.setText(CameraActivity.this.getString(R.string.scan_caption_captured_count, pages.size()));else complete();
     }

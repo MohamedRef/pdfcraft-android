@@ -24,6 +24,10 @@ internal object LiveCapture {
     @JvmStatic
     fun lateShot(kept: Boolean) = Diag.event(DiagArea.Scan, "camera_late_shot", "kept" to kept)
 
+    /** The photo under review is shown again after the app was killed (#1369). */
+    @JvmStatic
+    fun reviewRestored(before: Int) = Diag.event(DiagArea.Scan, "camera_review_restored", "pages_before" to before)
+
     /** How long a tapped focus holds before continuous autofocus takes over again. */
     const val FOCUS_HOLD_MS = 5_000L
 
