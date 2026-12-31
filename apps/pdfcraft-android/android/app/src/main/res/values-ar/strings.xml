@@ -381,6 +381,7 @@
     <string name="voice_record_comment">تسجيل تعليق صوتي</string>
     <string name="voice_mic_failed">تعذّر تشغيل الميكروفون. قد يستخدمه تطبيق آخر.</string>
     <string name="voice_nothing_recorded">لم يُسجّل شيء.</string>
+    <string name="voice_broken_off">توقف التسجيل من تلقاء نفسه. ما سُجّل حتى ذلك الحين محفوظ.</string>
     <string name="voice_limit_warning">يتوقف التسجيل بعد 17 دقيقة.</string>
     <string name="voice_recording">جارٍ التسجيل…</string>
     <string name="voice_playing">جارٍ التشغيل…</string>
