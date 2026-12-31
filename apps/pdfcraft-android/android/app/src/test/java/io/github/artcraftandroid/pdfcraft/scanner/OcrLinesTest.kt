@@ -3,6 +3,7 @@ package io.github.artcraftandroid.pdfcraft.scanner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OcrLinesTest {
@@ -76,5 +77,60 @@ class OcrLinesTest {
         assertEquals(listOf(335, 459), listOf(first.box[0], first.box[2]))
         assertEquals(303, slash.box[0])
         assertEquals(slash.box[0] - 20, last.box[2])
+    }
+
+    /** Digits 20 wide and 30 high, 50 apart, from x 100 on; a dot stands for a zero. */
+    private fun numberInk(shapes: String): TextInk {
+        val page = ByteArray(1000 * 100) { -1 }
+        shapes.forEachIndexed { i, c ->
+            val (top, bottom, wide) = if (c == '0') Triple(42, 50, 8) else Triple(30, 60, 20)
+            for (y in top until bottom) for (x in 0 until wide) page[y * 1000 + 100 + i * 50 + x] = 0
+        }
+        return TextInk(page, 1000, 100)
+    }
+
+    @Test fun aNumberShortOfADigitIsReadAgain() {
+        val lines = listOf(line(word("الرقم", 800, 20, 950, 70), word("١٢٣٥٦", 100, 28, 370, 62)))
+        val asked = mutableListOf<Int>()
+        OcrLines.checkNumbers(lines, numberInk("111111")) { strip ->
+            asked += strip.width
+            // the closest strip still drops a digit, a wider one is right
+            OcrLines.Word(if (asked.size == 1) "١٢٣٥٦" else "١٢٣٤٥٦", IntArray(4), 80.0)
+        }
+        assertEquals("الرقم ١٢٣٤٥٦", lines[0].text)
+        assertTrue("brought closer", asked.all { it < 370 })
+    }
+
+    @Test fun aNumberWithAsManyDigitsAsMarksIsNotReadAgain() {
+        val lines = listOf(line(word("١٢٣٤٥٦", 100, 28, 370, 62)))
+        OcrLines.checkNumbers(lines, numberInk("111111")) { error("not needed") }
+        assertEquals("١٢٣٤٥٦", lines[0].text)
+    }
+
+    @Test fun aNumberThatStaysShortIsLeftAsItWas() {
+        val lines = listOf(line(word("١٢٣٥٦", 100, 28, 370, 62)))
+        OcrLines.checkNumbers(lines, numberInk("111111")) { OcrLines.Word("١٢", IntArray(4), 90.0) }
+        assertEquals("١٢٣٥٦", lines[0].text)
+    }
+
+    /** The Arabic zero is a dot in the middle of the line, and was read as a decimal point. */
+    @Test fun aDotAboveTheFootOfTheLineIsAZero() {
+        val lines = listOf(line(word("٢.٣٢", 100, 28, 270, 62)))
+        OcrLines.checkNumbers(lines, numberInk("1011")) { error("not needed") }
+        assertEquals("٢٠٣٢", lines[0].text)
+    }
+
+    @Test fun digitsThatTouchAreNotCounted() {
+        val page = ByteArray(1000 * 100) { -1 }
+        for ((from, to) in listOf(100 to 120, 150 to 170, 200 to 270, 300 to 320, 350 to 370)) for (y in 30 until 60) for (x in from until to) page[y * 1000 + x] = 0
+        val lines = listOf(line(word("١٢٣٤٥٦", 100, 28, 370, 62)))
+        OcrLines.checkNumbers(lines, TextInk(page, 1000, 100)) { error("not to be counted") }
+        assertEquals("١٢٣٤٥٦", lines[0].text)
+    }
+
+    @Test fun aReadingItIsNotSureOfIsNotTaken() {
+        val lines = listOf(line(word("١٢٣٥٦", 100, 28, 370, 62)))
+        OcrLines.checkNumbers(lines, numberInk("111111")) { OcrLines.Word("١٢٣٤٥٦", IntArray(4), 20.0) }
+        assertEquals("١٢٣٥٦", lines[0].text)
     }
 }

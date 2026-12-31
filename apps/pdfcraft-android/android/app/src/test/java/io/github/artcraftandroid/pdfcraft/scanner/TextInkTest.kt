@@ -100,4 +100,40 @@ class TextInkTest {
         // single figures, each its own: nothing to compare the gap with
         assertFalse(ink.sameNumber(intArrayOf(100, 100, 120, 130), intArrayOf(140, 100, 160, 130)))
     }
+
+    @Test fun theMarksOfANumberAreCounted() {
+        // digits 50 apart; the third is in two pieces parted at a thin joint
+        for (i in 0 until 6) if (i != 2) fill(100 + i * 50, 100, 120 + i * 50, 130)
+        fill(200, 100, 220, 114)
+        fill(200, 116, 220, 130)
+        val ink = TextInk(page, w, h)
+        val figures = ink.figures(intArrayOf(98, 98, 372, 132), 0, w)
+        assertEquals(6, figures.size)
+        assertArrayEquals(intArrayOf(200, 100, 220, 130), figures[2])
+        // the box missed the last two digits, which stand as far apart as the others
+        assertEquals(6, ink.figures(intArrayOf(98, 98, 272, 132), 0, w).size)
+        // but not those of another word
+        assertEquals(4, ink.figures(intArrayOf(98, 98, 272, 132), 0, 290).size)
+    }
+
+    @Test fun theMarksOfANumberAreBroughtCloser() {
+        for (i in 0 until 6) fill(100 + i * 50, 100, 120 + i * 50, 130)
+        val ink = TextInk(page, w, h)
+        val figures = ink.figures(intArrayOf(98, 98, 372, 132), 0, w)
+        val near = ink.strip(figures, 8)
+        val far = ink.strip(figures, 15)
+        assertEquals(5 * 7, far.width - near.width)
+        assertEquals(near.width * near.height, near.gray.size)
+        assertEquals(6 * 20 * 30, near.gray.count { it.toInt() and 255 < 128 })
+    }
+
+    /** A stain beside a zero, which is itself only a dot, was read as one more zero. */
+    @Test fun aSpeckBesideADigitIsNotCounted() {
+        for (i in 0 until 6) if (i != 2) fill(100 + i * 50, 100, 120 + i * 50, 130)
+        fill(205, 111, 215, 122)
+        fill(220, 114, 227, 122)
+        val figures = TextInk(page, w, h).figures(intArrayOf(98, 98, 372, 132), 0, w)
+        assertEquals(6, figures.size)
+        assertArrayEquals(intArrayOf(205, 111, 215, 122), figures[2])
+    }
 }

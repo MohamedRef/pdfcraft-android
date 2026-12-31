@@ -78,6 +78,12 @@ final class OfflineOcr implements AutoCloseable {
       ink = new TextInk(textOnly, width, height);
     }
     OcrLines.joinNumbers(lines, ink);
+    engine.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SINGLE_LINE);
+    try {
+      OcrLines.checkNumbers(lines, ink, strip -> OcrLines.oneNumber(lines(strip.gray, strip.width, strip.height)));
+    } finally {
+      engine.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO);
+    }
     OcrLines.separate(lines);
     StringBuilder text = new StringBuilder();
     org.json.JSONArray found = new org.json.JSONArray();

@@ -24,9 +24,10 @@ internal object ScanTextLayer {
 
     /**
      * Which way of reading Arabic pages is used now: 2 since the bundled model knows all ten Arabic
-     * digits (#1312), 3 since photos, barcodes and rules are left out and numbers kept whole (#1316).
+     * digits (#1312), 3 since photos, barcodes and rules are left out and numbers kept whole (#1316),
+     * 4 since the digits of wide-spaced numbers are counted (#1381).
      */
-    const val ARABIC_MODEL = 3
+    const val ARABIC_MODEL = 4
 
     /** [text] in the box from ([left], [top]) to ([right], [bottom]), as shares of the page from its top left. */
     data class Run(

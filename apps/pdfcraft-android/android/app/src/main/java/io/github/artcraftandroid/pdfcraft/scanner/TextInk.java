@@ -114,6 +114,114 @@ final class TextInk {
     return between <= 2 * gaps.get(gaps.size() / 2);
   }
 
+  /** Drops small marks from [row] that stand much closer to a neighbour than digits do. */
+  private static void dropSpecks(List<int[]> row, int tall) {
+    if (row.size() < 4) return;
+    List<Integer> steps = new ArrayList<>();
+    for (int i = 1; i < row.size(); i++) steps.add(step(row.get(i - 1), row.get(i)));
+    java.util.Collections.sort(steps);
+    int usual = steps.get(steps.size() / 2);
+    for (int i = row.size() - 1; i > 0; i--) {
+      int[] a = row.get(i - 1), b = row.get(i);
+      if (2 * step(a, b) >= usual) continue;
+      int[] small = a[3] - a[1] < b[3] - b[1] ? a : b;
+      if (2 * (small[3] - small[1]) < tall) row.remove(small == a ? i - 1 : i);
+    }
+  }
+
+  private static int step(int[] a, int[] b) {
+    return (b[0] + b[2] - a[0] - a[2]) / 2;
+  }
+
+  /**
+   * The digits and slashes of the number in [box] (left, top, right, bottom), each a mark of its
+   * own as a box, from left to right. It goes on past [box] as long as the spaces stay alike, for
+   * the recognizer may leave out the last digit, but not past [least] and [most], where other
+   * words stand. Empty where the marks can't be told apart.
+   */
+  List<int[]> figures(int[] box, int least, int most) {
+    int tall = box[3] - box[1];
+    List<int[]> row = new ArrayList<>();
+    for (int m = 0; m < marks; m++) {
+      int h = my1[m] - my0[m], middle = (my0[m] + my1[m]) / 2;
+      // a zero is a dot, larger than a speck; a mark reaching far out of the line is no digit
+      if (middle < box[1] || middle >= box[3] || h > 1.4 * tall || h < tall / 9 || mx1[m] - mx0[m] < tall / 12) continue;
+      if (mx0[m] + mx1[m] < 2 * least || mx0[m] + mx1[m] >= 2 * most) continue;
+      row.add(new int[] {mx0[m], my0[m], mx1[m], my1[m]});
+    }
+    row.sort((a, b) -> Integer.compare(a[0] + a[2], b[0] + b[2]));
+    // a digit in two pieces: one over the other, or parted at a thin joint
+    for (int i = row.size() - 1; i > 0; i--) {
+      int[] a = row.get(i - 1), b = row.get(i);
+      int shared = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), apart = Math.max(a[1], b[1]) - Math.min(a[3], b[3]);
+      boolean parted = apart >= 0 && apart <= tall / 6 && shared >= -tall / 8;
+      // a leaning slash also stands over its neighbour, beside it
+      boolean over = apart >= -tall / 4 && 2 * shared > Math.min(a[2] - a[0], b[2] - b[0]);
+      if (!parted && !over) continue;
+      row.set(i - 1, new int[] {Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])});
+      row.remove(i);
+    }
+    dropSpecks(row, tall);
+    int from = -1, to = -1;
+    for (int i = 0; i < row.size(); i++) {
+      int middle = (row.get(i)[0] + row.get(i)[2]) / 2;
+      if (middle < box[0] || middle >= box[2]) continue;
+      if (from < 0) from = i;
+      to = i + 1;
+    }
+    if (to - from < 3) return new ArrayList<>();
+    List<Integer> gaps = new ArrayList<>();
+    for (int i = from + 1; i < to; i++) gaps.add(row.get(i)[0] - row.get(i - 1)[2]);
+    java.util.Collections.sort(gaps);
+    int usual = gaps.get(gaps.size() / 2);
+    // set close, digits and letters alike touch or overlap
+    if (usual < tall / 12) return new ArrayList<>();
+    while (from > 0 && row.get(from)[0] - row.get(from - 1)[2] <= 2.2 * usual) from--;
+    while (to < row.size() && row.get(to)[0] - row.get(to - 1)[2] <= 2.2 * usual) to++;
+    // two digits that touch are one mark
+    for (int[] f : row.subList(from, to))
+      if (f[3] - f[1] > tall / 2 && f[2] - f[0] > 1.25 * (f[3] - f[1])) return new ArrayList<>();
+    return new ArrayList<>(row.subList(from, to));
+  }
+
+  /** A picture of [figures] alone on one line, no two more than [space] apart. */
+  Strip strip(List<int[]> figures, int space) {
+    int top = Integer.MAX_VALUE, bottom = 0;
+    for (int[] f : figures) {
+      top = Math.min(top, f[1]);
+      bottom = Math.max(bottom, f[3]);
+    }
+    int edge = (bottom - top) / 2 + 2, right = edge;
+    int[] at = new int[figures.size()];
+    for (int i = 0; i < at.length; i++) {
+      at[i] = i == 0 ? edge : right + Math.min(space, figures.get(i)[0] - figures.get(i - 1)[2]);
+      right = at[i] + figures.get(i)[2] - figures.get(i)[0];
+    }
+    Strip out = new Strip(right + edge, bottom - top + 2 * edge);
+    Arrays.fill(out.gray, (byte) 255);
+    for (int i = 0; i < at.length; i++) {
+      int[] f = figures.get(i);
+      for (int r = Math.max(0, f[1] - 1); r < Math.min(height, f[3] + 1); r++)
+        for (int x = Math.max(0, f[0] - 1); x < Math.min(width, f[2] + 1); x++) {
+          int to = (r - top + edge) * out.width + at[i] + x - f[0];
+          if (to % out.width == 0 || (gray[r * width + x] & 255) >= (out.gray[to] & 255)) continue;
+          out.gray[to] = gray[r * width + x];
+        }
+    }
+    return out;
+  }
+
+  static final class Strip {
+    final int width, height;
+    final byte[] gray;
+
+    Strip(int width, int height) {
+      this.width = width;
+      this.height = height;
+      gray = new byte[width * height];
+    }
+  }
+
   /** The grey level that best parts ink from paper (Otsu), as the recognizer finds it. */
   private static int threshold(byte[] gray) {
     long[] count = new long[256];
