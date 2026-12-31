@@ -608,6 +608,8 @@ fn appearance(doc: &mut Document, rect: [f64; 4], turn: i64, name: &str, cert: &
             image = im;
         }
         out.extend_from_slice(b"BT\n0 g\n");
+        // Where a line starts in the room it has: a line that reads right to left, at its right.
+        let start = |l: &str, sz: f64, x: f64, room: f64| if shaped_text::starts_at_right(l) { x + (room - measure(l, sz)).max(0.0) } else { x };
         // The lines to draw (where, at what size, and what).
         let mut shown: Vec<(f64, f64, f64, String)> = Vec::new();
         if a.name && opts.graphic.is_none() {
@@ -620,7 +622,7 @@ fn appearance(doc: &mut Document, rect: [f64; 4], turn: i64, name: &str, cert: &
             let total = words.len() as f64 * size * 1.1;
             let mut y = (h + total) / 2.0 - size * 0.85;
             for l in words {
-                shown.push((pad, y, size, l));
+                shown.push((start(&l, size, pad, fit), y, size, l));
                 y -= size * 1.1;
             }
         }
@@ -635,7 +637,7 @@ fn appearance(doc: &mut Document, rect: [f64; 4], turn: i64, name: &str, cert: &
         };
         let mut y = h - pad - size * 0.9;
         for l in wrapped {
-            shown.push((right_x, y, size, l));
+            shown.push((start(&l, size, right_x, right_w), y, size, l));
             y -= size * 1.15;
         }
         // A line with Thai or Arabic is drawn as form fields draw it, from Type 3 glyphs beside the font.

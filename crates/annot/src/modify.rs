@@ -83,13 +83,19 @@ fn rich_text_in(d: &mut Dict, style: TextStyle) {
         (col[1].clamp(0.0, 1.0) * 255.0).round() as u8,
         (col[2].clamp(0.0, 1.0) * 255.0).round() as u8
     );
+    let rtl = pdfcraft_fonts::shaped_text::starts_at_right;
     let align = match d.get(b"Q").and_then(Object::as_int) {
         Some(1) => "center",
         Some(2) => "right",
+        // Drawn from the right when nobody aligned it (`appearance::draw_free_text`).
+        _ if rtl(text.trim_start()) => "right",
         _ => "left",
     };
     let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
-    let body: String = text.split('\n').map(|line| format!("<p dir=\"ltr\">{}</p>", esc(line.trim_end_matches('\r')))).collect();
+    let body: String = text
+        .split('\n')
+        .map(|line| format!("<p dir=\"{}\">{}</p>", if rtl(line) { "rtl" } else { "ltr" }, esc(line.trim_end_matches('\r'))))
+        .collect();
     let style = format!(
         "font-size:{}pt;text-align:{align};color:{hex};font-weight:{weight};font-style:{slant};font-family:{family};font-stretch:normal",
         n(size)

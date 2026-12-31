@@ -12,7 +12,8 @@ use pdfcraft_cos::{Dict, Document, Object, PdfString, Stream};
 use unicode_bidi::{Direction, Level, ParagraphBidiInfo, get_base_direction};
 
 use crate::{
-    GlyphError, GlyphOutline, ShapedCluster, ShapedScript, arabic_has, latin_has, literal, shape_arabic, shape_latin, shape_thai, shaped_glyph,
+    GlyphError, GlyphOutline, ShapedCluster, ShapedScript, arabic_has, latin_has, literal, shape_arabic_weighted, shape_latin, shape_thai,
+    shaped_glyph,
 };
 
 /// Most glyphs in one Type 3 font: its codes are single bytes, 1–240. Text gets one such font per
@@ -32,8 +33,15 @@ pub fn is_arabic(c: char) -> bool {
 
 /// Whether a generated appearance shapes `c` in a craft-fonts face: Thai, and Arabic when this
 /// build has an Arabic face (#1359; without one it is left to the standard font, which reports it).
+/// The marks that steer a line's direction go with the Arabic: they order it and aren't drawn.
 pub fn is_shaped(c: char) -> bool {
-    is_thai(c) || drawn_arabic(c)
+    is_thai(c) || is_arabic_line(c)
+}
+
+/// Whether a line with `c` is laid out as Arabic ([`arabic_pieces`]): Arabic this build draws, or a
+/// direction mark, which [`crate::wrap_with`] also puts before a line of Latin in an Arabic paragraph.
+fn is_arabic_line(c: char) -> bool {
+    (is_arabic(c) || is_bidi_control(c)) && crate::document_arabic_font().is_some()
 }
 
 /// Arabic, in a build that has a face for it.
@@ -67,6 +75,14 @@ pub fn mirrored(c: char) -> char {
 /// character does).
 pub fn reads_right_to_left(text: &str) -> bool {
     text.chars().any(drawn_arabic) && get_base_direction(text) == Direction::Rtl
+}
+
+/// Whether a line set without a chosen side starts at the right: it [`reads_right_to_left`], or it
+/// belongs to such a paragraph ([`crate::wrap_with`] marks those lines). A PDF's alignment 0 is
+/// "left" for text of either direction, and Arabic typed into a form or a text box that nobody
+/// aligned starts at the right (#1363).
+pub fn starts_at_right(line: &str) -> bool {
+    line.starts_with('\u{200F}') && crate::document_arabic_font().is_some() || reads_right_to_left(line)
 }
 
 /// The characters of `text` from left to right, for cells that hold one each (a comb field), when
@@ -132,8 +148,14 @@ pub fn latin_message(e: GlyphError, text: &str) -> String {
 /// With `thai`, a line with Arabic this build draws comes in drawing order instead: the Unicode
 /// bidirectional algorithm orders it, and the Arabic face shapes its Arabic.
 pub fn fallback_pieces(line: &str, thai: bool, latin: bool) -> Result<Vec<Piece>, GlyphError> {
-    if thai && line.chars().any(drawn_arabic) {
-        return arabic_pieces(line, latin);
+    fallback_pieces_weighted(line, thai, latin, false)
+}
+
+/// [`fallback_pieces`] beside a standard font that is bold when `bold` is: its Arabic is then drawn
+/// from the bold Arabic face.
+pub fn fallback_pieces_weighted(line: &str, thai: bool, latin: bool, bold: bool) -> Result<Vec<Piece>, GlyphError> {
+    if thai && line.chars().any(is_arabic_line) {
+        return arabic_pieces(line, latin, bold);
     }
     #[derive(Clone, Copy, PartialEq)]
     enum Run {
@@ -186,7 +208,7 @@ pub fn fallback_pieces(line: &str, thai: bool, latin: bool) -> Result<Vec<Piece>
 
 /// A line with Arabic, in drawing order (UAX #9): the Arabic, and the spaces and punctuation of its
 /// right-to-left runs, shaped with the Arabic face, and the rest as [`fallback_pieces`] splits it.
-fn arabic_pieces(line: &str, latin: bool) -> Result<Vec<Piece>, GlyphError> {
+fn arabic_pieces(line: &str, latin: bool, bold: bool) -> Result<Vec<Piece>, GlyphError> {
     // A line break in a single-line value is a space, and would start another paragraph here.
     let line = line.replace(['\n', '\r', '\u{2029}'], " ");
     let base = if get_base_direction(line.as_str()) == Direction::Rtl { Level::rtl() } else { Level::ltr() };
@@ -209,7 +231,7 @@ fn arabic_pieces(line: &str, latin: bool) -> Result<Vec<Piece>, GlyphError> {
         }
         for (arabic, s) in segments {
             if arabic {
-                pieces.push(Piece::Shaped(shape_arabic(&s, rtl)?));
+                pieces.push(Piece::Shaped(shape_arabic_weighted(&s, rtl, bold)?));
             } else if rtl {
                 pieces.extend(fallback_pieces(&s.chars().rev().map(mirrored).collect::<String>(), true, latin)?);
             } else {
@@ -229,10 +251,15 @@ fn is_mark(c: char) -> bool {
 /// measured by `standard`. Text with nothing for the fallback faces, or that they can't shape, is
 /// measured by `standard` as a whole (drawing then reports why).
 pub fn fallback_width(text: &str, size: f64, thai: bool, latin: bool, standard: impl Fn(&str, f64) -> f64) -> f64 {
+    fallback_width_weighted(text, size, thai, latin, false, standard)
+}
+
+/// [`fallback_width`] of text drawn as [`fallback_pieces_weighted`] splits it.
+pub fn fallback_width_weighted(text: &str, size: f64, thai: bool, latin: bool, bold: bool, standard: impl Fn(&str, f64) -> f64) -> f64 {
     if !text.chars().any(|c| (thai && is_shaped(c)) || (latin && latin_fallback(c))) {
         return standard(text, size);
     }
-    match fallback_pieces(text, thai, latin) {
+    match fallback_pieces_weighted(text, thai, latin, bold) {
         Ok(pieces) => pieces_width(&pieces, size, 0.0, standard),
         Err(_) => standard(text, size),
     }
@@ -251,8 +278,8 @@ pub enum Piece {
 /// Arabic this build draws comes in drawing order ([`fallback_pieces`]).
 /// [`GlyphError::NoFont`] when there's Thai and this build has no Thai face.
 pub fn thai_pieces(line: &str) -> Result<Vec<Piece>, GlyphError> {
-    if line.chars().any(drawn_arabic) {
-        return arabic_pieces(line, false);
+    if line.chars().any(is_arabic_line) {
+        return arabic_pieces(line, false, false);
     }
     let mut runs: Vec<(bool, String)> = Vec::new();
     for c in line.chars() {
@@ -457,15 +484,39 @@ pub fn appearance_lines(lines: &[String], fonts: &mut Dict) -> (Vec<Vec<Piece>>,
 /// `PCLa…`. A line whose runs can't be shaped, and every line when a glyph can't be read, is left
 /// to the standard font, which writes `?` for what it lacks; the caller reports that.
 pub fn fallback_appearance_lines(lines: &[String], thai: bool, latin: bool, fonts: &mut Dict) -> (Vec<Vec<Piece>>, ShapedFonts) {
+    fallback_appearance_lines_weighted(lines, thai, latin, false, fonts)
+}
+
+/// [`fallback_appearance_lines`] beside a standard font that is bold when `bold` is
+/// ([`fallback_pieces_weighted`]).
+pub fn fallback_appearance_lines_weighted(lines: &[String], thai: bool, latin: bool, bold: bool, fonts: &mut Dict) -> (Vec<Vec<Piece>>, ShapedFonts) {
     let plain = |l: &String| vec![Piece::Latin(l.clone())];
     let needs = |c: char| (thai && is_shaped(c)) || (latin && latin_fallback(c));
-    let pieces: Vec<Vec<Piece>> =
-        lines.iter().map(|l| if l.chars().any(needs) { fallback_pieces(l, thai, latin).unwrap_or_else(|_| plain(l)) } else { plain(l) }).collect();
+    let pieces: Vec<Vec<Piece>> = lines
+        .iter()
+        .map(|l| if l.chars().any(needs) { fallback_pieces_weighted(l, thai, latin, bold).unwrap_or_else(|_| plain(l)) } else { plain(l) })
+        .collect();
     let prefix = if thai { "PCTh" } else { "PCLa" };
     match ShapedFonts::new(clusters(pieces.iter().map(Vec::as_slice)), shaped_glyph, &Dict::new(), fonts, prefix, &mut |o| o).map_err(|(e, _)| e) {
         Ok(shaped) => (pieces, shaped),
         Err(_) => (lines.iter().map(plain).collect(), ShapedFonts::default()),
     }
+}
+
+/// A one-line label an appearance otherwise writes in the standard font `latin` (selected at
+/// `size`, inside `BT … ET`), from `x` on baseline `y`, when it holds Thai or Arabic: its operators,
+/// with the Type 3 fonts they use added to `fonts`. `None` for a label the standard font draws alone.
+pub fn show_label(text: &str, [x, y]: [f64; 2], size: f64, latin: &str, measure: impl Fn(&str, f64) -> f64, fonts: &mut Dict) -> Option<Vec<u8>> {
+    if !text.chars().any(is_shaped) {
+        return None;
+    }
+    let (pieces, shaped) = appearance_lines(&[text.to_string()], fonts);
+    let mut out = Vec::new();
+    let mut current = None;
+    for pieces in &pieces {
+        shaped.show_line(&mut out, pieces, x, y, size, latin, crate::win_ansi, |s| measure(s, size), &mut current);
+    }
+    Some(out)
 }
 
 /// How far the Thai (or Arabic) glyphs of `line` reach below and above its baseline, in em units;
@@ -498,10 +549,9 @@ pub fn first_undrawable(s: &str) -> Option<char> {
 /// [`first_undrawable`] for one line drawn as it is: a line break in it counts.
 pub fn first_undrawable_in_line(line: &str) -> Option<char> {
     let fails = line.chars().any(is_shaped) && thai_pieces(line).is_err();
-    // Direction marks steer a line with Arabic and aren't drawn.
-    let steered = line.chars().any(drawn_arabic);
     line.chars().find(|c| {
-        if steered && is_bidi_control(*c) {
+        // Direction marks steer the line and aren't drawn.
+        if is_bidi_control(*c) && is_shaped(*c) {
             false
         } else if is_shaped(*c) {
             fails
@@ -584,7 +634,7 @@ fn type3_font(clusters: &[&ShapedCluster], outlines: &HashMap<(ShapedScript, u32
     let family = match clusters.first().map(|c| c.script).filter(|s| clusters.iter().all(|c| c.script == *s)) {
         Some(script) => script.font().map_or(
             match script {
-                ShapedScript::Arabic => "Arabic",
+                ShapedScript::Arabic | ShapedScript::ArabicBold => "Arabic",
                 ShapedScript::Hebrew => "Hebrew",
                 ShapedScript::Thai => "Thai",
                 ShapedScript::Latin => "Inter",
@@ -595,7 +645,11 @@ fn type3_font(clusters: &[&ShapedCluster], outlines: &HashMap<(ShapedScript, u32
     };
     let mut descriptor = Dict::new();
     descriptor.set(b"Type".to_vec(), Object::name("FontDescriptor"));
-    descriptor.set(b"FontName".to_vec(), Object::name(&family.replace(' ', "")));
+    let bold = !clusters.is_empty() && clusters.iter().all(|c| c.script == ShapedScript::ArabicBold);
+    descriptor.set(b"FontName".to_vec(), Object::name(&format!("{}{}", family.replace(' ', ""), if bold { "-Bold" } else { "" })));
+    if bold {
+        descriptor.set(b"FontWeight".to_vec(), Object::Int(700));
+    }
     descriptor.set(b"FontFamily".to_vec(), Object::String(PdfString::literal(family.as_bytes().to_vec())));
     descriptor.set(b"Flags".to_vec(), Object::Int(4));
     descriptor.set(b"ItalicAngle".to_vec(), Object::Int(0));
@@ -626,7 +680,8 @@ const STREAM_DEPTH: usize = 8;
 
 /// Move the streams written into `d` (the fonts [`ShapedFonts::new`] built for an appearance not
 /// yet in a document) into `doc` as objects of their own, leaving references: a stream is never a
-/// direct object (ISO 32000-2 §7.3.8).
+/// direct object (ISO 32000-2 §7.3.8). The Type 3 fonts become objects too: a redaction refuses a
+/// document whose resources hold one directly, as it couldn't tell which font it is (#1363).
 pub fn store_streams(doc: &mut Document, d: &mut Dict) {
     fn walk(doc: &mut Document, o: &mut Object, depth: usize) {
         if depth > STREAM_DEPTH {
@@ -638,7 +693,13 @@ pub fn store_streams(doc: &mut Document, d: &mut Dict) {
                 walk_dict(doc, &mut s.dict, depth + 1);
                 *o = Object::Ref(doc.add(Object::Stream(s)));
             }
-            Object::Dict(d) => walk_dict(doc, d, depth + 1),
+            Object::Dict(d) => {
+                walk_dict(doc, d, depth + 1);
+                if d.name(b"Subtype") == Some(b"Type3") {
+                    let font = std::mem::replace(o, Object::Null);
+                    *o = Object::Ref(doc.add(font));
+                }
+            }
             Object::Array(a) => a.iter_mut().for_each(|o| walk(doc, o, depth + 1)),
             _ => {}
         }
@@ -695,7 +756,9 @@ mod tests {
         let mut res = Dict::new();
         res.set(b"Font".to_vec(), Object::Dict(fonts));
         store_streams(&mut doc, &mut res);
-        let font = res.get(b"Font").and_then(Object::as_dict).and_then(|f| f.get(b"PCTh1")).and_then(Object::as_dict).unwrap();
+        // The font is an object of its own too: a redaction refuses one written in place.
+        let font = res.get(b"Font").and_then(Object::as_dict).and_then(|f| f.reference(b"PCTh1")).map(|r| doc.get(r)).unwrap();
+        let font = font.as_dict().unwrap();
         assert!(matches!(font.get(b"ToUnicode"), Some(Object::Ref(_))));
         let procs = font.get(b"CharProcs").and_then(Object::as_dict).unwrap();
         assert!(procs.iter().count() == 2 && procs.iter().all(|(_, v)| matches!(v, Object::Ref(_))));
@@ -810,5 +873,40 @@ mod tests {
         let lines = crate::wrap_with("محمد Ada ثم", 1.0, 5.0, |s, _| s.chars().count() as f64);
         assert_eq!(lines, ["محمد", "\u{200F}Ada", "ثم"]);
         assert_eq!(shown("\u{200F}Ada ثم"), ["مث ", "Ada"]);
+    }
+
+    /// Text nobody aligned starts at the right when it reads from there, also the lines of its
+    /// paragraph that hold only Latin, whose direction mark is never drawn (#1363).
+    #[test]
+    fn arabic_lines_start_at_the_right_and_direction_marks_are_not_drawn() {
+        if crate::document_arabic_font().is_none() {
+            assert!(!starts_at_right("مرحبا") && !starts_at_right("\u{200F}Ada"));
+            return;
+        }
+        assert!(starts_at_right("مرحبا Ada") && starts_at_right("(١٢) مرحبا"));
+        assert!(!starts_at_right("Ada مرحبا") && !starts_at_right("Ada") && !starts_at_right(""));
+        let lines = crate::wrap_with("كلمة Internationalization كلمة", 12.0, 100.0, crate::helvetica_width);
+        assert!(lines.len() > 1 && lines.iter().all(|l| starts_at_right(l)), "{lines:?}");
+        assert_eq!(thai_pieces("\u{200F}Ada"), Ok(vec![Piece::Latin("Ada".into())]));
+        assert_eq!(first_undrawable("\u{200F}Ada"), None);
+    }
+
+    /// Beside a bold font, Arabic is shaped in the bold face, whose glyphs never share a font code
+    /// with the regular face's (#1363).
+    #[test]
+    fn bold_arabic_has_glyphs_of_its_own() {
+        if crate::document_arabic_bold_font().is_none() {
+            return;
+        }
+        assert_eq!(crate::document_arabic_font().map(|f| f.style), Some("Regular"));
+        let pieces = |bold| fallback_pieces_weighted("عقد", true, false, bold).unwrap();
+        let (regular, bold) = (pieces(false), pieces(true));
+        assert!(clusters([regular.as_slice()]).all(|c| c.script == ShapedScript::Arabic));
+        assert!(clusters([bold.as_slice()]).all(|c| c.script == ShapedScript::ArabicBold));
+        let mut fonts = Dict::new();
+        let both = clusters([regular.as_slice(), bold.as_slice()]);
+        let shaped = ShapedFonts::new(both, shaped_glyph, &Dict::new(), &mut fonts, "PCTh", &mut |o| o).map_err(|(e, _)| e).unwrap();
+        let codes = |p: &[Piece]| clusters([p]).filter_map(|c| shaped.code(c).map(|(_, code)| code)).collect::<Vec<_>>();
+        assert!(codes(&regular).iter().all(|c| !codes(&bold).contains(c)));
     }
 }

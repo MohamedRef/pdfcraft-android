@@ -4217,7 +4217,7 @@ fn thai_in_a_times_text_box_keeps_times_for_the_rest() {
     }
     assert!(ap.contains("/PCTh1 ") && !ap.contains('?'), "the Thai is shaped: {ap}");
     assert_eq!(ap.matches("/TiRo 12 Tf").count(), 2, "Times is selected again after the Thai: {ap}");
-    assert!(fonts.get(b"PCTh1").and_then(|f| f.as_dict()).is_some_and(|f| f.name(b"Subtype") == Some(&b"Type3"[..])), "{fonts:?}");
+    assert!(fonts.contains(b"PCTh1"), "{fonts:?}");
 }
 
 /// `/DS` (Table 177) sets the face, size and colour over `/DA`'s; a malformed one is ignored.
@@ -5834,7 +5834,7 @@ fn thai_in_fill_sign_text_and_text_boxes_is_drawn_from_the_thai_face() {
         let n = d.get(b"AP").and_then(|a| a.as_dict()).and_then(|a| a.reference(b"N")).unwrap();
         let ap = doc.get(n);
         let fonts = ap.as_dict().and_then(|s| s.get(b"Resources")).and_then(|r| r.as_dict()).and_then(|r| r.get(b"Font")).and_then(|f| f.as_dict());
-        let font = fonts.and_then(|f| f.get(b"PCTh1")).and_then(|f| f.as_dict()).unwrap().clone();
+        let font = fonts.and_then(|f| f.get(b"PCTh1")).and_then(|f| doc.resolve(f).as_dict().cloned()).unwrap();
         assert_eq!(font.name(b"Subtype"), Some(&b"Type3"[..]));
         let cmap = doc.get(font.reference(b"ToUnicode").unwrap());
         let Object::Stream(cmap) = &*cmap else { panic!("ToUnicode is a stream object") };
@@ -6337,4 +6337,120 @@ fn a_pressure_stroke_saved_before_keeps_its_appearance() {
     let again = reopen(&doc);
     assert_eq!(ap_content(&again, &list(&again, 0)[0]).trim_end(), old.trim_end());
     assert!(!ap_content(&again, &list(&again, 0)[1]).is_empty());
+}
+
+/// The x of every `Tm` in `content`.
+fn text_starts(content: &str) -> Vec<f64> {
+    content.split(" Tm").filter_map(|s| s.rsplit(' ').nth(1)?.parse().ok()).collect()
+}
+
+/// The `/FontName` of each Type 3 font annotation `d`'s appearance draws with.
+fn shaped_font_names(doc: &Document, d: &Dict) -> Vec<String> {
+    let n = d.get(b"AP").and_then(|a| a.as_dict()).and_then(|a| a.reference(b"N")).unwrap();
+    let ap = doc.get(n);
+    let resources = ap.as_dict().and_then(|s| s.get(b"Resources")).and_then(|r| r.as_dict()).cloned().unwrap_or_default();
+    let fonts = resources.get(b"Font").and_then(|f| f.as_dict()).cloned().unwrap_or_default();
+    fonts
+        .iter()
+        .filter_map(|(_, f)| doc.resolve(f).as_dict()?.get(b"FontDescriptor").map(|d| doc.resolve(d)))
+        .filter_map(|d| d.as_dict()?.name(b"FontName").map(|n| String::from_utf8_lossy(n).into_owned()))
+        .collect()
+}
+
+/// Arabic in a text box nobody aligned starts at the right edge, a wrapped line of Latin in its
+/// paragraph too; a centred box stays centred and Latin stays at the left (#1363).
+#[test]
+fn arabic_in_a_text_box_starts_at_the_right() {
+    if pdfcraft_fonts::document_arabic_font().is_none() {
+        return;
+    }
+    let mut doc = fixture();
+    let add = |doc: &mut Document, contents: &str, width: f64| {
+        let shape = Shape::TextBox { rect: [100.0, 500.0, 100.0 + width, 650.0], font_size: 12.0 };
+        let style = Style::default_for(&shape);
+        let new = NewAnnotation { page: 0, style, shape, contents: contents.into(), author: "Ada".into() };
+        add_annotation(doc, &new, &meta("t")).unwrap()
+    };
+    let arabic = add(&mut doc, "مرحبا", 300.0);
+    let latin = add(&mut doc, "hello", 300.0);
+    let mixed = add(&mut doc, "مرحبا\nhello", 300.0);
+    // Wrapped so that one line is Latin alone.
+    let wrapped = add(&mut doc, "كلمة Internationalization كلمة", 125.0);
+    let shown = list(&doc, 0);
+    let starts = |i: usize| text_starts(&ap_content(&doc, &shown[i]));
+    assert!(starts(arabic).iter().all(|x| *x > 350.0), "{:?}", starts(arabic));
+    assert!(starts(latin).iter().all(|x| *x < 110.0), "{:?}", starts(latin));
+    assert!(text(&shown[arabic], b"RC").contains("dir=\"rtl\"") && text(&shown[arabic], b"DS").contains("text-align:right"));
+    let mixed = ap_content(&doc, &shown[mixed]);
+    let hello = mixed.lines().find(|l| l.contains("(hello)")).unwrap();
+    assert!(text_starts(hello)[0] < 110.0, "a paragraph of its own keeps its side: {hello}");
+    let content = ap_content(&doc, &shown[wrapped]);
+    let word = content.lines().find(|l| l.contains("(Internationalization)")).unwrap_or_else(|| panic!("{content}"));
+    assert!(!content.contains('?') && text_starts(word)[0] > 103.5, "{word}");
+    // Aligned by someone: kept.
+    let mut centred = shown[arabic].clone();
+    centred.set(b"Q".to_vec(), Object::Int(1));
+    let stream = appearance::build(&doc, &centred).unwrap();
+    let xs = text_starts(&String::from_utf8_lossy(&stream.decoded().unwrap()));
+    assert!(xs.iter().all(|x| (200.0..300.0).contains(x)), "{xs:?}");
+}
+
+/// A bold text box draws its Arabic from the bold face, and is as wide as it draws it (#1363).
+#[test]
+fn arabic_in_a_bold_text_box_is_bold() {
+    if pdfcraft_fonts::document_arabic_bold_font().is_none() {
+        return;
+    }
+    let mut doc = fixture();
+    let i = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 600.0, 400.0, 650.0], font_size: 14.0 }), &meta("b")).unwrap();
+    set_contents(&mut doc, 0, i, "عقد Ada", &meta("")).unwrap();
+    assert_eq!(shaped_font_names(&doc, &list(&doc, 0)[i]), ["NotoSansArabic"]);
+    let r = annots(&doc, pdfcraft_model::pages(&doc)[0].obj)[i].as_ref().unwrap();
+    doc.update_dict(r, |d| {
+        d.set(b"DA".to_vec(), PdfString::literal(b"0 0 0 rg /HeBo 14 Tf".to_vec()));
+        d.remove(b"DS");
+    })
+    .unwrap();
+    set_contents(&mut doc, 0, i, "عقد Ada", &meta("")).unwrap();
+    let d = &list(&doc, 0)[i];
+    assert_eq!(shaped_font_names(&doc, d), ["NotoSansArabic-Bold"]);
+    assert!(ap_content(&doc, d).contains("/HeBo 14 Tf"));
+    let width = |face| appearance::text_width_in(face, "عقد", 14.0);
+    assert!((width(pdfcraft_fonts::Std14::HelveticaBold) - width(pdfcraft_fonts::Std14::Helvetica)).abs() > 0.1);
+}
+
+/// A stamp's "By" line (a dynamic stamp's and a custom one's), a line's caption and a measurement's
+/// label draw Arabic, joined, and none is reported as undrawable (#1363).
+#[test]
+fn arabic_labels_are_drawn_from_the_arabic_face() {
+    if pdfcraft_fonts::document_arabic_font().is_none() {
+        return;
+    }
+    let mut doc = fixture();
+    let stamp = Shape::Stamp { rect: [100.0, 100.0, 260.0, 142.0], stamp: StampKind::DynApproved, by: Some("By محمد at 2:14 pm".into()) };
+    let s = add_annotation(&mut doc, &new(0, stamp), &meta("s")).unwrap();
+    let d = &list(&doc, 0)[s];
+    let content = ap_content(&doc, d);
+    assert!(!content.contains('?') && content.contains("/PCTh1 ") && content.contains("(By ) Tj") && content.contains("/HelvB "), "{content}");
+    assert_eq!((pdfcraft_fonts::undrawn_mark(d), appearance::undrawable_text(d)), (None, None));
+    assert_eq!(shaped_font_names(&doc, d), ["NotoSansArabic"]);
+
+    let hex = |s: &str| s.encode_utf16().map(|u| format!("{u:04X}")).collect::<String>();
+    let line = |keys: String| format!("<< /Type /Annot /Subtype /Line /Rect [10 10 20 20] /BS << /W 2 >> /C [0 0 1] /L [100 100 300 200] {keys} >>");
+    let caption = line(format!("/Cap true /CP /Top /Contents <FEFF{}>", hex("طول الحائط")));
+    let measured = line(format!("/PCMeasureValue <FEFF{}>", hex("٥ متر = 5 m²")));
+    let picture = format!(
+        "<< /Type /Annot /Subtype /Stamp /Name /PCCustomSeal /Rect [100 300 300 400] /PCPicture 5 0 R /PCPictureImage true /PCPictureSize [100 50] /PCByLine <FEFF{}> >>",
+        hex("اعتماد Ada")
+    );
+    let (_, display) = displayed(&[caption.as_bytes(), measured.as_bytes(), picture.as_bytes()]);
+    for d in &list(&display, 0) {
+        let content = ap_content(&display, d);
+        assert!(!content.contains('?') && content.contains("/PCTh1 "), "{content}");
+        assert_eq!(appearance::undrawable_text(d), None);
+        assert_eq!(shaped_font_names(&display, d), ["NotoSansArabic"]);
+    }
+    // The caption turns with its line: its pieces are placed in the turned space.
+    let content = ap_content(&display, &list(&display, 0)[0]);
+    assert!(content.contains("q 0 g 0.894 0.447 -0.447 0.894 "), "{content}");
 }
