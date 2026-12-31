@@ -171,17 +171,28 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
     val short = io.github.artcraftandroid.pdfcraft.ui.shortScreen(config.screenWidthDp, config.screenHeightDp)
     val dockOn = dockPrefs.dockEnabled(config.smallestScreenWidthDp, short)
     val dockMode = dockOn && ctl.tool == ViewerTool.None
+    // Scrolling puts the dock away until a tap on the page, or the bars coming back, asks for it: it
+    // never comes back over the text by itself. With TalkBack, where a tap doesn't reach the page, it
+    // comes back once the page rests.
     var dockScrolling by remember(doc) { mutableStateOf(false) }
+    val touchExploration = remember(context) { context.getSystemService(android.view.accessibility.AccessibilityManager::class.java) }
     // A touch that brings back the dock hidden by scrolling must not also hide the bars when it
     // turns out to be a tap: it is spent on showing the dock.
     var dockRevealTap by remember(doc) { mutableStateOf(false) }
     LaunchedEffect(doc, dockMode) {
         dockScrolling = false
-        if (dockMode) snapshotFlow { Offset(doc.viewer.scrollX, doc.viewer.scrollY) }.drop(1).collectLatest {
+        if (dockMode && touchExploration?.isTouchExplorationEnabled == true) snapshotFlow { Offset(doc.viewer.scrollX, doc.viewer.scrollY) }.drop(1).collectLatest {
             dockScrolling = true
             dockRevealTap = false
             delay(DOCK_SCROLL_SETTLE_MS)
             dockScrolling = false
+        }
+    }
+    LaunchedEffect(doc, ctl.barsVisible) { if (ctl.barsVisible) dockScrolling = false }
+    val dockAway = {
+        if (dockMode) {
+            dockScrolling = true
+            dockRevealTap = false
         }
     }
     val bottomPx = with(density) {
@@ -372,6 +383,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
             look = canvasLook,
             gap = with(density) { (if (c.dark) 3f else 4f).toDp() },
             gesturesEnabled = gesturesForTool,
+            onGestureStart = dockAway,
             onTap = { p, at ->
                 // Fields, comments, edits and selection must remain immediate; no link
                 // hydration is allowed to delay those higher-priority interactions.
@@ -505,6 +517,9 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         if (ctl.tool == ViewerTool.FillSign) vm.commenting.selectedFill?.let { FillElementMenu(vm, doc, it) }
 
         // Scrubber and page pill (continuous, three pages or more).
+        // the page's number stands beside a dock on its side of the screen, never under it
+        val dockShown = dockMode && ctl.barsVisible && !dockScrolling
+        val pillEdge = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) ViewerDockEdge.Left else ViewerDockEdge.Right
         Box(Modifier.fillMaxSize().then(cutoutSides)) {
             if (vm.settings.readingMode || ctl.presenting) {
                 Unit
@@ -512,8 +527,8 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                 HorizontalScrubber(
                     doc = doc,
                     visible = indicatorVisible && !ctl.searching,
-                    bottom = with(density) { doc.viewer.padBottom.toDp() },
-                    onDrag = { ctl.lastMoved = SystemClock.uptimeMillis() },
+                    bottom = with(density) { doc.viewer.padBottom.toDp() } + if (dockShown && dockPrefs.dockEdge == ViewerDockEdge.Bottom) DOCK_BOTTOM_SPACE else 0.dp,
+                    onDrag = { ctl.lastMoved = SystemClock.uptimeMillis(); dockAway() },
                     onTap = { ctl.goToPage = true },
                 )
             } else if (doc.pageCount >= 3) {
@@ -522,7 +537,8 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                     visible = indicatorVisible && !ctl.searching,
                     top = with(density) { (doc.viewer.padTop).toDp() },
                     bottom = with(density) { (doc.viewer.padBottom).toDp() },
-                    onDrag = { ctl.lastMoved = SystemClock.uptimeMillis() },
+                    side = if (dockShown && dockPrefs.dockEdge == pillEdge) DOCK_SIDE_SPACE else 0.dp,
+                    onDrag = { ctl.lastMoved = SystemClock.uptimeMillis(); dockAway() },
                     onTap = { ctl.goToPage = true },
                 )
             }

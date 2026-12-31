@@ -117,6 +117,7 @@ fun PageCanvas(
     val wheelZoom by rememberUpdatedState(onWheelZoom)
     val secondaryClick by rememberUpdatedState(onSecondaryClick)
     val tapUp by rememberUpdatedState(onTapUp)
+    val gestureStart by rememberUpdatedState(onGestureStart)
 
     // keep the renderers working on what is in view
     LaunchedEffect(state, images, generations) {
@@ -197,6 +198,7 @@ fun PageCanvas(
                         val d = change.scrollDelta
                         if (d == Offset.Zero) continue
                         flinger[0]?.cancel()
+                        gestureStart()
                         when {
                             event.keyboardModifiers.isCtrlPressed -> {
                                 state.zoomStep(if (d.y < 0f) 1 else -1, change.position)
@@ -261,7 +263,7 @@ fun PageCanvas(
                             zoomed *= zoomChange
                             if (moved.getDistance() > touchSlop || abs(1f - zoomed) * size.width / 2f > touchSlop) {
                                 started = true
-                                onGestureStart()
+                                gestureStart()
                             }
                         }
                         if (started) {
