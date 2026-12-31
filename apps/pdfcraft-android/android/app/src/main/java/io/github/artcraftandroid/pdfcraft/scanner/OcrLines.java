@@ -8,6 +8,14 @@ import java.util.List;
 final class OcrLines {
   /** How sure (0 to 100) the recognizer must be of a word that only stands on a picture. */
   private static final double SURE = 60;
+  /** How sure it must be of a number read again to try no other spaces. */
+  private static final double CERTAIN = 85;
+  /** How sure it must be of a number read again to take it. */
+  private static final double LEAST = 50;
+  /** The most times a page's numbers are read again, a few hundredths of a second each. */
+  static final int MOST_READS = 60;
+  /** The spaces between digits that a number is tried with again, in heights of a digit. */
+  private static final double[] SPACES = {.25, .5, .12, .35, 1};
 
   static final class Word {
     String text;
@@ -197,6 +205,118 @@ final class OcrLines {
       line.words = out;
       line.text = text(out);
     }
+  }
+
+  /** Reads a picture of one line: its words from left to right as one. */
+  interface Reader {
+    Word read(TextInk.Strip strip) throws Exception;
+  }
+
+  /**
+   * Reads a number printed with wide spaces again when it has more or fewer signs than there are
+   * marks on the page: the recognizer drops or repeats a digit when they stand far apart. The
+   * marks alone, brought closer, are read, whole or in halves, until the count is right; otherwise it stays.
+   */
+  static void checkNumbers(List<Line> lines, TextInk ink, Reader page) throws Exception {
+    int[] reads = {0};
+    Reader reader = strip -> reads[0]++ < MOST_READS ? page.read(strip) : null;
+    for (Line line : lines) {
+      if (line.words == null) continue;
+      boolean changed = false;
+      for (Word w : line.words) {
+        if (w.text.length() < 4 || !numeric(w.text)) continue;
+        int least = 0, most = ink.width;
+        for (Word other : line.words) {
+          if (other == w) continue;
+          if (middleX(other) < middleX(w)) least = Math.max(least, other.box[2]);
+          else most = Math.min(most, other.box[0]);
+        }
+        List<int[]> figures = ink.figures(w.box, least, most);
+        if (figures.size() < 4) continue;
+        Word best = null;
+        if (figures.size() != w.text.length()) {
+          // fewer marks than signs may be two that touch, unless they stand well apart
+          if (figures.size() < w.text.length() && 6 * gap(figures) < w.box[3] - w.box[1]) continue;
+          best = readFigures(figures, ink, reader);
+          if (best == null || best.confidence < LEAST) continue;
+          if (parts(best.text) < parts(w.text)) continue;
+        }
+        String text = zeros(best == null ? w.text : best.text, figures);
+        if (text.equals(w.text)) continue;
+        w.text = text;
+        if (best != null) {
+          w.confidence = best.confidence;
+          w.box = new int[] {figures.get(0)[0], w.box[1], figures.get(figures.size() - 1)[2], w.box[3]};
+        }
+        changed = true;
+      }
+      if (changed) line.text = text(line.words);
+    }
+  }
+
+  /** The words of a picture of one number as one, or null. The pieces of a number may come from either end. */
+  static Word oneNumber(List<Line> lines) {
+    List<Word> pieces = new ArrayList<>();
+    for (Line line : lines) {
+      if (line.words == null) return null;
+      pieces.addAll(line.words);
+    }
+    if (pieces.isEmpty()) return null;
+    pieces.sort((a, b) -> Integer.compare(a.box[0], b.box[0]));
+    StringBuilder text = new StringBuilder();
+    double sure = 100;
+    for (Word w : pieces) {
+      text.append(w.text);
+      sure = Math.min(sure, w.confidence);
+    }
+    return new Word(text.toString(), around(pieces), sure);
+  }
+
+  /** The usual space between [figures]. */
+  private static int gap(List<int[]> figures) {
+    List<Integer> gaps = new ArrayList<>();
+    for (int i = 1; i < figures.size(); i++) gaps.add(figures.get(i)[0] - figures.get(i - 1)[2]);
+    java.util.Collections.sort(gaps);
+    return gaps.get(gaps.size() / 2);
+  }
+
+  /** How many signs part the groups of a number, as in a date. */
+  private static long parts(String text) {
+    return text.chars().filter(c -> c == '/' || c == ',' || c == '،' || c == '-').count();
+  }
+
+  /** The number these [figures] make, when a reading of them has as many signs as there are, or null. */
+  private static Word readFigures(List<int[]> figures, TextInk ink, Reader reader) throws Exception {
+    int tall = 0;
+    for (int[] f : figures) tall = Math.max(tall, f[3] - f[1]);
+    Word best = null;
+    for (double space : SPACES) {
+      Word again = reader.read(ink.strip(figures, (int) Math.round(space * tall)));
+      if (again != null && again.text.length() == figures.size() && numeric(again.text)
+          && (best == null || again.confidence > best.confidence)) best = again;
+      if (best != null && best.confidence >= CERTAIN) break;
+    }
+    if (best != null || figures.size() < 6) return best;
+    // fewer at a time are counted right more often
+    int half = figures.size() / 2;
+    Word first = readFigures(figures.subList(0, half), ink, reader);
+    Word last = first == null ? null : readFigures(figures.subList(half, figures.size()), ink, reader);
+    return last == null ? null : new Word(first.text + last.text, first.box, Math.min(first.confidence, last.confidence));
+  }
+
+  /** The Arabic zero is a dot: one that stands above the foot of the line is no point or comma. */
+  private static String zeros(String text, List<int[]> figures) {
+    boolean arabic = text.codePoints().anyMatch(c -> c >= 0x660 && c <= 0x669);
+    if (!arabic || (text.indexOf('.') < 0 && text.indexOf(',') < 0)) return text;
+    int top = Integer.MAX_VALUE, bottom = 0;
+    for (int[] f : figures) {
+      top = Math.min(top, f[1]);
+      bottom = Math.max(bottom, f[3]);
+    }
+    StringBuilder out = new StringBuilder(text);
+    for (int i = 0; i < text.length(); i++)
+      if ((text.charAt(i) == '.' || text.charAt(i) == ',') && bottom - figures.get(i)[3] > (bottom - top) / 6) out.setCharAt(i, '٠');
+    return out.toString();
   }
 
   /** Digits, with the marks a date or an amount has between them. */
