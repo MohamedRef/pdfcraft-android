@@ -1,0 +1,1 @@
+Arabic typed into a PDF now shows as Arabic. Safer saving, copying and backups. Fixes for pens, the lasso and the eraser, bookmarks, reading mode, Read Aloud, the scanner, forms, Office export in Arabic, 3D models and pages with missing letters. Text recognition reads scanned cards better.
