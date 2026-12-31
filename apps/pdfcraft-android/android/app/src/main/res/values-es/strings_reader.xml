@@ -12,4 +12,6 @@
     <string name="reader_more">Aumentar %1$s</string>
     <string name="reader_files">Buscar más PDF en este dispositivo</string>
     <string name="reader_access">Opcional. El acceso a todos los archivos permite mostrar los PDF indexados y guardar cambios en archivos compartidos. También puedes elegir carpetas individuales.</string>
+    <string name="reader_tables_grid">Tablas: tabla completa</string>
+    <string name="reader_tables_cards">Tablas: una tarjeta por fila</string>
 </resources>

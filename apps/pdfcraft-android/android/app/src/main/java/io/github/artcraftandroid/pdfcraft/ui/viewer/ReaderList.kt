@@ -93,7 +93,7 @@ internal fun readerSpot(parts: List<ReadPart>, block: List<Float>, word: List<Fl
     return ReaderSpot(part, ((y - box.y) / box.height.coerceAtLeast(.01f)).coerceIn(0f, 1f), marked)
 }
 
-private fun List<Float>.boxes(): List<ReadBox> = chunked(4).filter { it.size == 4 }.map { (a, b, c, d) -> ReadBox(a, b, c, d) }
+internal fun List<Float>.boxes(): List<ReadBox> = chunked(4).filter { it.size == 4 }.map { (a, b, c, d) -> ReadBox(a, b, c, d) }
 
 /**
  * How far to scroll so the line at [y] (its middle) being read shows between [top] and [bottom];

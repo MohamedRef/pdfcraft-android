@@ -12,4 +12,6 @@
     <string name="reader_more">زيادة %1$s</string>
     <string name="reader_files">البحث عن مزيد من ملفات PDF على الجهاز</string>
     <string name="reader_access">اختياري. يسمح إذن الوصول إلى كل الملفات بعرض ملفات PDF المفهرسة وحفظ التعديلات مباشرةً في الملفات المشتركة. يمكنك الاكتفاء باختيار مجلدات محددة.</string>
+    <string name="reader_tables_grid">الجداول: جدول كامل</string>
+    <string name="reader_tables_cards">الجداول: بطاقة لكل صف</string>
 </resources>
