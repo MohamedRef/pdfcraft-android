@@ -610,6 +610,18 @@ impl Document {
         self.editor.as_ref().and_then(|e| pdfcraft_organize::pages(&e.cos).ok()).map(|p| p.iter().map(|r| r.obj.num).collect()).unwrap_or_default()
     }
 
+    /// Android adaptation (#TABLES): the ruled lines page `page` (0-based) draws, each as its box
+    /// `[left, top, right, bottom]` in the page's view, in points with y down. Empty while the
+    /// document is read only for display, and for a page whose content can't be read whole.
+    pub fn page_rules(&self, page: usize) -> Vec<[f32; 4]> {
+        let (Some(editor), Some(info)) = (self.editor.as_ref(), self.info.pages.get(page)) else { return Vec::new() };
+        let view = |r: [f64; 4]| {
+            let (a, b) = (info.user_to_view(r[0] as f32, r[1] as f32), info.user_to_view(r[2] as f32, r[3] as f32));
+            [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])]
+        };
+        pdfcraft_edit::page_rules(&editor.cos, page).unwrap_or_default().into_iter().map(view).collect()
+    }
+
     pub fn can_undo(&self) -> Option<&str> {
         self.undo_label().map(Label::as_str)
     }

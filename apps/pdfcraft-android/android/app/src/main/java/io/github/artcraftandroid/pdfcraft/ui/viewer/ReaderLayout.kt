@@ -21,6 +21,8 @@ internal data class ReadPart(
     val bold: Boolean = false,
     val italic: Boolean = false,
     val heading: Boolean = false,
+    /** Set when this is a table; [text] is then all its cells' text. */
+    val table: ReadTable? = null,
 ) {
     val figure get() = text.isEmpty()
 }
@@ -83,16 +85,21 @@ internal fun readingRtl(text: String): Boolean {
     return false
 }
 
-private fun connect(a: String, b: String): String {
+/** The text of a line end [a] and of the line after it, [b]. */
+internal fun connect(a: String, b: String): String {
     if (a.endsWith('\u00ad') || ((a.endsWith('-') || a.endsWith('\u2010')) && a.getOrNull(a.lastIndex - 1)?.isLowerCase() == true &&
-            b.firstOrNull()?.isLowerCase() == true)) return a.dropLast(1) + b
+            b.firstOrNull()?.isLowerCase() == true &&
+            // "sim-to-" + "real" keeps its own hyphens
+            '-' !in a.dropLast(1).substringAfterLast(' '))) return a.dropLast(1) + b
     fun compact(c: Char) = c in '\u3400'..'\u9fff' || c in '\u3040'..'\u30ff'
-    return if (compact(a.last()) && compact(b.first())) a + b else "$a $b"
+    // "15–" + "40", "Non-" + "Commercial" and "WarpDoc/" + "DocReal" are one word; "yes /" + "no" is not
+    val tied = a.last() in "-\u2010\u2013/" && a.getOrNull(a.lastIndex - 1)?.isLetterOrDigit() == true && b.first().isLetterOrDigit()
+    return if (tied || (compact(a.last()) && compact(b.first()))) a + b else "$a $b"
 }
 
 /** Do not suppress a line on its wording alone: it must recur on the same edge of a neighbour. */
 internal fun ReadPage.margin(p: ReadPart): String? {
-    if (p.figure || p.heading || p.text.length > 120) return null
+    if (p.figure || p.table != null || p.heading || p.text.length > 120) return null
     val edge = when {
         p.box.bottom <= height * .10f -> "top"
         p.box.y >= height * .90f -> "bottom"
@@ -168,7 +175,7 @@ internal fun ReadPage.paragraphs(before: ReadPage?, after: ReadPage?, flow: Bool
         for ((i, line) in group.withIndex()) {
             val p = last
             val gap = if (p == null) 0f else line.box.y - p.box.bottom
-            val join = p != null && !p.figure && !line.figure && !p.heading && !line.heading &&
+            val join = p != null && !p.figure && !line.figure && p.table == null && line.table == null && !p.heading && !line.heading &&
                 p.bold == line.bold && p.italic == line.italic && !listStart.containsMatchIn(line.text) &&
                 gap in (-.35f * line.box.height)..(.95f * line.box.height) &&
                 abs(p.box.height - line.box.height) < .35f * line.box.height &&
@@ -189,7 +196,7 @@ private fun continues(a: List<ReadPart>, b: List<ReadPart>, firstPage: Boolean):
     if ((!firstPage && a.size == 1) || a.isEmpty() || b.isEmpty()) return false
     val last = a.last()
     val first = b.first()
-    return !last.figure && !first.figure && !last.heading && !first.heading &&
+    return !last.figure && !first.figure && last.table == null && first.table == null && !last.heading && !first.heading &&
         last.bold == first.bold && last.italic == first.italic &&
         !listStart.containsMatchIn(first.text) && !listStart.containsMatchIn(last.text) &&
         last.text.last() !in ".!?؟…。！：:؛" && !first.text.first().isUpperCase()

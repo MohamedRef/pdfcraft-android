@@ -32,6 +32,7 @@ use serde_json::{Value, json};
 uniffi::setup_scaffolding!();
 
 pub mod page_reader;
+mod reader_tables;
 pub mod model3d;
 pub mod model3d_markup;
 pub mod scan;
@@ -523,6 +524,30 @@ pub struct ReaderLine {
     pub top: f32,
     pub right: f32,
     pub bottom: f32,
+}
+
+/// One cell of a table: its place in the grid, its box in page view coordinates (points), and its
+/// text line by line.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ReaderCell {
+    pub row: u32,
+    pub col: u32,
+    /// How many of the grid's rows and columns it covers.
+    pub rows: u32,
+    pub cols: u32,
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+    pub lines: Vec<String>,
+}
+
+/// A table drawn with ruled lines; the cells go row by row.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ReaderTable {
+    pub cells: Vec<ReaderCell>,
+    /// The usual height of its text, in points.
+    pub text_height: f32,
 }
 
 // Keep the selection engine's Unicode order, including numbers in RTL runs.
@@ -1767,6 +1792,18 @@ impl MobileSession {
     pub fn reader_lines(&self, doc: u64, page: u32) -> Result<Vec<ReaderLine>, MobileError> {
         let text = self.page_text(doc, page, true)?;
         Ok(reader_lines(&text))
+    }
+
+    /// The tables page `page`'s ruled lines draw, each cell with its own text (Reading mode).
+    /// None while the document is still being prepared for editing, as its lines are not read yet.
+    pub fn reader_tables(&self, doc: u64, page: u32) -> Result<Vec<ReaderTable>, MobileError> {
+        let rules = self.with_doc(doc, |d| d.page_rules(page as usize))?;
+        let grids = reader_tables::grids(&rules);
+        if grids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let text = self.page_text(doc, page, true)?;
+        Ok(grids.into_iter().filter_map(|cells| reader_tables::table(&text, cells)).collect())
     }
 
     /// Page `page`'s text as paragraphs in reading order (Read Aloud). A new paragraph starts

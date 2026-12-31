@@ -241,7 +241,11 @@ private fun ReaderPages(vm: AppViewModel, doc: OpenDocument, source: ReaderSourc
                     if (page == 0 && flow) Spacer(Modifier.height(12.dp))
                     for ((i, part) in content.withIndex()) {
                         if (i > 0) Spacer(Modifier.height((reader.size * if (part.heading) 1.3f else .8f).dp))
-                        if (part.figure) {
+                        val table = part.table
+                        if (table != null) {
+                            val spoken = if (i in marked) voice?.blockRects.orEmpty().boxes() else emptyList()
+                            ReaderTableView(table, reader.size, ink, paper, spoken, Modifier.fillMaxWidth().spotOf(spots, page, i))
+                        } else if (part.figure) {
                             ReaderFigure(doc, page, part.box, content.size == 1, perFigure, ink, vm)
                         } else {
                             val scale = if (part.heading) 1.48f else 1f
@@ -283,7 +287,7 @@ private fun ReaderPages(vm: AppViewModel, doc: OpenDocument, source: ReaderSourc
 private val READ_ALOUD_BAR = 103.dp
 
 /** The paragraph being read aloud: the page's yellow, thin enough for light and dark paper. */
-private val READING = Color(0x40F8D904)
+internal val READING = Color(0x40F8D904)
 
 private suspend fun ReaderSource.readOrPicture(doc: OpenDocument, page: Int, flow: Boolean): List<ReadPart> = try {
     read(page, flow)
