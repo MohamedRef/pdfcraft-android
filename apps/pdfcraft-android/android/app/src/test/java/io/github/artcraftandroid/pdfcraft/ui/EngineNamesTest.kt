@@ -1,5 +1,6 @@
 package io.github.artcraftandroid.pdfcraft.ui
 
+import io.github.artcraftandroid.pdfcraft.ui.viewer.a11yRuleDescription
 import io.github.artcraftandroid.pdfcraft.ui.viewer.a11yRuleTitle
 import io.github.artcraftandroid.pdfcraft.ui.viewer.spaceCategoryTitle
 import java.io.File
@@ -17,6 +18,7 @@ class EngineNamesTest {
         val ids = Regex(""""([a-z-]+)",\s*C::""").findAll(crate("a11y/src/lib.rs")).map { it.groupValues[1] }.toSet()
         assertEquals(32, ids.size)
         assertEquals(emptyList<String>(), ids.filter { a11yRuleTitle(it) == null })
+        assertEquals(emptyList<String>(), ids.filter { a11yRuleDescription(it) == null })
     }
 
     @Test

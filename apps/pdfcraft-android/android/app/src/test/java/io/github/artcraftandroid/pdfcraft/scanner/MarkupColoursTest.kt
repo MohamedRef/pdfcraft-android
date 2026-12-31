@@ -30,6 +30,19 @@ class MarkupColoursTest {
         assertEquals(0xFF000000.toInt(), swatches.last())
     }
 
+    /** TalkBack said "Color #F1F1F1" for the eraser's dots. */
+    @Test
+    @Config(qualifiers = "ar")
+    fun coloursAreCalledByTheirNames() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        fun name(argb: Long) = MarkupColours.nameOf(context, argb.toInt())
+        assertEquals(context.getString(io.github.artcraftandroid.pdfcraft.R.string.prefs_color_white), name(0xFFFFFFFF))
+        val eraser = listOf(0xFFFFFFFF, 0xFFF7F7F7, 0xFFF1F1F1, 0xFFDCDCDC, 0xFFCCCCCC, 0xFF9C9C9C, 0xFF5A5A5A, 0xFF000000).map(::name)
+        assertEquals(eraser.toString(), 8, eraser.toSet().size)
+        assertEquals(eraser.toString(), emptyList<String>(), eraser.filter { '#' in it || Regex("[A-Za-z]").containsMatchIn(it) })
+        assertEquals(true, "#112233" in name(0xFF112233))
+    }
+
     @Test
     fun recentColoursAreNewestFirstWithoutRepeats() {
         val prefs = ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("markup_colours_test", Context.MODE_PRIVATE)

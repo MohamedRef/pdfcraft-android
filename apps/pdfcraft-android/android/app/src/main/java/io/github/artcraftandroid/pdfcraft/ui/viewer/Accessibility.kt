@@ -45,7 +45,9 @@ import io.github.artcraftandroid.pdfcraft.ui.SheetDivider
 import io.github.artcraftandroid.pdfcraft.ui.SheetRow
 import io.github.artcraftandroid.pdfcraft.ui.copyOut
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -189,14 +191,15 @@ fun AppViewModel.tagFormFields(doc: OpenDocument) {
     runTool(doc, "accessibility_autotag_form_fields") { editEvent(doc, "a11y_tag_fields"); tell(appText(R.string.a11y_fields_tagged)); checkAccessibility(doc) }
 }
 
-/** Write the checker's HTML report and save it where the user picks. */
+/** Write what the checker found as a web page in the app's language and save it where the user picks. */
 fun AppViewModel.saveAccessibilityReport(doc: OpenDocument) {
     val eng = engine ?: return
     val ctx = getApplication<Application>()
     viewModelScope.launch {
         val out = File(ctx.cacheDir, "out-a11y-report-${System.nanoTime()}.html")
         try {
-            eng.tool("accessibility_report", mapOf("doc" to doc.id, "path" to out.absolutePath))
+            val r = eng.tool("accessibility_check", mapOf("doc" to doc.id))
+            withContext(Dispatchers.IO) { out.writeText(accessibilityReport(doc.name, parseA11yRules(r))) }
         } catch (e: Exception) {
             out.delete()
             fail(e.userMessage)
@@ -218,17 +221,6 @@ fun AppViewModel.saveAccessibilityReport(doc: OpenDocument) {
             }
         }
     }
-}
-
-private fun categoryLabel(id: String): Int? = when (id) {
-    "document" -> R.string.a11y_cat_document
-    "page_content" -> R.string.a11y_cat_page_content
-    "forms" -> R.string.a11y_cat_forms
-    "alternate_text" -> R.string.a11y_cat_alternate_text
-    "tables" -> R.string.a11y_cat_tables
-    "lists" -> R.string.a11y_cat_lists
-    "headings" -> R.string.a11y_cat_headings
-    else -> null
 }
 
 /**
@@ -306,17 +298,12 @@ fun AccessibilitySheet(vm: AppViewModel, doc: OpenDocument) {
 private fun RuleRow(vm: AppViewModel, doc: OpenDocument, r: A11yRule, onFix: () -> Unit) {
     val c = pdfColors
     val ctl = doc.controller
-    val status = when (r.status) {
-        "failed" -> R.string.a11y_status_failed
-        "manual" -> R.string.a11y_status_manual
-        "passed" -> R.string.a11y_status_passed
-        else -> R.string.a11y_status_skipped
-    }
+    val status = a11yStatusTitle(r.status)
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(a11yRuleTitle(r.rule)?.let { stringResource(it) } ?: r.name, color = c.text, fontSize = 15.sp)
-                val cat = categoryLabel(r.category)?.let { stringResource(it) } ?: r.category
+                val cat = a11yCategoryTitle(r.category)?.let { stringResource(it) } ?: r.category
                 Text(stringResource(status) + stringResource(R.string.common_list_separator) + cat, color = if (r.status == "failed") c.red else c.textSecondary, fontSize = 13.sp)
             }
             if (r.status == "failed" && r.rule in A11Y_FIXABLE) {
