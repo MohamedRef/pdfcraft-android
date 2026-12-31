@@ -30,10 +30,41 @@ use crate::{Document, Edit, EditError, guard};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Replace {
     pub find: String,
+    /// Android adaptation (#1377): other ways `find` is written that are replaced too, each matched
+    /// as `find` is. Where matches overlap, the one that starts first counts.
+    pub also: Vec<String>,
     /// May be empty: the match is deleted.
     pub with: String,
     pub case_sensitive: bool,
     pub whole_words: bool,
+}
+
+impl Replace {
+    /// The matches of `find` and of every spelling in `also`, as `search` finds each of them: in
+    /// order and apart, at most `limit`.
+    fn matches(&self, limit: usize, search: impl Fn(&str) -> Vec<Range<usize>>) -> Vec<Range<usize>> {
+        let mut found = search(&self.find);
+        if self.also.is_empty() {
+            return found;
+        }
+        found.extend(self.also.iter().filter(|s| s.split_whitespace().next().is_some()).flat_map(|s| search(s)));
+        found.sort_by(|a, b| a.start.cmp(&b.start).then(b.end.cmp(&a.end)));
+        let mut end = 0;
+        found.retain(|r| {
+            let apart = r.start >= end;
+            if apart {
+                end = r.end;
+            }
+            apart
+        });
+        found.truncate(limit);
+        found
+    }
+
+    /// The matches in a page's text, as the find bar has them (glyph ranges, at most `limit`).
+    pub fn matches_on(&self, text: &pdfcraft_render::PageText, limit: usize) -> Vec<Range<usize>> {
+        self.matches(limit, |s| text.find_opts_limited(s, self.case_sensitive, self.whole_words, limit))
+    }
 }
 
 /// Which matches to replace.
@@ -54,7 +85,7 @@ impl Which {
     /// nothing, rather than passing it for a later match that is.
     pub fn first_in<'a>(texts: impl IntoIterator<Item = (usize, &'a pdfcraft_render::PageText)>, query: &Replace) -> Option<Which> {
         texts.into_iter().find_map(|(page, text)| {
-            let found = text.find_opts_limited(&query.find, query.case_sensitive, query.whole_words, 1).into_iter().next()?;
+            let found = query.matches_on(text, 1).into_iter().next()?;
             let centre = |g: usize| text.glyphs.get(g).map(|g| [(g.rect[0] + g.rect[2]) / 2.0, (g.rect[1] + g.rect[3]) / 2.0]);
             Some(Which::At { page, start: centre(found.start)?, end: centre(found.end.saturating_sub(1))? })
         })
@@ -262,7 +293,7 @@ impl Document {
 }
 
 fn find(text: &str, query: &Replace, limit: usize) -> Vec<Range<usize>> {
-    pdfcraft_render::text::find_in_text(text, &query.find, query.case_sensitive, query.whole_words, limit)
+    query.matches(limit, |s| pdfcraft_render::text::find_in_text(text, s, query.case_sensitive, query.whole_words, limit))
 }
 
 fn refused(out: &mut Replacement, count: usize, page: usize, why: String) {

@@ -8,4 +8,7 @@
     <string name="viewer_replaced">تم استبدال %1$d</string>
     <string name="viewer_replaced_skipped">تم استبدال %1$d، وتعذر تغيير %2$d</string>
     <string name="viewer_replace_nothing">لم يُستبدل شيء: لا توجد نتيجة قابلة للتعديل هنا</string>
+    <!-- Before the other spellings found, such as "résumé (3)" when "resume" is replaced -->
+    <string name="viewer_replace_also">استبدل أيضًا</string>
+    <string name="viewer_replace_spelling">%1$s (%2$s)</string>
 </resources>
