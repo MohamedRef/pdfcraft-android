@@ -5,6 +5,9 @@ import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.initText
 import io.github.artcraftandroid.pdfcraft.text
 import io.github.artcraftandroid.pdfcraft.ui.viewer.A11Y_SENTENCES
+import io.github.artcraftandroid.pdfcraft.ui.viewer.A11yFinding
+import io.github.artcraftandroid.pdfcraft.ui.viewer.A11yRule
+import io.github.artcraftandroid.pdfcraft.ui.viewer.accessibilityReport
 import io.github.artcraftandroid.pdfcraft.ui.viewer.PDFA_SENTENCES
 import io.github.artcraftandroid.pdfcraft.ui.viewer.PRINT_SENTENCES
 import io.github.artcraftandroid.pdfcraft.ui.viewer.Wording
@@ -92,5 +95,26 @@ class EngineSentencesTest {
         assertEquals(report, 12, lines.size)
         assertTrue(lines.all { Regex("[\u0621-\u064A]").containsMatchIn(it) })
         for (english in listOf("Page", "Image", "object", "embedded", "unnamed", "Output")) assertFalse(english, english in report)
+    }
+
+    @Test
+    fun theSavedAccessibilityReportIsArabic() {
+        val many = (1..5).map { A11yFinding("Page $it: 2 untagged content items", it - 1) }
+        val html = accessibilityReport(
+            "R&D <1>.pdf",
+            listOf(
+                A11yRule("tagged-content", "Tagged content", "page_content", "failed", many),
+                A11yRule("title", "Title", "document", "passed", emptyList()),
+                A11yRule("character-encoding", "Character encoding", "page_content", "failed", listOf(A11yFinding("Font <b> on page 1 doesn't map its characters to Unicode", 0))),
+            ),
+        )
+        assertTrue(html, "<html lang=\"ar\" dir=\"rtl\">" in html)
+        assertTrue("<bdi>R&amp;D &lt;1&gt;.pdf</bdi>" in html)
+        assertTrue("&lt;b&gt;" in html && "<b> on" !in html)
+        // each category once, and everything found, not the first three only
+        assertEquals(2, Regex("<h3>").findAll(html).count())
+        assertEquals(6, Regex("<li>").findAll(html.substringAfter("<h3>")).count())
+        val words = html.substringAfter("<body>").replace(Regex("<bdi>.*?</bdi>|<[^>]*>|&\\w+;"), " ").replace("Unicode", "")
+        assertEquals("", Regex("[A-Za-z]{2,}").findAll(words).joinToString { it.value })
     }
 }

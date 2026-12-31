@@ -42,7 +42,7 @@ final class MarkupColourSheet {
         refresh[0] = () -> {
             previewShape.setColor(chosen[0]);
             previewShape.setStroke(Math.round(density), 0x55888888);
-            preview.setContentDescription(hex(chosen[0]));
+            preview.setContentDescription(MarkupColours.nameOf(a, chosen[0]));
             ring(grid, chosen[0], density);
             ring(recent, chosen[0], density);
         };
@@ -68,7 +68,7 @@ final class MarkupColourSheet {
             label.setPadding(0, gap * 2, 0, 0);
             panel.addView(label);
             for (int value : recents) {
-                View swatch = swatch(a, value, hex(value), density);
+                View swatch = swatch(a, value, MarkupColours.nameOf(a, value), density);
                 swatch.setOnClickListener(v -> { chosen[0] = value; hsv.set(value); refresh[0].run(); });
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(side, side);
                 lp.setMargins(gap, gap, gap, gap);
