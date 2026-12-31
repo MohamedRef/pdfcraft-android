@@ -1496,11 +1496,11 @@ Before starting an item in the table, look here: part of it may exist.
 
   Outside those eleven: the research modules `moire` and `defects` only report in kept scans
   (#418) and change no page; the DocRes groundwork (`enhance/learned.rs`, #402) is called by nothing.
-- **Parked, never compiled or reviewed** (branch `draft/scan-app-blocks`, folder
-  `docs/scan-blocks/`, whose README says what state each file is in): Kotlin drafts for #301,
+- **Parked, never compiled or reviewed** ([`docs/scan-blocks/`](https://github.com/MohamedRef/pdfcraft-android/tree/5f449d43d700d03ada23ba88d90e46ee26a1a139/docs/scan-blocks)
+  at the head of closed PR #383, whose README says what state each file is in): Kotlin drafts for #301,
   #295, #307 and the pure half of #294, a second drawn-photo generator for #288 (superseded by
   `synth.rs` in the crate), and research notes for #304, #305 and #306. Take what is useful from there and
-  review it as new code; that branch is not for merging.
+  review it as new code; that PR is not for merging.
 
 These came from one run of separate workers on 12 November that the owner stopped part-way.
 Every threshold in them is the issue's starting value or was set on pages drawn in code.

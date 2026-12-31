@@ -91,8 +91,8 @@ unlikely at this size; only the phone can say.
   copies on Hugging Face say MIT, but that is the mirrors' claim, not the authors'. The desktop
   numbers above used the copy at `DaVinciCode/doctra-docres-main` (revision 1e63bad), which has the
   pinned SHA-256. With no licence from the authors the file is not committed and not shipped, not
-  even as an optional download. The research notes on branch `draft/scan-app-blocks`
-  (`docs/scan-blocks/research/304.md`) have the sources.
+  even as an optional download. The [research notes for #304](https://github.com/MohamedRef/pdfcraft-android/blob/5f449d43d700d03ada23ba88d90e46ee26a1a139/docs/scan-blocks/research/304.md)
+  (closed PR #383) have the sources.
 - **The gate itself:** load time, peak memory and seconds per inference on the owner's phone; the
   testing option above measures them once the file is picked there.
   From the paper's 183 GFLOPs at an unstated size, one pass at 384 × 512 is 137 to 549 GFLOP
