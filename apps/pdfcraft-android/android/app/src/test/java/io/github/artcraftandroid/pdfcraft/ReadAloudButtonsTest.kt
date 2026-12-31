@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 
 /** From Android 13 the reading notification's buttons are the media session's: 15 seconds each way, and stop. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [35])
 class ReadAloudButtonsTest {
     private val did = mutableListOf<String>()
 

@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
 
 /** Reading mode's place: it holds while pages come in, follows the voice, and its type is remembered. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w400dp-h800dp-mdpi")
+@Config(sdk = [35], qualifiers = "w400dp-h800dp-mdpi")
 class ReaderListTest {
     @get:Rule val rule = createComposeRule()
 
