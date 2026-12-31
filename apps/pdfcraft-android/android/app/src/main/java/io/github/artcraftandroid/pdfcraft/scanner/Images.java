@@ -138,7 +138,7 @@ final class Images {
 
   static Bitmap renderLive(Store store, Store.Page p, int limit) throws IOException {
     Bitmap image = renderBase(store, p, limit);
-    PageInk.paint(image, p);
+    PageInk.paint(store, image, p, MarkPlace.key(p));
     return image;
   }
 
@@ -150,7 +150,7 @@ final class Images {
       Bitmap trimmed = RegularPageMaster.readAdjustmentTrim(store, p, preview);
       image = applyEdits(trimmed, p, p.filter, preview, 0);
     } else image = renderBase(store, p, 0, preview);
-    PageInk.paint(image, p);
+    PageInk.paint(store, image, p, MarkPlace.key(p));
     return image;
   }
 
@@ -171,7 +171,7 @@ final class Images {
     Bitmap rectified = rectify(store, p, 0, null);
     if (batch) rectified = orientPage(rectified, p.turns);
     Bitmap result = applyEdits(rectified, p, p.filter, null, batch ? 0 : p.turns);
-    PageInk.paint(result, p);
+    PageInk.paint(store, result, p, MarkPlace.key(p));
     return result;
   }
 
@@ -284,6 +284,7 @@ final class Images {
       Bitmap looked = ScanFilters.captureCard(draft, page.filter, page.brightness, page.contrast, page.sharpness, page.lookOptions);
       if (looked != draft) draft.recycle();
       draft = orientPage(looked, page.turns);
+      // working out the page's curve would take longer than this picture is on screen
       PageInk.paint(draft, page);
       return draft;
     } catch (Exception | LinkageError | OutOfMemoryError unavailable) {

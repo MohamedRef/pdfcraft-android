@@ -1,5 +1,14 @@
 # Scanner: handover
 
+## Marks on flattened pages, and a photo under review (#1368, #1369, 2026-12-31)
+
+- **Marks stay on their print** when Flatten is switched on or off for one page or for all, in Enhance, Crop or Markup, and when a flattened page is cropped again (#1368). Each mark keeps the page it was put on (`placed` in the saved marks: `photo`, or `flat|` and the crop; written only where it changes from the mark before). It is moved through the two pages' curves when the page is drawn or Markup opens (`MarkPlace.settle`); the saved numbers change only at Markup's Done. Undo needs nothing of its own. Log: `markup_moved`.
+- Marks from before this take the page as it is when it is next opened in the editor, or when a look is given to all pages (`MarkPlace.tagged`). Marks that had already shifted stay where they are.
+- Working out where marks go may need the page's curve again: once per page in each run of the app, only for pages with marks from the other state. The grid's quick first picture skips it, so marks can sit slightly off there until the made page replaces it.
+- **A photo under review comes back** (#1369). In the camera's crop and book review the photo and its crop are saved with the screen and named in the batch's record (`ReviewedShot`), so the review opens again, or the photo is offered back with the batch. Corners being dragged when the app was closed start again from the crop found. Log: `camera_review_restored`.
+
+No testing option: these are repairs. JVM tests: `MarkPlaceTest` (made-up curves), `ReviewedShotTest`. The camera screen itself can't run in the host tests, so its part is only compiled. Not run on a phone.
+
 ## Editor, camera and markup repairs (#1331, #1332, #1333, 2026-12-30)
 
 From a code review of the existing scanner; nothing here was reported from a phone.
@@ -30,7 +39,7 @@ From a code review of the existing scanner; nothing here was reported from a pho
 
 **Looked at, nothing changed:** PDF, long image, gallery and PDF import code. The filters, edge finders, trim and JPEG writer were run on 16 picture sizes from 1 × 1 to 413 × 311 (white, noise and lines) on a host, without the trained models: no crash and no wrong output size.
 
-**Known limits.** Switching Flatten in Enhance or Crop on a curved page that has marks still shifts them. A photo still under review is lost if Android kills the app.
+The two limits first noted here are gone: see #1368 and #1369 above.
 
 JVM tests: `EditorVisitTest`, `StateTextsTest`, `AutoOnceTest`, `MarkupTurnCropTest`. Not run on a phone or emulator.
 

@@ -52,6 +52,8 @@ final class PageInk {
         float angle,alpha=1f;
         /** Words and shapes: the page's quarter turns clockwise from the photo when they were put on it, so they turn with it; -1 not kept (older marks). */
         int quarter=-1;
+        /** The page it was put on (MarkPlace): its points move with the print when the page is flattened or no longer is; null not kept (older marks). */
+        String placed;
         /** Set on a mark that took another's place (moved, changed or removed, effect "none"): undo puts that one back where it was. */
         Stroke replaces;int replacedAt;
         /** Set on the mark (effect "none") that Remove marks left (#864): the marks one drag took away, and where each was, in the order taken. */
@@ -65,6 +67,7 @@ final class PageInk {
         if(json==null||json.isEmpty()) return strokes;
         try {
             JSONArray items=new JSONArray(json);
+            String placed=null;
             for(int i=0;i<items.length();i++){
                 JSONObject item=items.getJSONObject(i);
                 Stroke stroke=new Stroke(item.getInt("color"),(float)item.getDouble("width"));
@@ -72,6 +75,9 @@ final class PageInk {
                 if(item.has("fill"))stroke.fill=item.getString("fill");
                 if(item.has("text")){stroke.text=item.getString("text");stroke.size=(float)item.optDouble("size",TEXT_SIZES[1]);}
                 stroke.quarter=item.optInt("quarter",-1);
+                // written where it changes from one mark to the next
+                if(item.has("placed"))placed=item.getString("placed");
+                stroke.placed=placed==null||placed.isEmpty()?null:placed;
                 if(watermark(stroke)){stroke.angle=(float)item.optDouble("angle",MarkupWatermark.DIAGONAL);stroke.alpha=(float)item.optDouble("alpha",MarkupWatermark.OPACITY);}
                 if(item.has("style")){
                     stroke.style=item.getString("style");stroke.widthPt=(float)item.optDouble("widthPt",2);stroke.varies=item.optBoolean("varies",false);
@@ -267,6 +273,7 @@ final class PageInk {
     }
     static String encode(List<Stroke> strokes) throws JSONException {
         JSONArray items=new JSONArray();
+        String placed="";
         for(Stroke stroke:strokes){
             if(stroke.effect.equals("none"))continue;
             JSONArray xy=new JSONArray();
@@ -275,6 +282,8 @@ final class PageInk {
             if(stroke.fill!=null)item.put("fill",stroke.fill);
             if(stroke.text!=null)item.put("text",stroke.text).put("size",(double)stroke.size);
             if(stroke.quarter>=0)item.put("quarter",stroke.quarter);
+            String on=stroke.placed==null?"":stroke.placed;
+            if(!on.equals(placed)){item.put("placed",on);placed=on;}
             if(watermark(stroke))item.put("angle",(double)stroke.angle).put("alpha",(double)stroke.alpha);
             if(stroke.style!=null){
                 item.put("style",stroke.style).put("widthPt",(double)stroke.widthPt).put("varies",stroke.varies);
@@ -322,6 +331,7 @@ final class PageInk {
         words.points.add(centre);
         words.quarter=quarter(new RectF(0,0,pageW,pageH),forward(page));
         strokes.add(words);
+        MarkPlace.place(strokes,MarkPlace.key(page));
         return encode(strokes);
     }
     /** [at] moved so that a mark reaching from [low] to [high] around it stays on the page (0 to 1). */
@@ -354,9 +364,18 @@ final class PageInk {
     private static float side(float[] q,int a,int b,float w,float h){
         return (float)Math.hypot((q[2*a]-q[2*b])*w,(q[2*a+1]-q[2*b+1])*h);
     }
-    static void paint(Bitmap rendered,Store.Page page) {
+    /** Draws [page]'s marks on [rendered], the page cut out as [place] (MarkPlace). Call off the UI thread. */
+    static void paint(Store store,Bitmap rendered,Store.Page page,String place) throws java.io.IOException {
         if(page.ink==null||page.ink.isEmpty()||page.ink.equals("[]"))return;
         List<Stroke> strokes=decode(page.ink);
+        MarkPlace.settle(store,page,place,strokes);
+        paint(rendered,page,strokes);
+    }
+    static void paint(Bitmap rendered,Store.Page page) {
+        if(page.ink==null||page.ink.isEmpty()||page.ink.equals("[]"))return;
+        paint(rendered,page,decode(page.ink));
+    }
+    private static void paint(Bitmap rendered,Store.Page page,List<Stroke> strokes) {
         Bitmap matte=blurSource(rendered,strokes);
         try {paintOn(rendered,forward(page),strokes,matte);}
         finally{if(matte!=null)matte.recycle();}
@@ -452,7 +471,7 @@ final class PageInk {
 
     /** The Markup screen that is open: its page, and its marks as they are now. Main thread only. */
     private static final class Open {
-        ScanActivity owner;long page;boolean signing;Dialog dialog;List<Stroke> strokes;int[] options;
+        ScanActivity owner;long page;boolean signing;Dialog dialog;InkView sheet;int[] options;
     }
     /** Marks not saved yet of a Markup screen whose activity is being made again (a turned device, the dark theme). */
     private static final class Kept {
@@ -467,7 +486,7 @@ final class PageInk {
         if(open==null||open.owner!=a)return;
         try{
             Kept k=new Kept();
-            k.page=open.page;k.signing=open.signing;k.options=open.options[0];k.ink=encode(open.strokes);
+            k.page=open.page;k.signing=open.signing;k.options=open.options[0];k.ink=open.sheet.marks();
             kept=k;
         }catch(JSONException|RuntimeException e){android.util.Log.w("PdfCraftScan","Markup not kept",e);}
     }
@@ -493,26 +512,42 @@ final class PageInk {
     static void show(ScanActivity a, Store.Page page, boolean signing, Runnable refresh) {
         show(a,page,signing,refresh,null);
     }
-    /** The page to draw on, cut out with [options] (flattening moves a curved page's lines). */
-    private static Bitmap base(ScanActivity a,Store.Page page,int options) throws java.io.IOException {
+    /** The page to draw on, and its marks where their print is on it. */
+    private static final class Ready {
+        Bitmap picture;String place,saved,ink;
+    }
+    /** The page cut out with [options] (flattening moves a curved page's lines) for [ink], its saved marks when null. */
+    private static Ready base(ScanActivity a,Store.Page page,int options,String ink) throws java.io.IOException {
         Store.Page made=new Store.Page();
         made.id=page.id;made.doc=page.doc;made.file=page.file;made.corners=page.corners;made.turns=page.turns;
         made.curvedCrop=page.curvedCrop;made.filter=page.filter;made.lookOptions=options;
         made.brightness=page.brightness;made.contrast=page.contrast;made.sharpness=page.sharpness;made.batchRender=page.batchRender;
-        return Images.renderBase(a.store,made,1200);
+        Ready ready=new Ready();
+        ready.place=MarkPlace.key(made);
+        try{
+            ready.saved=settled(a.store,made,ready.place,MarkPlace.tagged(page.ink,page));
+            ready.ink=ink==null?ready.saved:settled(a.store,made,ready.place,ink);
+        }catch(JSONException e){throw new java.io.IOException(e);}
+        ready.picture=Images.renderBase(a.store,made,1200);
+        return ready;
+    }
+    private static String settled(Store store,Store.Page page,String place,String ink) throws java.io.IOException,JSONException {
+        List<Stroke> strokes=decode(ink);
+        MarkPlace.settle(store,page,place,strokes);
+        return encode(strokes);
     }
     private static void show(ScanActivity a, Store.Page page, boolean signing, Runnable refresh, Kept from) {
         // cutting out a full-size photo takes a while: the page is made beside the screen
-        a.job(a.getString(R.string.scan_caption_preparing_images),()->base(a,page,from==null?page.lookOptions:from.options),
-            preview->show(a,page,signing,refresh,from,preview));
+        a.job(a.getString(R.string.scan_caption_preparing_images),()->base(a,page,from==null?page.lookOptions:from.options,from==null?null:from.ink),
+            ready->show(a,page,signing,refresh,from,ready));
     }
-    private static void show(ScanActivity a, Store.Page page, boolean signing, Runnable refresh, Kept from, Bitmap preview) {
-        final String[] before={null};final List<List<Stroke>> marks=new ArrayList<>();
+    private static void show(ScanActivity a, Store.Page page, boolean signing, Runnable refresh, Kept from, Ready ready) {
+        final String[] before={null};final List<InkView> marks=new ArrayList<>();
         Dialog dialog=new Dialog(a){
             @Override public void onBackPressed(){
                 // a swipe from the screen's edge while writing is also Back: ask before marks are lost
                 String now=null;
-                try{now=encode(marks.get(0));}catch(JSONException|RuntimeException e){/* asks */}
+                try{now=marks.get(0).marks();}catch(JSONException|RuntimeException e){/* asks */}
                 if(before[0]!=null&&before[0].equals(now)){super.onBackPressed();return;}
                 new android.app.AlertDialog.Builder(a)
                     .setTitle(a.getString(R.string.root_discard_title,a.getString(signing?R.string.scan_caption_sign:R.string.scan_caption_markup)))
@@ -524,12 +559,12 @@ final class PageInk {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout panel=new LinearLayout(a);panel.setOrientation(LinearLayout.VERTICAL);panel.setBackgroundColor(DARK);
         LinearLayout header=row(a),tools=row(a);
-        InkView sheet=new InkView(a,preview,page);
+        InkView sheet=new InkView(a,ready,page);
         final int[] stagedLookOptions = {page.lookOptions};
-        marks.add(sheet.strokes);
-        try{before[0]=encode(sheet.strokes);}catch(JSONException e){android.util.Log.w("PdfCraftScan","Marks not compared",e);}
+        marks.add(sheet);
+        try{before[0]=sheet.marks();}catch(JSONException e){android.util.Log.w("PdfCraftScan","Marks not compared",e);}
         if(from!=null){
-            sheet.strokes.clear();sheet.strokes.addAll(decode(from.ink));sheet.rebake();
+            sheet.strokes.clear();sheet.strokes.addAll(decode(ready.ink));sheet.rebake();
             stagedLookOptions[0]=from.options;
         }
         final boolean deferBatchSave = a.editor != null && a.editor.batchEdit;
@@ -537,7 +572,7 @@ final class PageInk {
         TextView title=new TextView(a);title.setText(signing?a.getString(R.string.scan_caption_sign):a.getString(R.string.scan_caption_markup));title.setTextColor(WHITE);title.setTextSize(20);title.setGravity(Gravity.CENTER);
         Button done=button(a,a.getString(R.string.scan_caption_done),()->{
             try{
-                String value=encode(sheet.strokes);
+                String value=sheet.marks();
                 // nothing drawn and no option changed: the page keeps its recognized text
                 if(value.equals(before[0])&&stagedLookOptions[0]==page.lookOptions){dialog.dismiss();refresh.run();return;}
                 String old=page.ink, oldOcr=page.ocr, oldOcrLayout=page.ocrLayout;
@@ -638,13 +673,13 @@ final class PageInk {
                         stagedLookOptions[0]=options;
                         if(!flatten)return;
                         // flattening moves a curved page's lines: marks are drawn on the page as it will be
-                        a.job(a.getString(R.string.scan_caption_preparing_images),()->base(a,page,options),again->{
-                            try{
-                                Kept k=new Kept();
-                                k.page=page.id;k.signing=signing;k.options=stagedLookOptions[0];k.ink=encode(sheet.strokes);
-                                dialog.dismiss();
-                                show(a,page,signing,refresh,k,again);
-                            }catch(JSONException e){a.error(e);}
+                        Kept k=new Kept();
+                        try{
+                            k.page=page.id;k.signing=signing;k.options=options;k.ink=sheet.marks();
+                        }catch(JSONException e){a.error(e);return;}
+                        a.job(a.getString(R.string.scan_caption_preparing_images),()->base(a,page,options,k.ink),again->{
+                            dialog.dismiss();
+                            show(a,page,signing,refresh,k,again);
                         });
                     });
             strip.attachTo(stage, null);
@@ -697,10 +732,10 @@ final class PageInk {
         if(!signing)Toast.makeText(a,a.getString(R.string.scan_markup_hint),Toast.LENGTH_SHORT).show();
         dialog.setContentView(panel);
         Open shown=new Open();
-        shown.owner=a;shown.page=page.id;shown.signing=signing;shown.dialog=dialog;shown.strokes=sheet.strokes;shown.options=stagedLookOptions;
+        shown.owner=a;shown.page=page.id;shown.signing=signing;shown.dialog=dialog;shown.sheet=sheet;shown.options=stagedLookOptions;
         dialog.setOnDismissListener(ignored->{
             if(open==shown){open=null;kept=null;}
-            sheet.release(()->{preview.recycle();sheet.matte.recycle();});
+            sheet.release(()->{ready.picture.recycle();sheet.matte.recycle();});
         });
         dialog.show();
         open=shown;
@@ -893,9 +928,13 @@ final class PageInk {
         /** The finger came down beside the page: nothing is drawn, but a second finger can still pinch (#1009). */
         private boolean offPage;
         final boolean stylusOnly;
+        /** The page on this screen (MarkPlace): every mark drawn or moved here is on it. */
+        private final String place;
+        /** The marks as they are saved. */
+        String marks() throws JSONException {MarkPlace.place(strokes,place);return encode(strokes);}
         final ScaleGestureDetector scaler;
         static final float MAX_ZOOM=6f;
-        InkView(ScanActivity a,Bitmap bitmap,Store.Page page){
+        InkView(ScanActivity a,Ready ready,Store.Page page){
             super(a);
             stylusOnly=a.getSharedPreferences("tools",android.content.Context.MODE_PRIVATE).getBoolean("ink.stylusOnly",false);
             scaler=new ScaleGestureDetector(a,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
@@ -910,7 +949,7 @@ final class PageInk {
                     return true;
                 }
             });
-            this.bitmap=bitmap;this.matte=reduced(bitmap);strokes=decode(page.ink);initialCount=strokes.size();matrix=forward(page);matrix.invert(inverse);setBackgroundColor(0xff101112);
+            bitmap=ready.picture;matte=reduced(bitmap);place=ready.place;strokes=decode(ready.saved);initialCount=strokes.size();matrix=forward(page);matrix.invert(inverse);setBackgroundColor(0xff101112);
             setContentDescription(getContext().getString(R.string.scan_caption_draw_on_the_scanned_page_with_a_finger_or_stylus));
             android.content.SharedPreferences prefs=a.getSharedPreferences(PREFS,android.content.Context.MODE_PRIVATE);
             patchOffered=MarkupFill.patchOffered(a);
