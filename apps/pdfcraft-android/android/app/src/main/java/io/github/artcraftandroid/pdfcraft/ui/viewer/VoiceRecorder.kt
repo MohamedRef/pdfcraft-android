@@ -39,6 +39,9 @@ class VoiceRecorder(private val file: File, private val scope: CoroutineScope) {
     var elapsedMs by mutableLongStateOf(0L)
         private set
     val levels = mutableStateListOf<Float>()
+    /** How many recordings ended by themselves because the microphone or the storage failed; what they had is in the file. */
+    var failures by mutableIntStateOf(0)
+        private set
     private var job: Job? = null
 
     /** Start recording; false when the microphone can't be opened (permission, busy). */
@@ -72,29 +75,20 @@ class VoiceRecorder(private val file: File, private val scope: CoroutineScope) {
             try {
                 out.setLength(0)
                 out.write(ByteArray(44)) // the header, filled in when recording stops
-                val buf = ShortArray(rate / 20) // 50 ms
-                val bytes = ByteArray(buf.size * 2)
-                var samples = 0L
-                while (isActive && recording) {
-                    val n = rec.read(buf, 0, buf.size)
-                    if (n <= 0) continue
-                    var peak = 0
-                    for (i in 0 until n) {
-                        val s = buf[i].toInt()
-                        bytes[2 * i] = (s and 0xFF).toByte()
-                        bytes[2 * i + 1] = (s shr 8 and 0xFF).toByte()
-                        peak = maxOf(peak, abs(s))
-                    }
-                    out.write(bytes, 0, n * 2)
-                    samples += n
-                    val ms = samples * 1000 / rate
+                val asked = capturePcm(out, rate, read = { rec.read(it, 0, it.size) }, running = { isActive && recording }) { peak, ms ->
                     withContext(Dispatchers.Main) {
-                        levels.add(peak / 32768f)
+                        levels.add(peak)
                         elapsedMs = ms
                         if (ms >= VOICE_MAX_MS) recording = false
                     }
                 }
-                writeWavHeader(out, samples * 2, rate)
+                if (!asked) {
+                    io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Study, "voice_broken", "at_ms" to elapsedMs)
+                    withContext(Dispatchers.Main) {
+                        recording = false
+                        failures++
+                    }
+                }
             } finally {
                 out.close()
                 runCatching { rec.stop() }
@@ -113,6 +107,54 @@ class VoiceRecorder(private val file: File, private val scope: CoroutineScope) {
     }
 
     companion object {
+        /** Reads in a row that bring nothing, 20 ms apart, before the microphone counts as gone. */
+        private const val EMPTY_READS = 100
+
+        /**
+         * Writes what [read] brings (samples read, or an error below 0) after the header of [out],
+         * until [running] says to stop, then fills the header in. [heard] gets each part's loudness
+         * and the length so far. False when it ended by itself: the microphone was taken away, or
+         * the storage is full. What was recorded until then is a whole file either way.
+         */
+        internal suspend fun capturePcm(
+            out: RandomAccessFile, rate: Int, read: (ShortArray) -> Int, running: () -> Boolean, heard: suspend (peak: Float, ms: Long) -> Unit,
+        ): Boolean {
+            val buf = ShortArray(rate / 20) // 50 ms
+            val bytes = ByteArray(buf.size * 2)
+            var samples = 0L
+            var empty = 0
+            var asked = true
+            while (running()) {
+                val n = read(buf)
+                if (n == 0 && ++empty < EMPTY_READS) {
+                    delay(20)
+                    continue
+                }
+                if (n <= 0) {
+                    asked = false
+                    break
+                }
+                empty = 0
+                var peak = 0
+                for (i in 0 until n) {
+                    val s = buf[i].toInt()
+                    bytes[2 * i] = (s and 0xFF).toByte()
+                    bytes[2 * i + 1] = (s shr 8 and 0xFF).toByte()
+                    peak = maxOf(peak, abs(s))
+                }
+                try {
+                    out.write(bytes, 0, n * 2)
+                } catch (_: java.io.IOException) {
+                    asked = false
+                    break
+                }
+                samples += n
+                heard(peak / 32768f, samples * 1000 / rate)
+            }
+            writeWavHeader(out, samples * 2, rate)
+            return asked
+        }
+
         /** A RIFF/WAVE header for [dataBytes] of 16-bit mono PCM at [rate], at the file's start. */
         fun writeWavHeader(out: RandomAccessFile, dataBytes: Long, rate: Int) {
             val len = dataBytes.coerceAtMost(0xFFFF_FFFFL - 36)
