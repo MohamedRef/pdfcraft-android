@@ -600,7 +600,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                         LaunchedEffect(doc, replaceOpen) {
                             if (search.exact == replaceOpen) return@LaunchedEffect
                             search.exact = replaceOpen
-                            if (io.github.artcraftandroid.pdfcraft.engine.SearchFold.variesInArabic(search.query)) runSearch(vm, doc, search.query)
+                            if (io.github.artcraftandroid.pdfcraft.engine.SearchFold.varies(search.query)) runSearch(vm, doc, search.query)
                         }
                         Column {
                         SearchBar(

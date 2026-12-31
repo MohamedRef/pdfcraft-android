@@ -4075,6 +4075,7 @@ dependencies = [
  "skrifa 0.44.0",
  "thiserror",
  "unicode-bidi",
+ "unicode-normalization",
  "url",
 ]
 

@@ -39,8 +39,9 @@ class SearchFoldTest {
 
     @Test
     fun onlyArabicAndDigitsCanVary() {
-        assertTrue(SearchFold.variesInArabic("كتاب"))
-        assertTrue(SearchFold.variesInArabic("page 7"))
-        assertFalse(SearchFold.variesInArabic("Café"))
+        assertTrue(SearchFold.varies("كتاب"))
+        assertTrue(SearchFold.varies("page 7"))
+        assertTrue(SearchFold.varies("Cafe"))
+        assertFalse(SearchFold.varies("- ?"))
     }
 }

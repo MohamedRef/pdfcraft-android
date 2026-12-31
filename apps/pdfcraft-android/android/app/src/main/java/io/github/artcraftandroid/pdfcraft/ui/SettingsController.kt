@@ -116,28 +116,34 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
         vm.tell(text(if (added) R.string.msg_bookmark_added else R.string.msg_bookmark_removed, b.name))
     }
 
-    /** Learn which page of [doc] is which, when it has bookmarks to keep on their pages. */
+    /** Learn which page of [doc] is which, when it has bookmarks or flashcards to keep on their pages. */
     internal suspend fun notePages(doc: OpenDocument) {
-        if (doc.info.preparing || (bookmarks.list(doc).isEmpty() && doc.lostBookmarks.isEmpty())) return
+        if (doc.info.preparing) return
+        val marked = bookmarks.list(doc).isNotEmpty() || doc.lostBookmarks.isNotEmpty()
+        if (!marked && doc.lostCards.isEmpty() && !vm.study.hasCardPages(doc)) return
         doc.pageObjects = pageObjects(doc)
     }
 
     private suspend fun pageObjects(doc: OpenDocument): List<UInt>? =
         runCatching { vm.engine?.command { pageObjects(doc.id) } }.getOrNull()?.takeIf { it.isNotEmpty() }
 
-    /** [doc] was edited, perhaps its pages: its bookmarks go with their pages. */
+    /** [doc] was edited, perhaps its pages: its bookmarks and flashcards go with their pages. */
     internal suspend fun followPages(doc: OpenDocument) {
-        val before = doc.pageObjects ?: return notePages(doc)
+        if (doc.pageObjects == null) return notePages(doc)
         val after = pageObjects(doc) ?: return
+        // an edit right before this one may have been followed meanwhile
+        val before = doc.pageObjects ?: return
         doc.lostBookmarks = bookmarkStore.follow(docKey(doc), before, after, doc.lostBookmarks)
+        vm.study.followPages(doc, before, after)
         doc.pageObjects = after
     }
 
-    /** [doc] closed without its changes: its bookmarks go back to the pages the file has. */
+    /** [doc] closed without its changes: its bookmarks and flashcards go back to the pages the file has. */
     internal fun pagesDiscarded(doc: OpenDocument) {
         val now = doc.pageObjects ?: return
         val file = doc.filePageObjects ?: return
         doc.lostBookmarks = bookmarkStore.follow(docKey(doc), now, file, doc.lostBookmarks)
+        vm.study.followPages(doc, now, file)
         doc.pageObjects = file
     }
 

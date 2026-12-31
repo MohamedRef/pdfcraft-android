@@ -19,11 +19,30 @@ internal object SpokenPages {
      * [blocks] without the running header, the footer and the page number. [margins] is what stands
      * in this page's margins, by paragraph ([ReadPage.margin]); [nearby] is what stands in the
      * margins of the pages around it. As in reading mode, a line goes only when it comes back on a
-     * page nearby. A page with nothing else keeps its line, unless that is only its number.
+     * page nearby, word for word or, by [numbers], with a page number that counts on ([numbered]). A
+     * page with nothing else keeps its line, unless that is only its number.
      */
-    fun body(blocks: List<ReadingBlock>, margins: Map<Int, String>, nearby: Set<String>): List<ReadingBlock> {
-        val kept = blocks.filterIndexed { i, _ -> margins[i].let { it == null || it !in nearby } }
+    fun body(blocks: List<ReadingBlock>, margins: Map<Int, String>, nearby: Set<String>, numbers: Map<Int, String> = emptyMap()): List<ReadingBlock> {
+        val kept = blocks.filterIndexed { i, _ -> margins[i].let { it == null || it !in nearby } && numbers[i].let { it == null || it !in nearby } }
         return kept.ifEmpty { blocks.filterIndexed { i, _ -> margins[i]?.contains('#') != true } }
+    }
+
+    private val numberFirst = Regex("^(\\p{Nd}{1,4})[\\s|·•–—-]+(.*\\p{L}.*)$")
+    private val numberLast = Regex("^(.*\\p{L}.*?)([\\s|·•–—-]+)(\\p{Nd}{1,4})$")
+
+    /**
+     * What stands in a margin of page [page] with the page's number on the same line, such as
+     * "12 Chapter One": its words, and how far the number is from [page]. The same header on a page
+     * nearby gives the same text; "Question 3" and "Question 4" at the top of two pages are not
+     * taken for one, so a single word before a number needs a mark between them. Null without a number.
+     */
+    fun numbered(margin: String, page: Int): String? {
+        val edge = if (margin.startsWith("top")) "top" else "bottom"
+        val line = margin.removePrefix(edge)
+        val (words, number) = numberFirst.find(line)?.let { it.groupValues[2] to it.groupValues[1] }
+            ?: numberLast.find(line)?.takeIf { ' ' in it.groupValues[1] || it.groupValues[2].isNotBlank() }?.let { it.groupValues[1] to it.groupValues[3] }
+            ?: return null
+        return "$edge\u0000${number.fold(0) { n, c -> n * 10 + Character.digit(c, 10) } - page} $words"
     }
 
     /** One text to say over two pages: [text], where the second page's part begins, and how much of that page it holds. */

@@ -33,7 +33,7 @@ class SearchState(private val engine: Engine, private val doc: ULong, private va
     var wholeWords by mutableStateOf(false)
 
     /**
-     * Only the letters as typed match, not Arabic written another way (#1228): on while Replace is
+     * Only the letters as typed match, not other accents or Arabic written another way (#1228): on while Replace is
      * open, which changes exactly what it is asked to, so what shows is what it would change.
      */
     var exact by mutableStateOf(false)
@@ -223,9 +223,11 @@ internal fun matchRanges(line: String, query: String, caseSensitive: Boolean = f
     if (q.isEmpty()) return emptyList()
     val folded = SearchFold.of(line)
     val typed = query.trim().replace(Regex("\\s+"), " ")
+    // the capitals are compared without their accents, as the search does
+    fun capitals(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).filter(Char::isUpperCase)
     fun part(i: Int) = line.getOrNull(i)?.isLetterOrDigit() == true
     return generateSequence(folded.find(q)) { folded.find(q, it.next) }.map { it.start until it.end }.filter { r ->
-        (!caseSensitive || line.substring(r.first, r.last + 1).filter(Char::isUpperCase) == typed.filter(Char::isUpperCase)) &&
+        (!caseSensitive || capitals(line.substring(r.first, r.last + 1)) == capitals(typed)) &&
             (!wholeWords || (!part(r.first - 1) && !part(r.last + 1)))
     }.toList()
 }

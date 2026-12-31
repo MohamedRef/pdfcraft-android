@@ -4469,6 +4469,36 @@ fn search_keys_leave_out_spaces_hyphens_and_invisible_characters() {
     assert!(page.search_key().contains(&search_query_key("exafi")));
 }
 
+/// Android adaptation: the find bar passes over accents, in the page and in the query, whether an
+/// accent is part of its letter or a character of its own; [`PageText::find_opts`] does not.
+#[test]
+fn the_find_bar_passes_over_accents() {
+    let page = |text: &str| {
+        let glyphs: Vec<_> = text.chars().enumerate().map(|(i, c)| em_box(&c.to_string(), i as f32 * 6.0, 0.0, i as f32 * 6.0 + 6.0, 10.0)).collect();
+        PageText { line_of: vec![0; glyphs.len()], space_before: vec![false; glyphs.len()], glyphs, truncated: false }
+    };
+    for (text, query) in [
+        ("résumé", "resume"),
+        ("resume", "Résumé"),
+        ("RÉSUMÉ", "resume"),
+        ("re\u{301}sume\u{301}", "résumé"),
+        ("tiếng Việt", "tieng viet"),
+        ("Ναύπλιο", "ναυπλιο"),
+        ("ёлка", "елка"),
+    ] {
+        let page = page(text);
+        assert_eq!(page.find_plain_arabic(query, false, false).len(), 1, "{query} in {text}");
+        assert!(page.search_key().contains(&search_query_key(query)), "the key of {text} has {query}");
+        assert!(page.find_opts(query, false, false).is_empty() || text == "RÉSUMÉ", "exact: {query} in {text}");
+    }
+    // the case option still counts, and letters that only look alike stay apart
+    assert_eq!(page("État").find_plain_arabic("Etat", true, false), vec![0..4]);
+    assert!(page("état").find_plain_arabic("Etat", true, false).is_empty());
+    assert!(page("øre").find_plain_arabic("ore", false, false).is_empty());
+    // whole words are still whole
+    assert!(page("résumés").find_plain_arabic("resume", false, true).is_empty());
+}
+
 /// Android adaptation (#1228): the find bar reads Arabic as one spelling however it is written,
 /// in the page and in the query; [`PageText::find_opts`] still wants the letters as they are.
 #[test]
@@ -4519,7 +4549,7 @@ fn the_find_bar_reads_arabic_however_it_is_written() {
     assert_eq!(page("وَكِتَاب").find_plain_arabic("كتاب", false, false).len(), 1);
     assert_eq!(page("كِتَاب").find_plain_arabic("\u{650}", false, false), vec![1..2]);
     assert_eq!(page("هذا كِتَابٌ").find_plain_arabic("كتاب", false, true).len(), 1);
-    // nothing changes outside Arabic
+    // an accent typed still finds its letter
     assert_eq!(page("Café 7").find_plain_arabic("café", false, false), page("Café 7").find_opts("café", false, false));
-    assert!(page("Café").find_plain_arabic("cafe", false, false).is_empty());
+    assert_eq!(page("Café").find_plain_arabic("cafe", false, false).len(), 1);
 }

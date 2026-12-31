@@ -95,7 +95,27 @@ class StudyController internal constructor(private val vm: AppViewModel) {
                 )
             }
             refreshDue()
+            vm.document?.takeIf { it.pageObjects == null && it.source?.toString() == d.deck }?.let { vm.settings.notePages(it) }
             if (d.id == null) vm.tell(text(R.string.cards_saved))
+            reviewing?.let { reload(it) }
+        }
+    }
+
+    /** One change of pages after another, in the order they were made. */
+    private val cardPages = Dispatchers.IO.limitedParallelism(1)
+
+    /** Whether [doc] has flashcards that lead back to its pages. */
+    internal suspend fun hasCardPages(doc: OpenDocument): Boolean =
+        doc.source?.toString()?.let { deck -> withContext(Dispatchers.IO) { runCatching { flashcards.hasPages(deck) }.getOrDefault(false) } } ?: false
+
+    /** The pages of [doc] changed from [before] to [after]: its flashcards go with their pages. */
+    internal fun followPages(doc: OpenDocument, before: List<UInt>, after: List<UInt>) {
+        val deck = doc.source?.toString() ?: return
+        if (before == after) return
+        vm.viewModelScope.launch {
+            withContext(cardPages) {
+                runCatching { doc.lostCards = flashcards.follow(deck, before, after, doc.lostCards) }.onFailure { Diag.failure(DiagArea.Study, "cards_follow", it) }
+            }
             reviewing?.let { reload(it) }
         }
     }

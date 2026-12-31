@@ -222,6 +222,10 @@ class OpenDocument(
     /** The bookmarks of pages deleted since the document opened, by page, for Undo. */
     internal var lostBookmarks: Map<UInt, io.github.artcraftandroid.pdfcraft.engine.UserBookmark> = emptyMap()
 
+    /** The flashcards whose page was deleted since the document opened, by card, with the page, for Undo. */
+    @Volatile
+    internal var lostCards: Map<String, UInt> = emptyMap()
+
     fun update(newInfo: DocumentInfo, touchedPage: Int? = null) {
         val pagesChanged = newInfo.pages.size != info.pages.size ||
             newInfo.pages.zip(info.pages).any { (a, b) -> a.width != b.width || a.height != b.height }

@@ -38,7 +38,8 @@ fn breaks_before(page: &PageText, i: usize) -> bool {
     i.checked_sub(1).and_then(|previous| page.line_of.get(previous)).zip(page.line_of.get(i)).is_some_and(|(a, b)| a != b)
 }
 
-/// `plain_arabic` (Android adaptation #1228) reads Arabic as [`plain_letters`] writes it.
+/// `plain_arabic` (Android adaptation #1228) reads Arabic, and letters with accents, as
+/// [`plain_letters`] writes them.
 pub(super) fn find(page: &PageText, query: &str, sensitive: bool, whole_words: bool, plain_arabic: bool, limit: usize) -> Vec<Range<usize>> {
     if limit == 0 {
         return Vec::new();
@@ -96,7 +97,7 @@ pub(super) fn find(page: &PageText, query: &str, sensitive: bool, whole_words: b
 /// characters, plus spaces; so the characters of any hit, less spaces and hyphens, are a run of
 /// this key. A page whose key does not contain [`query_key`] of the query has no hit, with either
 /// case option (folding commutes with leaving those characters out) and either word option. The key also
-/// has its Arabic letters plain (#1228), for a search that reads them so; a search that does not
+/// has its Arabic and accented letters plain (#1228), for a search that reads them so; a search that does not
 /// finds a part of what that one finds, so the same key serves both.
 pub(super) fn page_key(page: &PageText) -> String {
     let mut key = String::new();

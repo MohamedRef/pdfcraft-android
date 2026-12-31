@@ -175,7 +175,8 @@ impl PageText {
     /// Android adaptation (#1228): [`Self::find_opts`] for the find bar, where Arabic matches
     /// however it is written: vowel marks and tatweel are passed over, the forms of alef, yeh, heh
     /// and waw are one letter each, a presentation form is its letters and Arabic digits are digits.
-    /// Finds every match [`Self::find_opts`] finds, and more only in Arabic script.
+    /// Latin, Greek and Cyrillic letters match with or without their accents. Finds every match
+    /// [`Self::find_opts`] finds.
     pub fn find_plain_arabic(&self, needle: &str, case_sensitive: bool, whole_words: bool) -> Vec<std::ops::Range<usize>> {
         search::find(self, needle, case_sensitive, whole_words, true, usize::MAX)
     }
