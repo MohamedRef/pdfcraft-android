@@ -34,6 +34,7 @@
   <a href="#forms--fill--sign">Forms &amp; Fill &amp; Sign</a> ·
   <a href="#edit-and-redact">Edit &amp; redact</a> ·
   <a href="#document-scanner">Scanner</a> ·
+  <a href="#recognize-text">Recognize text</a> ·
   <a href="#study-tools">Study</a> ·
   <a href="#3d-models">3D models</a> ·
   <a href="#tablet-layout">Tablet</a> ·
@@ -123,7 +124,32 @@ Open **View settings** to read one page at a time or switch to Night mode.
 
 </details>
 
-**Read aloud** uses the voices installed on the phone, picks one that matches the language of the text, and pauses for calls or when headphones are unplugged.
+### Comfortable pages
+
+<table align="center" width="100%">
+<tr>
+<td align="center" width="50%"><img src="docs/images/readme/margins-whole.png" alt="A page of a novel as it was made, with wide blank margins and small text" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/margins-hidden.png" alt="The same page with its side margins hidden: the text fills the width of the phone and is larger" width="100%"></td>
+</tr>
+<tr>
+<td align="center" width="50%"><sub>The page as it was made</sub></td>
+<td align="center" width="50%"><sub><b>Hide side margins:</b> the same page, filling the width</sub></td>
+</tr>
+<tr>
+<td align="center" width="50%"><img src="docs/images/readme/link-peek.png" alt="A line of the contents held down: page 4 shows in a small window, with Stay here and Go to page" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/auto-scroll.png" alt="Auto-scroll running over a page, with buttons for slower, faster, pause and stop" width="100%"></td>
+</tr>
+<tr>
+<td align="center" width="50%"><sub>Hold a link to see the place before going there</sub></td>
+<td align="center" width="50%"><sub>Auto-scroll, with ten speeds; a touch pauses it</sub></td>
+</tr>
+</table>
+
+- **Hide side margins** is in View settings for the continuous one-page view, and is remembered for each document. The file is not changed.
+- **Auto-scroll** is in the ⋮ menu of the continuous view.
+- **Volume keys** can turn pages. Turn this on in View settings; while sound plays they change the volume as usual.
+- **Movable toolbar:** it can stand at any edge of the screen, and stays hidden after a scroll until the page is tapped.
+- **Read aloud** uses the voices installed on the phone, picks one that matches the language of the text, and pauses for calls or when headphones are unplugged. It skips repeated headers, footers and page numbers.
 
 <br>
 
@@ -140,11 +166,11 @@ Open **View settings** to read one page at a time or switch to Night mode.
 </tr>
 </table>
 
-- **In a document:** Find moves from match to match, and Find and Replace changes the text.
+- **In a document:** Find moves from match to match and passes over accents, so “resume” finds “résumé”. Find and Replace changes the text, and lists the other ways the word is written so you can choose which of them to replace too.
 - **In every file:** the Search tab also looks inside saved scans and, with **Search inside documents** turned on, inside the PDFs on the device. Each result opens at its page.
 - **In Arabic:** a word is found with or without vowel marks, tatweel or hamza, and Arabic and Western digits match each other.
 
-<sub>Search reads text that is already in the file. Locked files and files over 300 MB are found by name only. Find and Replace matches Arabic letters exactly.</sub>
+<sub>Search reads text that is already in the file. Locked files and files over 300 MB are found by name only. Replace changes only the spelling you typed and the ones you tick.</sub>
 
 <br>
 
@@ -166,11 +192,18 @@ Open **View settings** to read one page at a time or switch to Night mode.
 **Organize pages** moves, turns, inserts, extracts and deletes pages:
 
 - Hold a page and slide to tick a range, or pick odd, even or landscape pages, or a typed range.
+- **Export as** saves or shares the ticked pages as PDF (one file, or one for each page), pictures, Word, Excel, PowerPoint, RTF, web page, Markdown or plain text.
 - **Split pages in half** cuts the landscape pages of a scanned book in two, where the preview shows the cut.
 
 **Select all** works in every list: Home, Search, Scanner, Library, comments, bookmarks and attachments.
 
-Each tab keeps its own reading position. **On device** shows folder names so you can tell files with the same name apart. You can select individual folders without granting access to all files.
+<p align="center">
+  <img src="docs/images/readme/files.png" alt="The Files tab: PDFs listed by folder, Documents/Books, Documents/Study and Download, with Photos and Look in other folders above" width="400">
+  <br>
+  <sub>The Files tab lists the PDFs by folder.</sub>
+</p>
+
+Each tab keeps its own reading position, and up to five PDFs shared together open in tabs of their own. Bookmarks follow their pages when pages are moved, added or deleted. **On device** shows folder names so you can tell files with the same name apart. You can select individual folders without granting access to all files.
 
 <br>
 
@@ -258,6 +291,18 @@ Share pictures from your gallery to **Scan to PDF**, or choose **Scan from photo
 
 <br>
 
+## Recognize text
+
+**Recognize text** in More tools makes scanned pages searchable, on the device:
+
+- It reads **Arabic and English together** to begin with, Arabic numbers (٠ to ٩) included. A Tesseract file added for another language serves documents and the scanner.
+- **Read again** replaces text that was read wrongly, as one Undo step.
+- **Cards** are read with the lines around a photo, an emblem or a barcode.
+
+<sub>Check important numbers: about one Arabic number in ten has a wrong digit, and about one in six of those printed with wide spaces, as on cards. The editable copy is not offered for right-to-left languages.</sub>
+
+<br>
+
 ## Study tools
 
 <table align="center" width="100%">
@@ -317,8 +362,29 @@ In full screen:
 
 <table align="center" width="100%">
 <tr>
-<td align="center" width="50%"><img src="docs/images/readme/tablet-home.png" alt="Tablet Home: navigation rail, tools, Continue reading and Recent, with a preview of the selected PDF and an Open button" width="100%"></td>
-<td align="center" width="50%"><img src="docs/images/readme/tablet-pen-case.png" alt="A document on a tablet with the floating pen case: pens, highlighter, eraser, lasso and text markup tools" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/tablet-contents.png" alt="A document on a tablet with its contents open beside the page and the movable toolbar at the left edge, clear of the text" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/tablet-comments.png" alt="A page with marks on a tablet and the list of its comments beside it" width="100%"></td>
+</tr>
+<tr>
+<td align="center" width="50%"><sub>Contents, Pages and Bookmarks stay open beside the page</sub></td>
+<td align="center" width="50%"><sub>So do the comments</sub></td>
+</tr>
+</table>
+
+<br>
+
+<p align="center">
+  <img src="docs/images/readme/tablet-two-pages.png" alt="Two pages side by side on a tablet, with the toolbar at the left edge" width="820">
+  <br>
+  <sub>Two pages side by side on a wide screen</sub>
+</p>
+
+<br>
+
+<table align="center" width="100%">
+<tr>
+<td align="center" width="50%"><img src="docs/images/readme/tablet-home.png" alt="Tablet Home: navigation rail, tools and Recent files, with a preview of the selected PDF and an Open button" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/tablet-pen-case.png" alt="Two pages on a tablet with the floating pen case below: pens, highlighter, eraser, lasso and text markup tools" width="100%"></td>
 </tr>
 <tr>
 <td align="center" width="50%"><sub>Home with a file preview</sub></td>
@@ -339,11 +405,34 @@ In full screen:
 </tr>
 </table>
 
+With a keyboard, Ctrl+S saves, Ctrl+O opens a file and Ctrl+C copies the selected text. A PDF dropped from another app in split screen opens.
+
+### A phone on its side
+
+<table align="center" width="100%">
+<tr>
+<td align="center" width="50%"><img src="docs/images/readme/phone-sideways-home.png" alt="Home on a phone held sideways: tabs at the side, a row of tools and the recent files" width="100%"></td>
+<td align="center" width="50%"><img src="docs/images/readme/phone-sideways-page.png" alt="A page on a phone held sideways, with the toolbar at the side instead of the bottom" width="100%"></td>
+</tr>
+<tr>
+<td align="center" width="50%"><sub>Home shows more files</sub></td>
+<td align="center" width="50%"><sub>The toolbar moves to the side and leaves the height to the page</sub></td>
+</tr>
+</table>
+
 <br>
 
 ## Right-to-left languages
 
 Choose **English**, **العربية** or **Español** in **Settings › App › Language**. Arabic paragraphs keep their right-to-left direction in Continuous reading, whichever interface language you choose.
+
+Arabic typed into a PDF is joined, in reading order and starts from the right, in regular or bold: form fields, Fill & Sign, text boxes, edited text, headers, watermarks and stamps. Exported Word, Excel and PowerPoint files keep Arabic and Hebrew in reading order, with paragraphs and tables marked right to left.
+
+<p align="center">
+  <img src="docs/images/readme/arabic-typing.png" alt="An Arabic library form filled in Arabic: a name, a city, a date in Arabic digits and two longer answers, joined and starting from the right" width="400">
+  <br>
+  <sub>An Arabic form, filled in Arabic.</sub>
+</p>
 
 Pages can turn from right to left too. Most Arabic documents that contain text are detected, and **View settings › Pages right to left** covers the rest, such as a scanned book.
 
@@ -397,7 +486,7 @@ The same work timed on a computer (4-core Linux, release build) with a 331 MB, 8
 |---|---|
 | Open PDFs in place from files and other apps, and save back into the same file; a copy for files shared from chat apps, with Save to Downloads | ✅ |
 | Pens: six pens with stylus pressure and hover, an oval nib that follows the pen's lean, Tip and Steady lines, three favourite pens, lasso with copy and paste, zoom writing box, shapes and guides | ✅ |
-| [Reading](#reading) with original pages or reflowed text, Night mode, Find and Replace, links, attachments, tabs and Read aloud | ✅ |
+| [Reading](#reading) with original pages or reflowed text, Night mode, hidden side margins, auto-scroll, volume keys, a peek at links, Find and Replace, attachments, tabs and Read aloud | ✅ |
 | [Search](#search) inside documents and saved scans, with Arabic found however it is written | ✅ |
 | Pages that turn from right to left | ✅ |
 | Navigation: Pages, the outline, Suggest headings, bookmarks of your own; Select all in every list | ✅ |
@@ -405,12 +494,13 @@ The same work timed on a computer (4-core Linux, release build) with a 331 MB, 8
 | Forms, Fill & Sign, digital signatures with a .p12 / .pfx ID | ✅ |
 | Edit PDF: edit text, add text and images, move, resize and turn pictures; organize, rotate, crop, split, insert and extract pages; split scanned spreads in half | ✅ |
 | [Redaction, Compare files, Bates numbering](#edit-and-redact); measuring on drawings | ✅ |
-| Compress, combine, set password, create PDFs; export to Word, RTF, Excel, PowerPoint, JPEG and PNG | ✅ |
-| Recognize text | ✅ Arabic and English, in documents and in the scanner; other languages from an imported Tesseract file |
+| Compress, combine, set password, create PDFs; export a file or chosen pages to Word, RTF, Excel, PowerPoint, web page, Markdown, text and pictures | ✅ |
+| [Recognize text](#recognize-text) | ✅ Arabic and English, in documents and in the scanner; other languages from an imported Tesseract file |
 | Document scanner: live page tracking, trained corner finder, curved-page flattening, finger removal, looks, Markup, page grid, folders, optional sync, searchable PDFs, recovery of unsaved pages | ✅ |
 | [Study tools](#study-tools): notebooks, flashcards, lecture recordings, study time, backup folder | ✅ |
 | [3D models](#3d-models) (PRC and U3D): views, parts, cuts, measuring, animations, export | ✅ |
-| Tablet layout: three columns, file preview, floating pen case, side panels, resizable columns | ✅ |
+| [Tablet layout](#tablet-layout): three columns, file preview, floating pen case, contents and comments beside the page, two pages, resizable columns, keyboard shortcuts; a layout for a phone on its side | ✅ |
+| [Arabic typed into PDFs](#right-to-left-languages), and right-to-left Office export | ✅ |
 | Diagnostics log of open, render and save timings, exportable from Settings | ✅ |
 | Direct installs verify the APK’s SHA-256 and signing certificate before updating; a version history in Settings | ✅ |
 | 32-bit ARM (armeabi-v7a) APK, available for testing on phones with 32-bit Android | 🚧 Experimental |
