@@ -428,6 +428,12 @@ final class Store extends SQLiteOpenHelper {
         int optionMask = ProScanOptions.FLATTEN | ProScanOptions.FILL | ProScanOptions.fingerBit(p.filter);
         int retainMask = ~optionMask;
         int selectedOptions = p.lookOptions & optionMask;
+        // older marks don't say which page they were put on: it is the page as it was until now
+        for (Page other : pages(p.doc)) {
+          String kept = other.id == p.id ? other.ink : MarkPlace.tagged(other.ink, other);
+          if (!java.util.Objects.equals(kept, other.ink))
+            db.execSQL("UPDATE pages SET ink=? WHERE id=?" + scope, new Object[] {kept, other.id});
+        }
         db.execSQL("UPDATE pages SET filter=?,brightness=?,contrast=?,sharpness=?,look_options=((look_options & ?) | ?),ocr='',ocr_layout='' WHERE doc=? AND id<>?"
                 + " AND (filter<>? OR brightness<>? OR contrast<>? OR sharpness<>? OR (look_options & ?)<>?)" + scope,
             new Object[]{p.filter,p.brightness,p.contrast,p.sharpness,retainMask,selectedOptions,p.doc,p.id,p.filter,p.brightness,p.contrast,p.sharpness,optionMask,selectedOptions});

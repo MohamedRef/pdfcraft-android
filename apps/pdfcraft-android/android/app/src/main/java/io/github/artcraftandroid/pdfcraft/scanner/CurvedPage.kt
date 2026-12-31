@@ -29,7 +29,7 @@ internal object CurvedPage {
 
     @JvmStatic fun fit(context: Context, file: File, corners: String?, source: Bitmap, quad: FloatArray?, master: Boolean): ClassicRectifier.CurveGrid? {
         val lab = BookScanFacts.options(context)
-        val key = "$VERSION|${file.absolutePath}|${file.length()}|${file.lastModified()}|$corners"
+        val key = key(file, corners)
         // a cached grid was made with the models; a new one says whether it was
         var madeWithModels = true
         val result = cache.get(key) ?: run {
@@ -49,6 +49,19 @@ internal object CurvedPage {
         if (master && lab.keep && madeWithModels) keep(context, file, key, corners, result.reason)
         return result.grid
     }
+
+    /** The grid [file] cut at [corners] is flattened with, null when it stays flat; reads the photo only when it was not worked out yet. */
+    @JvmStatic fun of(context: Context, file: File, corners: String): ClassicRectifier.CurveGrid? {
+        cache.get(key(file, corners))?.let { return it.grid }
+        val source = Images.readPage(file, Int.MAX_VALUE)
+        try {
+            return fit(context, file, corners, source, if (CaptureScenes.preserveSource(corners)) null else Images.corners(corners), false)
+        } finally {
+            source.recycle()
+        }
+    }
+
+    private fun key(file: File, corners: String?) = "$VERSION|${file.absolutePath}|${file.length()}|${file.lastModified()}|$corners"
 
     /** The grid for a book's leaf at `corners` (source pixels, any order of the four). */
     @JvmStatic fun leaf(context: Context, source: Bitmap, corners: IntArray): Fit {

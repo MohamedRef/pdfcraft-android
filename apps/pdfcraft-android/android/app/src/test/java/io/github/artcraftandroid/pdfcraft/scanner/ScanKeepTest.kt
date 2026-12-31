@@ -124,10 +124,13 @@ class ScanKeepTest {
 
     private fun field(name: String): Any? = PageInk::class.java.getDeclaredField(name).apply { isAccessible = true }.get(null)
 
+    private fun value(of: Any, name: String): Any? = of.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(of)
+
     @Suppress("UNCHECKED_CAST")
     private fun marks(): MutableList<PageInk.Stroke> {
         val open = field("open")!!
-        return open.javaClass.getDeclaredField("strokes").apply { isAccessible = true }.get(open) as MutableList<PageInk.Stroke>
+        val sheet = value(open, "sheet")!!
+        return value(sheet, "strokes") as MutableList<PageInk.Stroke>
     }
 
     /** Markup on a drawn page picture: Robolectric has no ImageDecoder to cut one out of a photo. */
@@ -135,7 +138,15 @@ class ScanKeepTest {
         val show = PageInk::class.java.declaredMethods.single { it.name == "show" && it.parameterCount == 6 }
         show.isAccessible = true
         val picture = Bitmap.createBitmap(60, 80, Bitmap.Config.ARGB_8888)
-        show.invoke(null, a, page, false, Runnable {}, kept, picture)
+        // what PageInk makes off the UI thread: the picture, and the marks where they are on it
+        val type = PageInk::class.java.declaredClasses.single { it.simpleName == "Ready" }
+        val ready = type.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+        fun set(name: String, to: Any?) = type.getDeclaredField(name).apply { isAccessible = true }.set(ready, to)
+        set("picture", picture)
+        set("place", MarkPlace.key(page))
+        set("saved", page.ink)
+        set("ink", kept?.let { value(it, "ink") } ?: page.ink)
+        show.invoke(null, a, page, false, Runnable {}, kept, ready)
         assertNotNull(field("open"))
         return ShadowDialog.getLatestDialog()
     }

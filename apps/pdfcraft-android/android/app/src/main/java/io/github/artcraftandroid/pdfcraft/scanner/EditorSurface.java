@@ -67,6 +67,8 @@ final class EditorSurface {
     pages = items;
     index = selected;
     page = items.get(selected);
+    // older marks are on the page as it is stored, before anything here changes it
+    for (Store.Page p : items) p.ink = MarkPlace.tagged(p.ink, p);
     batchEdit = activity.batch != null && activity.batch.doc == page.doc;
     applyAll = batchEdit || ScanPreferences.applyFilterToAll(activity);
     screen = start;
