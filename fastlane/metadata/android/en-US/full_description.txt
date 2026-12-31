@@ -8,6 +8,7 @@ Pens
 Read
 * Continuous or single page, Reading Mode (text reflowed to the screen), Night Mode
 * Find, text selection, links, bookmarks, contents from the outline, attachments
+* Hide side margins, auto-scroll, turn pages with the volume keys, and hold a link to see its page first
 * Read aloud with the phone's voice, the words marked as they're read
 * Search inside documents and saved scans; Arabic is found with or without vowel marks
 * Pages that turn from right to left
@@ -16,6 +17,7 @@ Read
 Navigate long documents
 * Page thumbnails; drag one page or several selected pages to a new place
 * Split the pages of a scanned book in half
+* Export chosen pages as PDF, pictures or Office files
 
 Comment
 * Notes and voice comments, highlight, underline, strikethrough and text
@@ -25,6 +27,7 @@ Fill and sign
 * Fill in form fields, or use Fill & Sign: text, marks and a drawn or imported signature
 
 Edit
+* Type Arabic in forms, notes and page text, joined and from right to left
 * Edit text, add text and images, move, resize and turn pictures
 * Organize pages: move, turn, insert, extract and delete; crop pages
 * Redaction, with marks to review before they are applied
@@ -39,10 +42,10 @@ Study
 Make new files
 * Compress, combine, set a password, create PDFs from images, text files or other PDFs
 * Export to Word, RTF, Excel, PowerPoint, JPEG or PNG
-* Recognize text on scanned pages
+* Recognize Arabic and English text on scanned pages
 
 Large PDFs open, mark up and save quickly: the engine reads only the pages on screen and saves changes back into the file you opened.
 
-Tablets get their own layout: a preview pane on Home, a floating pen case and side panels. The interface mirrors for right-to-left languages; Arabic and Spanish ship today, and new translations are welcome.
+Tablets get their own layout: a preview pane on Home, a floating pen case, and contents and comments beside the page. The interface mirrors for right-to-left languages; Arabic and Spanish ship today, and new translations are welcome.
 
 A personal project; contributions are welcome.
