@@ -8516,6 +8516,32 @@ fn comment_checkmarks_locks_hiding_and_summaries_through_tools() {
     assert!(matches!(a.call("comments_summarize", &json!({ "doc": doc, "sort": "colour" })), Err(ToolError::InvalidArgs(_))));
 }
 
+/// An XFA form's own Arabic is on the page as text once it is laid out, with no warning, and an
+/// Arabic file name on the page information line beside its printer marks (#1367).
+#[test]
+fn an_arabic_xfa_form_is_laid_out_and_marked_through_tools() {
+    if pdfcraft_fonts::document_arabic_font().is_none() {
+        return;
+    }
+    let dir = workdir("xfa-arabic");
+    let xdp = r#"<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/"><template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form" layout="tb">
+<draw w="4in" h="0.4in"><value><text>طلب توظيف</text></value><font typeface="Arial" size="16pt" weight="bold"/></draw>
+<field name="who" w="4in" h="0.4in"><ui><textEdit/></ui><caption placement="right" reserve="1.5in"><value><text>الاسم بالكامل</text></value></caption><value><text>محمد أحمد</text></value></field>
+</subform></template></xdp:xdp>"#;
+    std::fs::write(dir.join("form.pdf"), pdfcraft_xfa::fixtures::shell(xdp)).unwrap();
+    let mut a = auto(&dir);
+    let opened = ok(&mut a, "doc_open", json!({ "path": "form.pdf" }));
+    assert!(!opened.to_string().contains("can't draw"), "{opened}");
+    let doc = opened["doc"].as_u64().unwrap();
+    let marks = ok(&mut a, "doc_printer_marks", json!({ "doc": doc, "label": "تقرير.pdf", "date": "2026-12-31" }));
+    assert!(marks.get("warnings").is_none(), "{marks}");
+    let text = page_text(&mut a, doc).join("\n");
+    for part in ["طلب توظيف", "الاسم بالكامل", "محمد أحمد", "تقرير", "of 1", "2026-12-31"] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// Text the standard fonts can't draw is never written as `?` silently, through the tools. A form
 /// value, a button caption, a text box and Fill & Sign text are kept as typed (as Acrobat keeps
 /// them) and the result's `warnings` names the character; a form also asks other viewers to

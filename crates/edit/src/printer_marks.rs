@@ -8,9 +8,10 @@
 //! four-ink alternate. The colour bars are process inks and stay DeviceCMYK.
 
 use pdfcraft_cos::{Dict, Document, Object};
-use pdfcraft_fonts::{literal, win_ansi};
+use pdfcraft_fonts::shaped_text::{is_bidi_control, is_shaped, thai_pieces};
+use pdfcraft_fonts::{Std14, literal, win_ansi};
 
-use crate::marks::{MarkKind, n};
+use crate::marks::{MarkKind, MarkText, n};
 use crate::place::{END, add_resources, begin, check, page_list, place};
 use crate::{EditError, remove_marks};
 
@@ -99,9 +100,68 @@ impl PrinterMarks {
         r
     }
 
+    /// The page information line of `page` of `count` (1-based): the label, the page and the
+    /// date, without the characters no font here draws. A label or date in Arabic is set apart
+    /// (U+2068…U+2069), so the three stay in this order from the left, each in its own direction.
+    fn info(&self, page: usize, count: usize) -> String {
+        let part = |s: &str| {
+            let drawn = |c: &char| {
+                pdfcraft_fonts::win_ansi_encodable(*c) || is_shaped(*c) && !is_bidi_control(*c) && thai_pieces(c.encode_utf8(&mut [0; 4])).is_ok()
+            };
+            let s: String = s.trim().chars().filter(drawn).collect();
+            if s.chars().any(is_shaped) { format!("\u{2068}{s}\u{2069}") } else { s }
+        };
+        let (label, date) = (part(&self.label), part(&self.date));
+        let mut info = String::new();
+        if !self.label.trim().is_empty() {
+            info.push_str(&label);
+            info.push_str("  ");
+        }
+        info.push_str(&format!("{page} of {count}"));
+        if !self.date.trim().is_empty() {
+            info.push_str("  ");
+            info.push_str(&date);
+        }
+        info
+    }
+
     /// The marks' content for a page whose trim box is `trim` and bleed box `bleed` (user
-    /// space), `page` of `count` (1-based).
+    /// space), `page` of `count` (1-based). Arabic and Thai on the page information line need
+    /// fonts, which [`add_printer_marks`] adds to the page; here they are left out.
     pub fn content(&self, trim: [f64; 4], bleed: [f64; 4], page: usize, count: usize) -> String {
+        let info: String = self.info(page, count).chars().filter(|c| pdfcraft_fonts::win_ansi_encodable(*c)).collect();
+        let mut c = self.drawn(trim, bleed);
+        if self.page_info {
+            let [x, y] = Self::info_at(trim);
+            c.push_str(&format!("BT /PCHelv {} Tf 1 0 0 1 {} {} Tm ", n(INFO_SIZE), n(x), n(y)));
+            c.push_str(&ascii_literal(&literal(&win_ansi(&info))));
+            c.push_str(" Tj ET\n");
+        }
+        c
+    }
+
+    /// [`Self::content`] with the Arabic and Thai of the page information line drawn from `text`'s
+    /// fonts.
+    fn content_with(&self, text: &MarkText, trim: [f64; 4], bleed: [f64; 4], page: usize, count: usize) -> Vec<u8> {
+        let info = self.info(page, count);
+        if !self.page_info || !info.chars().any(is_shaped) {
+            return self.content(trim, bleed, page, count).into_bytes();
+        }
+        let mut c = self.drawn(trim, bleed).into_bytes();
+        let [x, y] = Self::info_at(trim);
+        c.extend(format!("BT /PCHelv {} Tf ", n(INFO_SIZE)).bytes());
+        text.show(&mut c, &info, x, y, INFO_SIZE, "PCHelv", |s| Std14::Helvetica.text_width(s, INFO_SIZE), &mut None);
+        c.extend_from_slice(b"ET\n");
+        c
+    }
+
+    /// Where the page information line starts: below the bottom edge, from the left.
+    fn info_at(trim: [f64; 4]) -> [f64; 2] {
+        [trim[0] + LENGTH + GAP + 12.0, trim[1] - GAP - BAR]
+    }
+
+    /// The marks without the page information line.
+    fn drawn(&self, trim: [f64; 4], bleed: [f64; 4]) -> String {
         let w = self.line_weight.clamp(*Self::WEIGHTS.start(), *Self::WEIGHTS.end());
         // Registration colour: every plate.
         let mut c = format!("/{REGISTRATION} CS 1 SCN /{REGISTRATION} cs 1 scn {} w 0 J\n", n(w));
@@ -190,22 +250,6 @@ impl PrinterMarks {
             }
             c.push_str(&format!("/{REGISTRATION} cs 1 scn\n"));
         }
-        if self.page_info {
-            let mut info = String::new();
-            if !self.label.trim().is_empty() {
-                info.push_str(self.label.trim());
-                info.push_str("  ");
-            }
-            info.push_str(&format!("{page} of {count}"));
-            if !self.date.trim().is_empty() {
-                info.push_str("  ");
-                info.push_str(self.date.trim());
-            }
-            let info: String = info.chars().filter(|ch| pdfcraft_fonts::win_ansi_encodable(*ch)).collect();
-            c.push_str(&format!("BT /PCHelv {} Tf 1 0 0 1 {} {} Tm ", n(INFO_SIZE), n(x0 + LENGTH + GAP + 12.0), n(y0 - GAP - BAR)));
-            c.push_str(&ascii_literal(&literal(&win_ansi(&info))));
-            c.push_str(" Tj ET\n");
-        }
         c
     }
 }
@@ -255,6 +299,9 @@ pub fn add_printer_marks(doc: &mut Document, pages: &[usize], marks: &PrinterMar
         remove_marks(doc, pages, MarkKind::PrinterMarks)?;
     }
     let count = all.len();
+    // The label and the date are the same on every page, so one line has all the letters.
+    let info = if marks.page_info { marks.info(1, count) } else { String::new() };
+    let text = MarkText::new(doc, &page_list(doc), pages, [info.as_str()])?;
     let mut widened = Vec::new();
     for &i in pages {
         let [media, crop, bleed, trim, art] = pdfcraft_organize_boxes(doc, i)?;
@@ -307,9 +354,12 @@ pub fn add_printer_marks(doc: &mut Document, pages: &[usize], marks: &PrinterMar
             widened.push(i);
         }
         let page = page_list(doc)[i].clone();
-        let content = marks.content(trim, bleed, i + 1, count);
-        let body = format!("{}{}{}", begin(MarkKind::PrinterMarks, "PrinterMarks", [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]), content, END);
-        add_resources(doc, &page, None, Some(body.as_bytes()))?;
+        let mut body = begin(MarkKind::PrinterMarks, "PrinterMarks", [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]).into_bytes();
+        body.extend(marks.content_with(&text, trim, bleed, i + 1, count));
+        body.extend_from_slice(END.as_bytes());
+        add_resources(doc, &page, None, Some(&body))?;
+        let page = page_list(doc)[i].clone();
+        text.add_to(doc, &page)?;
         let page = page_list(doc)[i].clone();
         // add_resources gave the page resources of its own.
         let mut res = page.dict.get(b"Resources").map(|r| doc.resolve(r)).and_then(|r| r.as_dict().cloned()).unwrap_or_default();
@@ -318,7 +368,7 @@ pub fn add_printer_marks(doc: &mut Document, pages: &[usize], marks: &PrinterMar
         res.set(b"ColorSpace".to_vec(), Object::Dict(spaces));
         doc.update_dict(page.obj, |d| d.set(b"Resources".to_vec(), Object::Dict(res)))?;
         let page = page_list(doc)[i].clone();
-        place(doc, &page, MarkKind::PrinterMarks, body.into_bytes(), false)?;
+        place(doc, &page, MarkKind::PrinterMarks, body, false)?;
     }
     Ok(widened)
 }

@@ -18,7 +18,7 @@ Found by reading the code and covered by host tests; none of it has been tried o
 - **Read Aloud (#1349):** `SpokenPages` leaves out headers, footers and page numbers that come back on a page nearby, and says a sentence that goes on over the page in one go (`turnPage` moves the reading on when the voice gets there). A saved place counts the paragraphs that are said, so one from before may be a paragraph off, once. From Android 13 the notification's buttons are the media session's: a new one goes in `ReadAloudService.playbackState` too. Listening counts as study time.
 - **Study (#1351):** a quiz covers a highlight's own lines (`StudyMask.boxes`). Anki's `{{c1::answer::hint}}` and answers over several lines are blanks. The place to go to in a file about to open names its file (`PendingSearch`).
 
-## Arabic typed into a PDF (#1359, #1363, 2026-12-31)
+## Arabic typed into a PDF (#1359, #1363, #1367, 2026-12-31)
 
 Host tests only; nothing here was tried on a phone.
 
@@ -29,7 +29,9 @@ Host tests only; nothing here was tried on a phone.
 - **Bold (#1363):** the functions ending in `_weighted` take whether the font beside the Arabic is bold, and then shape it with `ShapedScript::ArabicBold`. Measure and draw with the same weight, or lines wrap in the wrong place. Headers, watermarks, labels and signatures have no bold.
 - **Labels (#1363):** a line's caption, a measurement's label, a stamp's "By" line and a push button's caption go through `show_label` or `draw_lines`. A redaction's overlay text gets Type 3 fonts of its own on the page (`PCRed…`, `overlay::prepare`), prepared before anything changes and counted in the overlay budget; the check after a redaction knows the overlay stream by its digest, as before.
 - **Fonts are objects (#1363):** `store_streams` stores each Type 3 font as an object of its own. Written in place, as the first version did, it made a redaction refuse any page whose form fields or text boxes held Arabic, or whose flattened content did.
-- Still not drawn: Arabic in the page information of printer marks, and in the text of an XFA form laid out again.
+- **Page information beside printer marks (#1367):** the name and the date go in directional isolates when they hold Arabic, so name, page and date stay in that order from the left. `PrinterMarks::content` is the standard font's part only; `add_printer_marks` adds the fonts, shared by the marked pages.
+- **XFA text (#1367):** `Face::width` in `crates/xfa/src/text.rs` measures Arabic as it is shaped, so a form wraps, sizes and scales it by its real width. A right-to-left paragraph starts at the right unless it is centred, and its first-line and hanging indents are at the right. A line in one face is one span, put in order when it is written; a line in several faces is split into runs from the left (`visual_parts`), each with a direction mark when its own first letter would mislead. The whole form shares one set of Type 3 fonts (`PCXf…`). An Arabic caption to the right of a check box stays beside the box.
+- **XFA limits:** the shaped words are remembered per thread (`SHAPED_WIDTHS`), and a shaped character counts 32 times in the draw budget, because each has a place of its own in the page. An XFA form that an older version laid out and saved keeps its `?` until something lays it out again (a script, an added row): a saved layout isn't made again on opening.
 
 ## Right-to-left export, Edit PDF, forms, Compare and Combine (#1357, #1358, 2026-12-30)
 
