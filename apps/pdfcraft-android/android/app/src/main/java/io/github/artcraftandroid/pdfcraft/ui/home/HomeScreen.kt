@@ -191,7 +191,8 @@ fun HomeRoot(vm: AppViewModel, onBrowse: () -> Unit) {
  */
 @Composable
 private fun OpenTabsLine(vm: AppViewModel) {
-    if (vm.tabs.tabs.isNotEmpty()) {
+    // on a phone on its side Home has it in its app bar (#1385)
+    if (vm.tabs.tabs.isNotEmpty() && !(vm.home.homeTab == HomeTab.Home && io.github.artcraftandroid.pdfcraft.ui.isShortScreen())) {
         io.github.artcraftandroid.pdfcraft.ui.viewer.OpenTabsBar(vm, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp))
     }
 }
@@ -301,6 +302,8 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
         1 -> vm.home.starredRows()
         else -> vm.home.localRows().take(10)
     }
+    // a phone on its side: smaller tools and no heading over them, so its few lines go to the files (#1385)
+    val short = io.github.artcraftandroid.pdfcraft.ui.isShortScreen()
     val selecting = vm.home.selectedFiles.isNotEmpty()
     val settingsLabel = stringResource(R.string.home_settings)
     // named for what it does (#539)
@@ -312,6 +315,7 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
                 Image(painterResource(R.drawable.ic_launcher_tile), null, modifier = Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)))
                 Spacer(Modifier.width(10.dp))
                 Text(stringResource(R.string.app_name), color = c.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (short && vm.tabs.tabs.isNotEmpty()) io.github.artcraftandroid.pdfcraft.ui.viewer.OpenTabsBar(vm, Modifier.weight(1.4f).padding(end = 8.dp))
                 Box(
                     Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).background(c.surfaceRaised).clickable { vm.home.openSettings() }.semantics { contentDescription = settingsLabel },
                     contentAlignment = Alignment.Center,
@@ -325,7 +329,8 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
             LaunchedEffect(Unit) { UpdaterState.autoCheck(context) }
             var listWidth by remember { mutableStateOf(0) }
             val columns = io.github.artcraftandroid.pdfcraft.ui.gridColumns(with(androidx.compose.ui.platform.LocalDensity.current) { listWidth.toDp().value.toInt() })
-            LazyColumn(Modifier.weight(1f).onSizeChanged { listWidth = it.width }) {
+            // the + button stands beside the list there, not over the rows' menus
+            LazyColumn(Modifier.weight(1f).padding(end = if (short) 80.dp else 0.dp).onSizeChanged { listWidth = it.width }) {
                 item {
                     UpdaterState.candidate?.let { update ->
                         Row(
@@ -352,10 +357,10 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
                             contentAlignment = Alignment.Center,
                         ) { Text(stringResource(R.string.home_open_pdf), color = c.onAccent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
                     }
-                    Text(stringResource(if (firstVisit) R.string.home_or_start_with_tool else R.string.home_start_with_tool), color = c.text, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = if (firstVisit) 0.dp else 8.dp, bottom = 8.dp))
+                    if (!short) Text(stringResource(if (firstVisit) R.string.home_or_start_with_tool else R.string.home_start_with_tool), color = c.text, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = if (firstVisit) 0.dp else 8.dp, bottom = 8.dp))
                     ToolsCarousel(vm, onBrowse)
                     if (vm.study.studyAnyRows || vm.study.dueCounts.values.sum() > 0 || vm.study.studySuggestion != null) ContinueStudying(vm)
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(if (short) 4.dp else 16.dp))
                 }
                 // Recent, Starred and On device stay under the app bar while the list scrolls,
                 // rather than sliding under it half cut (#1077)
@@ -411,10 +416,10 @@ private fun HomeTabScreen(vm: AppViewModel, onBrowse: () -> Unit) {
                 if (tab == 2 && rows.isEmpty() && !vm.home.scanning) item { DeviceAccessOption(vm) }
                 if (tab == 2 && vm.home.localFiles.size > 10) {
                     item {
-                        Text(stringResource(R.string.home_other_files), color = c.accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().clickable { vm.home.homeTab = HomeTab.Files; vm.home.filesShowLocal = true }.padding(16.dp))
+                        Text(stringResource(R.string.home_other_files), color = c.accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().clickable { vm.home.homeTab = HomeTab.Files }.padding(16.dp))
                     }
                 }
-                item { Spacer(Modifier.height(88.dp)) }
+                item { Spacer(Modifier.height(if (short) 16.dp else 88.dp)) }
             }
             FileSelectionActions(vm, recent = tab == 0)
         }
@@ -473,7 +478,7 @@ internal fun FoldChevron(folded: Boolean, title: String, onToggle: () -> Unit) {
 /** The row of tools under "Start with a tool": Scan, Open file, then tools from the one list (#539). */
 @Composable
 private fun ToolsCarousel(vm: AppViewModel, onBrowse: () -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(if (io.github.artcraftandroid.pdfcraft.ui.isShortScreen()) 8.dp else 16.dp)) {
         val tools = QuickTool.HOME_START
         CarouselTile(tools.first().icon, stringResource(tools.first().title), tools.first().hue) { vm.startToolFromHome(tools.first()) }
         CarouselTile(LucideIcons.FolderOpen, stringResource(R.string.home_open_file), ToolHues.crop, onBrowse)
@@ -484,6 +489,17 @@ private fun ToolsCarousel(vm: AppViewModel, onBrowse: () -> Unit) {
 @Composable
 private fun CarouselTile(icon: ImageVector, label: String, hue: Color, onClick: () -> Unit) {
     val c = pdfColors
+    if (io.github.artcraftandroid.pdfcraft.ui.isShortScreen()) {
+        Row(
+            Modifier.heightIn(min = 48.dp).clip(CircleShape).background(tint(hue, c.dark)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, tint = hue, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(label, color = c.text, fontSize = 13.sp, maxLines = 1)
+        }
+        return
+    }
     // 64 dp tiles 16 dp apart, the tool's hue faint behind its icon, an 11 sp name under it
     Column(Modifier.width(64.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp).semantics { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(64.dp).clip(RoundedCornerShape(5.dp)).background(tint(hue, c.dark)), contentAlignment = Alignment.Center) {

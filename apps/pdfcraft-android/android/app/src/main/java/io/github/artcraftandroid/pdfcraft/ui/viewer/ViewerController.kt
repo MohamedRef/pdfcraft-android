@@ -111,6 +111,15 @@ class ViewerController {
     /** The side panel shows over the page, in a tablet window too narrow to dock it (#659). */
     var overlayOpen by mutableStateOf(false)
 
+    /** The comments' list is open beside the page (a tablet, #1384); over it, it is [ViewerSheet.Comments]. */
+    var commentsPane by mutableStateOf(false)
+
+    /** This window has room for the comments' list beside the page (#1384). */
+    var commentsBeside by mutableStateOf(false)
+
+    /** What the panels beside the page take of the window's width (dp), for automatic two pages (#1384). */
+    var panelsWidthDp by mutableStateOf(0)
+
     /** The window's width and the device's smallest width (dp), for the diagnostics log (#659). */
     var windowWidthDp = 0
     var windowSmallestWidthDp = 0

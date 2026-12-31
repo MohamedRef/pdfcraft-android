@@ -7,10 +7,11 @@ const val AUTO_SPREAD_MIN_WIDTH_DP = 840
 
 /**
  * The pages shown side by side in a window [widthDp] × [heightDp]: [chosen] where it fits, or
- * with [auto], two pages in a wide landscape window and one otherwise (#152).
+ * with [auto], two pages in a wide landscape window and one otherwise (#152). [pageWidthDp] is
+ * what the panels beside the page leave of the window: automatic pages go by that (#1384).
  */
-fun shownSpread(chosen: Spread, auto: Boolean, widthDp: Int, heightDp: Int): Spread = when {
-    auto -> if (widthDp >= AUTO_SPREAD_MIN_WIDTH_DP && widthDp > heightDp) Spread.TwoUp else Spread.Single
+fun shownSpread(chosen: Spread, auto: Boolean, widthDp: Int, heightDp: Int, pageWidthDp: Int = widthDp): Spread = when {
+    auto -> if (pageWidthDp >= AUTO_SPREAD_MIN_WIDTH_DP && widthDp > heightDp) Spread.TwoUp else Spread.Single
     spreadFits(widthDp) -> chosen
     else -> Spread.Single
 }

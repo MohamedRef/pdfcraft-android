@@ -201,9 +201,13 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
             else -> io.github.artcraftandroid.pdfcraft.ui.viewer.Spread.Single
         }
 
+    /** Two pages on wide screens until the reader says otherwise: on for a tablet, off for a phone (#1384). */
+    private val savedSpreadAuto: Boolean
+        get() = appPrefs.getBoolean("spreadAuto", !appPrefs.contains("spread") && app.resources.configuration.smallestScreenWidthDp >= 600)
+
     /** Lay [doc] out as [layout] remembered for it, or as the app's View settings when null (#152). */
     internal fun applyLayout(doc: OpenDocument, layout: ViewLayout?, source: String) {
-        val l = layout ?: ViewLayout(savedPageMode, savedSpread, appPrefs.getBoolean("spreadAuto", false))
+        val l = layout ?: ViewLayout(savedPageMode, savedSpread, savedSpreadAuto)
         // where the layout a file opened in came from: remembered for it, its initial view, or the app's (#152)
         if (l.mode != doc.viewer.mode) doc.viewer.switchMode(l.mode)
         doc.viewer.chooseFitEach(l.fitEach)
@@ -303,7 +307,7 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
         internal set
 
     /** Two pages side by side when the window is wide and landscape, one otherwise (#152). */
-    var spreadAuto by mutableStateOf(appPrefs.getBoolean("spreadAuto", false))
+    var spreadAuto by mutableStateOf(savedSpreadAuto)
         internal set
 
     fun chooseSpreadAuto(on: Boolean) {

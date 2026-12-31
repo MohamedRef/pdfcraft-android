@@ -220,9 +220,10 @@ internal fun statusLabel(status: String): Int = when (status.lowercase()) {
  * comment on its page. A search field and chips find comments by text, kind, review status and
  * author (#196, #169, #158); a page's handwriting folds into one "N drawings" row after its
  * written comments. The ⋮ menu shares, saves, imports, summarises, copies and hides comments.
+ * On a tablet it stands [beside] the page and stays there while its comments are read (#1384).
  */
 @Composable
-fun CommentListScreen(vm: AppViewModel, doc: OpenDocument) {
+fun CommentListScreen(vm: AppViewModel, doc: OpenDocument, beside: Boolean = false) {
     val c = pdfColors
     val ctl = doc.controller
     var list by remember { mutableStateOf<List<CommentInfo>?>(null) }
@@ -242,9 +243,10 @@ fun CommentListScreen(vm: AppViewModel, doc: OpenDocument) {
     // nor when the list is read again
     val ticks = remember(doc.info.generation, list) { Ticks<Pair<Int, Int>>() }
     fun close() {
-        ctl.sheet = ViewerSheet.None
+        if (beside) ctl.commentsPane = false else ctl.sheet = ViewerSheet.None
     }
-    BackHandler {
+    // beside the page, Back first closes what is open over the page
+    BackHandler(enabled = !beside || (ctl.tool == ViewerTool.None && ctl.sheet == ViewerSheet.None && !ctl.searching && vm.commenting.selectedComment == null && doc.selection.selection == null)) {
         if (searching) {
             searching = false
             filters = filters.copy(query = "")
@@ -427,7 +429,7 @@ fun CommentListScreen(vm: AppViewModel, doc: OpenDocument) {
                                             onSnippet = { snippets["${cm.page}-${cm.index}"] = it },
                                             onOpen = {
                                                 val parent = thread.first()
-                                                close()
+                                                if (!beside) close()
                                                 val y = parent.rect.getOrNull(1) ?: 0f
                                                 doc.viewer.goToPage(parent.page.toInt(), (y - 40f).coerceAtLeast(0f))
                                                 vm.commenting.selectedComment = doc to parent

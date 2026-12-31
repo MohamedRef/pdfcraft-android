@@ -122,7 +122,6 @@
     <string name="home_enter_name">Escribe un nombre</string>
     <string name="home_delete_file_title">¿Eliminar el archivo?</string>
     <string name="home_delete_file_body">¿Seguro que quieres eliminar “%1$s” de forma permanente?</string>
-    <string name="home_on_this_device">En este dispositivo</string>
     <string name="home_photos">Fotos</string>
     <string name="home_look_in_other_folders">Buscar en otras carpetas</string>
     <string name="home_refresh">Actualizar</string>
@@ -181,6 +180,9 @@
     <string name="shortcut_delete">Eliminar el comentario seleccionado</string>
     <string name="shortcut_undo">Deshacer</string>
     <string name="shortcut_redo">Rehacer</string>
+    <string name="shortcut_save">Guardar</string>
+    <string name="shortcut_open">Abrir un archivo</string>
+    <string name="shortcut_copy">Copiar el texto seleccionado</string>
     <string name="shortcut_find">Buscar</string>
     <string name="shortcut_bookmark">Agregar esta página a marcadores</string>
     <string name="shortcut_next_page">Página siguiente</string>

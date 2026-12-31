@@ -925,6 +925,13 @@ val SidePanelWidth = 400.dp
 @Composable
 fun useSidePanels(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp >= StudioMinWidth
 
+/** Whether a window of [widthDp] × [heightDp] is wide but short, as a phone on its side is: height is what it lacks (#1385). */
+internal fun shortScreen(widthDp: Int, heightDp: Int): Boolean = heightDp < 480 && widthDp >= 600
+
+/** [shortScreen] for this window. */
+@Composable
+internal fun isShortScreen(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.let { shortScreen(it.screenWidthDp, it.screenHeightDp) }
+
 /** Whether the window is wide enough for the tablet layout (#613). */
 @Composable
 fun isWideScreen(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp >= WideScreenMinWidth

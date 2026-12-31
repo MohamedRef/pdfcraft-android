@@ -48,6 +48,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
@@ -85,40 +86,13 @@ import io.github.artcraftandroid.pdfcraft.ui.viewer.QuickTool
 import io.github.artcraftandroid.pdfcraft.ui.viewer.ToolCategory
 import io.github.artcraftandroid.pdfcraft.ui.viewer.startToolFromHome
 
-/** Files: the places files come from; On this device lists every PDF on the phone by folder. */
+/**
+ * Files: every PDF found on the phone, newest first, under its folder's name (#1386), with Photos
+ * and the system's file picker above them. Before any folder is added, how to add one.
+ */
 @Composable
 fun FilesTab(vm: AppViewModel, onBrowse: () -> Unit) {
     val c = pdfColors
-    if (vm.home.filesShowLocal) {
-        OnThisDevice(vm)
-        return
-    }
-    Column(Modifier.fillMaxSize().safeTopPadding()) {
-        // a large title, as the expanded bar of the reference shows it
-        Box(Modifier.fillMaxWidth().height(128.dp), contentAlignment = Alignment.BottomStart) {
-            Text(stringResource(R.string.home_tab_files), color = c.label, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, bottom = 40.dp))
-        }
-        LocationRow(LucideIcons.Smartphone, stringResource(R.string.home_on_this_device)) { vm.home.filesShowLocal = true }
-        LocationRow(LucideIcons.Image, stringResource(R.string.home_photos)) { vm.home.pickPhotosToPdf() }
-        LocationRow(LucideIcons.FolderOpen, stringResource(R.string.home_look_in_other_folders), onBrowse)
-    }
-}
-
-@Composable
-private fun LocationRow(icon: ImageVector, label: String, onClick: () -> Unit) {
-    val c = pdfColors
-    Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).clickable(onClick = onClick).padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = c.icon, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(16.dp))
-        Text(label, color = c.text, fontSize = 17.sp, modifier = Modifier.weight(1f))
-    }
-}
-
-/** On this device: every PDF found on the phone, newest first, under its folder's name. */
-@Composable
-private fun OnThisDevice(vm: AppViewModel) {
-    val c = pdfColors
-    BackHandler { vm.home.filesShowLocal = false }
     LaunchedEffect(Unit) { vm.home.clearSelected(); vm.home.scanLocal() }
     var sort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var menu by remember { mutableStateOf(false) }
@@ -128,8 +102,7 @@ private fun OnThisDevice(vm: AppViewModel) {
     Column(Modifier.fillMaxSize().safeTopPadding()) {
         if (vm.home.selectedFiles.isNotEmpty()) SelectionBar(vm, rows) else
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) { BarIcon(LucideIcons.ArrowLeft, stringResource(R.string.common_back), { vm.home.filesShowLocal = false }) }
-            Text(stringResource(R.string.home_on_this_device), color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.home_tab_files), color = c.label, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 16.dp).semantics { heading() })
             BarIcon(LucideIcons.RefreshCw, stringResource(R.string.home_refresh), { vm.home.scanLocal(force = true) })
             Box {
                 BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.common_more_options), { menu = true })
@@ -145,6 +118,13 @@ private fun OnThisDevice(vm: AppViewModel) {
                     }
                 }
             }
+        }
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SourceButton(LucideIcons.Image, stringResource(R.string.home_photos)) { vm.home.pickPhotosToPdf() }
+            SourceButton(LucideIcons.FolderOpen, stringResource(R.string.home_look_in_other_folders), onBrowse)
         }
         val groups = remember(rows) { rows.groupBy { it.location } }
         // what PdfCraft saved itself shows before any folder is added
@@ -171,6 +151,20 @@ private fun OnThisDevice(vm: AppViewModel) {
             item { Spacer(Modifier.height(24.dp)) }
         }
         FileSelectionActions(vm, recent = false)
+    }
+}
+
+/** A place files come from, above the Files tab's list (#1386). */
+@Composable
+private fun SourceButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val c = pdfColors
+    Row(
+        Modifier.heightIn(min = 48.dp).clip(CircleShape).background(c.surfaceRaised).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = c.icon, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = c.text, fontSize = 14.sp)
     }
 }
 

@@ -175,7 +175,6 @@
     <string name="home_delete_file_body">Are you sure you want to permanently delete \'%1$s\'?</string>
 
     <!-- Files tab -->
-    <string name="home_on_this_device">On this device</string>
     <string name="home_photos">Photos</string>
     <string name="home_look_in_other_folders">Look in other folders</string>
     <!-- Verb: look for PDFs again -->
@@ -255,6 +254,9 @@
     <string name="shortcut_delete">Delete the selected comment</string>
     <string name="shortcut_undo">Undo</string>
     <string name="shortcut_redo">Redo</string>
+    <string name="shortcut_save">Save</string>
+    <string name="shortcut_open">Open a file</string>
+    <string name="shortcut_copy">Copy the selected text</string>
     <string name="shortcut_find">Find</string>
     <string name="shortcut_bookmark">Bookmark this page</string>
     <string name="shortcut_next_page">Next page</string>

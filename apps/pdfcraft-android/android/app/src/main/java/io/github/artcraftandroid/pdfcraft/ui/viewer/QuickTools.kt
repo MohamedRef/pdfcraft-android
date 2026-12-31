@@ -206,7 +206,8 @@ class QuickToolbarPrefs(context: Context) {
     )
         private set
 
-    fun dockEnabled(smallestWidthDp: Int): Boolean = dockOverride ?: (legacyRailEnabled || smallestWidthDp >= 600)
+    /** On by itself on a tablet, and on a phone held sideways ([short]), where a bottom bar takes the page's room (#1385). */
+    fun dockEnabled(smallestWidthDp: Int, short: Boolean = false): Boolean = dockOverride ?: (legacyRailEnabled || smallestWidthDp >= 600 || short)
 
     fun updateDockEnabled(enabled: Boolean) {
         dockOverride = enabled

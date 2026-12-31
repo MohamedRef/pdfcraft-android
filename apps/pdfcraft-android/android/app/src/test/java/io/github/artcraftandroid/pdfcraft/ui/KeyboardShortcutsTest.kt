@@ -20,6 +20,9 @@ class KeyboardShortcutsTest {
         assertEquals(ViewerShortcut.Redo, viewerShortcut(KeyEvent.KEYCODE_Y, ctrl = true, shift = false))
         assertEquals(ViewerShortcut.Leave, viewerShortcut(KeyEvent.KEYCODE_ESCAPE, ctrl = false, shift = false))
         assertEquals(ViewerShortcut.PreviousPage, viewerShortcut(KeyEvent.KEYCODE_SPACE, ctrl = false, shift = true))
+        assertEquals(ViewerShortcut.Save, viewerShortcut(KeyEvent.KEYCODE_S, ctrl = true, shift = false))
+        assertEquals(ViewerShortcut.Open, viewerShortcut(KeyEvent.KEYCODE_O, ctrl = true, shift = false))
+        assertEquals(ViewerShortcut.Copy, viewerShortcut(KeyEvent.KEYCODE_C, ctrl = true, shift = false))
         // unknown keys, and Ctrl with a tool letter, are left to Android
         assertNull(viewerShortcut(KeyEvent.KEYCODE_Q, ctrl = false, shift = false))
         assertNull(viewerShortcut(KeyEvent.KEYCODE_E, ctrl = true, shift = false))

@@ -139,7 +139,6 @@
     <string name="home_enter_name">أدخل الاسم</string>
     <string name="home_delete_file_title">حذف الملف؟</string>
     <string name="home_delete_file_body">هل تريد حذف «%1$s» نهائيًا؟</string>
-    <string name="home_on_this_device">على هذا الجهاز</string>
     <string name="home_photos">الصور</string>
     <string name="home_look_in_other_folders">استعراض مجلدات أخرى</string>
     <string name="home_refresh">تحديث</string>
@@ -201,6 +200,9 @@
     <string name="shortcut_delete">حذف التعليق المحدد</string>
     <string name="shortcut_undo">تراجع</string>
     <string name="shortcut_redo">إعادة</string>
+    <string name="shortcut_save">حفظ</string>
+    <string name="shortcut_open">فتح ملف</string>
+    <string name="shortcut_copy">نسخ النص المحدد</string>
     <string name="shortcut_find">بحث</string>
     <string name="shortcut_bookmark">إضافة إشارة لهذه الصفحة</string>
     <string name="shortcut_next_page">الصفحة التالية</string>

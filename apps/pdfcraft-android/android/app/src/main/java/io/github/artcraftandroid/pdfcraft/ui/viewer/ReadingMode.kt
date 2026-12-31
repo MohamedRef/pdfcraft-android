@@ -32,6 +32,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -87,6 +88,9 @@ class ReaderState {
     var page = -1
     var offset = 0
     private var restored = false
+
+    /** Scrolls the text by this many screens, while its list shows (a keyboard's keys, #1387). */
+    var move: ((Float) -> Unit)? = null
 
     /** A document read for the first time starts with the type chosen last, in any document. */
     fun restore(prefs: SharedPreferences) {
@@ -180,6 +184,16 @@ private fun ReaderPages(vm: AppViewModel, doc: OpenDocument, source: ReaderSourc
                 reader.offset = offset
             }
         }
+    }
+    DisposableEffect(list) {
+        val move: (Float) -> Unit = { screens ->
+            scope.launch {
+                val shown = list.layoutInfo.let { it.viewportEndOffset.toFloat() }
+                list.animateScrollBy(shown * screens)
+            }
+        }
+        reader.move = move
+        onDispose { if (reader.move === move) reader.move = null }
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(if (flow) paper else c.desk)) {
         // A short last chapter must still be addressable by the index and the page counter.

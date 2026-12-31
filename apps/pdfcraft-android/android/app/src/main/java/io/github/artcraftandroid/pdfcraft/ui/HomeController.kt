@@ -64,7 +64,6 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     /** The file whose "..." sheet is open, and whether it was opened from Recent. */
     var fileSheet by mutableStateOf<Pair<io.github.artcraftandroid.pdfcraft.ui.home.FileRow, Boolean>?>(null)
     var showLicences by mutableStateOf(false)
-    var filesShowLocal by mutableStateOf(false)
 
     /** Lists as a grid instead of rows (remembered). */
     private var gridViewState by mutableStateOf(vm.settings.appPrefs.getBoolean("gridView", false))
@@ -148,6 +147,9 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     fun requestFileAccess() {
         accessRequests.trySend(Unit)
     }
+
+    /** Ctrl+O (#1387): the activity opens the system's file picker, as Open file does. */
+    val openRequests = Channel<Unit>(Channel.CONFLATED)
 
     /** The folders On this device lists, with their names. */
     fun localFolders(): List<Pair<Uri, String>> {

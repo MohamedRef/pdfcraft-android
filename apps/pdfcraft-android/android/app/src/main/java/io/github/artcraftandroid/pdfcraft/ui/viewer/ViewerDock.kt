@@ -256,5 +256,19 @@ internal const val DOCK_SCROLL_SETTLE_MS = 200L
 /** The dock fades in this fast: it is wanted at once, unlike the slower fade away (#909). */
 internal const val DOCK_IN_MS = 120
 
+/** What a dock at the left or right edge takes of the page's width: its 8 dp margin, 54 dp of buttons and 4 dp of air (#1384). */
+internal val DOCK_SIDE_SPACE = 66.dp
+
+/**
+ * The room (dp) the pages leave at the left and right for a dock on [edge] (#1384), so it never
+ * covers the start of the lines. A phone held upright ([narrow]) has too little width to give up.
+ */
+internal fun dockSides(edge: ViewerDockEdge, narrow: Boolean): Pair<androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp> = when {
+    narrow -> 0.dp to 0.dp
+    edge == ViewerDockEdge.Left -> DOCK_SIDE_SPACE to 0.dp
+    edge == ViewerDockEdge.Right -> 0.dp to DOCK_SIDE_SPACE
+    else -> 0.dp to 0.dp
+}
+
 /** What a dock on the bottom edge covers above the navigation bar: its 8 dp margin and 54 dp of buttons. */
 internal val DOCK_BOTTOM_SPACE = 62.dp
