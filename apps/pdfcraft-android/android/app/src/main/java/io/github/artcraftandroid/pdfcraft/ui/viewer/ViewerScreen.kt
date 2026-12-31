@@ -171,17 +171,28 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
     val short = io.github.artcraftandroid.pdfcraft.ui.shortScreen(config.screenWidthDp, config.screenHeightDp)
     val dockOn = dockPrefs.dockEnabled(config.smallestScreenWidthDp, short)
     val dockMode = dockOn && ctl.tool == ViewerTool.None
+    // Scrolling puts the dock away until a tap on the page, or the bars coming back, asks for it: it
+    // never comes back over the text by itself. With TalkBack, where a tap doesn't reach the page, it
+    // comes back once the page rests.
     var dockScrolling by remember(doc) { mutableStateOf(false) }
+    val touchExploration = remember(context) { context.getSystemService(android.view.accessibility.AccessibilityManager::class.java) }
     // A touch that brings back the dock hidden by scrolling must not also hide the bars when it
     // turns out to be a tap: it is spent on showing the dock.
     var dockRevealTap by remember(doc) { mutableStateOf(false) }
     LaunchedEffect(doc, dockMode) {
         dockScrolling = false
-        if (dockMode) snapshotFlow { Offset(doc.viewer.scrollX, doc.viewer.scrollY) }.drop(1).collectLatest {
+        if (dockMode && touchExploration?.isTouchExplorationEnabled == true) snapshotFlow { Offset(doc.viewer.scrollX, doc.viewer.scrollY) }.drop(1).collectLatest {
             dockScrolling = true
             dockRevealTap = false
             delay(DOCK_SCROLL_SETTLE_MS)
             dockScrolling = false
+        }
+    }
+    LaunchedEffect(doc, ctl.barsVisible) { if (ctl.barsVisible) dockScrolling = false }
+    val dockAway = {
+        if (dockMode) {
+            dockScrolling = true
+            dockRevealTap = false
         }
     }
     val bottomPx = with(density) {
@@ -372,10 +383,12 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
             look = canvasLook,
             gap = with(density) { (if (c.dark) 3f else 4f).toDp() },
             gesturesEnabled = gesturesForTool,
+            onGestureStart = { ctl.autoScroll?.pause(); dockAway() },
             onTap = { p, at ->
                 // Fields, comments, edits and selection must remain immediate; no link
                 // hydration is allowed to delay those higher-priority interactions.
                 when {
+                    ctl.autoScroll?.takeTap() == true -> Unit
                     vm.commenting.markupFollowUp != null -> vm.commenting.markupFollowUp = null
                     selection.selection != null -> selection.clear()
                     ctl.tool == ViewerTool.Edit -> vm.editor.editTap(doc, at)
@@ -413,6 +426,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
             // the dock comes back the moment a tap lifts, not after the scroll settles and the
             // double tap wait ends (#909)
             onTapUp = {
+                ctl.autoScroll?.touched()
                 dockRevealTap = false
                 if (dockMode && dockScrolling && ctl.barsVisible) {
                     dockScrolling = false
@@ -442,6 +456,10 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                 // a large file's text can't be read in its first moments: say so
                 if (at != null && doc.info.preparing) vm.tell(context.getString(R.string.document_preparing))
                 else if (at != null) scope.launch {
+                    if (ctl.tool == ViewerTool.None) {
+                        if (at.page !in doc.linkPagesLoaded) vm.loadVisibleLinks(doc, at.page..at.page)
+                        if (vm.peekLink(doc, at)) return@launch
+                    }
                     val slop = 12f / doc.viewer.pixelsPerPoint(at.page).coerceAtLeast(0.1f) * density.density
                     // no word there: a picture, or the page menu, as the reference's long press
                     if (!selection.selectWordAt(at, slop) && ctl.tool == ViewerTool.None && !vm.settings.readingMode) vm.editor.longPressPage(doc, at, p)
@@ -505,6 +523,9 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         if (ctl.tool == ViewerTool.FillSign) vm.commenting.selectedFill?.let { FillElementMenu(vm, doc, it) }
 
         // Scrubber and page pill (continuous, three pages or more).
+        // the page's number stands beside a dock on its side of the screen, never under it
+        val dockShown = dockMode && ctl.barsVisible && !dockScrolling
+        val pillEdge = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) ViewerDockEdge.Left else ViewerDockEdge.Right
         Box(Modifier.fillMaxSize().then(cutoutSides)) {
             if (vm.settings.readingMode || ctl.presenting) {
                 Unit
@@ -512,8 +533,8 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                 HorizontalScrubber(
                     doc = doc,
                     visible = indicatorVisible && !ctl.searching,
-                    bottom = with(density) { doc.viewer.padBottom.toDp() },
-                    onDrag = { ctl.lastMoved = SystemClock.uptimeMillis() },
+                    bottom = with(density) { doc.viewer.padBottom.toDp() } + if (dockShown && dockPrefs.dockEdge == ViewerDockEdge.Bottom) DOCK_BOTTOM_SPACE else 0.dp,
+                    onDrag = { ctl.lastMoved = SystemClock.uptimeMillis(); dockAway() },
                     onTap = { ctl.goToPage = true },
                 )
             } else if (doc.pageCount >= 3) {
@@ -522,7 +543,8 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                     visible = indicatorVisible && !ctl.searching,
                     top = with(density) { (doc.viewer.padTop).toDp() },
                     bottom = with(density) { (doc.viewer.padBottom).toDp() },
-                    onDrag = { ctl.lastMoved = SystemClock.uptimeMillis() },
+                    side = if (dockShown && dockPrefs.dockEdge == pillEdge) DOCK_SIDE_SPACE else 0.dp,
+                    onDrag = { ctl.lastMoved = SystemClock.uptimeMillis(); dockAway() },
                     onTap = { ctl.goToPage = true },
                 )
             }
@@ -535,6 +557,14 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                 doc, bottom = with(density) { doc.viewer.padBottom.toDp() },
             )
             if (!vm.settings.readingMode && !ctl.searching && ctl.sheet != ViewerSheet.Comments && !ctl.commentsPane) CommentFilterChip(doc, top = with(density) { doc.viewer.padTop.toDp() })
+            if (!vm.settings.readingMode) {
+                AutoScrollBar(
+                    vm, doc, free = ctl.tool == ViewerTool.None && ctl.sheet == ViewerSheet.None && !ctl.searching && !ctl.presenting,
+                    bottom = with(density) { doc.viewer.padBottom.toDp() }, modifier = Modifier.align(Alignment.BottomCenter),
+                )
+                TrimMargins(vm, doc, reading = ctl.tool == ViewerTool.None)
+                ctl.linkPeek?.let { LinkPeekDialog(vm, doc, it) }
+            }
             LectureBar(vm, doc, bottom = with(density) { doc.viewer.padBottom.toDp() }, modifier = Modifier.align(Alignment.BottomCenter))
             if (!vm.settings.readingMode) FocusTimerPill(
                 vm, top = with(density) { doc.viewer.padTop.toDp() },

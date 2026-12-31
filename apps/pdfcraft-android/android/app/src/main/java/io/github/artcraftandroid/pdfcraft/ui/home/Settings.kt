@@ -465,6 +465,7 @@ private fun FormsPage(vm: AppViewModel) = Group {
 private fun KeyboardPage(vm: AppViewModel) = Group {
     val s = vm.settings
     SettingsSwitch(stringResource(R.string.home_keyboard_shortcuts), s.keyboardShortcuts, { s.updateKeyboardShortcuts(it) }, stringResource(R.string.home_keyboard_shortcuts_body))
+    SettingsSwitch(stringResource(R.string.volume_keys), s.volumeKeys, { s.updateVolumeKeys(it) }, stringResource(R.string.volume_keys_body))
 }
 
 // ---- Tools ------------------------------------------------------------------------------------

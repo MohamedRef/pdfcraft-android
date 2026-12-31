@@ -1,6 +1,9 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
@@ -35,11 +39,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -51,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 internal enum class ViewerDockEdge(
@@ -78,6 +86,37 @@ internal fun nearestViewerDockEdge(point: Offset, width: Float, height: Float): 
     }
 }
 
+/** A button of the dock, the 2 dp after it and the 3 dp around them all; the Search button's room at the bottom right. */
+private const val DOCK_BUTTON_DP = 48f
+private const val DOCK_GAP_DP = 2f
+private const val DOCK_EDGE_DP = 3f
+internal const val DOCK_SEARCH_ROOM_DP = 56f
+
+/**
+ * Where a dock of [buttons] stands on [edge] of a [width] × [height] dp space (left, top, right,
+ * bottom): in the middle of its edge, short of the Search button at the bottom right. The box shown
+ * while it is dragged is this place, and it is where the dock then lands.
+ */
+internal fun dockRect(edge: ViewerDockEdge, buttons: Int, width: Float, height: Float): Rect {
+    val thick = DOCK_BUTTON_DP + 2 * DOCK_EDGE_DP
+    // the handle is as long as a button
+    val full = 2 * DOCK_EDGE_DP + (buttons + 1) * DOCK_BUTTON_DP + buttons * DOCK_GAP_DP
+    val long = full.coerceAtMost(dockLength(edge, width, height))
+    return when (edge) {
+        ViewerDockEdge.Left -> Rect(0f, (height - long) / 2f, thick, (height + long) / 2f)
+        ViewerDockEdge.Right -> ((height - DOCK_SEARCH_ROOM_DP - long) / 2f).let { Rect(width - thick, it, width, it + long) }
+        ViewerDockEdge.Top -> Rect((width - long) / 2f, 0f, (width + long) / 2f, thick)
+        ViewerDockEdge.Bottom -> Rect((width - long) / 2f, height - thick, (width + long) / 2f, height)
+    }
+}
+
+/** The longest a dock on [edge] may be (dp); its buttons scroll past that. */
+internal fun dockLength(edge: ViewerDockEdge, width: Float, height: Float): Float = when (edge) {
+    ViewerDockEdge.Left, ViewerDockEdge.Right -> height - DOCK_SEARCH_ROOM_DP
+    ViewerDockEdge.Top -> width
+    ViewerDockEdge.Bottom -> width - 104f
+}.coerceAtLeast(0f)
+
 @Composable
 internal fun ViewerDock(
     edge: ViewerDockEdge,
@@ -98,12 +137,32 @@ internal fun ViewerDock(
     selectedTool: QuickTool? = null,
 ) {
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    // the edge it would land on if let go now, null while it isn't dragged
+    var landing by remember { mutableStateOf<ViewerDockEdge?>(null) }
+    val scope = rememberCoroutineScope()
+    val settling = remember { arrayOfNulls<Job>(1) }
+    val density = LocalDensity.current
     val host = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val colors = pdfColors
     val shape = RoundedCornerShape(14.dp)
     BoxWithConstraints(modifier.fillMaxSize().onGloballyPositioned { host[0] = it }) {
-        val position = Modifier.align(edge.alignment).absoluteOffset {
-            IntOffset(dragOffset.x.roundToInt(), dragOffset.y.roundToInt())
+        val buttonCount = tools.distinct().size + 5
+        val wide = maxWidth.value
+        val tall = maxHeight.value
+        // the dock on the right stops above the Search button
+        val position = Modifier.align(edge.alignment)
+            .padding(bottom = if (edge == ViewerDockEdge.Right) DOCK_SEARCH_ROOM_DP.dp else 0.dp)
+            .absoluteOffset { IntOffset(dragOffset.x.roundToInt(), dragOffset.y.roundToInt()) }
+        landing?.let { target ->
+            val at = dockRect(target, buttonCount, wide, tall)
+            Box(
+                Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(at.left.dp, at.top.dp).size(at.width.dp, at.height.dp)
+                    .background(colors.accent.copy(alpha = 0.18f), shape).border(2.dp, colors.accent, shape)
+                    .testTag("viewer_dock_landing"),
+            )
+        }
+        fun edgeAt(root: Offset): ViewerDockEdge? = host[0]?.takeIf { it.isAttached }?.let {
+            nearestViewerDockEdge(root - it.positionInRoot(), it.size.width.toFloat(), it.size.height.toFloat())
         }
         val surface = position.clip(shape).background(colors.surface).border(1.dp, colors.divider, shape)
         val handle: @Composable () -> Unit = {
@@ -111,14 +170,25 @@ internal fun ViewerDock(
                 vertical = edge.vertical,
                 edge = edge,
                 onEdge = onEdge,
-                onMove = { dragOffset = it },
-                onRelease = { drop ->
-                    host[0]?.takeIf { it.isAttached }?.let {
-                        onEdge(nearestViewerDockEdge(drop - it.positionInRoot(), it.size.width.toFloat(), it.size.height.toFloat()))
-                    }
-                    dragOffset = Offset.Zero
+                onMove = { by, at ->
+                    settling[0]?.cancel()
+                    dragOffset = by
+                    landing = edgeAt(at)
                 },
-                onCancel = { dragOffset = Offset.Zero },
+                onRelease = { drop ->
+                    val target = edgeAt(drop) ?: edge
+                    // from where it was let go to its place on that edge
+                    val left = with(density) {
+                        (dockRect(edge, buttonCount, wide, tall).topLeft - dockRect(target, buttonCount, wide, tall).topLeft) * this.density
+                    } + dragOffset
+                    landing = null
+                    dragOffset = left
+                    onEdge(target)
+                    settling[0] = scope.launch {
+                        Animatable(left, Offset.VectorConverter).animateTo(Offset.Zero, tween(DOCK_LAND_MS)) { dragOffset = value }
+                    }
+                },
+                onCancel = { dragOffset = Offset.Zero; landing = null },
             )
         }
         val buttons: @Composable () -> Unit = {
@@ -131,7 +201,7 @@ internal fun ViewerDock(
         }
         if (edge.vertical) {
             Column(
-                surface.heightIn(max = (maxHeight - 56.dp).coerceAtLeast(0.dp)).padding(3.dp),
+                surface.heightIn(max = dockLength(edge, wide, tall).dp).padding(3.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -142,9 +212,8 @@ internal fun ViewerDock(
                 ) { buttons() }
             }
         } else {
-            val width = if (edge == ViewerDockEdge.Bottom) (maxWidth - 104.dp).coerceAtLeast(0.dp) else maxWidth
             Row(
-                surface.widthIn(max = width).padding(3.dp),
+                surface.widthIn(max = dockLength(edge, wide, tall).dp).padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -170,7 +239,7 @@ private fun DockHandle(
     vertical: Boolean,
     edge: ViewerDockEdge,
     onEdge: (ViewerDockEdge) -> Unit,
-    onMove: (Offset) -> Unit,
+    onMove: (by: Offset, at: Offset) -> Unit,
     onRelease: (Offset) -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -198,7 +267,7 @@ private fun DockHandle(
                             val point = coordinates[0]?.takeIf { it.isAttached }?.localToRoot(change.position)
                             current = point
                             val origin = start
-                            if (point != null && origin != null) move(point - origin)
+                            if (point != null && origin != null) move(point - origin, point)
                         },
                         onDragEnd = { current?.let(release) ?: cancel() },
                         onDragCancel = { cancel() },
@@ -250,11 +319,14 @@ private fun DockButton(
     }
 }
 
-/** How long the page must rest after a scroll or fling before the dock shows again (#909). */
+/** With TalkBack: how long the page must rest after a scroll or fling before the dock shows again (#909). */
 internal const val DOCK_SCROLL_SETTLE_MS = 200L
 
 /** The dock fades in this fast: it is wanted at once, unlike the slower fade away (#909). */
 internal const val DOCK_IN_MS = 120
+
+/** How long the dock takes to its place once it is let go. */
+private const val DOCK_LAND_MS = 180
 
 /** What a dock at the left or right edge takes of the page's width: its 8 dp margin, 54 dp of buttons and 4 dp of air (#1384). */
 internal val DOCK_SIDE_SPACE = 66.dp

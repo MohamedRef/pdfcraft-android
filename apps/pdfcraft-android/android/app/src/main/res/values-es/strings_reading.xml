@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sheet_trim_margins">Ocultar los márgenes laterales</string>
+    <string name="volume_keys">Las teclas de volumen pasan páginas</string>
+    <string name="volume_keys_body">Con un documento abierto y sin sonido en reproducción.</string>
+    <string name="auto_scroll">Desplazamiento automático</string>
+    <string name="auto_scroll_speed">Velocidad %1$s</string>
+    <string name="auto_scroll_slower">Más lento</string>
+    <string name="auto_scroll_faster">Más rápido</string>
+    <string name="auto_scroll_stop">Detener el desplazamiento automático</string>
+    <string name="link_peek_title">Página %1$s</string>
+    <string name="link_peek_stay">Quedarse aquí</string>
+    <string name="link_peek_go">Ir a la página</string>
+    <string name="drop_to_open">Suelta el PDF para abrirlo</string>
+</resources>

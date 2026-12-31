@@ -212,6 +212,7 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
         if (l.mode != doc.viewer.mode) doc.viewer.switchMode(l.mode)
         doc.viewer.chooseFitEach(l.fitEach)
         doc.viewer.chooseDirection(l.rightToLeft)
+        doc.viewer.chooseTrim(l.trim)
         // fit_each: whether each page fills the width in the continuous view, chosen or by itself, and
         // width_spread: the narrowest page over the widest, so the log shows how often it's needed (#524)
         io.github.artcraftandroid.pdfcraft.engine.Diag.event(
@@ -231,7 +232,7 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
 
     /** How [doc] is laid out now, to remember for it (the layout it had before presenting, if presenting). */
     internal fun currentLayout(doc: OpenDocument) =
-        ViewLayout(doc.controller.modeBeforePresenting ?: doc.viewer.mode, spreadPref, spreadAuto, doc.viewer.fitEachChoice, doc.viewer.directionChoice)
+        ViewLayout(doc.controller.modeBeforePresenting ?: doc.viewer.mode, spreadPref, spreadAuto, doc.viewer.fitEachChoice, doc.viewer.directionChoice, doc.viewer.trimChoice)
 
     /**
      * Which way [doc]'s pages follow each other when the reader has not said (#1219): right to left
@@ -282,6 +283,22 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
             "width_spread" to widthSpreadDiag(doc.viewer.widthSpread), "made_scan" to doc.viewer.madeScan, "page" to doc.viewer.currentPage + 1,
         )
     }
+
+    /** Leave the blank strips at the sides of [doc]'s pages out of the view, or show whole pages (#1388). Remembered for the document. */
+    fun setTrimMargins(doc: OpenDocument, on: Boolean) {
+        doc.viewer.chooseTrim(on)
+        io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "trim_margins", "doc" to doc.diagNumber, "on" to on)
+    }
+
+    /** Start moving [doc]'s pages by themselves (#1390), at the speed chosen last. */
+    fun startAutoScroll(doc: OpenDocument) {
+        doc.controller.autoScroll = io.github.artcraftandroid.pdfcraft.ui.viewer.AutoScroll(
+            appPrefs.getInt("autoScrollLevel", io.github.artcraftandroid.pdfcraft.ui.viewer.AUTO_SCROLL_START),
+        )
+        io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "auto_scroll", "doc" to doc.diagNumber)
+    }
+
+    fun rememberAutoScroll(level: Int) = appPrefs.edit().putInt("autoScrollLevel", level).apply()
 
     /**
      * Write [doc]'s layout into the file as its initial view, so other readers open it the same
@@ -524,6 +541,15 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
     fun updateKeyboardShortcuts(on: Boolean) {
         keyboardShortcuts = on
         appPrefs.edit().putBoolean("keyboardShortcuts", on).apply()
+    }
+
+    /** The volume keys turn pages while a document is open (#1391); off to begin with. */
+    var volumeKeys by mutableStateOf(appPrefs.getBoolean("volumeKeys", false))
+        private set
+
+    fun updateVolumeKeys(on: Boolean) {
+        volumeKeys = on
+        appPrefs.edit().putBoolean("volumeKeys", on).apply()
     }
 
     /** The app's theme (Preferences ▸ Theme): the system's, or always light or dark. */

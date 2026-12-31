@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -88,6 +89,39 @@ class ViewerDockTest {
             swipe(center, center + Offset(right - from.center.x, 0f), durationMillis = 500)
         }
         rule.runOnIdle { assertEquals(ViewerDockEdge.Right, edge) }
+    }
+
+    @Test fun aBoxShowsWhereADraggedToolbarWillLand() {
+        var edge by mutableStateOf(ViewerDockEdge.Left)
+        rule.setContent {
+            PdfcraftTheme(ThemeChoice.Light) {
+                ViewerDock(edge, { edge = it }, QuickTool.DEFAULT_BAR, {}, {}, {}, {}, {}, {}, {}, false)
+            }
+        }
+        val handle = rule.onNodeWithTag("viewer_dock_handle")
+        rule.onNodeWithTag("viewer_dock_landing").assertDoesNotExist()
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val from = handle.fetchSemanticsNode().boundsInRoot.center
+        handle.performTouchInput { down(center); moveBy(Offset(60f, 0f)); moveBy(Offset(root.right - 20f - from.x - 60f, root.height / 2f - from.y)) }
+        val box = rule.onNodeWithTag("viewer_dock_landing").fetchSemanticsNode().boundsInRoot
+        assertEquals(ViewerDockEdge.Left, edge)
+        assertEquals(root.right, box.right, 1f)
+        // clear of the Search button
+        assertTrue(box.bottom <= rule.onNodeWithTag("viewer_dock_search").fetchSemanticsNode().boundsInRoot.top)
+        handle.performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(ViewerDockEdge.Right, edge)
+        rule.onNodeWithTag("viewer_dock_landing").assertDoesNotExist()
+        // it landed on the box
+        val landed = rule.onNodeWithTag("viewer_dock_handle").fetchSemanticsNode().boundsInRoot
+        assertEquals(box.top + 3f, landed.top, 1.5f)
+    }
+
+    @Test fun theToolbarOnTheRightStopsAboveSearch() {
+        for (height in listOf(300f, 600f, 671f, 1200f)) {
+            val r = dockRect(ViewerDockEdge.Right, buttons = 11, width = 368f, height = height)
+            assertTrue("$height $r", r.top >= -0.01f && r.bottom <= height - DOCK_SEARCH_ROOM_DP + 0.01f)
+        }
     }
 
     @Test fun highlightsOnlyTheOpenNavigationTab() {

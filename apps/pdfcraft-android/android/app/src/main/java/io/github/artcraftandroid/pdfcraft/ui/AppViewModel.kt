@@ -313,18 +313,19 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /**
      * Open the files another app shared together, each in its own tab, one after the other (#1326).
      * At most [MAX_SHARED_OPEN]; one that asks for something (a password, a copy) stops the rest.
-     * A message says how many opened when not all did.
+     * A message says how many opened when not all did. Not [fromOtherApp]: files dropped into this
+     * window (#1392), whose closing stays in the app.
      */
-    fun openShared(uris: List<Uri>, sender: String?) {
+    fun openShared(uris: List<Uri>, sender: String?, fromOtherApp: Boolean = true) {
         if (uris.size <= 1) {
-            uris.firstOrNull()?.let { open(it, fromOtherApp = true, sender = sender) }
+            uris.firstOrNull()?.let { open(it, fromOtherApp = fromOtherApp, sender = sender) }
             return
         }
         viewModelScope.launch {
             var asked = 0
             for (uri in uris.take(MAX_SHARED_OPEN)) {
                 if (passwordRequest != null || readOnlyPrompt != null || resolvingReadOnly) break
-                open(uri, fromOtherApp = true, sender = sender)
+                open(uri, fromOtherApp = fromOtherApp, sender = sender)
                 asked++
                 // an open may hand over to another (the file is in a tab under another address)
                 while (true) {
@@ -1932,9 +1933,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
      */
     fun tapLink(doc: OpenDocument, at: PagePoint?): Boolean {
         if (at == null) return false
-        val link = doc.links[at.page]?.firstOrNull { l ->
-            l.rect.size == 4 && at.x in l.rect[0]..l.rect[2] && at.y in l.rect[1]..l.rect[3]
-        } ?: return false
+        val link = linkAt(doc, at) ?: return false
         doc.linkFlash = LinkFlash(at.page, link.rect.toFloatArray())
         viewModelScope.launch {
             delay(300)
@@ -1957,6 +1956,18 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 }
             }
         }
+        return true
+    }
+
+    private fun linkAt(doc: OpenDocument, at: PagePoint) = doc.links[at.page]?.firstOrNull { l ->
+        l.rect.size == 4 && at.x in l.rect[0]..l.rect[2] && at.y in l.rect[1]..l.rect[3]
+    }
+
+    /** Holding a link to another place of this document shows that place small, over the page (#1389). */
+    fun peekLink(doc: OpenDocument, at: PagePoint): Boolean {
+        val link = linkAt(doc, at)?.takeIf { it.file == null } ?: return false
+        val page = link.page?.toInt()?.takeIf { it in 0 until doc.pageCount } ?: return false
+        doc.controller.linkPeek = io.github.artcraftandroid.pdfcraft.ui.viewer.LinkPeek(page, link.top)
         return true
     }
 

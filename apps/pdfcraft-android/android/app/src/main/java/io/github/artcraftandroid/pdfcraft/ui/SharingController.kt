@@ -314,6 +314,18 @@ class SharingController internal constructor(private val vm: AppViewModel) {
         return true
     }
 
+    /**
+     * A volume key while a document is open (#1391): on for down, back for up. False when the option is
+     * off, something else is on screen, or sound is playing ([sound]), which the keys then turn up or down.
+     */
+    fun volumeKey(down: Boolean, sound: Boolean): Boolean {
+        val doc = vm.document ?: return false
+        if (!vm.settings.volumeKeys || sound || readAloud != null || vm.tools.toolScreen != null || vm.home.settingsOpen) return false
+        val dir = if (down) 1 else -1
+        if (vm.settings.readingMode) (doc.reader.move ?: return false).invoke(dir * 0.9f) else doc.viewer.turnScreen(dir)
+        return true
+    }
+
     /** Keys in Reading Mode (#1387): the pages of text have their own list, which [ReaderState.move] scrolls. */
     private fun readingKey(doc: OpenDocument, keyCode: Int, ctrl: Boolean, shift: Boolean): Boolean {
         val reader = doc.reader

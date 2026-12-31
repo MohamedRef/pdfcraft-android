@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sheet_trim_margins">Hide side margins</string>
+    <string name="volume_keys">Volume keys turn pages</string>
+    <string name="volume_keys_body">While a document is open and no sound is playing.</string>
+    <string name="auto_scroll">Auto-scroll</string>
+    <string name="auto_scroll_speed">Speed %1$s</string>
+    <string name="auto_scroll_slower">Slower</string>
+    <string name="auto_scroll_faster">Faster</string>
+    <string name="auto_scroll_stop">Stop auto-scroll</string>
+    <string name="link_peek_title">Page %1$s</string>
+    <string name="link_peek_stay">Stay here</string>
+    <string name="link_peek_go">Go to page</string>
+    <string name="drop_to_open">Drop the PDF to open it</string>
+</resources>

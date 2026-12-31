@@ -131,16 +131,16 @@ class ReplyPrompt(val doc: OpenDocument, val comment: CommentInfo)
  * and can be dragged to move through the document; a tap opens Go to page.
  */
 @Composable
-fun BoxScope.Scrubber(doc: OpenDocument, visible: Boolean, top: Dp, bottom: Dp, onDrag: () -> Unit, onTap: () -> Unit) =
-    Scrubber(doc.viewer, doc.pageCount, pageLabelOf(doc, doc.viewer.currentPage), visible, top, bottom, onDrag, onTap)
+fun BoxScope.Scrubber(doc: OpenDocument, visible: Boolean, top: Dp, bottom: Dp, side: Dp = 0.dp, onDrag: () -> Unit, onTap: () -> Unit) =
+    Scrubber(doc.viewer, doc.pageCount, pageLabelOf(doc, doc.viewer.currentPage), visible, top, bottom, side, onDrag, onTap)
 
 @Composable
-internal fun BoxScope.Scrubber(v: ViewerState, pageCount: Int, shown: String?, visible: Boolean, top: Dp, bottom: Dp, onDrag: () -> Unit, onTap: () -> Unit) {
+internal fun BoxScope.Scrubber(v: ViewerState, pageCount: Int, shown: String?, visible: Boolean, top: Dp, bottom: Dp, side: Dp = 0.dp, onDrag: () -> Unit, onTap: () -> Unit) {
     val c = pdfColors
     val density = LocalDensity.current
     var dragging by remember { mutableStateOf(false) }
     AnimatedVisibility(visible || dragging, modifier = Modifier.align(Alignment.TopEnd), enter = fadeIn(tween(150)), exit = fadeOut(tween(300))) {
-        BoxWithConstraints(Modifier.fillMaxSize().padding(top = top + 8.dp, bottom = bottom + 8.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(end = side, top = top + 8.dp, bottom = bottom + 8.dp)) {
             val track = with(density) { maxHeight.toPx() }
             val pillH = with(density) { ScrubberPillHeight.toPx() }
             // read again for each move of a drag: the zoom and the bars change while the pill shows

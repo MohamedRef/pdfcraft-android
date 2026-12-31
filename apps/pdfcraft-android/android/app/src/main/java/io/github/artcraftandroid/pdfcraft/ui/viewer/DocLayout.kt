@@ -62,6 +62,9 @@ fun spreadGroups(count: Int, spread: Spread): List<IntRange> {
  */
 const val FIT_EACH_AUTO_SPREAD = 0.85f
 
+/** With each page fitted on its own, a page with little on it is never enlarged past this share of its width. */
+private const val FIT_EACH_LEAST_KEPT = 0.6f
+
 /** The narrowest page's width over the widest's: 1 when all are as wide (or there are none). */
 fun widthSpread(pages: List<PageSize>): Float {
     if (pages.isEmpty()) return 1f
@@ -100,6 +103,8 @@ fun fitEachShown(choice: Boolean?, madeScan: Boolean, spread: Float): Boolean =
  * and the next spread is to the left.
  * [padLeft] and [padRight] keep every page clear of what stands at the sides of the screen (the
  * movable toolbar, #1384): physical sides, whichever way the pages follow each other.
+ * [trims] (#1388) leaves the blank strips beside the text out of one column of pages: a page is
+ * then wider than the view, its margins past the edges.
  */
 class DocLayout(
     val pages: List<PageSize>,
@@ -115,6 +120,7 @@ class DocLayout(
     val rightToLeft: Boolean = false,
     val padLeft: Float = 0f,
     val padRight: Float = 0f,
+    val trims: PageTrims? = null,
 ) {
     /** One page a row looks the same both ways. */
     private val mirrored = rightToLeft && !(mode == PageMode.Continuous && spread == Spread.Single)
@@ -149,6 +155,21 @@ class DocLayout(
                 val shared = avail / widestRow
                 var y = padTop
                 groups.forEachIndexed { g, r ->
+                    val trim = if (r.first == r.last) trims?.of(r.first) else null
+                    if (trim != null && most == 1) {
+                        val p = pages[r.first]
+                        val w = p.width.coerceAtLeast(1f)
+                        val kept = w * trim.kept
+                        // the pages share one scale, and one with more on it is smaller rather than cut
+                        val s = avail / max(kept, if (fitEach) w * FIT_EACH_LEAST_KEPT else trims!!.textWidth)
+                        val left = before + (viewW - before - after - kept * s) / 2f - trim.left * w * s
+                        val h = p.height.coerceAtLeast(1f) * s
+                        out.add(LRect(left, y, left + w * s, y + h))
+                        rowTop[g] = y
+                        rowBottom[g] = y + h
+                        y += h + gap
+                        return@forEachIndexed
+                    }
                     val scale = if (fitEach) {
                         // this row alone fills the width: its pages' share of the slots a full row has
                         val rowW = r.sumOf { pages[it].width.coerceAtLeast(1f).toDouble() }.toFloat()
