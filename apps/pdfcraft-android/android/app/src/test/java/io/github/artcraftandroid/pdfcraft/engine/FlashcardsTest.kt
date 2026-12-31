@@ -167,4 +167,69 @@ class FlashcardsTest {
         // two colons in an answer of our own are the answer's
         assertEquals("std::vector grows", card("{{std::vector}} grows").clozeBack)
     }
+
+    @Test
+    fun aFillInCardKeepsItsBlankThroughAnki() {
+        fun back(front: String, back: String = ""): Pair<String, String> =
+            Flashcards.parseDelimited(Flashcards.toAnkiTsv(listOf(Flashcard("1", "d", "D", front, back)))).single()
+        assertEquals("The {{Krebs cycle}} runs" to "", back("The {{Krebs cycle}} runs"))
+        assertEquals("The {{Krebs cycle}} runs" to "in mitochondria\nmostly", back("The {{Krebs cycle}} runs", "in mitochondria\nmostly"))
+        assertEquals("The capital is {{Paris}}" to "since 987", back("The capital is {{Paris}}", "since 987"))
+        assertEquals("{{باريس}} على نهر {{السين}}." to "", back("{{باريس}} على نهر {{السين}}."))
+        assertEquals("{{c1::Paris::city}} on the {{Seine}}" to "", back("{{c1::Paris::city}} on the {{c2::Seine}}"))
+        // brackets of the text itself, and an answer that has the words after it in it
+        assertEquals("As [1] says, {{a}} is b" to "", back("As [1] says, {{a}} is b"))
+        assertEquals("Mix {{salt. Then}} salt." to "", back("Mix {{salt. Then}} salt."))
+        assertEquals("{{ATP}}" to "", back("{{ATP}}"))
+    }
+
+    @Test
+    fun anOrdinaryCardIsNotMadeAFillInCard() {
+        for (card in listOf("What is [x]?" to "A letter", "[noun]" to "a word", "See [1]" to "See [1]", "Wait […]" to "", "Array a[i]" to "An item of a", "[…]" to "")) {
+            assertEquals(card, Flashcards.withBlanks(card.first, card.second))
+        }
+    }
+
+    @Test
+    fun ankisColumnsAboutANoteAreNotItsText() {
+        val file = "#separator:tab\n#html:true\n#guid column:1\n#notetype column:2\n#deck column:3\n#tags column:6\n" +
+            "x1\tBasic\tBio\tWhat makes ATP?\tMitochondria\tcell\nx2\tCloze\tBio\tThe {{c1::Krebs}} cycle\tnote\t\n"
+        assertEquals(listOf("What makes ATP?" to "Mitochondria", "The {{c1::Krebs}} cycle" to "note"), Flashcards.parseDelimited(file))
+    }
+
+    @Test
+    fun cardsGoWithTheirPages() {
+        val dir = Files.createTempDirectory("cards").toFile()
+        try {
+            val store = Flashcards(File(dir, "cards.json"))
+            fun pages() = store.deck("a").associate { it.id to it.page }
+            assertTrue(!store.hasPages("a"))
+            store.putAll(listOf(
+                Flashcard("1", "a", "A", "f", "b", page = 0),
+                Flashcard("2", "a", "A", "f", "b", page = 2),
+                Flashcard("3", "a", "A", "f", "b"),
+                Flashcard("4", "b", "B", "f", "b", page = 2),
+            ))
+            assertTrue(store.hasPages("a") && !store.hasPages("c"))
+            // a page put in front, then the last one moved to the start
+            var lost = store.follow("a", listOf(1u, 2u, 3u), listOf(9u, 1u, 2u, 3u), emptyMap())
+            assertEquals(mapOf("1" to 1, "2" to 3, "3" to -1), pages())
+            lost = store.follow("a", listOf(9u, 1u, 2u, 3u), listOf(3u, 9u, 1u, 2u), lost)
+            assertEquals(mapOf("1" to 2, "2" to 0, "3" to -1), pages())
+            // deleted, another edit, and undone: the card stays and gets its page back
+            lost = store.follow("a", listOf(3u, 9u, 1u, 2u), listOf(9u, 1u, 2u), lost)
+            assertEquals(mapOf("1" to 1, "2" to -1, "3" to -1), pages())
+            lost = store.follow("a", listOf(9u, 1u, 2u), listOf(1u, 9u, 2u), lost)
+            assertEquals(mapOf("2" to 3u), lost)
+            lost = store.follow("a", listOf(1u, 9u, 2u), listOf(3u, 9u, 1u, 2u), lost)
+            assertEquals(mapOf("1" to 2, "2" to 0, "3" to -1), pages())
+            assertTrue(lost.isEmpty())
+            // a page put in the place of another keeps the card
+            store.follow("a", listOf(3u, 9u, 1u, 2u), listOf(7u, 9u, 1u, 2u), lost)
+            assertEquals(0, pages()["2"])
+            assertEquals(2, store.deck("b").single().page)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

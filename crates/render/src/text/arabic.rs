@@ -1,21 +1,31 @@
-//! Android adaptation (#1228): Arabic letters as a reader types them, for Find.
+//! Android adaptation (#1228): Arabic letters as a reader types them, and letters without their
+//! accents, for Find.
 //!
 //! The same Arabic word is written many ways: with or without its vowel marks, stretched with
 //! tatweel, with أ, إ or آ where most people type ا, ى for ي, ة for ه, digits of either set, and in
 //! older PDFs as presentation forms (one code per joined shape). Find reads them all as one
-//! spelling, in the page and in the query alike. Find and replace and redaction do not: there the
+//! spelling, in the page and in the query alike. A Latin, Greek or Cyrillic letter is read without
+//! its accent, so "resume" finds "résumé", as the app's library search does. Find and replace and redaction do not: there the
 //! letters written are the letters changed.
 
-/// `s` with every Arabic letter in its plain form and every Arabic mark left out. Each character
+use unicode_normalization::char::decompose_canonical;
+
+/// `s` with every Arabic letter in its plain form, every Arabic mark left out and every accent of a
+/// Latin, Greek or Cyrillic letter left out. Each character
 /// is folded on its own, so folding commutes with joining and cutting strings.
 pub(super) fn plain_letters(s: String) -> String {
-    if !s.chars().any(|c| c >= '\u{600}') {
+    if s.chars().all(|c| c < '\u{C0}') {
         return s;
     }
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
-            c if is_mark(c) => {}
+            c if is_mark(c) || is_accent(c) => {}
+            '\u{C0}'..='\u{52F}' | '\u{1E00}'..='\u{1FFF}' => decompose_canonical(c, |part| {
+                if !is_accent(part) {
+                    out.push(part);
+                }
+            }),
             '\u{622}' | '\u{623}' | '\u{625}' | '\u{671}'..='\u{673}' => out.push('\u{627}'),
             '\u{624}' => out.push('\u{648}'),
             // yeh with hamza, alef maksura and the Persian yeh
@@ -33,6 +43,11 @@ pub(super) fn plain_letters(s: String) -> String {
         }
     }
     out
+}
+
+/// A combining accent, as a letter with its accent decomposes into.
+fn is_accent(c: char) -> bool {
+    matches!(c, '\u{300}'..='\u{36F}')
 }
 
 /// The ASCII digit for `c`, a digit of the set that starts at `zero`.

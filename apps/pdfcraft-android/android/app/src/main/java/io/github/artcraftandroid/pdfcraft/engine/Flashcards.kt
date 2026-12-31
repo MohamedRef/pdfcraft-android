@@ -152,16 +152,61 @@ class Flashcards(file: File) {
         if (cards.any { it.deck == from }) write(cards.map { if (it.deck == from) it.copy(deck = to, deckName = name) else it })
     }
 
+    /** Whether a card of [deck] came from a page of its file. */
+    fun hasPages(deck: String): Boolean = synchronized(lock) { deck in (paged ?: pagedDecks(read())) }
+
+    /**
+     * The pages of the file at [deck] changed from [before] to [after], each page by a number that
+     * stays with it, as the reader's bookmarks follow them ([UserBookmarks.follow]): its cards go
+     * where their pages went. A card whose page was deleted stays, without a page; it is returned by
+     * its id with the page's number, with those of [lost] still waiting, so Undo gives it back.
+     */
+    fun follow(deck: String, before: List<UInt>, after: List<UInt>, lost: Map<String, UInt>): Map<String, UInt> = synchronized(lock) {
+        if (before == after || before.isEmpty() || after.isEmpty()) return@synchronized lost
+        val at = after.withIndex().associate { (i, id) -> id to i }
+        val known = before.toHashSet()
+        val gone = HashMap<String, UInt>()
+        val cards = read()
+        val moved = cards.map { c ->
+            if (c.deck != deck) return@map c
+            val id = (if (c.page >= 0) before.getOrNull(c.page) else lost[c.id]) ?: return@map c
+            val to = at[id]
+            when {
+                to != null -> if (to == c.page) c else c.copy(page = to)
+                // another page took its place there: the card is on the place
+                c.page >= 0 && before.size == after.size && after[c.page] !in known -> c
+                else -> {
+                    gone[c.id] = id
+                    if (c.page < 0) c else c.copy(page = -1)
+                }
+            }
+        }
+        if (moved != cards) write(moved)
+        gone
+    }
+
     fun delete(id: String) = synchronized(lock) { write(read().filter { it.id != id }) }
 
-    fun clear() = synchronized(lock) { store.delete() }
+    fun clear() = synchronized(lock) {
+        paged = null
+        store.delete()
+    }
+
+    /** The decks with cards that have a page, once read: asked at every edit of a file. */
+    private var paged: Set<String>? = null
+
+    private fun pagedDecks(cards: List<Flashcard>): Set<String> =
+        cards.mapNotNullTo(HashSet()) { c -> c.deck.takeIf { c.page >= 0 } }.also { paged = it }
 
     private fun read(): List<Flashcard> {
         val arr = store.read(::JSONArray) ?: return emptyList()
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(Flashcard::fromJson) }
     }
 
-    private fun write(cards: List<Flashcard>) = store.write(JSONArray().apply { cards.forEach { put(it.toJson()) } }.toString())
+    private fun write(cards: List<Flashcard>) {
+        store.write(JSONArray().apply { cards.forEach { put(it.toJson()) } }.toString())
+        pagedDecks(cards)
+    }
 
     companion object {
         /**
@@ -205,12 +250,15 @@ class Flashcards(file: File) {
         /**
          * Cards from CSV or tab-separated text, "front,back" on each line. A quoted cell may hold
          * the separator, line breaks and doubled quotes. Anki's header lines (#separator, #html)
-         * at the top are followed, so a deck exported by Anki or by this app comes back as it was.
+         * at the top are followed, so a deck exported by Anki or by this app comes back as it was:
+         * a fill-in card with its blank ([withBlanks]), and without the columns that hold a note's
+         * type, deck, tags or id.
          */
         fun parseDelimited(text: String): List<Pair<String, String>> {
             var at = 0
             var separator: Char? = null
             var html = false
+            val about = HashSet<Int>()
             while (at < text.length && text[at] == '#') {
                 val end = text.indexOf('\n', at).let { if (it < 0) text.length else it }
                 val name = text.substring(at + 1, end).substringBefore(':').trim().lowercase()
@@ -218,18 +266,62 @@ class Flashcards(file: File) {
                 // "#include <stdio.h>" is a card, "# a note" and "#deck:Bio" are not
                 if (name.isNotEmpty() && text[at + 1] != ' ' && ':' !in text.substring(at, end)) break
                 if (name == "separator") separator = SEPARATORS[value.lowercase()] ?: value.singleOrNull()
+                if (name in ABOUT) value.toIntOrNull()?.let { about += it - 1 }
                 if (name == "html") html = value.equals("true", ignoreCase = true)
                 at = minOf(end + 1, text.length)
             }
             val out = ArrayList<Pair<String, String>>()
             while (at < text.length) {
-                val (cells, next) = record(text, at, separator)
+                val (all, next) = record(text, at, separator)
                 at = next
+                val cells = if (about.isEmpty()) all else all.filterIndexed { i, _ -> i !in about }
                 val shown = if (html) cells.map(::fromHtml) else cells.map { it.trim() }
                 val front = shown.getOrNull(0).orEmpty()
-                if (front.isNotEmpty()) out += front to shown.getOrNull(1).orEmpty()
+                if (front.isNotEmpty()) out += withBlanks(front, shown.getOrNull(1).orEmpty())
             }
             return out
+        }
+
+        private val ABOUT = setOf("notetype column", "deck column", "tags column", "guid column")
+
+        /** A blank as [Flashcard.clozeFront] shows it: "[…]", or its hint. */
+        private val BLANK = Regex("\\[([^\\[\\]\n]+)]")
+
+        /**
+         * A card with a blank on its [front] and the same text with the answer on its [back], as
+         * [toAnkiTsv] writes a fill-in card, as the fill-in card it was. Any other card, and one
+         * that would not show the same, comes back as it is.
+         */
+        internal fun withBlanks(front: String, back: String): Pair<String, String> {
+            val asIs = front to back
+            if ("{{" in front) return asIs
+            val blanks = BLANK.findAll(front).toList()
+            if (blanks.isEmpty() || !back.startsWith(front.substring(0, blanks[0].range.first))) return asIs
+            val made = StringBuilder(front.substring(0, blanks[0].range.first))
+            var at = made.length
+            var said = at > 0 || blanks.any { it.groupValues[1] == "…" }
+            for ((i, b) in blanks.withIndex()) {
+                val last = i == blanks.lastIndex
+                val then = front.substring(b.range.last + 1, if (last) front.length else blanks[i + 1].range.first)
+                said = said || then.isNotBlank()
+                if (at >= back.length) return asIs
+                // the text after the blank tells where the answer ends; after the last one the card's own back may follow on a new line
+                var end = at + 1
+                while (true) {
+                    end = if (last && then.isEmpty()) back.indexOf('\n', end).let { if (it < 0) back.length else it } else back.indexOf(then, end)
+                    if (end < 0) return asIs
+                    if (!last || end + then.length == back.length || back[end + then.length] == '\n') break
+                    end++
+                }
+                val answer = back.substring(at, end)
+                val hint = b.groupValues[1]
+                // brackets that the back has too are only brackets
+                made.append(if (answer == b.value) answer else if (hint == "…") "{{$answer}}" else "{{c${i + 1}::$answer::$hint}}").append(then)
+                at = end + then.length
+            }
+            val card = Flashcard("", "", "", made.toString(), "")
+            if (!said || !card.isCloze || card.clozeFront != front || card.clozeBack != back.substring(0, at)) return asIs
+            return card.front to back.substring(at).removePrefix("\n")
         }
 
         private val SEPARATORS = mapOf("tab" to '\t', "comma" to ',', "semicolon" to ';', "pipe" to '|', "colon" to ':', "space" to ' ')

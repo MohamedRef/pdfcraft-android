@@ -207,7 +207,7 @@ impl Layouter<'_> {
     /// How wide text `v` is unwrapped, in `font` and `para`, with a hair to spare so that laying
     /// it out at that width keeps it on its lines; `None` for what isn't text, or text that draws
     /// nothing.
-    fn natural_width(&self, v: &Value, font: &Font, para: &Para) -> Option<f64> {
+    pub(super) fn natural_width(&self, v: &Value, font: &Font, para: &Para) -> Option<f64> {
         let rich = match v {
             Value::Text(t) => text::plain(t),
             Value::Rich(r) => r.clone(),

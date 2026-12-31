@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,8 +35,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -188,7 +191,7 @@ class ReadAloud(
     private val texts = LinkedHashMap<Int, PageText>()
     private var textsOf = -1L
 
-    private class PageText(val blocks: List<ReadingBlock>, val margins: Map<Int, String>)
+    private class PageText(val blocks: List<ReadingBlock>, val margins: Map<Int, String>, val numbers: Map<Int, String>)
 
     /** The voice language for each script met so far, for the chosen language (#1208). */
     private val voices = HashMap<String?, Locale>()
@@ -358,10 +361,10 @@ class ReadAloud(
         val nearby = HashSet<String>()
         // two pages away as well: a book's left and right pages have different headers
         for (d in intArrayOf(1, -1, 2, -2)) {
-            if (nearby.containsAll(here.margins.values)) break
-            pageText(p + d)?.let { nearby += it.margins.values }
+            if (here.margins.all { (i, line) -> line in nearby || here.numbers[i] in nearby }) break
+            pageText(p + d)?.let { nearby += it.margins.values; nearby += it.numbers.values }
         }
-        return SpokenPages.body(here.blocks, here.margins, nearby)
+        return SpokenPages.body(here.blocks, here.margins, nearby, here.numbers)
     }
 
     private suspend fun pageText(p: Int): PageText? {
@@ -379,7 +382,9 @@ class ReadAloud(
                 val r = runCatching { engine.session.textRects(doc.id, blocks[i].range) }.getOrDefault(emptyList())
                 boundsOf(r)?.let { box -> layout.margin(ReadPart(box, readingText(blocks[i].text))) }?.let { margins[i] = it }
             }
-            PageText(blocks, margins)
+            val numbers = HashMap<Int, String>()
+            for ((i, line) in margins) SpokenPages.numbered(line, p)?.let { numbers[i] = it }
+            PageText(blocks, margins, numbers)
         }
         while (texts.size >= 8) texts.remove(texts.keys.first())
         texts[p] = made
@@ -851,11 +856,18 @@ private fun SkipButton(back: Boolean, size: androidx.compose.ui.unit.Dp, iconSiz
 @Composable
 private fun SpeedPicker(r: ReadAloud, onDismiss: () -> Unit) {
     val c = pdfColors
-    Popup(alignment = Alignment.BottomEnd, offset = androidx.compose.ui.unit.IntOffset(0, 0), onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+    // over the whole window, wherever the speed that was tapped is
+    val wholeWindow = remember {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize, layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize) =
+                androidx.compose.ui.unit.IntOffset.Zero
+        }
+    }
+    Popup(popupPositionProvider = wholeWindow, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         Box(Modifier.fillMaxSize().background(c.scrim).pointerInput(Unit) { detectTapGestures { onDismiss() } }) {
             Column(
                 Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 24.dp, bottom = 76.dp).width(200.dp)
-                    .shadow(2.dp, RoundedCornerShape(8.dp)).background(c.surface, RoundedCornerShape(8.dp)).padding(vertical = 12.dp),
+                    .shadow(2.dp, RoundedCornerShape(8.dp)).background(c.surface, RoundedCornerShape(8.dp)).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
             ) {
                 for (s in ReadAloud.SPEEDS) {
                     Row(
@@ -883,7 +895,6 @@ private fun ReadAloudFull(vm: io.github.artcraftandroid.pdfcraft.ui.AppViewModel
     var thumb by remember(r.page) { mutableStateOf<ImageBitmap?>(null) }
     var speeds by remember { mutableStateOf(false) }
     var voices by remember { mutableStateOf(false) }
-    val closePlayer = stringResource(R.string.read_aloud_close_player)
     LaunchedEffect(r.page) {
         val eng = vm.engine ?: return@LaunchedEffect
         val size = doc.info.pages.getOrNull(r.page) ?: return@LaunchedEffect
@@ -893,7 +904,61 @@ private fun ReadAloudFull(vm: io.github.artcraftandroid.pdfcraft.ui.AppViewModel
     // the language sheet sits over the player, not in its column (which the player fills)
     Box(Modifier.fillMaxSize()) {
     PdfSheet(onDismiss = onClose, maxHeightFraction = 1f, fill = true) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        PlayerBody(
+            doc.title, thumb, r.progress, r.estimatedTotalMs, r.playing, onClose,
+            onPlay = { if (r.playing) r.pause() else r.play() }, onSkip = { r.skip(it) }, onVoice = { voices = true },
+        ) {
+            Text(speedLabel(r.speed), color = c.textSecondary, fontSize = 16.sp, modifier = Modifier.clickable { speeds = true }.padding(8.dp))
+            if (speeds) SpeedPicker(r) { speeds = false }
+        }
+    }
+    if (voices) LanguageSheet(r, onVoiceSettings = {
+        voices = false
+        runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }) { voices = false }
+    }
+}
+
+/** Below this height (a phone on its side) the page sits beside the buttons rather than above them. */
+private val PlayerBesideHeight = 480.dp
+
+/** What the full player holds. It fills the room and spreads out in it; when the room is too short even so (a large font), it scrolls. */
+@Composable
+internal fun PlayerBody(
+    title: String, thumb: ImageBitmap?, progress: Float, totalMs: Long, playing: Boolean,
+    onClose: () -> Unit, onPlay: () -> Unit, onSkip: (forward: Boolean) -> Unit, onVoice: () -> Unit, speed: @Composable () -> Unit,
+) {
+    val c = pdfColors
+    val closePlayer = stringResource(R.string.read_aloud_close_player)
+    val page = @Composable { max: androidx.compose.ui.unit.Dp ->
+        Box(Modifier.heightIn(max = max).widthIn(max = max).shadow(4.dp, RoundedCornerShape(8.dp)).background(Color.White, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))) {
+            thumb?.let { Image(it, null, contentScale = ContentScale.Fit, modifier = Modifier.heightIn(max = max)) }
+        }
+    }
+    val controls = @Composable { gap: androidx.compose.ui.unit.Dp, titleLines: Int ->
+        Text(title, color = c.label, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(gap))
+        ProgressTrack(progress, Modifier.fillMaxWidth().height(6.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            val gone = (totalMs * progress).toLong()
+            Text(readClock(gone), color = c.textSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text("\u200E-" + readClock(totalMs - gone), color = c.textSecondary, fontSize = 11.sp)
+        }
+        Spacer(Modifier.height(gap * 2 / 3))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            SkipButton(back = true, size = 58.dp, iconSize = 32.dp) { onSkip(false) }
+            Box(Modifier.size(80.dp).clip(CircleShape).background(c.divider), contentAlignment = Alignment.Center) {
+                PlayerButton(if (playing) LucideIcons.Pause else LucideIcons.Play, stringResource(if (playing) R.string.common_pause else R.string.common_play), 80.dp, iconSize = 40.dp, onClick = onPlay)
+            }
+            SkipButton(back = false, size = 58.dp, iconSize = 32.dp) { onSkip(true) }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val room = maxHeight
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = room).padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
+        ) {
             Box(Modifier.fillMaxWidth()) {
                 Box(
                     Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape).background(c.pageCard).clickable(role = Role.Button, onClick = onClose)
@@ -901,49 +966,29 @@ private fun ReadAloudFull(vm: io.github.artcraftandroid.pdfcraft.ui.AppViewModel
                     contentAlignment = Alignment.Center,
                 ) { Icon(LucideIcons.ChevronDown, null, tint = c.label, modifier = Modifier.size(22.dp)) }
             }
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.heightIn(max = 240.dp).widthIn(max = 240.dp).shadow(4.dp, RoundedCornerShape(8.dp)).background(Color.White, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))) {
-                thumb?.let { Image(it, null, contentScale = ContentScale.Fit, modifier = Modifier.heightIn(max = 240.dp)) }
-            }
-            Spacer(Modifier.height(24.dp))
-            Text(doc.title, color = c.label, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(24.dp))
-            ProgressTrack(r.progress, Modifier.fillMaxWidth().height(6.dp))
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                val gone = (r.estimatedTotalMs * r.progress).toLong()
-                Text(readClock(gone), color = c.textSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                Text("-" + readClock(r.estimatedTotalMs - gone), color = c.textSecondary, fontSize = 11.sp)
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                SkipButton(back = true, size = 58.dp, iconSize = 32.dp) { r.skip(false) }
-                Box(Modifier.size(80.dp).clip(CircleShape).background(c.divider), contentAlignment = Alignment.Center) {
-                    PlayerButton(if (r.playing) LucideIcons.Pause else LucideIcons.Play, stringResource(if (r.playing) R.string.common_pause else R.string.common_play), 80.dp, iconSize = 40.dp) {
-                        if (r.playing) r.pause() else r.play()
-                    }
+            if (room < PlayerBesideHeight) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    page(150.dp)
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { controls(12.dp, 1) }
                 }
-                SkipButton(back = false, size = 58.dp, iconSize = 32.dp) { r.skip(true) }
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    page(240.dp)
+                    Spacer(Modifier.height(24.dp))
+                    controls(24.dp, 2)
+                }
             }
-            Spacer(Modifier.weight(1f))
-            Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(bottom = if (room < PlayerBesideHeight) 4.dp else 16.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
                 Column(
-                    Modifier.clickable { voices = true }.padding(8.dp),
+                    Modifier.clickable(onClick = onVoice).padding(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(LucideIcons.AudioLines, null, tint = c.icon, modifier = Modifier.size(24.dp))
                     Text(stringResource(R.string.read_aloud_voice), color = c.textSecondary, fontSize = 13.sp)
                 }
-                Box {
-                    Text(speedLabel(r.speed), color = c.textSecondary, fontSize = 16.sp, modifier = Modifier.clickable { speeds = true }.padding(8.dp))
-                    if (speeds) SpeedPicker(r) { speeds = false }
-                }
+                Box { speed() }
             }
         }
-    }
-    if (voices) LanguageSheet(r, onVoiceSettings = {
-        voices = false
-        runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }) { voices = false }
     }
 }
 
@@ -957,7 +1002,7 @@ private fun LanguageSheet(r: ReadAloud, onVoiceSettings: () -> Unit, onDismiss: 
     val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (current - 2).coerceAtLeast(0))
     io.github.artcraftandroid.pdfcraft.ui.PdfSheet(onDismiss = onDismiss, dim = true) {
         io.github.artcraftandroid.pdfcraft.ui.SheetTitle(stringResource(R.string.read_aloud_choose_language))
-        androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp), state = list) {
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 420.dp), state = list) {
             items(langs.size) { i ->
                 val l = langs[i]
                 io.github.artcraftandroid.pdfcraft.ui.SheetRow(null, l.getDisplayName(Locale.getDefault()), { r.chooseLanguage(l); onDismiss() }, checked = i == current)

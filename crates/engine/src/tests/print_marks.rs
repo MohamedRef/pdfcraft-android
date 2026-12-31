@@ -59,6 +59,25 @@ fn marks_the_document_already_has_are_replaced_on_paper() {
     assert!(!texts[0].contains("old.pdf") && !texts[0].contains("2020-01-01"), "the document's marks are replaced: {texts:?}");
 }
 
+/// An Arabic file name is on the page information line, with the page and the date (#1367). Read
+/// back, a line that is mostly Arabic is taken to run from the right, so the parts are looked for
+/// one by one.
+#[test]
+fn an_arabic_name_is_printed_on_the_information_line() {
+    if pdfcraft_fonts::document_arabic_font().is_none() {
+        return;
+    }
+    let (s, id) = session_with(2);
+    let marks = PrinterMarks { label: "تقرير المبيعات.pdf".into(), ..marks() };
+    let texts = sheet_texts(s.print_pdf_marked(id, &actual(vec![0, 1]), Some(&marks)).unwrap());
+    assert_eq!(texts.len(), 2);
+    for (text, page) in texts.iter().zip(["1", "2"]) {
+        let line = text.lines().find(|l| l.contains("of 2")).unwrap_or_default();
+        assert!(line.split_whitespace().any(|w| w == page), "{page}: {texts:?}");
+        assert!(line.contains("تقرير المبيعات") && line.contains("pdf") && line.contains("2026-11-12"), "{texts:?}");
+    }
+}
+
 #[test]
 fn printer_marks_are_refused_for_a_print_as_pictures() {
     let (s, id) = session_with(1);
