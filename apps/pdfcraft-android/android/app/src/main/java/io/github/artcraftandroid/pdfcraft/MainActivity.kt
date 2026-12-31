@@ -130,7 +130,8 @@ class MainActivity : ComponentActivity() {
         publishShortcuts()
         setContent {
             PdfcraftTheme {
-                androidx.compose.foundation.layout.Box {
+                // a PDF dragged here from another app in split screen (#1392)
+                PdfDropArea(onDrop = ::openDropped) {
                     AppRoot(
                         vm,
                         onBrowse = { launchSafely { pickPdf.launch(arrayOf("application/pdf")) } },
@@ -279,11 +280,18 @@ class MainActivity : ComponentActivity() {
         }
         // The active document controls this window; switching tabs takes effect immediately.
         lifecycleScope.launch {
-            androidx.compose.runtime.snapshotFlow { vm.document?.keepAwake == true }.collect { on ->
+            androidx.compose.runtime.snapshotFlow { vm.document?.let { it.keepAwake || it.controller.autoScroll?.running == true } == true }.collect { on ->
                 if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
         }
     }
+
+    private var volumeTaken = false
+
+    /** Music, a video or a voice plays, or TalkBack is on: the volume keys keep their own work. */
+    private fun soundOn(): Boolean =
+        getSystemService(android.media.AudioManager::class.java)?.isMusicActive == true ||
+            getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
 
     // a keyboard (or desktop mode): keys the viewer takes when no text field has them
     // Ctrl+Tab switches tabs (#138) before Compose takes Tab to move focus
@@ -291,6 +299,11 @@ class MainActivity : ComponentActivity() {
         if (event.keyCode == android.view.KeyEvent.KEYCODE_TAB && event.isCtrlPressed && vm.document != null && vm.tabs.tabs.size > 1) {
             if (event.action == android.view.KeyEvent.ACTION_DOWN) vm.sharing.viewerKey(event.keyCode, ctrl = true, shift = event.isShiftPressed)
             return true
+        }
+        // before the system changes the volume (#1391); the release of a key taken here goes nowhere either
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN || event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN) volumeTaken = vm.sharing.volumeKey(event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN, soundOn())
+            if (volumeTaken) return true
         }
         return super.dispatchKeyEvent(event)
     }
@@ -468,6 +481,19 @@ class MainActivity : ComponentActivity() {
             ?: runCatching { IntentCompat.getParcelableExtra(intent!!, Intent.EXTRA_REFERRER, Uri::class.java)?.takeIf { it.scheme == "android-app" }?.host }.getOrNull()
             ?: runCatching { intent?.getStringExtra(Intent.EXTRA_REFERRER_NAME)?.let(Uri::parse)?.takeIf { it.scheme == "android-app" }?.host }.getOrNull()
         return io.github.artcraftandroid.pdfcraft.engine.senderKind(pkg, packageName)
+    }
+
+    /** Open the PDFs another app's drag brought (#1392), as files shared together, but closing them stays here. */
+    private fun openDropped(event: android.view.DragEvent): Boolean {
+        val clip = event.clipData ?: return false
+        // the source lets this window read the files for as long as it lives
+        runCatching { requestDragAndDropPermissions(event) }
+        val uris = runCatching { externalPdfUris(Intent(Intent.ACTION_SEND_MULTIPLE).apply { clipData = clip }) }.getOrDefault(emptyList())
+            .filter { u -> droppedPdf(runCatching { contentResolver.getType(u) }.getOrNull()) }
+        Diag.event(DiagArea.Open, "dropped", "items" to clip.itemCount, "pdfs" to uris.size)
+        if (uris.isEmpty()) return false
+        vm.openShared(uris, null, fromOtherApp = false)
+        return true
     }
 
     /** An external document must not terminate the whole app on a malformed parcelable. */

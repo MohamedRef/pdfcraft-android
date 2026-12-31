@@ -75,6 +75,21 @@ class ViewerState(pages: List<PageSize>) {
             return widthSpread(p).also { spreadOf = p to it }
         }
 
+    /** The reader wants the blank strips at the sides of the pages left out, in this document (#1388). */
+    var trimChoice by mutableStateOf(false)
+        private set
+
+    /** What is left out at the sides of the pages now, or null for whole pages. */
+    var trims by mutableStateOf<PageTrims?>(null)
+        private set
+
+    fun chooseTrim(on: Boolean) { trimChoice = on }
+
+    /** Leave out [to] at the sides of the pages, or nothing, staying where the reader is. */
+    fun showTrims(to: PageTrims?) {
+        if (to !== trims) keepingPlace { trims = to }
+    }
+
     /** Whether the continuous view fits every page to the width now. */
     val fitEach: Boolean get() = fitEachShown(fitEachChoice, madeScan, widthSpread)
 
@@ -111,8 +126,8 @@ class ViewerState(pages: List<PageSize>) {
         get() {
             val c = cachedLayout
             val fit = mode == PageMode.Continuous && fitEach
-            if (c != null && c.pages === pages && c.mode == mode && c.spread == spread && c.rightToLeft == rightToLeft && c.fitEach == fit && c.viewW == viewW && c.viewH == viewH && c.padTop == padTop && c.padBottom == padBottom && c.padLeft == padLeft && c.padRight == padRight) return c
-            return DocLayout(pages, mode, viewW, viewH, gap, margin, padTop, padBottom, spread, fit, rightToLeft, padLeft, padRight).also { cachedLayout = it }
+            if (c != null && c.pages === pages && c.mode == mode && c.spread == spread && c.rightToLeft == rightToLeft && c.fitEach == fit && c.viewW == viewW && c.viewH == viewH && c.padTop == padTop && c.padBottom == padBottom && c.padLeft == padLeft && c.padRight == padRight && c.trims === trims) return c
+            return DocLayout(pages, mode, viewW, viewH, gap, margin, padTop, padBottom, spread, fit, rightToLeft, padLeft, padRight, trims).also { cachedLayout = it }
         }
 
     /** Continuous pages zoom out past fit-width; single-page mode rests on one page filling the width. */
@@ -243,7 +258,6 @@ class ViewerState(pages: List<PageSize>) {
      * screen (mid-width, under the bars) back where it was.
      */
     private fun keepingPlace(change: () -> Unit) {
-        val before = fitEach
         if (mode != PageMode.Continuous || viewW == 0f || layout.rects.isEmpty()) {
             change()
             return
@@ -253,7 +267,7 @@ class ViewerState(pages: List<PageSize>) {
         val page = l.nearestPage((focus.x + scrollX) / zoom, (focus.y + scrollY) / zoom)
         val at = screenToPageUnclamped(page, focus)
         change()
-        if (fitEach == before || at == null) return
+        if (layout === l || at == null) return
         val r = layout.rects[page]
         val s = layout.scaleOf(page)
         scrollX = (r.left + at.x * s) * zoom - focus.x
@@ -276,6 +290,18 @@ class ViewerState(pages: List<PageSize>) {
         if (l.groups.isEmpty()) return
         val g = (l.groupOf(currentPage) + dir).coerceIn(0, l.groups.lastIndex)
         goToPage(l.groups[g].first)
+    }
+
+    /**
+     * On ([dir] > 0) or back by what a key that turns pages should (#1391): a page, or a screen less
+     * a little when the page is taller than the room for it, so no line is skipped.
+     */
+    fun turnScreen(dir: Int) {
+        val l = layout
+        if (l.rects.isEmpty()) return
+        val room = viewH - padTop - padBottom
+        if (mode != PageMode.Continuous || l.rects[currentPage].height * zoom <= room * 1.05f) return turnPage(dir)
+        setScroll(scrollX, scrollY + dir * room * 0.9f)
     }
 
     /** Scroll by a screen delta (a finger moving by [dx], [dy]); returns what was not consumed. */

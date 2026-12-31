@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sheet_trim_margins">إخفاء الهوامش الجانبية</string>
+    <string name="volume_keys">أزرار الصوت تقلّب الصفحات</string>
+    <string name="volume_keys_body">عندما يكون المستند مفتوحًا ولا يوجد صوت يعمل.</string>
+    <string name="auto_scroll">التمرير التلقائي</string>
+    <string name="auto_scroll_speed">السرعة %1$s</string>
+    <string name="auto_scroll_slower">أبطأ</string>
+    <string name="auto_scroll_faster">أسرع</string>
+    <string name="auto_scroll_stop">إيقاف التمرير التلقائي</string>
+    <string name="link_peek_title">صفحة %1$s</string>
+    <string name="link_peek_stay">البقاء هنا</string>
+    <string name="link_peek_go">الانتقال إلى الصفحة</string>
+    <string name="drop_to_open">أفلت ملف PDF لفتحه</string>
+</resources>

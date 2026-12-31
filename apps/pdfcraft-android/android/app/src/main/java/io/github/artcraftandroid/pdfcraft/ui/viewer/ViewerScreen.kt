@@ -383,11 +383,12 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
             look = canvasLook,
             gap = with(density) { (if (c.dark) 3f else 4f).toDp() },
             gesturesEnabled = gesturesForTool,
-            onGestureStart = dockAway,
+            onGestureStart = { ctl.autoScroll?.pause(); dockAway() },
             onTap = { p, at ->
                 // Fields, comments, edits and selection must remain immediate; no link
                 // hydration is allowed to delay those higher-priority interactions.
                 when {
+                    ctl.autoScroll?.takeTap() == true -> Unit
                     vm.commenting.markupFollowUp != null -> vm.commenting.markupFollowUp = null
                     selection.selection != null -> selection.clear()
                     ctl.tool == ViewerTool.Edit -> vm.editor.editTap(doc, at)
@@ -425,6 +426,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
             // the dock comes back the moment a tap lifts, not after the scroll settles and the
             // double tap wait ends (#909)
             onTapUp = {
+                ctl.autoScroll?.touched()
                 dockRevealTap = false
                 if (dockMode && dockScrolling && ctl.barsVisible) {
                     dockScrolling = false
@@ -454,6 +456,10 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                 // a large file's text can't be read in its first moments: say so
                 if (at != null && doc.info.preparing) vm.tell(context.getString(R.string.document_preparing))
                 else if (at != null) scope.launch {
+                    if (ctl.tool == ViewerTool.None) {
+                        if (at.page !in doc.linkPagesLoaded) vm.loadVisibleLinks(doc, at.page..at.page)
+                        if (vm.peekLink(doc, at)) return@launch
+                    }
                     val slop = 12f / doc.viewer.pixelsPerPoint(at.page).coerceAtLeast(0.1f) * density.density
                     // no word there: a picture, or the page menu, as the reference's long press
                     if (!selection.selectWordAt(at, slop) && ctl.tool == ViewerTool.None && !vm.settings.readingMode) vm.editor.longPressPage(doc, at, p)
@@ -551,6 +557,14 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                 doc, bottom = with(density) { doc.viewer.padBottom.toDp() },
             )
             if (!vm.settings.readingMode && !ctl.searching && ctl.sheet != ViewerSheet.Comments && !ctl.commentsPane) CommentFilterChip(doc, top = with(density) { doc.viewer.padTop.toDp() })
+            if (!vm.settings.readingMode) {
+                AutoScrollBar(
+                    vm, doc, free = ctl.tool == ViewerTool.None && ctl.sheet == ViewerSheet.None && !ctl.searching && !ctl.presenting,
+                    bottom = with(density) { doc.viewer.padBottom.toDp() }, modifier = Modifier.align(Alignment.BottomCenter),
+                )
+                TrimMargins(vm, doc, reading = ctl.tool == ViewerTool.None)
+                ctl.linkPeek?.let { LinkPeekDialog(vm, doc, it) }
+            }
             LectureBar(vm, doc, bottom = with(density) { doc.viewer.padBottom.toDp() }, modifier = Modifier.align(Alignment.BottomCenter))
             if (!vm.settings.readingMode) FocusTimerPill(
                 vm, top = with(density) { doc.viewer.padTop.toDp() },

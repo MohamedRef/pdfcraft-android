@@ -143,6 +143,12 @@ class ViewerController {
     /** Uptime (ms) of the last scroll or zoom: the scrubber and page pill show for a while after it. */
     var lastMoved by mutableLongStateOf(0L)
 
+    /** The pages move by themselves (#1390), or null. */
+    var autoScroll by mutableStateOf<AutoScroll?>(null)
+
+    /** The place a held link goes to, shown small over the page (#1389). */
+    var linkPeek by mutableStateOf<LinkPeek?>(null)
+
     /** Presentation mode (#157): the page alone, taps turn pages, a drag is a laser pointer. */
     var presenting by mutableStateOf(false)
 

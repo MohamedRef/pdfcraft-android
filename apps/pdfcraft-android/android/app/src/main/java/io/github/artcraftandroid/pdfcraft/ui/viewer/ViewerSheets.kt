@@ -155,6 +155,9 @@ fun MoreSheet(vm: AppViewModel, doc: OpenDocument) {
             SheetRow(LucideIcons.Info, stringResource(R.string.file_details_title), { ctl.fileDetailsBack = ViewerSheet.More; ctl.sheet = ViewerSheet.FileDetails }, chevron = true)
             SheetRow(LucideIcons.Glasses, stringResource(R.string.sheet_view_settings), { ctl.sheet = ViewerSheet.ViewSettings }, chevron = true)
             SheetRow(LucideIcons.Coffee, stringResource(R.string.document_keep_awake), { vm.setDocumentAwake(doc, !doc.keepAwake) }, switched = doc.keepAwake)
+            if (doc.viewer.mode == PageMode.Continuous && !vm.settings.readingMode) {
+                SheetRow(LucideIcons.ScrollText, stringResource(R.string.auto_scroll), { close(); vm.settings.startAutoScroll(doc) })
+            }
             SheetRow(LucideIcons.Presentation, stringResource(R.string.sheet_present), { close(); vm.sharing.startPresenting(doc) })
             GroupDivider()
             // View changes how the document is seen; finding your way, Pages and another
@@ -267,6 +270,10 @@ fun ViewSettingsSheet(vm: AppViewModel, doc: OpenDocument) {
         if (doc.viewer.mode == PageMode.Continuous && !vm.settings.readingMode) {
             SheetRow(LucideIcons.MoveHorizontal, stringResource(R.string.sheet_fit_each_page), { vm.settings.setFitEach(doc, !doc.viewer.fitEach) }, switched = doc.viewer.fitEach)
         }
+        // larger text on a phone: the blank strips beside it are left out (#1388)
+        if (doc.viewer.mode == PageMode.Continuous && doc.viewer.spread == Spread.Single && !vm.settings.readingMode) {
+            SheetRow(LucideIcons.SquareDashed, stringResource(R.string.sheet_trim_margins), { vm.settings.setTrimMargins(doc, !doc.viewer.trimChoice) }, switched = doc.viewer.trimChoice)
+        }
         // two pages side by side: only where the window has room for them (#152)
         if (spreadFits(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)) {
             GroupDivider()
@@ -285,6 +292,7 @@ fun ViewSettingsSheet(vm: AppViewModel, doc: OpenDocument) {
         if (!vm.settings.readingMode && (doc.viewer.mode != PageMode.Continuous || doc.viewer.spread != Spread.Single)) {
             SheetRow(LucideIcons.ArrowLeftRight, stringResource(R.string.sheet_right_to_left), { vm.settings.setRightToLeft(doc, !doc.viewer.rightToLeft) }, switched = doc.viewer.rightToLeft)
         }
+        SheetRow(LucideIcons.Volume2, stringResource(R.string.volume_keys), { vm.settings.updateVolumeKeys(!vm.settings.volumeKeys) }, switched = vm.settings.volumeKeys)
         // other readers open the file the same way (its initial view)
         if (canEditDocument(doc) && !vm.settings.readingMode && vm.settings.layoutHasInitialView(doc)) {
             SheetRow(LucideIcons.Save, stringResource(R.string.sheet_layout_initial_view), { ctl.sheet = ViewerSheet.None; vm.settings.saveLayoutAsInitialView(doc) })
