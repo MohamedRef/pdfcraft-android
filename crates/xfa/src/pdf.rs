@@ -5,6 +5,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use pdfcraft_cos::{Dict, Document, ObjRef, Object, PdfString, Stream};
+use pdfcraft_fonts::shaped_text::{
+    ClusterSet, Piece, ShapedFonts, fallback_pieces_weighted, first_undrawable, is_bidi_control, is_shaped, starts_at_right,
+};
 use pdfcraft_fonts::{literal, win_ansi};
 
 use crate::XfaError;
@@ -102,9 +105,52 @@ struct Emitter<'a> {
     used: [bool; 2],
     /// The full names of the fields the file came with, which a generated name must not repeat.
     taken: HashSet<String>,
+    /// The Type 3 fonts that draw the form's Arabic and Thai, and their resources: the same on
+    /// every page. `None` when it has neither, or a glyph can't be drawn.
+    shaped: Option<(ShapedFonts, Dict)>,
     /// The fields above the signature fields named by their SOM paths, by the path they name:
     /// each one's object and the fields it holds.
     nodes: HashMap<String, (ObjRef, Vec<ObjRef>)>,
+}
+
+/// The text of `items`, those that only screen or print shows and those of turned draws too.
+fn texts<'a>(items: &'a [Item], see: &mut dyn FnMut(&'a Span)) {
+    for item in items {
+        match bare(item) {
+            Item::Text(s) => see(s),
+            Item::Turned(t) => texts(&t.items, see),
+            _ => {}
+        }
+    }
+}
+
+/// The Arabic and Thai of span `s` shaped, bold in a bold face, with the text between them, in
+/// drawing order; `None` for text the standard font draws alone, or that can't be shaped.
+fn shaped_pieces(s: &Span) -> Option<Vec<Piece>> {
+    if !s.text.chars().any(is_shaped) {
+        return None;
+    }
+    fallback_pieces_weighted(&s.text, true, false, s.face.bold).ok()
+}
+
+/// The fonts for the Arabic and Thai of `pages`, stored once in `doc`, and the resources that
+/// name them.
+fn shaped_fonts(doc: &mut Document, pages: &[Page]) -> Option<(ShapedFonts, Dict)> {
+    let mut set = ClusterSet::default();
+    for page in pages {
+        texts(&page.items, &mut |s| {
+            if let Some(pieces) = shaped_pieces(s) {
+                set.add(&pieces);
+            }
+        });
+    }
+    if set.clusters().is_empty() {
+        return None;
+    }
+    let mut fonts = Dict::new();
+    let shaped =
+        ShapedFonts::new(set.clusters(), pdfcraft_fonts::shaped_glyph, &Dict::new(), &mut fonts, "PCXf", &mut |o| Object::Ref(doc.add(o))).ok()?;
+    Some((shaped, fonts))
 }
 
 /// A signature field of the file that has been signed.
@@ -715,6 +761,8 @@ impl Emitter<'_> {
         let page_ref = self.doc.add(Object::Dict(Dict::new()));
         let mut content: Vec<u8> = Vec::new();
         let mut fonts: BTreeMap<&'static str, &'static str> = BTreeMap::new();
+        // Whether the page draws with the fonts of [`Self::shaped`].
+        let mut shapes = false;
         let mut xobjects = Dict::new();
         let mut annots = Vec::new();
         let h = page.height;
@@ -801,9 +849,12 @@ impl Emitter<'_> {
                     );
                 }
                 Item::Text(s) => {
-                    // The form's own text, set in the standard fonts: what they can't draw is
-                    // shown as `?` and reported once (the layout goes on), never silently.
-                    if let Some(c) = pdfcraft_fonts::first_undrawable(&s.text) {
+                    // The form's own text, set in the standard fonts, its Arabic and Thai in fonts
+                    // made of the craft-fonts faces' glyphs (#1367): what neither can draw is shown
+                    // as `?` and reported once (the layout goes on), never silently.
+                    let shaped = self.shaped.as_ref().and_then(|(fonts, _)| Some((fonts, shaped_pieces(s)?)));
+                    let unshaped = || s.text.chars().find(|c| shaped.is_none() && is_shaped(*c) && !is_bidi_control(*c));
+                    if let Some(c) = first_undrawable(&s.text).or_else(unshaped) {
                         const PREFIX: &str = "some of the form's text has characters the standard fonts can't draw";
                         if !self.warnings.iter().any(|w| w.starts_with(PREFIX)) {
                             self.warnings.push(format!(
@@ -818,14 +869,33 @@ impl Emitter<'_> {
                     // Horizontal scaling is text state, which outlives the text object: a
                     // condensed span gets a graphics state of its own, so the next isn't.
                     let scaled = (s.face.h_scale - 1.0).abs() > 1e-6;
-                    let (open, tz, close) =
-                        if scaled { ("q BT", format!(" {} Tz", n(s.face.h_scale * 100.0)), " ET Q") } else { ("BT", String::new(), " ET") };
-                    content.extend(
-                        format!("{open} /{name} {} Tf {} rg{tz} 1 0 0 1 {} {} Tm ", n(s.face.size), rgb(s.face.color), n(s.x), n(h - s.baseline))
-                            .bytes(),
-                    );
-                    content.extend(literal(&win_ansi(&s.text)));
-                    content.extend_from_slice(format!(" Tj{close}\n").as_bytes());
+                    if let Some((shaped, pieces)) = shaped {
+                        // Each glyph has a place of its own, so a condensed span is scaled as a
+                        // whole, around its start.
+                        let (x, y) = if scaled {
+                            content.extend(format!("q {} 0 0 1 {} {} cm ", n(s.face.h_scale), n(s.x), n(h - s.baseline)).bytes());
+                            (0.0, 0.0)
+                        } else {
+                            (s.x, h - s.baseline)
+                        };
+                        content.extend(format!("BT /{name} {} Tf {} rg ", n(s.face.size), rgb(s.face.color)).bytes());
+                        let measure = |t: &str| s.face.standard_width(t, s.face.size);
+                        shaped.show_line(&mut content, &pieces, x, y, s.face.size, name, win_ansi, measure, &mut None);
+                        content.extend_from_slice(if scaled { b"ET Q\n" } else { b"ET\n" });
+                        shapes = true;
+                    } else {
+                        let (open, tz, close) =
+                            if scaled { ("q BT", format!(" {} Tz", n(s.face.h_scale * 100.0)), " ET Q") } else { ("BT", String::new(), " ET") };
+                        content.extend(
+                            format!("{open} /{name} {} Tf {} rg{tz} 1 0 0 1 {} {} Tm ", n(s.face.size), rgb(s.face.color), n(s.x), n(h - s.baseline))
+                                .bytes(),
+                        );
+                        // A direction mark is for a line that is shaped; no font draws it.
+                        let text: std::borrow::Cow<str> =
+                            if s.text.contains(is_bidi_control) { s.text.replace(is_bidi_control, "").into() } else { (&s.text).into() };
+                        content.extend(literal(&win_ansi(&text)));
+                        content.extend_from_slice(format!(" Tj{close}\n").as_bytes());
+                    }
                     if let Some(r) = self.text_link(s, h, page_ref, &mut last_link, turn)? {
                         // A link works only where its text shows: one in print-only text is
                         // NoView (32), so it can't be clicked on screen, and one in screen-only
@@ -859,6 +929,11 @@ impl Emitter<'_> {
         let mut font_dict = Dict::new();
         for (name, base) in fonts {
             font_dict.set(name.as_bytes().to_vec(), standard_font(base));
+        }
+        if let Some((_, made)) = self.shaped.as_ref().filter(|_| shapes) {
+            for (name, font) in made.iter() {
+                font_dict.set(name.clone(), font.clone());
+            }
         }
         let mut res = Dict::new();
         res.set(b"Font".to_vec(), Object::Dict(font_dict));
@@ -944,7 +1019,9 @@ impl Emitter<'_> {
     /// warned about once for the form.
     fn link_piece(&mut self, s: &Span, page_height: f64) -> Option<(String, [f64; 4])> {
         let href = s.link.as_deref()?;
-        let shown = s.text.trim();
+        // A direction mark isn't drawn, but it says at which end the text starts.
+        let text = s.text.trim_start_matches(is_bidi_control);
+        let shown = text.trim();
         if shown.is_empty() {
             return None;
         }
@@ -954,9 +1031,13 @@ impl Emitter<'_> {
             }
             return None;
         };
-        let lead = s.text.len() - s.text.trim_start().len();
-        let x = s.x + s.face.width(s.text.get(..lead).unwrap_or_default());
         let w = s.face.width(shown);
+        // The spaces it ends with are at the left of text that starts at the right.
+        let x = if starts_at_right(&s.text) {
+            s.x + s.face.width(&s.text) - w - s.face.width(text.get(..text.len() - text.trim_start().len()).unwrap_or_default())
+        } else {
+            s.x + s.face.width(text.get(..text.len() - text.trim_start().len()).unwrap_or_default())
+        };
         // The text's ascent and descent, as the layout measures a span's extent.
         let rect = pdf_rect(Rect::new(x, s.baseline - s.face.size * 0.8, w, s.face.size), page_height);
         (rect.iter().all(|v| v.is_finite()) && w > 0.0).then(|| (target.to_string(), rect))
@@ -1142,6 +1223,7 @@ pub fn write_form(doc: &mut Document, form: &Form) -> Result<Written, XfaError> 
     let images = earlier_images(doc, pages_ref);
     let (signed, taken) = existing_fields(doc, &catalog);
     let groups = earlier_groups(doc, &catalog);
+    let shaped = shaped_fonts(doc, &form.pages);
     let mut em = Emitter {
         doc,
         images,
@@ -1154,6 +1236,7 @@ pub fn write_form(doc: &mut Document, form: &Form) -> Result<Written, XfaError> 
         groups,
         used: [false; 2],
         taken,
+        shaped,
         nodes: HashMap::new(),
     };
     // Every name a field of this pass takes at the top, wherever and in whatever order it is
@@ -1531,6 +1614,7 @@ mod tests {
             groups: [None; 2],
             used: [false; 2],
             taken: Default::default(),
+            shaped: None,
             nodes: HashMap::new(),
         };
         let png = crate::fixtures::tiny_png();

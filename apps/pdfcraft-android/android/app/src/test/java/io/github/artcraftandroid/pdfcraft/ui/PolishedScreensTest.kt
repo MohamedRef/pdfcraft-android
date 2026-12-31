@@ -142,6 +142,28 @@ class PolishedScreensTest {
         capture("home_ar_800x360")
     }
 
+    /** The full Read aloud player was taller than a phone on its side: its title and last row were out of view. */
+    private fun fullPlayer(scale: Float = 1f) = show {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+            io.github.artcraftandroid.pdfcraft.ui.viewer.PlayerBody("Cell Biology", null, 0.4f, 600_000, false, {}, {}, {}, {}) { androidx.compose.material3.Text("1.0x") }
+        }
+    }
+
+    @Test @Config(qualifiers = "ar-w800dp-h330dp-land-xhdpi")
+    fun theFullPlayerFitsAPhoneOnItsSide() {
+        fullPlayer()
+        for (t in listOf("Cell Biology", "1.0x")) rule.onNodeWithText(t).assertIsDisplayed()
+        val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val last = rule.onNodeWithText("1.0x").fetchSemanticsNode().boundsInRoot
+        assertTrue("$last is inside $screen", last.bottom <= screen.bottom && last.height > 0)
+    }
+
+    @Test @Config(qualifiers = "ar-w800dp-h250dp-land-xhdpi")
+    fun theFullPlayerScrollsWithALargeFont() {
+        fullPlayer(1.6f)
+        rule.onNodeWithText("1.0x").performScrollTo().assertIsDisplayed()
+    }
+
     /** #1335: More tools, View settings, Share and other sheets were cut at the bottom on a phone on its side. */
     @Test @Config(qualifiers = "ar-w800dp-h360dp-land-xhdpi")
     fun aTallSheetScrollsToItsLastRow() {

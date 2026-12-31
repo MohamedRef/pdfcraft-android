@@ -52,11 +52,21 @@ impl Layouter<'_> {
                 }
             }
         }
-        if let (Some(cr), Some(cap)) = (cap_rect, &f.caption)
+        if let (Some(mut cr), Some(cap)) = (cap_rect, &f.caption)
             && cap.presence == Presence::Visible
         {
             let font = fctx.font.apply(&cap.font);
             let para = ctx.para.apply(&cap.para);
+            // Arabic to the right of its check box starts at the right of the text, not at the far
+            // end of all the room the box leaves: the text stays beside the box.
+            if f.ui == Ui::CheckButton
+                && cap.placement == Placement::Right
+                && matches!(para.h_align, HAlign::Left | HAlign::Justify)
+                && cap.value.plain().is_some_and(|t| t.chars().any(pdfcraft_fonts::shaped_text::drawn_arabic))
+                && let Some(w) = self.natural_width(&cap.value, &font, &para)
+            {
+                cr.w = cr.w.min(w);
+            }
             self.draw_value_text(&cap.value, cr, &font, &para, &ctx.som)?;
         }
         let som_path = || {

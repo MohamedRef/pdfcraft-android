@@ -324,7 +324,7 @@ private fun RuleRow(vm: AppViewModel, doc: OpenDocument, r: A11yRule, onFix: () 
             }
         }
         for (f in r.findings.take(3)) {
-            Text(f.message, color = c.textSecondary, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(remember(f) { sayInAppLanguage(f.message, A11Y_SENTENCES) }, color = c.textSecondary, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         if (r.findings.size > 3) {
             Text(stringResource(R.string.a11y_more_findings, r.findings.size - 3), color = c.textSecondary, fontSize = 13.sp)

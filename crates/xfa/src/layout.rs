@@ -341,7 +341,14 @@ fn layout_inner(tpl: &Template, data: Option<&DataNode>, overrides: Option<&crat
 fn fill_page_count(items: &mut [Item], count: &str) {
     for it in items {
         match it {
-            Item::Text(s) if s.text.contains(PAGE_COUNT_MARK) => s.text = s.text.replace(PAGE_COUNT_MARK, count),
+            Item::Text(s) if s.text.contains(PAGE_COUNT_MARK) => {
+                let room = s.face.width(&s.text);
+                s.text = s.text.replace(PAGE_COUNT_MARK, count);
+                // Text that starts at the right stays there when the count is wider than the mark.
+                if pdfcraft_fonts::shaped_text::starts_at_right(&s.text) {
+                    s.x -= s.face.width(&s.text) - room;
+                }
+            }
             Item::Turned(t) => fill_page_count(&mut t.items, count),
             Item::Only { item, .. } => fill_page_count(std::slice::from_mut(item.as_mut()), count),
             _ => {}

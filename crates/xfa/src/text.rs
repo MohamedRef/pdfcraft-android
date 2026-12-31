@@ -1,9 +1,14 @@
 //! Text measurement and line breaking with the standard 14 fonts that stand in for the
-//! template's typefaces (no font programs are embedded in dynamic XFA forms, and none are
-//! bundled here).
+//! template's typefaces (no font programs are embedded in dynamic XFA forms). Arabic and Thai are
+//! measured as the craft-fonts faces shape them (#1367), and a line with Arabic is put in drawing
+//! order.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
 
 use crate::model::{Font, HAlign, Para, Rect, RichText, Run};
 use pdfcraft_fonts::Std14;
+use pdfcraft_fonts::shaped_text::{self, directed, drawn_arabic, reads_right_to_left};
 
 /// The standard-14 family a typeface maps to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -128,12 +133,51 @@ impl Face {
     }
 
     /// Advance of `s` at this face's size: the standard-14 font it is drawn in, at that font's
-    /// own widths (ISO 32000-2 Annex D) and encoded as it is written, then the horizontal scale.
+    /// own widths (ISO 32000-2 Annex D) and encoded as it is written, its Arabic and Thai as they
+    /// are shaped, then the horizontal scale.
     pub fn width(&self, s: &str) -> f64 {
         #[cfg(test)]
         MEASURED.with(|m| m.set(m.get().saturating_add(s.len() as u64)));
-        self.family.std14(self.bold, self.italic).text_width(s, self.size) * self.h_scale
+        if s.chars().any(shaped_text::is_shaped) {
+            return self.shaped_width(s) * self.size * self.h_scale;
+        }
+        self.standard_width(s, self.size) * self.h_scale
     }
+
+    /// Advance of `s`, which has Arabic or Thai, at size 1. A form is measured several times over
+    /// before it is drawn, and shaping is slow beside adding widths up, so words are remembered.
+    fn shaped_width(&self, s: &str) -> f64 {
+        let measure = || shaped_text::fallback_width_weighted(s, 1.0, true, false, self.bold, |s, size| self.standard_width(s, size));
+        if s.len() > MAX_REMEMBERED_WORD {
+            return measure();
+        }
+        let face = (self.family, self.bold, self.italic);
+        SHAPED_WIDTHS.with_borrow_mut(|widths| {
+            if let Some(w) = widths.get(&face).and_then(|words| words.get(s)) {
+                return *w;
+            }
+            if widths.values().map(HashMap::len).sum::<usize>() >= MAX_REMEMBERED_WORDS {
+                widths.clear();
+            }
+            let w = measure();
+            widths.entry(face).or_default().insert(s.into(), w);
+            w
+        })
+    }
+
+    /// Advance of `s` at `size` in the standard-14 font alone, without the horizontal scale.
+    pub(crate) fn standard_width(&self, s: &str, size: f64) -> f64 {
+        self.family.std14(self.bold, self.italic).text_width(s, size)
+    }
+}
+
+/// The longest word (in bytes) and the most words [`Face::shaped_width`] remembers.
+const MAX_REMEMBERED_WORD: usize = 64;
+const MAX_REMEMBERED_WORDS: usize = 4096;
+
+thread_local! {
+    /// The shaped words measured on this thread, by family, weight and posture.
+    static SHAPED_WIDTHS: RefCell<HashMap<(Family, bool, bool), HashMap<Box<str>, f64>>> = RefCell::default();
 }
 
 // Bytes of text measured on this thread, for tests that bound layout work.
@@ -141,6 +185,16 @@ impl Face {
 thread_local! {
     pub(crate) static MEASURED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
+
+/// What laying out and drawing `s` once counts against the draw budget: its characters, and more
+/// for each one that is shaped, which takes that much more time and room in the page than a letter
+/// of a standard font.
+pub(crate) fn cost(s: &str) -> usize {
+    s.chars().map(|c| if shaped_text::is_shaped(c) { SHAPED_COST } else { 1 }).fold(0, usize::saturating_add)
+}
+
+/// See [`cost`]: a shaped character is placed on its own (`1 0 0 1 x y Tm (c) Tj`).
+const SHAPED_COST: usize = 32;
 
 /// Default line height: XFA's font leading for the standard faces.
 pub fn line_height(size: f64) -> f64 {
@@ -153,6 +207,8 @@ pub struct Span {
     pub x: f64,
     /// Baseline, top-left based (y grows downwards).
     pub baseline: f64,
+    /// In typing order. A direction mark before Arabic, or before the text beside it, says which
+    /// way the span runs when its own first letter doesn't ([`directed`]); it isn't drawn.
     pub text: String,
     pub face: Face,
     /// Where the text links to (its run's `<a href>`), as the template writes it, shared with the
@@ -243,14 +299,63 @@ fn words(runs: &[Run], base: &Face, embed: &dyn Fn(&str, usize) -> String, embed
     out
 }
 
+/// The parts of a line with Arabic, from left to right: `words` in the order they are drawn, in a
+/// paragraph that reads right to left when `rtl` does. A line in one face with one link is one
+/// part, which is put in order when it is drawn; otherwise each part is what one run of the line
+/// has in one face.
+fn visual_parts(words: Vec<Word>, rtl: bool) -> Vec<Word> {
+    let mut line = String::new();
+    // Where each stretch of one face and one link ends in `line`.
+    let mut stretches: Vec<(usize, Word)> = Vec::new();
+    for w in words {
+        // A line break in an embedded value is a space here, and would start another paragraph.
+        line.push_str(&w.text.replace(['\n', '\r', '\u{2029}'], " "));
+        match stretches.last_mut() {
+            Some((end, s)) if s.face == w.face && s.link == w.link => *end = line.len(),
+            _ => stretches.push((line.len(), w)),
+        }
+    }
+    if line.is_empty() {
+        return Vec::new();
+    }
+    let part = |text: &str, rtl: bool, like: &Word| {
+        let text = if text.trim().is_empty() { text.to_string() } else { directed(text, rtl).into_owned() };
+        Word { width: like.face.width(&text), text, face: like.face.clone(), link: like.link.clone() }
+    };
+    if let [(_, only)] = stretches.as_slice() {
+        return vec![part(&line, rtl, only)];
+    }
+    let mut parts = Vec::new();
+    for (run, right_to_left) in shaped_text::visual_runs(&line, rtl) {
+        let mut start = 0;
+        let mut of_run = Vec::new();
+        for (end, like) in &stretches {
+            let (from, to) = (run.start.max(start), run.end.min(*end));
+            if let Some(text) = line.get(from..to).filter(|t| !t.is_empty()) {
+                of_run.push(part(text, right_to_left, like));
+            }
+            start = *end;
+        }
+        if right_to_left {
+            of_run.reverse();
+        }
+        parts.extend(of_run);
+    }
+    parts
+}
+
 /// Lay `rich` out inside `rect` with `para` and `base` face. `embed` resolves embedded fields to
-/// their text. Returns the spans (absolute coordinates) and the height the text takes.
+/// their text. Returns the spans (absolute coordinates) and the height the text takes. A paragraph
+/// that reads right to left starts at the right unless it is centred, as in a form field: "left"
+/// is also what a template that chose no side has.
 pub fn layout(rich: &RichText, rect: Rect, para: &Para, base: &Face, embed: &dyn Fn(&str, usize) -> String) -> Block {
     struct Line {
         words: Vec<Word>,
         width: f64,
         size: f64,
         first: bool,
+        /// The paragraph reads right to left.
+        rtl: bool,
     }
     // Every paragraph's words first (the hang depends on the widest glyph), in order, so
     // embedded fields share one text budget as they did paragraph by paragraph.
@@ -260,14 +365,15 @@ pub fn layout(rich: &RichText, rect: Rect, para: &Para, base: &Face, embed: &dyn
     // never starts left of the box, so the others move in to make room, as other viewers lay
     // such labels out; never so far that a line after the first has no room for the widest
     // glyph, however wide the hang.
-    let widest = paragraphs.iter().flatten().map(widest_glyph).fold(1.0, f64::max);
+    let widest = if para.text_indent < 0.0 { paragraphs.iter().flatten().map(widest_glyph).fold(1.0, f64::max) } else { 1.0 };
     let hang = (-para.text_indent).min((rect.w - para.margin_right - widest).max(0.0));
     let (margin_left, first_indent) = indents(para, hang);
     let avail = (rect.w - margin_left - para.margin_right).max(1.0);
     let mut lines: Vec<(Line, Option<HAlign>)> = Vec::new();
     let mut total = 0.0;
     for (pi, (p, ws)) in rich.paragraphs.iter().zip(paragraphs).enumerate() {
-        let mut line = Line { words: Vec::new(), width: 0.0, size: base.size, first: true };
+        let rtl = ws.iter().any(|w| w.text.chars().any(drawn_arabic)) && reads_right_to_left(&ws.iter().map(|w| w.text.as_str()).collect::<String>());
+        let mut line = Line { words: Vec::new(), width: 0.0, size: base.size, first: true, rtl };
         let mut first_in_para = true;
         let indent = |first: bool| if first { first_indent } else { 0.0 };
         for w in ws {
@@ -278,7 +384,7 @@ pub fn layout(rich: &RichText, rect: Rect, para: &Para, base: &Face, embed: &dyn
             let blank = w.text.trim_end_matches(' ').is_empty();
             let fits = blank || line.width + ink <= avail - indent(line.first) || line.words.is_empty() && ink <= avail - indent(line.first);
             if !fits && !line.words.is_empty() {
-                let done = std::mem::replace(&mut line, Line { words: Vec::new(), width: 0.0, size: base.size, first: false });
+                let done = std::mem::replace(&mut line, Line { words: Vec::new(), width: 0.0, size: base.size, first: false, rtl });
                 lines.push((done, p.h_align));
             }
             if ink > avail - indent(line.first) && line.words.is_empty() {
@@ -297,7 +403,7 @@ pub fn layout(rich: &RichText, rect: Rect, para: &Para, base: &Face, embed: &dyn
                         line.words.push(Word { text: std::mem::take(&mut piece), face: w.face.clone(), width, link: w.link.clone() });
                         line.width += width;
                         line.size = line.size.max(w.face.size);
-                        let done = std::mem::replace(&mut line, Line { words: Vec::new(), width: 0.0, size: base.size, first: false });
+                        let done = std::mem::replace(&mut line, Line { words: Vec::new(), width: 0.0, size: base.size, first: false, rtl });
                         lines.push((done, p.h_align));
                         piece.push(ch);
                         advance = ch_width;
@@ -344,19 +450,35 @@ pub fn layout(rich: &RichText, rect: Rect, para: &Para, base: &Face, embed: &dyn
             }
         }
         let used = (line.width - trailing).max(0.0);
-        let mut x = rect.x + margin_left + indent;
-        x += match align.unwrap_or(para.h_align) {
-            HAlign::Left | HAlign::Justify => 0.0,
-            HAlign::Center => ((avail - indent - used) / 2.0).max(0.0),
-            HAlign::Right => (avail - indent - used).max(0.0),
+        let align = align.unwrap_or(para.h_align);
+        let arabic = line.rtl || line.words.iter().any(|w| w.text.chars().any(drawn_arabic));
+        let words = if arabic { visual_parts(line.words, line.rtl) } else { line.words };
+        let mut x = if line.rtl {
+            // The mirror image: the first line's indent, and the room a hanging one makes, are at
+            // the right, inside the box, and the spaces a line ends with at its left.
+            let left = rect.x + para.margin_left;
+            let indent = indent.max(para.margin_left - margin_left - para.margin_right);
+            let inked = (words.iter().map(|w| w.width).sum::<f64>() - trailing).max(0.0);
+            let room = avail - indent - inked;
+            left + if align == HAlign::Center { (room / 2.0).max(0.0) } else { room } - trailing
+        } else {
+            rect.x
+                + margin_left
+                + indent
+                + match align {
+                    HAlign::Left | HAlign::Justify => 0.0,
+                    HAlign::Center => ((avail - indent - used) / 2.0).max(0.0),
+                    HAlign::Right => (avail - indent - used).max(0.0),
+                }
         };
         // Baseline: ascent sits about 0.8 of the size below the line top for these faces.
         let baseline = y + lh - (lh - line.size * 0.8).max(0.0) / 2.0 - line.size * 0.08;
         // Words of one face and one link make one span, so a link's text is a span of its own.
         let mut run: Option<Span> = None;
-        for w in line.words {
+        for w in words {
             match &mut run {
-                Some(s) if s.face == w.face && s.link == w.link => s.text.push_str(&w.text),
+                // The parts of a line with Arabic are in drawing order, not typing order.
+                Some(s) if !arabic && s.face == w.face && s.link == w.link => s.text.push_str(&w.text),
                 _ => {
                     if let Some(s) = run.take() {
                         x += s.face.width(&s.text);
