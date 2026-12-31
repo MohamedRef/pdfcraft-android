@@ -85,6 +85,24 @@ pub fn starts_at_right(line: &str) -> bool {
     line.starts_with('\u{200F}') && crate::document_arabic_font().is_some() || reads_right_to_left(line)
 }
 
+/// `line`, drawn on its own, as part of a paragraph that reads right to left when `rtl` does: with
+/// a direction mark before it (never drawn) when its own first letter says otherwise.
+pub fn directed(line: &str, rtl: bool) -> std::borrow::Cow<'_, str> {
+    if starts_at_right(line) == rtl {
+        return line.into();
+    }
+    format!("{}{line}", if rtl { '\u{200F}' } else { '\u{200E}' }).into()
+}
+
+/// The runs of `line` from left to right as a paragraph of that direction draws them (UAX #9): the
+/// bytes each covers, and whether it reads right to left. For a line set in several fonts, whose
+/// parts are drawn one by one. A line break starts another paragraph, so `line` holds none.
+pub fn visual_runs(line: &str, rtl: bool) -> Vec<(std::ops::Range<usize>, bool)> {
+    let info = ParagraphBidiInfo::new(line, Some(if rtl { Level::rtl() } else { Level::ltr() }));
+    let (levels, runs) = info.visual_runs(0..line.len());
+    runs.into_iter().map(|run| (run.clone(), levels.get(run.start).is_some_and(Level::is_rtl))).collect()
+}
+
 /// The characters of `text` from left to right, for cells that hold one each (a comb field), when
 /// it reads right to left; `None` when typing order is that order.
 pub fn cells_right_to_left(text: &str) -> Option<Vec<char>> {
@@ -330,6 +348,30 @@ type ClusterKey = (ShapedScript, String, Vec<(u32, u64, u64)>, u64);
 
 fn cluster_key(c: &ShapedCluster) -> ClusterKey {
     (c.script, c.text.clone(), c.glyphs.iter().map(|(id, [x, y])| (*id, x.to_bits(), y.to_bits())).collect(), c.advance.to_bits())
+}
+
+/// The distinct clusters of the lines added to it, so the fonts for a long text can be built
+/// without keeping every line of it shaped.
+#[derive(Default)]
+pub struct ClusterSet {
+    seen: HashSet<ClusterKey>,
+    clusters: Vec<ShapedCluster>,
+}
+
+impl ClusterSet {
+    /// Add the shaped clusters of `pieces` that aren't in the set yet.
+    pub fn add(&mut self, pieces: &[Piece]) {
+        for c in clusters([pieces]) {
+            if self.seen.insert(cluster_key(c)) {
+                self.clusters.push(c.clone());
+            }
+        }
+    }
+
+    /// The clusters, each once, in the order they came.
+    pub fn clusters(&self) -> &[ShapedCluster] {
+        &self.clusters
+    }
 }
 
 /// The Type 3 fonts that draw a set of shaped clusters, one glyph per distinct cluster. The

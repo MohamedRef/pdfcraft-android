@@ -295,12 +295,12 @@ impl Layouter<'_> {
         let face = Face::of(font);
         // Each pass over the text — a re-measure that shrinks it, or the final layout — counts
         // its characters against the draw budget, so large text drawn in many instances stops.
-        let cost = rich.plain().chars().count().max(1);
+        let cost = text::cost(&rich.plain()).max(1);
         // The values of embedded fields are laid out with it, so each pass counts those too: a
         // short text embedding a long value is as much work as the value written out.
         let embed = |id: &str, max: usize| {
             let v = self.embed_in(id, max, scope);
-            self.drawn_chars.set(self.drawn_chars.get().saturating_add(v.chars().count()));
+            self.drawn_chars.set(self.drawn_chars.get().saturating_add(text::cost(&v)));
             v
         };
         // Text that doesn't fit the height it was given (the template's face is narrower than
