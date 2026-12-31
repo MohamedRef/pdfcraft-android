@@ -18,16 +18,17 @@ Binaries:
   https://github.com/MohamedRef/pdfcraft-android/releases/download/v%v/pdfcraft-android-%v.apk
 
 Builds:
-  - versionName: 2026.12.23
-    versionCode: 2026120231
-    commit: dca622acf5fa23a1ad8f79ff71bb809c5b7c807d
+  - versionName: 2026.12.24
+    versionCode: 2026120241
+    commit: 8fa3c8e8e1b839a28f6f32ed3152f725ee5b1860
     subdir: apps/pdfcraft-android/android/app
     sudo:
       - apt-get update
       - apt-get install -y build-essential rustup
     gradle:
       - yes
-    binary: https://github.com/MohamedRef/pdfcraft-android/releases/download/v%v/pdfcraft-android-%v-armeabi-v7a.apk
+    binary: 
+      https://github.com/MohamedRef/pdfcraft-android/releases/download/v%v/pdfcraft-android-%v-armeabi-v7a.apk
     srclibs:
       - tesseract4android@4.9.0
     rm:
@@ -47,9 +48,9 @@ Builds:
       - pdfcraft.abis=armeabi-v7a
       - pdfcraft.unsigned=true
 
-  - versionName: 2026.12.23
-    versionCode: 2026120232
-    commit: dca622acf5fa23a1ad8f79ff71bb809c5b7c807d
+  - versionName: 2026.12.24
+    versionCode: 2026120242
+    commit: 8fa3c8e8e1b839a28f6f32ed3152f725ee5b1860
     subdir: apps/pdfcraft-android/android/app
     sudo:
       - apt-get update
@@ -84,5 +85,5 @@ VercodeOperation:
   - '%c * 10 + 2'
 UpdateCheckData: 
   apps/pdfcraft-android/android/gradle.properties|pdfcraft\.versionCode=(\d+)|.|pdfcraft\.version=(.+)
-CurrentVersion: 2026.12.23
-CurrentVersionCode: 2026120232
+CurrentVersion: 2026.12.24
+CurrentVersionCode: 2026120242
