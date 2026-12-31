@@ -103,7 +103,7 @@ class ViewerToolIconsTest {
             "pages_rotate_right", "library_add_to", "backdrops_title", "edit_image_arrange", "sheet_layers",
             "flatten_title", "toolbar_stamp", "settings_diagnostics_recording", "a11y_check_again",
             "study_quiz_document", "tips_title", "focus_timer", "notebook_new", "notebook_template_page",
-            "properties_opens_with", "sheet_two_pages_cover", "document_keep_awake", "home_on_this_device",
+            "properties_opens_with", "sheet_two_pages_cover", "document_keep_awake",
             "a11y_autotag", "pages_labels", "tabs_open_another", "pages_insert_page", "viewer_insert_text",
             "form_prepare", "common_save_copy", "viewer_copy_text",
             "pages_duplicate", "pages_extract", "sheet_contents_backup", "sheet_export_as", "pages_split",

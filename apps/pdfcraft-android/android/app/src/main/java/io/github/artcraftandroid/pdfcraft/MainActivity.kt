@@ -262,6 +262,7 @@ class MainActivity : ComponentActivity() {
                 try { pickOutputFolder.launch(null) } catch (e: ActivityNotFoundException) { vm.docTools.onOutputFolderPicked(null); vm.tell(getString(R.string.main_error_no_app)) }
             }
         }
+        lifecycleScope.launch { for (u in vm.home.openRequests) launchSafely { pickPdf.launch(arrayOf("application/pdf")) } }
         lifecycleScope.launch { for (u in vm.home.accessRequests) launchSafely { pickFolder.launch(documents) } }
         lifecycleScope.launch {
             for (u in vm.commenting.micRequests) {

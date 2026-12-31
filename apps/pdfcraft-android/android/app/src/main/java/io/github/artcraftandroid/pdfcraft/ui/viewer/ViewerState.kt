@@ -89,6 +89,12 @@ class ViewerState(pages: List<PageSize>) {
     var padTop by mutableFloatStateOf(0f)
     var padBottom by mutableFloatStateOf(0f)
 
+    /** Room kept at the sides of every page, for the movable toolbar (#1384); see [setSides]. */
+    var padLeft by mutableFloatStateOf(0f)
+        private set
+    var padRight by mutableFloatStateOf(0f)
+        private set
+
     var zoom by mutableFloatStateOf(1f)
         private set
     var scrollX by mutableFloatStateOf(0f)
@@ -105,8 +111,8 @@ class ViewerState(pages: List<PageSize>) {
         get() {
             val c = cachedLayout
             val fit = mode == PageMode.Continuous && fitEach
-            if (c != null && c.pages === pages && c.mode == mode && c.spread == spread && c.rightToLeft == rightToLeft && c.fitEach == fit && c.viewW == viewW && c.viewH == viewH && c.padTop == padTop && c.padBottom == padBottom) return c
-            return DocLayout(pages, mode, viewW, viewH, gap, margin, padTop, padBottom, spread, fit, rightToLeft).also { cachedLayout = it }
+            if (c != null && c.pages === pages && c.mode == mode && c.spread == spread && c.rightToLeft == rightToLeft && c.fitEach == fit && c.viewW == viewW && c.viewH == viewH && c.padTop == padTop && c.padBottom == padBottom && c.padLeft == padLeft && c.padRight == padRight) return c
+            return DocLayout(pages, mode, viewW, viewH, gap, margin, padTop, padBottom, spread, fit, rightToLeft, padLeft, padRight).also { cachedLayout = it }
         }
 
     /** Continuous pages zoom out past fit-width; single-page mode rests on one page filling the width. */
@@ -137,6 +143,9 @@ class ViewerState(pages: List<PageSize>) {
         return if (beyond > viewW / 2f) edge else edge - viewW
     }
 
+    /** The middle of the room the pages have between [padLeft] and [padRight]. */
+    private val middleX: Float get() = viewW / 2f + (padLeft - padRight) / 2f * zoom
+
     /** The page the reader is on: the one at the middle of the screen. */
     val currentPage: Int
         get() {
@@ -146,9 +155,9 @@ class ViewerState(pages: List<PageSize>) {
                 PageMode.Continuous -> {
                     // the page under the top third, as a reader's eye is
                     val y = (scrollY + viewH * 0.33f) / zoom
-                    l.nearestPage((scrollX + viewW / 2f) / zoom, y)
+                    l.nearestPage((scrollX + middleX) / zoom, y)
                 }
-                PageMode.SinglePage -> l.nearestPage((scrollX + viewW / 2f) / zoom, 0f)
+                PageMode.SinglePage -> l.nearestPage((scrollX + middleX) / zoom, 0f)
                 // the page under the third where the eye starts along the row
                 PageMode.Horizontal -> l.nearestPage((scrollX + viewW * (if (rightToLeft) 0.67f else 0.33f)) / zoom, (scrollY + viewH / 2f) / zoom)
             }
@@ -158,27 +167,42 @@ class ViewerState(pages: List<PageSize>) {
     fun setViewport(w: Float, h: Float) {
         if (w == viewW && h == viewH) return
         val first = viewW == 0f
-        val anchorPage = if (first) 0 else currentPage
-        val l0 = if (first) null else layout
-        val within = if (l0 != null && l0.rects.isNotEmpty()) {
+        if (first) {
+            viewW = w
+            viewH = h
+            // a right-to-left row starts at its right end (#1219)
+            if (rightToLeft && mode != PageMode.Continuous) goToPage(0)
+            clamp()
+        } else resized { viewW = w; viewH = h }
+    }
+
+    /** Keep [left] and [right] pixels clear beside every page, with the same spot of the document in view (#1384). */
+    fun setSides(left: Float, right: Float) {
+        if (left == padLeft && right == padRight) return
+        if (viewW == 0f) { padLeft = left; padRight = right } else resized { padLeft = left; padRight = right }
+    }
+
+    /** Make [change], which gives the pages another size, and keep the same spot of the document in view. */
+    private fun resized(change: () -> Unit) {
+        val anchorPage = currentPage
+        val l0 = layout
+        // measured under the bars, so a document at its start stays there
+        val within = if (l0.rects.isNotEmpty()) {
             val r = l0.rects[anchorPage]
-            ((scrollY / zoom) - r.top) / max(1f, r.height)
+            ((scrollY + padTop) / zoom - r.top) / max(1f, r.height)
         } else 0f
         // the same across the page: the spot at the middle of the view, as a share of its width (#963)
-        val acrossMiddle = if (l0 != null && l0.rects.isNotEmpty()) {
+        val acrossMiddle = if (l0.rects.isNotEmpty()) {
             val r = l0.rects[anchorPage]
             ((scrollX + viewW / 2f) / zoom - r.left) / max(1f, r.width)
         } else 0.5f
-        viewW = w
-        viewH = h
-        // a right-to-left row starts at its right end (#1219)
-        if (first && rightToLeft && mode != PageMode.Continuous) goToPage(0)
-        if (!first && layout.rects.isNotEmpty()) {
+        change()
+        if (layout.rects.isNotEmpty()) {
             val r = layout.rects[anchorPage]
             when (mode) {
                 PageMode.Continuous -> {
-                    scrollY = (r.top + within * r.height) * zoom
-                    scrollX = (r.left + acrossMiddle * r.width) * zoom - w / 2f
+                    scrollY = (r.top + within * r.height) * zoom - padTop
+                    scrollX = (r.left + acrossMiddle * r.width) * zoom - viewW / 2f
                 }
                 PageMode.SinglePage -> { zoom = 1f; scrollX = layout.slotOf(layout.groupOf(anchorPage)) * viewW; scrollY = 0f }
                 // the pages are sized to the height: a new size starts the page again from its left
@@ -309,7 +333,7 @@ class ViewerState(pages: List<PageSize>) {
             PageMode.Horizontal -> {
                 // the spread's first page where reading starts: at the left, a margin in, or at the right
                 val first = l.rects[l.groups[l.groupOf(i)].first]
-                scrollX = if (rightToLeft) (first.right + margin) * zoom - viewW else (first.left - margin) * zoom
+                scrollX = if (rightToLeft) (first.right + margin + padRight) * zoom - viewW else (first.left - margin - padLeft) * zoom
             }
         }
         clamp()

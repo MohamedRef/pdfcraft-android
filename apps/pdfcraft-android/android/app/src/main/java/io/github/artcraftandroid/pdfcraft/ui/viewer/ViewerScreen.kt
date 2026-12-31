@@ -168,7 +168,9 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         ViewerSheet.Compare -> QuickTool.Compare
         else -> null
     }
-    val dockMode = dockPrefs.dockEnabled(config.smallestScreenWidthDp) && ctl.tool == ViewerTool.None
+    val short = io.github.artcraftandroid.pdfcraft.ui.shortScreen(config.screenWidthDp, config.screenHeightDp)
+    val dockOn = dockPrefs.dockEnabled(config.smallestScreenWidthDp, short)
+    val dockMode = dockOn && ctl.tool == ViewerTool.None
     var dockScrolling by remember(doc) { mutableStateOf(false) }
     // A touch that brings back the dock hidden by scrolling must not also hide the bars when it
     // turns out to be a tap: it is spent on showing the dock.
@@ -187,7 +189,8 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
     }
     // keyed on the document too: one opened over another (Create, Combine) has a fresh page view
     // the tab strip under the top bar whenever a document is open (#138), searching too
-    val stripShown = showTabStrip(vm)
+    // a phone on its side has no height for a strip with one tab (#1385)
+    val stripShown = showTabStrip(vm) && !(short && vm.tabs.tabs.size <= 1)
     val stripPx = if (stripShown) with(density) { TabStripHeight.toPx() } else 0f
     LaunchedEffect(doc, ctl.barsVisible, statusPx, navPx, ctl.searching, ctl.tool, vm.settings.readingMode, bottomPx, statusBar, stripPx) {
         val bottomShown = ctl.barsVisible && !ctl.searching && !vm.settings.readingMode
@@ -198,14 +201,26 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         )
     }
 
+    // the pages leave room for the dock at their side; it stays while the bars or the dock hide, so
+    // the text never moves sideways under the reader (#1384)
+    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val cutoutLeft = if (statusBar) WindowInsets.displayCutout.getLeft(density, layoutDirection).toFloat() else 0f
+    val cutoutRight = if (statusBar) WindowInsets.displayCutout.getRight(density, layoutDirection).toFloat() else 0f
+    LaunchedEffect(doc, dockOn, dockPrefs.dockEdge, short, config.smallestScreenWidthDp, ctl.presenting, cutoutLeft, cutoutRight) {
+        val (left, right) = with(density) {
+            dockSides(dockPrefs.dockEdge, narrow = !dockOn || ctl.presenting || (config.smallestScreenWidthDp < 600 && !short)).let { it.first.toPx() to it.second.toPx() }
+        }
+        doc.viewer.setSides(if (left > 0f) left + cutoutLeft else 0f, if (right > 0f) right + cutoutRight else 0f)
+    }
+
     // Reopen where the reader left off.
     // two pages side by side where the window is wide enough; one page on a narrow one (#152)
     val windowWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val windowHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-    LaunchedEffect(doc, vm.settings.spreadPref, vm.settings.spreadAuto, windowWidthDp, windowHeightDp) {
-        val shown = shownSpread(vm.settings.spreadPref, vm.settings.spreadAuto, windowWidthDp, windowHeightDp)
+    LaunchedEffect(doc, vm.settings.spreadPref, vm.settings.spreadAuto, windowWidthDp, windowHeightDp, ctl.panelsWidthDp) {
+        val shown = shownSpread(vm.settings.spreadPref, vm.settings.spreadAuto, windowWidthDp, windowHeightDp, windowWidthDp - ctl.panelsWidthDp)
         // the spread shown for this window: whether two pages fit, and automatic two pages (#152)
-        io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "spread_shown", "doc" to doc.diagNumber, "spread" to shown, "chosen" to vm.settings.spreadPref, "auto" to vm.settings.spreadAuto, "width_dp" to windowWidthDp, "height_dp" to windowHeightDp)
+        io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "spread_shown", "doc" to doc.diagNumber, "spread" to shown, "chosen" to vm.settings.spreadPref, "auto" to vm.settings.spreadAuto, "width_dp" to windowWidthDp, "panels_dp" to ctl.panelsWidthDp, "height_dp" to windowHeightDp)
         doc.viewer.showSpread(shown)
     }
 
@@ -519,7 +534,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
             if (!vm.settings.readingMode && !ctl.searching && ctl.tool == ViewerTool.None) HeadingsReviewChip(
                 doc, bottom = with(density) { doc.viewer.padBottom.toDp() },
             )
-            if (!vm.settings.readingMode && !ctl.searching && ctl.sheet != ViewerSheet.Comments) CommentFilterChip(doc, top = with(density) { doc.viewer.padTop.toDp() })
+            if (!vm.settings.readingMode && !ctl.searching && ctl.sheet != ViewerSheet.Comments && !ctl.commentsPane) CommentFilterChip(doc, top = with(density) { doc.viewer.padTop.toDp() })
             LectureBar(vm, doc, bottom = with(density) { doc.viewer.padBottom.toDp() }, modifier = Modifier.align(Alignment.BottomCenter))
             if (!vm.settings.readingMode) FocusTimerPill(
                 vm, top = with(density) { doc.viewer.padTop.toDp() },
@@ -777,14 +792,14 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                 onEdge = dockPrefs::updateDockEdge,
                 tools = dockPrefs.bar,
                 onTool = { vm.runQuickTool(doc, it) },
-                onContents = { selection.clear(); openContents(doc, "strip", ContentsTab.Contents) },
-                onBookmarks = { selection.clear(); openContents(doc, "strip", ContentsTab.Bookmarks) },
+                onContents = { selection.clear(); dockContents(doc, ContentsTab.Contents) },
+                onBookmarks = { selection.clear(); dockContents(doc, ContentsTab.Bookmarks) },
                 onShare = shareDocument,
                 onSearch = startSearch,
                 onReadingColors = { ctl.sheet = ViewerSheet.ViewSettings },
                 onMoreTools = { ctl.sheet = if (ctl.sheet == ViewerSheet.MoreTools) ViewerSheet.None else ViewerSheet.MoreTools },
                 moreToolsOpen = ctl.sheet == ViewerSheet.MoreTools,
-                contentsTab = if (ctl.overlayOpen || ctl.sheet == ViewerSheet.Bookmarks) ctl.contentsTab else null,
+                contentsTab = if (ctl.overlayOpen || (ctl.contentsPlace == ContentsPlace.Docked && ctl.panelOpen) || ctl.sheet == ViewerSheet.Bookmarks) ctl.contentsTab else null,
                 sharing = ctl.sheet == ViewerSheet.Share,
                 readingColorsOpen = ctl.sheet == ViewerSheet.ViewSettings,
                 selectedTool = sheetTool,
@@ -847,7 +862,8 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                 ViewerSheet.None -> Unit
             }
         }
-        if (ctl.sheet == ViewerSheet.Comments) CommentListScreen(vm, doc)
+        // beside the page on a tablet: AdaptiveViewer shows it there (#1384)
+        if (ctl.sheet == ViewerSheet.Comments && !ctl.commentsBeside) CommentListScreen(vm, doc)
         if (ctl.renaming) RenameOpenDialog(vm, doc) { ctl.renaming = false }
         vm.docTools.attachPrompt?.takeIf { it.doc === doc }?.let { AttachDialog(vm, it) }
         if (vm.docTools.flattenPrompt === doc) FlattenDialog(vm, doc)

@@ -98,6 +98,8 @@ fun fitEachShown(choice: Boolean?, madeScan: Boolean, spread: Float): Boolean =
  * together so the tallest fits the height less the paddings and [margin] above and below.
  * With [rightToLeft] (#1219) all of it is mirrored: the first page of a pair is on the right,
  * and the next spread is to the left.
+ * [padLeft] and [padRight] keep every page clear of what stands at the sides of the screen (the
+ * movable toolbar, #1384): physical sides, whichever way the pages follow each other.
  */
 class DocLayout(
     val pages: List<PageSize>,
@@ -111,9 +113,15 @@ class DocLayout(
     val spread: Spread = Spread.Single,
     val fitEach: Boolean = false,
     val rightToLeft: Boolean = false,
+    val padLeft: Float = 0f,
+    val padRight: Float = 0f,
 ) {
     /** One page a row looks the same both ways. */
     private val mirrored = rightToLeft && !(mode == PageMode.Continuous && spread == Spread.Single)
+
+    /** The room kept at the left and right of [ordered], which mirroring swaps. */
+    private val before = if (mirrored) padRight else padLeft
+    private val after = if (mirrored) padLeft else padRight
 
     /** The pages laid out left to right; [rects] is what is shown. */
     private val ordered: List<LRect>
@@ -137,7 +145,7 @@ class DocLayout(
             PageMode.Continuous -> {
                 val widestRow = groups.maxOfOrNull { r -> r.sumOf { pages[it].width.coerceAtLeast(1f).toDouble() }.toFloat() }?.coerceAtLeast(1f) ?: 1f
                 val most = groups.maxOfOrNull { it.count() } ?: 1
-                val avail = max(1f, viewW - 2 * margin - (most - 1) * gap)
+                val avail = max(1f, viewW - before - after - 2 * margin - (most - 1) * gap)
                 val shared = avail / widestRow
                 var y = padTop
                 groups.forEachIndexed { g, r ->
@@ -147,7 +155,7 @@ class DocLayout(
                         avail * r.count() / most / rowW
                     } else shared
                     val total = r.sumOf { (pages[it].width.coerceAtLeast(1f) * scale).toDouble() }.toFloat() + (r.count() - 1) * gap
-                    var x = (viewW - total) / 2f
+                    var x = before + (viewW - before - after - total) / 2f
                     var rowH = 0f
                     for (i in r) {
                         val p = pages[i]
@@ -167,11 +175,11 @@ class DocLayout(
             PageMode.SinglePage -> {
                 val availH = max(1f, viewH - padTop - padBottom - 2 * margin)
                 groups.forEachIndexed { g, r ->
-                    val availW = max(1f, viewW - 2 * margin - (r.count() - 1) * gap)
+                    val availW = max(1f, viewW - before - after - 2 * margin - (r.count() - 1) * gap)
                     val sumW = r.sumOf { pages[it].width.coerceAtLeast(1f).toDouble() }.toFloat()
                     val maxH = r.maxOf { pages[it].height.coerceAtLeast(1f) }
                     val s = min(availW / sumW, availH / maxH)
-                    var x = g * viewW + (viewW - (sumW * s + (r.count() - 1) * gap)) / 2f
+                    var x = g * viewW + before + (viewW - before - after - (sumW * s + (r.count() - 1) * gap)) / 2f
                     for (i in r) {
                         val p = pages[i]
                         val w = p.width.coerceAtLeast(1f) * s
@@ -188,7 +196,7 @@ class DocLayout(
                 val availH = max(1f, viewH - padTop - padBottom - 2 * margin)
                 val tallest = pages.maxOfOrNull { it.height.coerceAtLeast(1f) } ?: 1f
                 val scale = availH / tallest
-                var x = margin
+                var x = before + margin
                 groups.forEachIndexed { g, r ->
                     rowTop[g] = x
                     for (i in r) {
@@ -201,7 +209,7 @@ class DocLayout(
                     }
                     rowBottom[g] = x - gap
                 }
-                width = if (pages.isEmpty()) viewW else x - gap + margin
+                width = if (pages.isEmpty()) viewW else x - gap + margin + after
                 height = viewH
             }
         }

@@ -206,16 +206,22 @@ class SharingController internal constructor(private val vm: AppViewModel) {
      * shapes), Esc back to reading, Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl+F find, Ctrl+B
      * bookmark, Delete the selected comment, 1-9 pen presets, [ and ] pen width, Page Up/Down and
      * Space to turn pages, the arrows to scroll, Ctrl+P print, Ctrl and + or − to zoom, Ctrl+/ the
-     * list. Only keys no text field took reach here.
+     * list; Ctrl+S saves, Ctrl+C copies the selected text and Ctrl+O opens a file, from Home too
+     * (#1387). Reading Mode has the page keys, the arrows and what fits text. Only keys no text
+     * field took reach here.
      */
     fun viewerKey(keyCode: Int, ctrl: Boolean, shift: Boolean = false): Boolean {
+        if (ctrl && !shift && keyCode == android.view.KeyEvent.KEYCODE_O && vm.settings.keyboardShortcuts && vm.tools.toolScreen == null && vm.document?.controller?.presenting != true) {
+            vm.home.openRequests.trySend(Unit)
+            return true
+        }
         val doc = vm.document ?: return false
         // a presentation clicker works even with the shortcuts turned off
         if (!vm.settings.keyboardShortcuts && !doc.controller.presenting) return false
         if (vm.tools.toolScreen != null) return false
         // tabs (#138): Ctrl+Tab, Ctrl+Shift+Tab and Ctrl+W, in Reading Mode too
         if (ctrl && !doc.controller.presenting) vm.tabs.key(keyCode, shift)?.let { return it }
-        if (vm.settings.readingMode) return false
+        if (vm.settings.readingMode) return readingKey(doc, keyCode, ctrl, shift)
         val v = doc.viewer
         val ctl = doc.controller
         val center = androidx.compose.ui.geometry.Offset(v.viewW / 2f, v.viewH / 2f)
@@ -299,8 +305,31 @@ class SharingController internal constructor(private val vm: AppViewModel) {
             io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.ZoomIn -> v.zoomStep(1, center)
             io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.ZoomOut -> v.zoomStep(-1, center)
             io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.Print -> print(doc)
+            io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.Save -> vm.saveNow(doc, trigger = "key")
+            io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.Copy -> if (doc.selection.selection != null) vm.commenting.copySelection(doc) else return false
+            // taken above, from Home too
+            io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.Open -> return false
             io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.Help -> shortcutsHelp = true
         }
+        return true
+    }
+
+    /** Keys in Reading Mode (#1387): the pages of text have their own list, which [ReaderState.move] scrolls. */
+    private fun readingKey(doc: OpenDocument, keyCode: Int, ctrl: Boolean, shift: Boolean): Boolean {
+        val reader = doc.reader
+        val shortcut = io.github.artcraftandroid.pdfcraft.ui.viewer.viewerShortcut(keyCode, ctrl, shift) ?: return false
+        val screens = io.github.artcraftandroid.pdfcraft.ui.viewer.readingScreens(shortcut)
+        when {
+            screens != 0f -> reader.move?.invoke(screens) ?: return false
+            shortcut == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.ZoomIn -> reader.size = (reader.size + 1f).coerceAtMost(40f)
+            shortcut == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.ZoomOut -> reader.size = (reader.size - 1f).coerceAtLeast(10f)
+            shortcut == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.Save -> vm.saveNow(doc, trigger = "key")
+            shortcut == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.Bookmark -> vm.settings.toggleBookmark(doc)
+            shortcut == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.Help -> shortcutsHelp = true
+            shortcut == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.Leave && reader.panel != null -> reader.panel = null
+            else -> return false
+        }
+        io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "shortcut", "doc" to doc.diagNumber, "action" to shortcut, "reading" to true)
         return true
     }
 

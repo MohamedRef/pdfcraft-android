@@ -77,6 +77,28 @@ internal fun contentsPlace(widthDp: Int, smallestWidthDp: Int, desktop: Boolean)
     return if (widthDp - SidePanelContentsWidth.value.toInt() >= CONTENTS_DOCK_MIN_PAGE_DP) ContentsPlace.Docked else ContentsPlace.Overlay
 }
 
+/** The comments' list beside the page (#1384). */
+internal const val COMMENTS_PANE_WIDTH_DP = 360
+
+/**
+ * Whether the comments' list stands beside the page rather than over it (#1384): on a tablet or a
+ * desktop window, where the page keeps 420 dp beside the list, so from 780 dp.
+ */
+internal fun commentsFitBeside(widthDp: Int, smallestWidthDp: Int, desktop: Boolean): Boolean =
+    (smallestWidthDp >= 600 || desktop) && widthDp >= COMMENTS_PANE_WIDTH_DP + 420
+
+/** Whether the docked contents have room too while the comments' list is beside the page (#1384). */
+internal fun contentsFitWithComments(widthDp: Int): Boolean =
+    widthDp - COMMENTS_PANE_WIDTH_DP - SidePanelContentsWidth.value.toInt() >= CONTENTS_DOCK_MIN_PAGE_DP
+
+/**
+ * Whether the docked panel is open when a document opens, from how it was left ([kept]: open, and
+ * the tab last used). The first time it is where there are pages to list; with the movable toolbar
+ * ([dock]), whose buttons open it, only once a tab was used (#1384).
+ */
+internal fun panelOpensWithDocument(kept: Pair<Boolean, ContentsTab?>?, pages: Int, dock: Boolean): Boolean =
+    if (dock) kept?.first == true && kept.second != null else kept?.first ?: (pages >= 2)
+
 /** The tab the contents open on: the last one used, else Contents, or Bookmarks when the file has no outline. */
 internal fun ViewerController.contentsTabToOpen(hasOutline: Boolean): ContentsTab =
     contentsTab?.takeIf { it != ContentsTab.Pages } ?: if (hasOutline) ContentsTab.Contents else ContentsTab.Bookmarks
@@ -124,6 +146,13 @@ internal fun openContents(doc: OpenDocument, from: String, tab: ContentsTab? = n
     val ctl = doc.controller
     val place = ctl.showContents(tab ?: ctl.contentsTabToOpen(doc.info.hasOutline), from)
     logContentsOpen(doc, from, place)
+}
+
+/** The movable toolbar's Contents and Bookmarks: open the panel on [tab], or fold it when it already shows that (#1384). */
+internal fun dockContents(doc: OpenDocument, tab: ContentsTab) {
+    val ctl = doc.controller
+    if (ctl.contentsPlace == ContentsPlace.Docked && ctl.panelOpen && ctl.contentsTab == tab) ctl.panelOpen = false
+    else openContents(doc, "strip", tab)
 }
 
 private fun logContentsOpen(doc: OpenDocument, from: String, place: ContentsPlace) {

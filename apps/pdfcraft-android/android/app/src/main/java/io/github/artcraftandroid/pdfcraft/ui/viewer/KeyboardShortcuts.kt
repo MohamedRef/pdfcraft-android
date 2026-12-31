@@ -7,7 +7,7 @@ enum class ViewerShortcut {
     Pen, Highlighter, Eraser, Lasso, Text, Note, Shapes,
     Leave, Undo, Redo, Find, Bookmark, Delete, Thinner, Thicker,
     NextPage, PreviousPage, ScrollDown, ScrollUp, ScrollRight, ScrollLeft,
-    ZoomIn, ZoomOut, Print, Help,
+    ZoomIn, ZoomOut, Print, Help, Save, Open, Copy,
 }
 
 /**
@@ -22,6 +22,9 @@ fun viewerShortcut(keyCode: Int, ctrl: Boolean, shift: Boolean): ViewerShortcut?
             KeyEvent.KEYCODE_F -> ViewerShortcut.Find
             KeyEvent.KEYCODE_B -> ViewerShortcut.Bookmark
             KeyEvent.KEYCODE_P -> ViewerShortcut.Print
+            KeyEvent.KEYCODE_S -> ViewerShortcut.Save
+            KeyEvent.KEYCODE_O -> ViewerShortcut.Open
+            KeyEvent.KEYCODE_C -> ViewerShortcut.Copy
             KeyEvent.KEYCODE_SLASH -> ViewerShortcut.Help
             KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_NUMPAD_ADD -> ViewerShortcut.ZoomIn
             KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> ViewerShortcut.ZoomOut
@@ -51,6 +54,15 @@ fun viewerShortcut(keyCode: Int, ctrl: Boolean, shift: Boolean): ViewerShortcut?
     }
 }
 
+/** How far a key moves the text in Reading Mode, in screens (#1387): 0 for a key that doesn't. A page key keeps a line or two in view. */
+internal fun readingScreens(shortcut: ViewerShortcut): Float = when (shortcut) {
+    ViewerShortcut.NextPage -> 0.85f
+    ViewerShortcut.PreviousPage -> -0.85f
+    ViewerShortcut.ScrollDown -> 0.1f
+    ViewerShortcut.ScrollUp -> -0.1f
+    else -> 0f
+}
+
 /** The pen preset a number key picks (1 to 9: presets 0 to 8), or null. */
 fun presetForKey(keyCode: Int): Int? =
     if (keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) keyCode - KeyEvent.KEYCODE_1 else null
@@ -77,6 +89,9 @@ val SHORTCUTS: List<ShortcutEntry> = listOf(
     ShortcutEntry(io.github.artcraftandroid.pdfcraft.R.string.shortcut_delete, KeyEvent.KEYCODE_FORWARD_DEL),
     ShortcutEntry(io.github.artcraftandroid.pdfcraft.R.string.shortcut_undo, KeyEvent.KEYCODE_Z, ctrl = true),
     ShortcutEntry(io.github.artcraftandroid.pdfcraft.R.string.shortcut_redo, KeyEvent.KEYCODE_Z, ctrl = true, shift = true),
+    ShortcutEntry(io.github.artcraftandroid.pdfcraft.R.string.shortcut_save, KeyEvent.KEYCODE_S, ctrl = true),
+    ShortcutEntry(io.github.artcraftandroid.pdfcraft.R.string.shortcut_open, KeyEvent.KEYCODE_O, ctrl = true),
+    ShortcutEntry(io.github.artcraftandroid.pdfcraft.R.string.shortcut_copy, KeyEvent.KEYCODE_C, ctrl = true),
     ShortcutEntry(io.github.artcraftandroid.pdfcraft.R.string.shortcut_find, KeyEvent.KEYCODE_F, ctrl = true),
     ShortcutEntry(io.github.artcraftandroid.pdfcraft.R.string.shortcut_bookmark, KeyEvent.KEYCODE_B, ctrl = true),
     ShortcutEntry(io.github.artcraftandroid.pdfcraft.R.string.shortcut_next_page, KeyEvent.KEYCODE_PAGE_DOWN),

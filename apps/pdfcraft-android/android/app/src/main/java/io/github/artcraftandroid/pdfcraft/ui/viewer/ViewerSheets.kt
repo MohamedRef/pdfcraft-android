@@ -677,7 +677,7 @@ fun MoreToolsSheet(vm: AppViewModel, doc: OpenDocument) {
         }
         SheetTitle(stringResource(R.string.common_tool_more_tools))
         val placement = vm.settings.quickToolbar
-        val dockEnabled = placement.dockEnabled(androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp)
+        val dockEnabled = androidx.compose.ui.platform.LocalConfiguration.current.let { placement.dockEnabled(it.smallestScreenWidthDp, io.github.artcraftandroid.pdfcraft.ui.shortScreen(it.screenWidthDp, it.screenHeightDp)) }
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = dockEnabled, role = Role.Switch, onValueChange = placement::updateDockEnabled).padding(horizontal = 18.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,

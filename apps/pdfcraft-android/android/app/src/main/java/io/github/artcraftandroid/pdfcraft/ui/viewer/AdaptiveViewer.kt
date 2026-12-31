@@ -6,13 +6,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,26 +32,38 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.pdfcraft.R
+import io.github.artcraftandroid.pdfcraft.engine.toBitmap
+import io.github.artcraftandroid.pdfcraft.localNumber
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.BarIcon
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import io.github.artcraftandroid.pdfcraft.ui.OpenDocument
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * Keep the existing reader, gestures, selection overlays and tool sheets inside one viewport.
@@ -69,14 +84,28 @@ fun AdaptiveViewer(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Uni
     val ctl = doc.controller
     // Present is the page alone: no strip or panel beside it on a tablet (#742)
     val dockEnabled = vm.settings.quickToolbar.dockEnabled(configuration.smallestScreenWidthDp)
+    val pageAlone = vm.tabs.splitWith != null || vm.settings.readingMode || ctl.pagesOpen || ctl.presenting
+    // the comments' list beside the page (#1384); the contents come over it where all three don't fit
+    val beside = !pageAlone && commentsFitBeside(configuration.screenWidthDp, configuration.smallestScreenWidthDp, isDesktop(context, configuration))
+    val comments = beside && ctl.commentsPane
     val shown = when {
-        vm.tabs.splitWith != null || vm.settings.readingMode || ctl.pagesOpen || ctl.presenting -> ContentsPlace.Sheet
-        dockEnabled && place != ContentsPlace.Sheet -> ContentsPlace.Overlay
+        pageAlone -> ContentsPlace.Sheet
+        comments && place == ContentsPlace.Docked && !contentsFitWithComments(configuration.screenWidthDp) -> ContentsPlace.Overlay
         else -> place
+    }
+    val docked = shown == ContentsPlace.Docked && ctl.panelOpen
+    // with the movable toolbar on, its own buttons open the panel: no strip
+    val strip = !docked && !dockEnabled && shown != ContentsPlace.Sheet
+    // More > Comments opens the list beside the page where it fits, and over it where it stops fitting
+    LaunchedEffect(beside, ctl.sheet) {
+        if (beside && ctl.sheet == ViewerSheet.Comments) { ctl.sheet = ViewerSheet.None; ctl.commentsPane = true }
+        else if (!beside && !pageAlone && ctl.commentsPane) { ctl.commentsPane = false; ctl.sheet = ViewerSheet.Comments }
     }
     // the top bar's Contents button opens the panel where there is one, the sheet where there is not (#647, #659)
     SideEffect {
         ctl.contentsPlace = shown
+        ctl.commentsBeside = beside
+        ctl.panelsWidthDp = (if (docked) SidePanelContentsWidth.value.toInt() else if (strip) CONTENTS_STRIP_WIDTH_DP else 0) + (if (comments) COMMENTS_PANE_WIDTH_DP else 0)
         ctl.windowWidthDp = configuration.screenWidthDp
         ctl.windowSmallestWidthDp = configuration.smallestScreenWidthDp
     }
@@ -86,8 +115,8 @@ fun AdaptiveViewer(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Uni
         // Keep ViewerScreen at one composition call site across breakpoint changes. Moving it
         // between compact/expanded branches discards remembered uncommitted ink and tool state.
         Row(Modifier.fillMaxSize()) {
-            if (!dockEnabled && shown != ContentsPlace.Sheet) {
-                if (shown == ContentsPlace.Docked && ctl.panelOpen) {
+            if (docked || strip) {
+                if (docked) {
                     SidePanel(vm, doc, onCollapse = { ctl.panelOpen = false }, onChosen = null)
                 } else {
                     ContentsStrip(onOpen = { tab -> openContents(doc, "strip", tab) })
@@ -96,6 +125,10 @@ fun AdaptiveViewer(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Uni
             }
             // split view (#139) keeps ViewerScreen at the same call site, the second pane beside it
             Box(Modifier.weight(1f).fillMaxHeight()) { SplitLayout(vm, doc) { ViewerScreen(vm, doc, onViewerBack) } }
+            if (comments) {
+                Box(Modifier.width(1.dp).fillMaxHeight().background(pdfColors.divider))
+                Box(Modifier.width(COMMENTS_PANE_WIDTH_DP.dp).fillMaxHeight()) { CommentListScreen(vm, doc, beside = true) }
+            }
         }
         if (shown == ContentsPlace.Overlay) {
             BackHandler(enabled = ctl.overlayOpen && !viewerBackStandsDown(ctl.pagesOpen)) { logBack("overlay", doc); closeOverlay() }
@@ -112,7 +145,7 @@ fun AdaptiveViewer(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Uni
                 enter = slideInHorizontally { fromStart * it },
                 exit = slideOutHorizontally { fromStart * it },
             ) {
-                SidePanel(vm, doc, onCollapse = closeOverlay, onChosen = closeOverlay, showPages = !dockEnabled)
+                SidePanel(vm, doc, onCollapse = closeOverlay, onChosen = closeOverlay)
             }
         }
     }
@@ -161,13 +194,12 @@ private fun SidePanel(
     doc: OpenDocument,
     onCollapse: () -> Unit,
     onChosen: (() -> Unit)?,
-    showPages: Boolean = true,
 ) {
     val c = pdfColors
     val ctl = doc.controller
     // worked out from the scroll position: the panel composes again when the page changes, not on every frame
     val current by remember(doc) { derivedStateOf { doc.viewer.currentPage.coerceIn(0, doc.pageCount - 1) } }
-    val tabs = if (showPages) listOf(ContentsTab.Pages, ContentsTab.Contents, ContentsTab.Bookmarks) else listOf(ContentsTab.Contents, ContentsTab.Bookmarks)
+    val tabs = listOf(ContentsTab.Pages, ContentsTab.Contents, ContentsTab.Bookmarks)
     val tab = ctl.contentsTab?.takeIf { it in tabs } ?: tabs.first()
     val go: (Int, Float?, String?) -> Unit = { page, top, title ->
         ctl.rememberJump(doc.viewer)
@@ -200,7 +232,7 @@ private fun SidePanel(
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
         Column(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
-                ContentsTab.Pages -> PanelPages(doc, current, Modifier.weight(1f).fillMaxWidth(), onChosen)
+                ContentsTab.Pages -> PanelPages(vm, doc, current, Modifier.weight(1f).fillMaxWidth(), onChosen)
                 ContentsTab.Contents -> ContentsTabBody(vm, doc, outlineOf(vm, doc), Modifier.weight(1f), go)
                 ContentsTab.Bookmarks -> BookmarksTabBody(vm, doc, Modifier.weight(1f)) { go(it, null, null) }
             }
@@ -238,33 +270,69 @@ private fun SidePanel(
     }
 }
 
-/** The Pages tab: every page by its number, the one in view marked. */
+/** The Pages tab: every page as a small picture over its number, the one in view marked (#1384). */
 @Composable
-private fun PanelPages(doc: OpenDocument, current: Int, modifier: Modifier, onChosen: (() -> Unit)?) {
+private fun PanelPages(vm: AppViewModel, doc: OpenDocument, current: Int, modifier: Modifier, onChosen: (() -> Unit)?) {
     val c = pdfColors
     val list = rememberLazyListState()
-    // Large documents are virtualized: do not request thumbnails or open another engine session.
     LaunchedEffect(current, doc.pageCount) {
         if (list.layoutInfo.visibleItemsInfo.none { it.index == current }) list.scrollToItem(current)
     }
+    // only the rows on screen are made, and a row's picture goes with it: a long book holds a few
     LazyColumn(
         modifier = modifier,
         state = list,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
     ) {
         items(doc.pageCount) { index ->
             val selected = index == current
-            Text(
-                stringResource(R.string.pages_page, index + 1),
-                modifier = Modifier.fillMaxWidth()
-                    .background(if (selected) c.pressed else Color.Transparent, RoundedCornerShape(6.dp))
-                    .clickable { doc.viewer.goToPage(index); onChosen?.invoke() }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                color = if (selected) c.toolAccent else c.text,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                fontSize = 14.sp,
-            )
+            val label = stringResource(R.string.pages_page, index + 1)
+            Column(
+                Modifier.fillMaxWidth()
+                    .clickable(role = Role.Button) { doc.viewer.goToPage(index); onChosen?.invoke() }
+                    .semantics { contentDescription = label; this.selected = selected }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                PanelPagePicture(vm, doc, index, selected)
+                Text(
+                    localNumber(index + 1),
+                    color = if (selected) c.toolAccent else c.text,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    fontSize = 13.sp,
+                )
+            }
         }
     }
 }
+
+/** Page [index] of [doc] at the side panel's size, drawn again only when that page changes. */
+@Composable
+private fun PanelPagePicture(vm: AppViewModel, doc: OpenDocument, index: Int, selected: Boolean) {
+    val c = pdfColors
+    val page = doc.info.pages.getOrNull(index) ?: return
+    val picture by produceState<ImageBitmap?>(null, doc.id, index, doc.pageGenerations.of(index)) {
+        val eng = vm.engine ?: return@produceState
+        // a row that only passes by in a fast scroll isn't drawn
+        delay(PANEL_PICTURE_WAIT_MS)
+        val scale = PANEL_PICTURE_PX / maxOf(page.width, page.height).coerceAtLeast(1f)
+        val made = try {
+            withContext(eng.thumbnails) { eng.session.renderPage(doc.id, index.toUInt(), scale, null).toBitmap().asImageBitmap() }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (made != null) value = made
+    }
+    val shape = RoundedCornerShape(4.dp)
+    val ratio = (page.width / page.height.coerceAtLeast(1f)).coerceIn(0.4f, 2.5f)
+    Box(
+        Modifier.width(if (ratio > 1f) 156.dp else 116.dp).aspectRatio(ratio).clip(shape).background(Color.White)
+            .border(if (selected) 2.dp else 1.dp, if (selected) c.toolAccent else c.divider, shape),
+    ) { picture?.let { Image(it, null, Modifier.fillMaxSize()) } }
+}
+
+private const val PANEL_PICTURE_WAIT_MS = 60L
+private const val PANEL_PICTURE_PX = 420f

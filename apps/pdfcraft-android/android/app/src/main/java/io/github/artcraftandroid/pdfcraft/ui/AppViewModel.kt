@@ -712,7 +712,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             settings.applyLayout(doc, remembered ?: fromFile, if (remembered != null) "remembered" else "file")
             // the tablet's side panel as this file left it (#659); the first time, open where there are pages to list
             io.github.artcraftandroid.pdfcraft.ui.viewer.decodeContentsPanel(recent?.panel).let { kept ->
-                doc.controller.panelOpen = kept?.first ?: (info.pages.size >= 2)
+                val dock = settings.quickToolbar.dockEnabled(getApplication<android.app.Application>().resources.configuration.smallestScreenWidthDp)
+                doc.controller.panelOpen = io.github.artcraftandroid.pdfcraft.ui.viewer.panelOpensWithDocument(kept, info.pages.size, dock)
                 doc.controller.contentsTab = kept?.second
             }
             // a file left in Reading Mode reopens in it, unless it was opened for a tool
