@@ -682,7 +682,7 @@ final class PageInk {
                             show(a,page,signing,refresh,k,again);
                         });
                     });
-            strip.attachTo(stage, null);
+            strip.attachTo(stage);
             // Keep every page pixel reachable with the pen, including when labels grow with font scale.
             strip.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
                 FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) sheet.getLayoutParams();

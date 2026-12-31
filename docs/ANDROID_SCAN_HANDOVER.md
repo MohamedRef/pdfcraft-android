@@ -1,5 +1,10 @@
 # Scanner: handover
 
+## Page buttons below the page (#1401, 2026-12-31)
+
+- In Enhance and Adjust, Flatten page, Fill margins and Remove fingers have a row of their own under the page (`PageOptionStrip.attachBelow`); they used to float over its last lines. The page preview is a little smaller. On a phone on its side they sit beside the page (`attachBeside`), which keeps its height. The blur of the page behind the buttons went with it. Markup already left room for them and is unchanged.
+- No testing option: layout only. JVM test: `PageOptionRoomTest`. Not run on a phone.
+
 ## Colors called by name (#1376, 2026-12-31)
 
 - TalkBack, tooltips and the eraser's settings line say a color's name rather than its code: its swatch's name, or "Gray 14%" by how dark it is (`MarkupColours.nameOf`). A picked color that is neither keeps its code.

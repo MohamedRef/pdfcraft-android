@@ -1,31 +1,21 @@
 package io.github.artcraftandroid.pdfcraft.scanner;
 
-import android.annotation.TargetApi;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.RectF;
-import android.graphics.RenderEffect;
-import android.graphics.RenderNode;
-import android.graphics.Shader;
-import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewTreeObserver;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import io.github.artcraftandroid.pdfcraft.R;
 import java.util.function.IntConsumer;
 
-/** A floating set of switches. Each visible glass button is smaller than their touch targets. */
-final class PageOptionStrip extends LinearLayout implements ViewTreeObserver.OnPreDrawListener {
+/** The switches below a page. Each visible glass button is smaller than its touch target. */
+final class PageOptionStrip extends LinearLayout {
     private static final ColorStateList COLORS = new ColorStateList(
             new int[][]{new int[]{android.R.attr.state_checked}, new int[0]},
             new int[]{0xffa1ffe4, 0xfff3f4f5});
@@ -33,21 +23,14 @@ final class PageOptionStrip extends LinearLayout implements ViewTreeObserver.OnP
     private final IntConsumer changed;
     private final GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             new int[]{0xb53a434a, 0xc221272c});
-    private final Path clip = new Path();
-    private final RectF buttonBounds = new RectF();
-    private final RectF imageBounds = new RectF();
-    private final RectF mapped = new RectF();
-    private final Frost frost;
-    private ImageView image;
-    private Drawable backdrop;
     private int options;
+    private int maxWidth = Integer.MAX_VALUE;
 
     PageOptionStrip(ScanActivity activity, int filter, int options, IntConsumer changed) {
         super(activity);
         this.activity = activity;
         this.options = options;
         this.changed = changed;
-        frost = Build.VERSION.SDK_INT >= 31 ? new Frost(activity.dp(4)) : null;
         setWillNotDraw(false);
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER);
@@ -59,11 +42,28 @@ final class PageOptionStrip extends LinearLayout implements ViewTreeObserver.OnP
         option(R.string.scan_caption_remove_fingers, R.drawable.scan_option_finger, ProScanOptions.fingerBit(filter));
     }
 
-    void attachTo(FrameLayout stage, ImageView preview) {
-        image = preview;
+    /** Along the bottom of [stage], whose page must leave room for it (Markup). */
+    void attachTo(FrameLayout stage) {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         lp.setMargins(activity.dp(4), 0, activity.dp(4), 0);
         stage.addView(this, lp);
+    }
+
+    /** In a row of its own, under what [column] already holds, so no part of the page is covered. */
+    void attachBelow(LinearLayout column) {
+        LayoutParams lp = new LayoutParams(-2, -2);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        lp.setMargins(activity.dp(4), 0, activity.dp(4), 0);
+        column.addView(this, lp);
+    }
+
+    /** After what [row] already holds, at most [width] wide: a phone on its side has little height to give. */
+    void attachBeside(LinearLayout row, int width) {
+        maxWidth = width;
+        LayoutParams lp = new LayoutParams(-2, -2);
+        lp.gravity = Gravity.CENTER_VERTICAL;
+        lp.setMarginEnd(activity.dp(4));
+        row.addView(this, lp);
     }
 
     private void option(int title, int icon, int bit) {
@@ -85,6 +85,8 @@ final class PageOptionStrip extends LinearLayout implements ViewTreeObserver.OnP
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && MeasureSpec.getSize(widthSpec) > maxWidth)
+            widthSpec = MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.getMode(widthSpec));
         // Share the available width only when larger accessibility fonts need the labels to wrap.
         int width = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight() - activity.dp(2) * 2 * getChildCount();
         int preferredWidth = 0;
@@ -100,87 +102,14 @@ final class PageOptionStrip extends LinearLayout implements ViewTreeObserver.OnP
         super.onMeasure(widthSpec, heightSpec);
     }
 
-    @Override protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        if (image != null) getViewTreeObserver().addOnPreDrawListener(this);
-    }
-
-    @Override protected void onDetachedFromWindow() {
-        if (image != null) getViewTreeObserver().removeOnPreDrawListener(this);
-        if (frost != null) frost.release();
-        super.onDetachedFromWindow();
-    }
-
-    @Override public boolean onPreDraw() {
-        Drawable d = image.getDrawable();
-        if (d == null) {
-            if (backdrop != null) { backdrop = null; setTranslationY(0); invalidate(); }
-            return true;
-        }
-        mapped.set(d.getBounds());
-        image.getImageMatrix().mapRect(mapped);
-        mapped.offset(image.getLeft() + image.getPaddingLeft(), image.getTop() + image.getPaddingTop());
-        // Float just inside the sheet edge, even when the preview is letterboxed.
-        float top = Math.max(0, Math.min(getTop(), mapped.bottom - getHeight() + activity.dp(3)));
-        setTranslationY(top - getTop());
-        mapped.offset(-getLeft(), -top);
-        if (backdrop != d || !imageBounds.equals(mapped)) {
-            backdrop = d;
-            imageBounds.set(mapped);
-            invalidate();
-        }
-        return true;
-    }
-
-    @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        super.onLayout(changed, l, t, r, b);
-        clip.reset();
-        for (int i = 0; i < getChildCount(); i++) {
-            setButtonBounds(getChildAt(i));
-            float radius = buttonBounds.height() / 2;
-            clip.addRoundRect(buttonBounds, radius, radius, Path.Direction.CW);
-        }
-    }
-
-    private void setButtonBounds(View button) {
-        int inset = activity.dp(9);
-        buttonBounds.set(button.getLeft(), button.getTop() + inset, button.getRight(), button.getBottom() - inset);
-    }
-
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (frost != null && canvas.isHardwareAccelerated() && backdrop instanceof BitmapDrawable) {
-            canvas.save();
-            canvas.clipPath(clip);
-            frost.draw(canvas, getWidth(), getHeight(), (BitmapDrawable) backdrop, imageBounds);
-            canvas.restore();
-        }
+        int inset = activity.dp(9);
         for (int i = 0; i < getChildCount(); i++) {
-            setButtonBounds(getChildAt(i));
-            glass.setBounds((int)buttonBounds.left, (int)buttonBounds.top, (int)buttonBounds.right, (int)buttonBounds.bottom);
+            View button = getChildAt(i);
+            glass.setBounds(button.getLeft(), button.getTop() + inset, button.getRight(), button.getBottom() - inset);
             glass.draw(canvas);
         }
-    }
-
-    @TargetApi(31)
-    private static final class Frost {
-        private final RenderNode node = new RenderNode("Page tool backdrop");
-        private final Paint sampling = new Paint(Paint.FILTER_BITMAP_FLAG);
-
-        Frost(int radius) {
-            node.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP));
-        }
-
-        void draw(Canvas target, int width, int height, BitmapDrawable page, RectF dest) {
-            if (page.getBitmap().isRecycled()) return;
-            node.setPosition(0, 0, width, height);
-            Canvas background = node.beginRecording();
-            background.drawBitmap(page.getBitmap(), null, dest, sampling);
-            node.endRecording();
-            target.drawRenderNode(node);
-        }
-
-        void release() { node.discardDisplayList(); }
     }
 
     private static final class Toggle extends CheckBox {

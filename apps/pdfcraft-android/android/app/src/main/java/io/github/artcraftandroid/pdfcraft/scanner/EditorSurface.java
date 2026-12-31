@@ -399,14 +399,23 @@ final class EditorSurface {
     }
     FrameLayout stage = new FrameLayout(a);
     stage.setBackgroundColor(0xff000000);
-    layout.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
+    android.content.res.Configuration shown = a.getResources().getConfiguration();
+    // On a phone on its side the page switches go beside the page: a row would take a third of its height
+    LinearLayout beside = (screen == FILTER || screen == ADJUST)
+        && io.github.artcraftandroid.pdfcraft.ui.ComponentsKt.shortScreen(shown.screenWidthDp, shown.screenHeightDp)
+        ? line(0xff000000) : null;
+    if (beside == null) layout.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
+    else {
+      layout.addView(beside, new LinearLayout.LayoutParams(-1, 0, 1));
+      beside.addView(stage, new LinearLayout.LayoutParams(0, -1, 1));
+    }
     photo = new ImageView(a);
     photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
     if (screen == FILTER) photo.setPadding(dp(15), dp(15), dp(15), dp(15));
     else photo.setPadding(dp(5), dp(9), dp(5), dp(9));
     photo.setContentDescription(a.getString(R.string.scan_caption_processed_scan_preview));
     FrameLayout.LayoutParams imageArea = new FrameLayout.LayoutParams(-1, -1);
-    if (screen == FILTER) imageArea.setMargins(dp(10), 0, dp(10), dp(10));
+    if (screen == FILTER) imageArea.setMargins(dp(10), 0, dp(10), 0);
     stage.addView(photo, imageArea);
     if (a.openingCapturePreview != null) {
       Bitmap first = a.openingCapturePreview;
@@ -448,7 +457,7 @@ final class EditorSurface {
       hp.leftMargin = dp(8);
       stage.addView(historyButtons(), hp);
     }
-    if (screen == FILTER || screen == ADJUST) pageOptions(stage);
+    if (screen == FILTER || screen == ADJUST) pageOptions(beside, dp(shown.screenWidthDp / 2));
     photo.addOnLayoutChangeListener((view, left, topEdge, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
       if (view == photo && (right - left != oldRight - oldLeft ||
           bottom - topEdge != oldBottom - oldTop)) preview();
@@ -1482,12 +1491,13 @@ final class EditorSurface {
         });
   }
 
-  private void pageOptions(FrameLayout stage) {
+  private void pageOptions(LinearLayout beside, int width) {
     PageOptionStrip strip = new PageOptionStrip(a, page.filter, page.lookOptions, options -> {
       page.lookOptions = options;
       show();
     });
-    strip.attachTo(stage, photo);
+    if (beside == null) strip.attachBelow(layout);
+    else strip.attachBeside(beside, width);
   }
 
   void selectMark(FrameLayout tile, boolean selected) {
