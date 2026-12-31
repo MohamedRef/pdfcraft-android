@@ -191,7 +191,7 @@ class ReadAloud(
     private val texts = LinkedHashMap<Int, PageText>()
     private var textsOf = -1L
 
-    private class PageText(val blocks: List<ReadingBlock>, val margins: Map<Int, String>)
+    private class PageText(val blocks: List<ReadingBlock>, val margins: Map<Int, String>, val numbers: Map<Int, String>)
 
     /** The voice language for each script met so far, for the chosen language (#1208). */
     private val voices = HashMap<String?, Locale>()
@@ -361,10 +361,10 @@ class ReadAloud(
         val nearby = HashSet<String>()
         // two pages away as well: a book's left and right pages have different headers
         for (d in intArrayOf(1, -1, 2, -2)) {
-            if (nearby.containsAll(here.margins.values)) break
-            pageText(p + d)?.let { nearby += it.margins.values }
+            if (here.margins.all { (i, line) -> line in nearby || here.numbers[i] in nearby }) break
+            pageText(p + d)?.let { nearby += it.margins.values; nearby += it.numbers.values }
         }
-        return SpokenPages.body(here.blocks, here.margins, nearby)
+        return SpokenPages.body(here.blocks, here.margins, nearby, here.numbers)
     }
 
     private suspend fun pageText(p: Int): PageText? {
@@ -382,7 +382,9 @@ class ReadAloud(
                 val r = runCatching { engine.session.textRects(doc.id, blocks[i].range) }.getOrDefault(emptyList())
                 boundsOf(r)?.let { box -> layout.margin(ReadPart(box, readingText(blocks[i].text))) }?.let { margins[i] = it }
             }
-            PageText(blocks, margins)
+            val numbers = HashMap<Int, String>()
+            for ((i, line) in margins) SpokenPages.numbered(line, p)?.let { numbers[i] = it }
+            PageText(blocks, margins, numbers)
         }
         while (texts.size >= 8) texts.remove(texts.keys.first())
         texts[p] = made

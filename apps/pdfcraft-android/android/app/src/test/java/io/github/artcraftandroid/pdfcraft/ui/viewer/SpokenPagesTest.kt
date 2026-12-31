@@ -3,6 +3,7 @@ package io.github.artcraftandroid.pdfcraft.ui.viewer
 import io.github.artcraftandroid.pdfcraft.core.ReadingBlock
 import io.github.artcraftandroid.pdfcraft.core.TextRange
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -17,6 +18,28 @@ class SpokenPagesTest {
         assertEquals(listOf("Water rose every year."), SpokenPages.body(here, margins, setOf("topthe nile", "bottom#")).map { it.text })
         // on this page only: a title, said
         assertEquals(listOf("The Nile", "Water rose every year."), SpokenPages.body(here, margins, setOf("bottom#")).map { it.text })
+    }
+
+    @Test fun aPageNumberOnTheHeadersLineGoesWithIt() {
+        fun key(line: String, page: Int) = SpokenPages.numbered(line, page)
+        // counts on with the pages, at either end of the line, in any digits
+        assertEquals(key("top12 chapter one", 11), key("top13 chapter one", 12))
+        assertEquals(key("topthe nile 12", 20), key("topthe nile 14", 22))
+        assertEquals(key("bottomnile | 12", 11), key("bottom13 nile", 12))
+        assertEquals(key("top١٢ الفصل الأول", 11), key("top13 الفصل الأول", 12))
+        // numbered titles, and a number that doesn't follow the pages
+        assertNotEquals(key("top1 introduction", 4), key("top2 methods", 5))
+        assertNotEquals(key("top12 chapter one", 11), key("top12 chapter one", 12))
+        assertNotEquals(key("top12 chapter one", 11), key("bottom13 chapter one", 12))
+        assertNull(key("topquestion 3", 2))
+        assertNull(key("topthe nile", 2))
+        assertNull(key("bottom#", 2))
+
+        val here = page("12 The Nile", "Water rose every year.")
+        val numbers = mapOf(0 to key("top12 the nile", 11)!!)
+        val margins = mapOf(0 to "top12 the nile")
+        assertEquals(listOf("Water rose every year."), SpokenPages.body(here, margins, setOf(key("top13 the nile", 12)!!), numbers).map { it.text })
+        assertEquals(2, SpokenPages.body(here, margins, setOf("top13 the nile"), numbers).size)
     }
 
     @Test fun aPageOfNothingButItsNumberIsPassedOver() {

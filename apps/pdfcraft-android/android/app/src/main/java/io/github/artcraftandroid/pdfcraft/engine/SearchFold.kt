@@ -7,7 +7,7 @@ import java.text.Normalizer
  * without accents, one space for any run of white space, and Arabic as readers type it. Vowel
  * marks and tatweel are left out, the forms of alef, yeh, heh and waw are one letter each,
  * presentation forms are their letters and Arabic digits are 0 to 9. The find bar follows the
- * same Arabic rules in the engine (`crates/render/src/text/arabic.rs`).
+ * same rules in the engine (`crates/render/src/text/arabic.rs`).
  */
 object SearchFold {
     /** A folded [text] that knows which characters of the source each of its characters came from. */
@@ -49,8 +49,8 @@ object SearchFold {
     /** Whether [source] has the folded [query] in it; every text has an empty one. */
     fun contains(source: String, query: String): Boolean = query in of(source).text
 
-    /** Whether Arabic spelling can make [typed] match text that is written differently. */
-    fun variesInArabic(typed: String): Boolean = typed.any { it.isDigit() || it in '\u0600'..'\u06FF' || it in '\uFB50'..'\uFEFC' }
+    /** Whether an accent or Arabic spelling can make [typed] match text that is written differently. */
+    fun varies(typed: String): Boolean = typed.any(Char::isLetterOrDigit)
 
     /** What each character reads as, filled as characters are met: a page repeats very few. */
     private val known = arrayOfNulls<String>(0x10000)

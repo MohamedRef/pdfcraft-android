@@ -9,6 +9,16 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Page numbers in headers, flashcards and Find (#1371, 2026-12-31)
+
+Host tests only; nothing here was tried on a phone.
+
+- **Read Aloud:** a page number on the header's or footer's line is known by its distance from the page's index (`SpokenPages.numbered`): "12 The Nile" and "13 The Nile" on pages next to each other are one header. One word before a number ("Question 3") is said, unless a mark stands between them.
+- **Flashcards:** their pages follow edits with the reader's bookmarks (`SettingsController.followPages` to `Flashcards.follow`). A deleted page's card stays without a page; `OpenDocument.lostCards` gives it back on Undo.
+- **Anki:** the exported file is as before, so any Anki profile reads it. The import puts the blank back from front and back (`Flashcards.withBlanks`), only when the card then shows exactly the same, and skips Anki's columns for type, deck, tags and id.
+- **Find:** accents are passed over in the page and in the query (`plain_letters`), also with Match case. Replace and redaction still take the letters as typed.
+- Not done: library search (`SearchFold`) reads a Korean syllable as its first consonant only, so it finds too much; a change there needs the saved index made again.
+
 ## Reading mode, Read Aloud, bookmarks and quizzes (#1346, #1348, #1349, #1351, 2026-12-30)
 
 Found by reading the code and covered by host tests; none of it has been tried on a phone yet.
