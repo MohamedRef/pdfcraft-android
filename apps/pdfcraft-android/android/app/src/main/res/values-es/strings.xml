@@ -363,6 +363,7 @@
     <string name="voice_record_comment">Grabar comentario de voz</string>
     <string name="voice_mic_failed">No se pudo iniciar el micrófono. Puede que otra app lo esté usando.</string>
     <string name="voice_nothing_recorded">No se grabó nada.</string>
+    <string name="voice_broken_off">La grabación se detuvo sola. Se conserva lo grabado hasta entonces.</string>
     <string name="voice_limit_warning">La grabación se detiene a los 17 minutos.</string>
     <string name="voice_recording">Grabando…</string>
     <string name="voice_playing">Reproduciendo…</string>
