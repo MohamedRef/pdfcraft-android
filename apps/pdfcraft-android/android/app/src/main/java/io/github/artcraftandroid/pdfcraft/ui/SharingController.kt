@@ -339,6 +339,10 @@ class SharingController internal constructor(private val vm: AppViewModel) {
             shortcut == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.Bookmark -> vm.settings.toggleBookmark(doc)
             shortcut == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.Help -> shortcutsHelp = true
             shortcut == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.Leave && reader.panel != null -> reader.panel = null
+            shortcut == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.Leave && doc.selection.selection != null -> doc.selection.clear()
+            shortcut == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.Leave && doc.controller.searching -> { doc.search.clear(); doc.controller.searching = false }
+            shortcut == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.Copy && doc.selection.selection != null -> vm.commenting.copySelection(doc)
+            shortcut == io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerShortcut.Find -> { doc.selection.clear(); doc.controller.searching = true; doc.controller.barsVisible = true }
             else -> return false
         }
         io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "shortcut", "doc" to doc.diagNumber, "action" to shortcut, "reading" to true)
@@ -732,11 +736,19 @@ class SharingController internal constructor(private val vm: AppViewModel) {
     var readAloud by mutableStateOf<ReadAloud?>(null)
         internal set
 
+    /** Pauses the reading after a while, for falling asleep to it (#1408); off again when the reading ends. */
+    val readAloudTimer = io.github.artcraftandroid.pdfcraft.ui.viewer.StopTimer(vm.viewModelScope) {
+        val reading = readAloud?.takeIf { it.playing }
+        Diag.event(DiagArea.Text, "read_aloud_timer", "was_playing" to (reading != null))
+        reading?.pause()
+    }
+
     /** The reading notification follows Read aloud: shown while it reads or is paused, gone when it stops. */
     private val readAloudNotice = vm.viewModelScope.launch {
         snapshotFlow { readAloud to (readAloud?.playing == true) }.collect { (ra, playing) ->
             val ctx = app
             if (ra == null) {
+                readAloudTimer.off()
                 io.github.artcraftandroid.pdfcraft.ReadAloudService.controls = null
                 io.github.artcraftandroid.pdfcraft.ReadAloudService.hide(ctx)
             } else {

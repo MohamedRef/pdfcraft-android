@@ -14,12 +14,45 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The selected text on one page, its rectangles (points), and the glyphs its two handles sit on. */
-data class Selection(val range: TextRange, val rects: List<FloatArray>, val startRect: FloatArray?, val endRect: FloatArray?)
+/** Selected text of one page: a run of its glyphs, and the rectangles that cover it (points). */
+data class SelectedRun(val range: TextRange, val rects: List<FloatArray>) {
+    val page get() = range.page.toInt()
+}
 
 /**
- * Selected text stays on one page. Long-press chooses a word, drag handles refine
- * its bounds, and a desktop mouse can select a span.
+ * The selected text: one run on a page, one for each page it goes over (#1406), or what reading mode
+ * selected (#1404), with the text as it shows there in [read]; and the glyphs its two handles sit on.
+ */
+data class Selection(val runs: List<SelectedRun>, val startRect: FloatArray?, val endRect: FloatArray?, val read: String? = null) {
+    /** Where the selection starts, and the rectangles of that first run. */
+    val range get() = runs.first().range
+    val rects get() = runs.first().rects
+    val last get() = runs.last()
+
+    /** The rectangles to mark on each page. */
+    val byPage: Map<Int, List<FloatArray>> = runs.groupBy { it.page }.mapValues { (_, own) -> own.flatMap { it.rects } }
+    val chars get() = runs.sumOf { (it.range.end - it.range.start).toInt() }
+}
+
+/** A glyph of a page; they compare in reading order. */
+internal data class GlyphSpot(val page: UInt, val glyph: UInt) : Comparable<GlyphSpot> {
+    override fun compareTo(other: GlyphSpot) = compareValuesBy(this, other, { it.page }, { it.glyph })
+}
+
+/** The run on each page from [a] to [b], both selected, whichever comes first; [glyphs] is how many a page has. */
+internal fun runsBetween(a: GlyphSpot, b: GlyphSpot, glyphs: (UInt) -> UInt): List<TextRange> {
+    val from = minOf(a, b)
+    val to = maxOf(a, b)
+    return (from.page..to.page).mapNotNull { page ->
+        val start = if (page == from.page) from.glyph else 0u
+        val end = if (page == to.page) to.glyph + 1u else glyphs(page)
+        if (end > start) TextRange(page, start, end) else null
+    }
+}
+
+/**
+ * Selected text. Long-press chooses a word, drag handles refine its bounds, onto the next pages
+ * too, and a desktop mouse can select a span.
  */
 @Stable
 class TextSelectionState(private val engine: Engine, private val doc: ULong, private val scope: CoroutineScope) {
@@ -39,7 +72,7 @@ class TextSelectionState(private val engine: Engine, private val doc: ULong, pri
             engine.session.wordAt(doc, p.page.toUInt(), p.x, p.y, slopPoints)
         } ?: return false
         if (id != revision) return false
-        show(range, id)
+        show(listOf(range), id)
         return id == revision && selection?.range == range
     }
 
@@ -48,7 +81,6 @@ class TextSelectionState(private val engine: Engine, private val doc: ULong, pri
 
     /** Multiple mouse events are conflated to the newest endpoint. */
     fun selectSpan(from: PagePoint, to: PagePoint) {
-        if (from.page != to.page) return
         span = from to to
         if (spanJob?.isActive == true) return
         val id = ++revision
@@ -56,14 +88,10 @@ class TextSelectionState(private val engine: Engine, private val doc: ULong, pri
             while (true) {
                 val (a, b) = span ?: break
                 span = null
-                val page = a.page.toUInt()
-                val (ga, gb) = query("drag") {
-                    engine.session.nearestGlyph(doc, page, a.x, a.y) to
-                        engine.session.nearestGlyph(doc, page, b.x, b.y)
-                } ?: continue
+                val runs = query("drag") { between(spotAt(a) ?: return@query null, spotAt(b) ?: return@query null) }
                 if (id != revision) break
-                if (span != null || ga == null || gb == null) continue
-                show(TextRange(page, minOf(ga, gb), maxOf(ga, gb) + 1u), id)
+                if (span != null || runs == null) continue
+                show(runs, id)
             }
         }
     }
@@ -73,15 +101,23 @@ class TextSelectionState(private val engine: Engine, private val doc: ULong, pri
         scope.launch {
             val n = query("select_all") { engine.session.glyphCount(doc, page.toUInt()) } ?: return@launch
             if (n == 0u || id != revision) return@launch
-            show(TextRange(page.toUInt(), 0u, n), id)
+            show(listOf(TextRange(page.toUInt(), 0u, n)), id)
         }
     }
 
-    private data class HandleMove(val start: Boolean, val point: PagePoint, val fixed: UInt)
+    /** The glyph nearest [p]; on the interactive queue. */
+    private fun spotAt(p: PagePoint): GlyphSpot? = engine.session.nearestGlyph(doc, p.page.toUInt(), p.x, p.y)?.let { GlyphSpot(p.page.toUInt(), it) }
+
+    private fun between(a: GlyphSpot, b: GlyphSpot) = runsBetween(a, b) { engine.session.glyphCount(doc, it) }
+
+    private data class HandleMove(val start: Boolean, val point: PagePoint, val fixed: GlyphSpot)
     private var handlePending: HandleMove? = null
     private var handleJob: Job? = null
     private var handleStart: Boolean? = null
-    private var fixedGlyph: UInt? = null
+    private var fixedGlyph: GlyphSpot? = null
+
+    /** The end that stays where it is while the other handle is dragged. */
+    private fun Selection.fixedEnd(start: Boolean) = if (start) last.range.let { GlyphSpot(it.page, it.end - 1u) } else GlyphSpot(range.page, range.start)
 
     /** Capture the stationary end ONCE. It must not change when handles cross. */
     fun beginHandleDrag(start: Boolean) {
@@ -89,7 +125,7 @@ class TextSelectionState(private val engine: Engine, private val doc: ULong, pri
         handleJob?.cancel()
         handlePending = null
         handleStart = start
-        fixedGlyph = if (start) sel.range.end - 1u else sel.range.start
+        fixedGlyph = sel.fixedEnd(start)
         ++revision
     }
 
@@ -103,51 +139,51 @@ class TextSelectionState(private val engine: Engine, private val doc: ULong, pri
     /** Only one native query at a time; retain the latest finger position. */
     fun dragHandle(start: Boolean, p: PagePoint) {
         val sel = selection ?: return
-        if (p.page.toUInt() != sel.range.page) return
         val fixed = if (handleStart == start) fixedGlyph else null
-        handlePending = HandleMove(
-            start, p, fixed ?: if (start) sel.range.end - 1u else sel.range.start,
-        )
+        handlePending = HandleMove(start, p, fixed ?: sel.fixedEnd(start))
         if (handleJob?.isActive == true) return
         val id = revision
         handleJob = scope.launch {
             while (true) {
                 val request = handlePending ?: break
                 handlePending = null
-                val g = query("handle") {
-                    engine.session.nearestGlyph(doc, request.point.page.toUInt(), request.point.x, request.point.y)
-                } ?: continue
+                // nothing when the finger is over a page with no text (a picture between two pages)
+                val runs = query("handle") { between(request.fixed, spotAt(request.point) ?: return@query null) } ?: continue
                 if (id != revision) break
                 if (handlePending != null) continue
-                val a = minOf(request.fixed, g)
-                val b = maxOf(request.fixed, g) + 1u
-                show(TextRange(request.point.page.toUInt(), a, b), id)
+                show(runs, id)
             }
         }
     }
 
+    /** Select [ranges], which reading mode shows as [read]; its own list draws the marks and the handles. */
+    suspend fun selectRead(ranges: List<TextRange>, read: String) = show(ranges, ++revision, read)
+
     /** Native text/geometry is validated before it becomes visible on screen. */
-    private suspend fun show(range: TextRange, id: Int) {
+    private suspend fun show(ranges: List<TextRange>, id: Int, read: String? = null) {
+        val first = ranges.firstOrNull() ?: return
+        val last = ranges.last()
         val (rects, start, end) = query("show") {
             Triple(
-                engine.session.textRects(doc, range),
-                engine.session.glyphRect(doc, range.page, range.start),
-                engine.session.glyphRect(doc, range.page, range.end - 1u),
+                ranges.map { engine.session.textRects(doc, it) },
+                engine.session.glyphRect(doc, first.page, first.start),
+                engine.session.glyphRect(doc, last.page, last.end - 1u),
             )
         } ?: return
         if (id != revision) return
-        val boxes = markupLineRects(rects.toList())
-        if (boxes.isEmpty() || start.size != 4 || end.size != 4) return
-        selection = Selection(range, boxes, start.toFloatArray(), end.toFloatArray())
+        val runs = ranges.zip(rects) { range, own -> SelectedRun(range, markupLineRects(own.toList())) }
+        if (runs.any { it.rects.isEmpty() } || start.size != 4 || end.size != 4) return
+        selection = Selection(runs, start.toFloatArray(), end.toFloatArray(), read)
     }
 
     /** The selected text for use outside the page: Arabic presentation forms as their letters. */
     suspend fun text(): String? = pageText()?.let(ArabicForms::toLetters)
 
-    /** The selected text exactly as the page holds it. */
+    /** The selected text exactly as the page holds it, or as reading mode shows it. */
     suspend fun pageText(): String? {
         val sel = selection ?: return null
-        return query("copy") { engine.session.textOf(doc, sel.range) }
+        sel.read?.let { return it }
+        return query("copy") { sel.runs.joinToString("\n") { engine.session.textOf(doc, it.range) } }
     }
 
     fun clear() {

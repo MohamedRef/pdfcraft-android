@@ -426,7 +426,8 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
         if (doc.info.preparing) { vm.tell(text(R.string.document_preparing)); return }
         if (doc.controller.tool != ViewerTool.None) vm.leaveTool(doc)
         doc.selection.clear()
-        doc.reader.resumeAfterSearch = false
+        doc.reader.target = null
+        doc.reader.back = null
         doc.reader.flow = flow
         doc.pendingSpot = null
         readingMode = true

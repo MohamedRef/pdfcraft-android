@@ -1,5 +1,6 @@
 package io.github.artcraftandroid.pdfcraft.ui
 
+import io.github.artcraftandroid.pdfcraft.ui.home.LibrarySort
 import android.app.Application
 import android.net.Uri
 import androidx.compose.runtime.derivedStateOf
@@ -88,6 +89,15 @@ class HomeController internal constructor(private val vm: AppViewModel) {
     fun setFoldContinue(folded: Boolean) { foldContinueState = folded; vm.settings.appPrefs.edit().putBoolean("home.fold.continue", folded).apply() }
 
     private fun foldPref(key: String): Boolean? = vm.settings.appPrefs.takeIf { it.contains(key) }?.getBoolean(key, false)
+
+    /** The Library's order (#1407). */
+    private var librarySortState by mutableStateOf(LibrarySort.entries.getOrElse(vm.settings.appPrefs.getInt("librarySort", 0)) { LibrarySort.Name })
+    var librarySort: LibrarySort
+        get() = librarySortState
+        set(v) {
+            librarySortState = v
+            vm.settings.appPrefs.edit().putInt("librarySort", v.ordinal).apply()
+        }
 
     /** Starred: 0 by date, 1 by name. */
     private var starSortState by mutableStateOf(vm.settings.appPrefs.getInt("starSort", 0))

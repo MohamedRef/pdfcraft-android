@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="read_aloud_timer">Stop timer</string>
+    <string name="read_aloud_timer_title">Stop reading after</string>
+    <string name="read_aloud_timer_off">Off</string>
+    <string name="read_aloud_timer_minutes">%1$s minutes</string>
+    <string name="library_sort">Sort</string>
+    <string name="library_sort_added">Sort by date added</string>
+    <string name="library_sort_opened">Sort by last opened</string>
+    <string name="reader_recognize">Recognize this page\'s text</string>
+    <string name="reader_recognize_more">Recognize more pages…</string>
+</resources>

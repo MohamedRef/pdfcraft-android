@@ -181,4 +181,15 @@ class LibraryTest {
         lib.moveItem("file:///s/Download/Plan.pdf", "file:///s/Download/Plan.pdf", "Plan.pdf", "Plan 2.pdf")
         assertEquals("Plan 2.pdf", lib.load().item("file:///s/Download/Plan.pdf")!!.name)
     }
+
+    /** The Library's orders (#1407). */
+    @Test fun filesAreOrderedByNameDateAddedOrLastOpened() {
+        val items = listOf(LibraryItem("u1", "beta.pdf", added = 30), LibraryItem("u2", "Alpha.pdf", added = 10), LibraryItem("u3", "gamma.pdf", added = 20))
+        fun order(sort: io.github.artcraftandroid.pdfcraft.ui.home.LibrarySort) =
+            io.github.artcraftandroid.pdfcraft.ui.home.sortedLibrary(items, sort, mapOf("u3" to 5L)).map { it.uri }
+        assertEquals(listOf("u2", "u1", "u3"), order(io.github.artcraftandroid.pdfcraft.ui.home.LibrarySort.Name))
+        assertEquals(listOf("u1", "u3", "u2"), order(io.github.artcraftandroid.pdfcraft.ui.home.LibrarySort.Added))
+        // the ones Recent no longer knows come after, by name
+        assertEquals(listOf("u3", "u2", "u1"), order(io.github.artcraftandroid.pdfcraft.ui.home.LibrarySort.Opened))
+    }
 }

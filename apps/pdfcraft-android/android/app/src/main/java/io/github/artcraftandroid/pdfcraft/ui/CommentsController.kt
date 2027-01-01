@@ -57,17 +57,24 @@ class CommentsController internal constructor(private val vm: AppViewModel) {
     var pendingMarkupPreview by mutableStateOf<PendingMarkupPreview?>(null)
         private set
 
-    /** Same annotation path as the drawing tool, with a temporary visual bridge. */
+    /**
+     * Same annotation path as the drawing tool, with a temporary visual bridge. A comment belongs to
+     * one page, so text selected over two gets one on each (#1406), the first with [contents].
+     */
     fun addSelectedMarkup(
-        doc: OpenDocument, markup: TextMarkup, page: Int, rects: List<FloatArray>,
-        color: androidx.compose.ui.graphics.Color, opacity: Float,
+        doc: OpenDocument, markup: TextMarkup, sel: io.github.artcraftandroid.pdfcraft.ui.viewer.Selection,
+        color: androidx.compose.ui.graphics.Color, opacity: Float, contents: String? = null,
     ) {
-        if (vm.document !== doc || !doc.info.allowsAnnotation || rects.isEmpty()) return
-        val preview = PendingMarkupPreview(doc, page, rects.map { it.copyOf() }, markup, color, opacity)
+        val pages = sel.byPage
+        if (vm.document !== doc || !doc.info.allowsAnnotation || pages.values.any { it.isEmpty() }) return
+        val preview = PendingMarkupPreview(doc, pages.mapValues { (_, own) -> own.map { it.copyOf() } }, markup, color, opacity)
         pendingMarkupPreview = preview
-        addMarkup(doc, markup, page, rects, color, opacity, onSettled = {
-            if (pendingMarkupPreview === preview) pendingMarkupPreview = null
-        }, onDone = { r -> keepInHand(doc, page, rects, color, r) })
+        var left = pages.size
+        for ((page, rects) in pages) {
+            addMarkup(doc, markup, page, rects, color, opacity, contents.takeIf { page == pages.keys.first() }, onSettled = {
+                if (--left == 0 && pendingMarkupPreview === preview) pendingMarkupPreview = null
+            }, onDone = { r -> if (pages.size == 1 && contents == null) keepInHand(doc, page, rects, color, r) })
+        }
     }
 
     /**
@@ -146,18 +153,18 @@ class CommentsController internal constructor(private val vm: AppViewModel) {
             return
         }
         prompt.replace?.let { sel ->
-            replaceSelection(doc, sel.range.page.toInt(), sel.rects, text)
+            replaceSelection(doc, sel.range.page.toInt(), sel.byPage.values.first(), text)
             doc.selection.clear()
             return
         }
         prompt.insert?.let { sel ->
-            insertAfterSelection(doc, sel.range.page.toInt(), sel.rects, text)
+            insertAfterSelection(doc, sel.last.page, sel.last.rects, text)
             doc.selection.clear()
             return
         }
         val sel = prompt.selection
         if (sel != null) {
-            addMarkup(doc, TextMarkup.Highlight, sel.range.page.toInt(), sel.rects, vm.settings.toolPrefs.color(StyledTool.Highlight), vm.settings.toolPrefs.opacity(StyledTool.Highlight), text)
+            addSelectedMarkup(doc, TextMarkup.Highlight, sel, vm.settings.toolPrefs.color(StyledTool.Highlight), vm.settings.toolPrefs.opacity(StyledTool.Highlight), text)
             doc.selection.clear()
             return
         }

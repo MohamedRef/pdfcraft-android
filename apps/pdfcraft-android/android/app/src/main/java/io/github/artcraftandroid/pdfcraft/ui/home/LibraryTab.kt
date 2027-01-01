@@ -45,6 +45,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -88,6 +89,26 @@ private val LABEL_COLOR_NAMES = listOf(
     R.string.digest_blue, R.string.digest_purple, R.string.digest_grey,
 )
 
+/** The orders the Library can show its files in (#1407). */
+enum class LibrarySort(val label: Int) {
+    Name(R.string.home_sort_by_name),
+    Added(R.string.library_sort_added),
+    Opened(R.string.library_sort_opened),
+}
+
+/**
+ * [items] in the order [sort] names: the newest first for dates, and by name where they are equal.
+ * [opened] is when each file was last open, for those Recent still knows; the others come after.
+ */
+internal fun sortedLibrary(items: List<LibraryItem>, sort: LibrarySort, opened: Map<String, Long>): List<LibraryItem> {
+    val byName = items.sortedBy { it.name.lowercase() }
+    return when (sort) {
+        LibrarySort.Name -> byName
+        LibrarySort.Added -> byName.sortedByDescending { it.added }
+        LibrarySort.Opened -> byName.sortedByDescending { opened[it.uri] ?: 0L }
+    }
+}
+
 /** A smart collection: files chosen by a rule rather than by hand. */
 private sealed interface Smart {
     data object Unresolved : Smart
@@ -112,6 +133,7 @@ fun LibraryTab(vm: AppViewModel) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<SearchHit>?>(null) }
     var menu by remember { mutableStateOf(false) }
+    var sorting by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf<Pair<String?, String>?>(null) }
     var collectionMenu by remember { mutableStateOf<String?>(null) }
     var itemSheet by remember { mutableStateOf<String?>(null) }
@@ -135,7 +157,7 @@ fun LibraryTab(vm: AppViewModel) {
         is Smart.Tagged -> data.items.filter { s.tag in it.tags }
         is Smart.Category -> data.items.filter { it.category == s.id }
         null -> if (current == null) data.items.filter { it.collections.isEmpty() } else data.items.filter { current in it.collections }
-    }.sortedBy { it.name.lowercase() }
+    }.let { shown -> sortedLibrary(shown, vm.home.librarySort, if (vm.home.librarySort == LibrarySort.Opened) vm.recentList.associate { it.uri to it.opened } else emptyMap()) }
     val ticks = remember { Ticks<String>() }
     var choosing by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
@@ -164,6 +186,19 @@ fun LibraryTab(vm: AppViewModel) {
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.surface) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.library_new_collection)) }, onClick = { menu = false; naming = null to "" })
                     DropdownMenuItem(text = { Text(stringResource(R.string.library_add_files)) }, onClick = { menu = false; vm.study.pickLibraryFiles(current) })
+                }
+            }
+            if (shownUris.size > 1) Box {
+                BarIcon(LucideIcons.ArrowDownWideNarrow, stringResource(R.string.library_sort), { sorting = true })
+                DropdownMenu(expanded = sorting, onDismissRequest = { sorting = false }, containerColor = c.surface) {
+                    for (s in LibrarySort.entries) {
+                        val on = s == vm.home.librarySort
+                        DropdownMenuItem(
+                            text = { Text(stringResource(s.label)) }, onClick = { sorting = false; vm.home.librarySort = s },
+                            trailingIcon = if (on) ({ Icon(LucideIcons.Check, null, tint = c.accent, modifier = Modifier.size(20.dp)) }) else null,
+                            modifier = Modifier.semantics { selected = on },
+                        )
+                    }
                 }
             }
             if (shownUris.isNotEmpty()) BarIcon(LucideIcons.ListChecks, stringResource(R.string.pages_select_all), { ticks.toggleAll(shownUris) })
@@ -321,7 +356,10 @@ private fun ItemRow(vm: AppViewModel, item: LibraryItem, ticked: Boolean?, onTic
     ) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(item.color?.let { Color(0xFF000000 or it.toLong()) } ?: Color.Transparent))
         Spacer(Modifier.width(10.dp))
-        Icon(LucideIcons.FileText, null, tint = if (unavailable) c.textSecondary else c.icon, modifier = Modifier.size(24.dp))
+        Box(Modifier.width(36.dp), contentAlignment = Alignment.Center) {
+            if (unavailable) Icon(LucideIcons.FileText, null, tint = c.textSecondary, modifier = Modifier.size(24.dp))
+            else FileThumb(vm, vm.study.libraryThumbs[item.uri], 36, 42)
+        }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(item.name.removeSuffix(".pdf"), color = if (unavailable) c.textSecondary else c.text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

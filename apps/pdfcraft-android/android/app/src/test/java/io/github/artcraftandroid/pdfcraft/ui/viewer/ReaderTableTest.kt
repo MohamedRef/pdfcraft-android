@@ -66,8 +66,10 @@ class ReaderTableTest {
     @Test fun cardsShowEachRowUnderItsNameWithTheColumnsNamed() {
         rule.setContent { ReaderTableView(books, 18f, Color.Black, Color.White, emptyList(), Modifier.width(360.dp), cards = true) }
         fun at(text: String) = rule.onNodeWithText(text, substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
-        assertTrue(at("1  Rivers").bottom <= at("210").top)
-        assertTrue(at("210").bottom <= at("2  Clouds").top)
+        assertTrue(at("Rivers").bottom <= at("210").top)
+        assertTrue(at("210").bottom <= at("Clouds").top)
+        // its number stands before the name
+        assertTrue(rule.onNodeWithText("1", useUnmergedTree = true).getUnclippedBoundsInRoot().let { it.right <= at("Rivers").left && it.top == at("Rivers").top })
         assertEquals(2, rule.onAllNodesWithText("Pages", useUnmergedTree = true).fetchSemanticsNodes().size)
         rule.onNodeWithText("Book", useUnmergedTree = true).assertDoesNotExist()
     }

@@ -113,6 +113,31 @@ class ReaderLayoutTest {
         assertFalse(text.emphasized(emptyList()).bold)
     }
 
+    /** #1404: a line that is mostly bold cut the paragraph it stands in. */
+    @Test fun aBoldLineInsideAParagraphDoesNotCutIt() {
+        val p = page(
+            wide("The river rises in the south and", 100), wide("must never be crossed at night", 118, 455).copy(bold = true), wide("when the water is high.", 136, 300),
+            wide("Next part", 154, 110).copy(bold = true), wide("It starts on its own line here.", 172),
+        )
+        val out = p.paragraphs(null, null, true)
+        assertEquals(listOf("The river rises in the south and must never be crossed at night when the water is high.", "Next part", "It starts on its own line here."), out.map { it.text })
+        val spans = out[0].emphasis
+        assertEquals("must never be crossed at night", out[0].text.substring(spans.single().start, spans.single().end))
+        assertTrue(spans.single().bold && !out[0].bold && out[1].bold)
+    }
+
+    /** #1404: a header that holds the page's number on its line stayed in the text. */
+    @Test fun aHeaderWithThePageNumberIsHiddenInFlow() {
+        fun book(n: Int, header: String) = page(line(header, 20), line("Text of page $n.", 200))
+        val pages = (10..14).associateWith { book(it, if (it % 2 == 0) "${it + 1} The River" else "Chapter One ${it + 1}") }
+        // the pages beside have another header, those two away the same
+        val out = pages.getValue(12).paragraphs(pages[11], pages[13], true, 12, mapOf(10 to pages.getValue(10), 14 to pages.getValue(14)))
+        assertEquals(listOf("Text of page 12."), out.map { it.text })
+        // "Question 3" is no page number
+        val q = page(line("Question 3", 20), line("Why?", 200))
+        assertEquals(2, q.paragraphs(page(line("Question 2", 20), line("When?", 200)), null, true, 2).size)
+    }
+
     @Test fun manySmallLabelsDoNotTurnOrdinaryTextIntoHeadings() {
         fun line(text: String, height: Float) = ReadPart(ReadBox(0f, 0f, 100f, height), text)
         val labels = List(20) { line("Label", 7f) }

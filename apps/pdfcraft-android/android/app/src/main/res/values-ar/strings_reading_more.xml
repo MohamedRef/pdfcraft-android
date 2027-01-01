@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="read_aloud_timer">مؤقّت الإيقاف</string>
+    <string name="read_aloud_timer_title">إيقاف القراءة بعد</string>
+    <string name="read_aloud_timer_off">بلا مؤقّت</string>
+    <string name="read_aloud_timer_minutes">%1$s دقيقة</string>
+    <string name="library_sort">ترتيب</string>
+    <string name="library_sort_added">ترتيب حسب تاريخ الإضافة</string>
+    <string name="library_sort_opened">ترتيب حسب آخر فتح</string>
+    <string name="reader_recognize">التعرّف على نص هذه الصفحة</string>
+    <string name="reader_recognize_more">التعرّف على صفحات أخرى…</string>
+</resources>

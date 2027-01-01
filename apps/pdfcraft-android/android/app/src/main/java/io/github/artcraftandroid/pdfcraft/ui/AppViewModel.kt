@@ -1933,8 +1933,13 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
      */
     fun tapLink(doc: OpenDocument, at: PagePoint?): Boolean {
         if (at == null) return false
-        val link = linkAt(doc, at) ?: return false
-        doc.linkFlash = LinkFlash(at.page, link.rect.toFloatArray())
+        followLink(doc, at.page, linkAt(doc, at) ?: return false)
+        return true
+    }
+
+    /** Go where [link], on page [on], leads: see [tapLink]. */
+    internal fun followLink(doc: OpenDocument, on: Int, link: io.github.artcraftandroid.pdfcraft.core.LinkInfo) {
+        doc.linkFlash = LinkFlash(on, link.rect.toFloatArray())
         viewModelScope.launch {
             delay(300)
             doc.linkFlash = null
@@ -1944,7 +1949,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val file = link.file
         when {
             file != null -> openLinkedFile(doc, file, link.filePage.toInt(), link.fileRect)
-            page != null -> {
+            page != null -> if (doc.reader.showing) doc.reader.follow(page.toInt(), link.top) else {
                 doc.controller.rememberJump(doc.viewer)
                 doc.viewer.goToPage(page.toInt(), link.top)
             }
@@ -1956,7 +1961,6 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 }
             }
         }
-        return true
     }
 
     private fun linkAt(doc: OpenDocument, at: PagePoint) = doc.links[at.page]?.firstOrNull { l ->

@@ -92,7 +92,7 @@ fun PageCanvas(
      */
     onTapUp: () -> Unit = {},
     onGestureStart: () -> Unit = {},
-    /** A drag with the mouse's main button: from and to, on the page it began on (text selection). */
+    /** A drag with the mouse's main button: from and to, which may be on another page (text selection). */
     onMouseSelect: ((PagePoint, PagePoint) -> Unit)? = null,
     /** The mouse moved over the pages with no button down (screen position). */
     onMouseHover: (Offset) -> Unit = {},
@@ -238,7 +238,7 @@ fun PageCanvas(
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) break
                             if ((change.position - down.position).getDistance() > touchSlop) {
-                                state.screenToPageOf(from.page, change.position)?.let { report(from, it) }
+                                (state.screenToPage(change.position) ?: state.screenToPageOf(from.page, change.position))?.let { report(from, it) }
                                 change.consume()
                             }
                         }

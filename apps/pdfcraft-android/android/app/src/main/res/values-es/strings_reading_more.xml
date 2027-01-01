@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="read_aloud_timer">Temporizador</string>
+    <string name="read_aloud_timer_title">Detener la lectura después de</string>
+    <string name="read_aloud_timer_off">Desactivado</string>
+    <string name="read_aloud_timer_minutes">%1$s minutos</string>
+    <string name="library_sort">Ordenar</string>
+    <string name="library_sort_added">Ordenar por fecha de adición</string>
+    <string name="library_sort_opened">Ordenar por última apertura</string>
+    <string name="reader_recognize">Reconocer el texto de esta página</string>
+    <string name="reader_recognize_more">Reconocer más páginas…</string>
+</resources>
