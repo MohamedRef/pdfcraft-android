@@ -39,6 +39,9 @@ class OcrState {
     /** The document whose options dialog is open. */
     var optionsFor by mutableStateOf<OpenDocument?>(null)
 
+    /** What goes on once the document of [optionsFor] has recognized text, when something waits for it. */
+    var then: (() -> Unit)? = null
+
     /** The languages that can be read (code, name); [loadOcrLanguages] fills it. */
     var languages by mutableStateOf(emptyList<Pair<String, String>>())
 
@@ -90,10 +93,10 @@ fun AppViewModel.addOcrLanguage(then: (String) -> Unit) {
 /** The recognizer's model is let go after a run; off the main thread, as a page may still be in it. */
 private suspend fun closeOcrReader() = withContext(NonCancellable + Dispatchers.IO) { DocumentText.close() }
 
-/** Recognize text: first its options. */
-fun AppViewModel.recognizeText(doc: OpenDocument) {
+/** Recognize text: first its options. [then] goes on once a page of [doc] got its text. */
+fun AppViewModel.recognizeText(doc: OpenDocument, then: (() -> Unit)? = null) {
     val eng = engine ?: return
-    viewModelScope.launch { if (ocrReady(eng)) tools.ocr.optionsFor = doc }
+    viewModelScope.launch { if (ocrReady(eng)) { tools.ocr.then = then; tools.ocr.optionsFor = doc } }
 }
 
 /** Recognize the text of [page] alone (0-based), asked for where reading mode shows it as a picture (#1404), in the language last chosen. */
@@ -111,6 +114,8 @@ fun AppViewModel.runOcr(doc: OpenDocument, o: OcrOptions, remember: Boolean = tr
     val eng = engine ?: return
     val ctx = getApplication<Application>()
     tools.ocr.optionsFor = null
+    val then = tools.ocr.then
+    tools.ocr.then = null
     if (remember) o.save(ctx)
     viewModelScope.launch {
         val out = if (o.editable) File(ctx.cacheDir, "out-ocr-${System.nanoTime()}.pdf") else null
@@ -120,7 +125,8 @@ fun AppViewModel.runOcr(doc: OpenDocument, o: OcrOptions, remember: Boolean = tr
         var ok = false
         try {
             if (out == null) {
-                recognizeByPage(eng, doc, args) { runOcr(doc, o.copy(redo = true), remember) }
+                val read = recognizeByPage(eng, doc, args) { tools.ocr.then = then; runOcr(doc, o.copy(redo = true), remember) }
+                if (read > 0 && document === doc) then?.invoke()
             } else {
                 val r = eng.tool("ocr_recognize", args + ("doc" to doc.id))
                 tools.busy = null
@@ -159,9 +165,9 @@ private const val HAS_TEXT = "already contains text"
  * Searchable text one page at a time (#200), so the busy dialog counts pages and Cancel stops at
  * the next page; the pages read by then keep their text, and one Undo takes back the whole run.
  * When every page was left alone for the text it has, the message offers to read them [again]:
- * that text may be an earlier reading in the wrong language.
+ * that text may be an earlier reading in the wrong language. Returns how many pages got text.
  */
-private suspend fun AppViewModel.recognizeByPage(eng: Engine, doc: OpenDocument, args: Map<String, Any?>, again: () -> Unit) {
+private suspend fun AppViewModel.recognizeByPage(eng: Engine, doc: OpenDocument, args: Map<String, Any?>, again: () -> Unit): Int {
     @Suppress("UNCHECKED_CAST")
     val pages = (args["pages"] as? List<Int>) ?: (1..doc.pageCount).toList()
     var cancelled = false
@@ -198,6 +204,7 @@ private suspend fun AppViewModel.recognizeByPage(eng: Engine, doc: OpenDocument,
             plural(if (cancelled) R.plurals.msg_ocr_stopped else R.plurals.msg_ocr_done_pages, recognized, recognized),
         ) { tools.undoSteps(doc, recognized) }
     }
+    return recognized
 }
 
 // ---- Review: correct the recognised words ------------------------------------------------------

@@ -91,7 +91,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
-private val warmReadingFilter = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+/** Warm filter's tint, for the page and everything else that shows a page's image. */
+internal val warmReadingFilter = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
     1f, 0f, 0f, 0f, 0f,
     0f, .94f, 0f, 0f, 0f,
     0f, 0f, .82f, 0f, 0f,

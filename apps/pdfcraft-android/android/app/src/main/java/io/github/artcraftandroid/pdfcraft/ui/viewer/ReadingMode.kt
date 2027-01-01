@@ -244,7 +244,13 @@ private fun ReaderPages(vm: AppViewModel, engine: io.github.artcraftandroid.pdfc
         snapshotFlow { list.firstVisibleItemIndex }.collect { page -> reader.back?.let { if (reader.target == null && kotlin.math.abs(page - it.went) > 3) reader.back = null } }
     }
     val goBack: () -> Unit = {
-        reader.back?.let { scope.launch { list.scrollToItem(it.page, it.offset) } }
+        reader.back?.let {
+            scope.launch {
+                // a page left far behind is read again first: the place in it is known only by its text
+                texts.need(it.page, list)
+                list.scrollToItem(it.page, it.offset)
+            }
+        }
         reader.back = null
     }
     BackHandler(enabled = reader.back != null && !doc.controller.searching && doc.selection.selection == null) { goBack() }

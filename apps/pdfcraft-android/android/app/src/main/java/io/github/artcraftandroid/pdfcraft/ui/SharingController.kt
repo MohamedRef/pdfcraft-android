@@ -22,6 +22,7 @@ import androidx.compose.runtime.snapshotFlow
 import io.github.artcraftandroid.pdfcraft.ui.viewer.PagePoint
 import io.github.artcraftandroid.pdfcraft.ui.viewer.ReadAloud
 import io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerTool
+import io.github.artcraftandroid.pdfcraft.ui.viewer.canEditDocument
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.first
 import io.github.artcraftandroid.pdfcraft.engine.Diag
@@ -763,37 +764,51 @@ class SharingController internal constructor(private val vm: AppViewModel) {
         }
     }
 
-    fun startReadAloud(doc: OpenDocument, fromSelection: Boolean = false) {
-        if (doc.info.encrypted) {
+    /** Read [doc] aloud: from [fromPage] when one is asked for, else from the selection, the place kept last time or the page in view. */
+    fun startReadAloud(doc: OpenDocument, fromSelection: Boolean = false, fromPage: Int? = null) {
+        // one that only asks for a password to change it may be read: its text can be copied
+        if (doc.info.encrypted && !doc.info.allowsCopying) {
             vm.tell(text(R.string.msg_read_aloud_encrypted))
             return
         }
         readAloud?.stop()
         val eng = vm.engine ?: return
         val key = vm.settings.docKey(doc)
-        val sel = if (fromSelection) doc.selection.selection?.range else null
-        if (sel != null) {
-            // from the selection's first word
-            readAloud = ReadAloud(app, eng, doc, vm.viewModelScope, sel.page.toInt(), { readAloud = null }, key, startGlyph = sel.start, onHeard = vm.study::studyActivity)
-            return
+        fun read(page: Int, startGlyph: UInt? = null, resumeAt: Pair<Int, Int>? = null) {
+            readAloud = ReadAloud(
+                app, eng, doc, vm.viewModelScope, page, { readAloud = null }, key, startGlyph, resumeAt,
+                onHeard = vm.study::studyActivity, onNoText = { nothingToRead(doc) },
+            )
         }
+        if (fromPage != null) return read(fromPage)
+        val sel = if (fromSelection) doc.selection.selection?.range else null
+        // from the selection's first word
+        if (sel != null) return read(sel.page.toInt(), startGlyph = sel.start)
         val saved = ReadAloud.savedPosition(app, key)?.takeIf { it.first in 0 until doc.pageCount }
         // a reading that went to the end starts over at the beginning, as the reference's does
-        if (saved == ReadAloud.START_OVER) {
-            readAloud = ReadAloud(app, eng, doc, vm.viewModelScope, 0, { readAloud = null }, key, onHeard = vm.study::studyActivity)
-            return
-        }
+        if (saved == ReadAloud.START_OVER) return read(0)
         if (saved != null) {
-            readAloud = ReadAloud(app, eng, doc, vm.viewModelScope, saved.first, { readAloud = null }, key, resumeAt = saved.second to saved.third, onHeard = vm.study::studyActivity)
+            read(saved.first, resumeAt = saved.second to saved.third)
             vm.tell(text(R.string.msg_read_aloud_resumed), text(R.string.msg_read_aloud_start_over)) {
                 ReadAloud.forgetPosition(app, key)
                 readAloud?.stop()
                 ReadAloud.forgetPosition(app, key)
-                readAloud = ReadAloud(app, eng, doc, vm.viewModelScope, 0, { readAloud = null }, key, onHeard = vm.study::studyActivity)
+                read(0)
             }
             return
         }
-        readAloud = ReadAloud(app, eng, doc, vm.viewModelScope, doc.viewer.currentPage, { readAloud = null }, key, onHeard = vm.study::studyActivity)
+        read(doc.viewer.currentPage)
+    }
+
+    /** Nothing was there to read: say so instead of ending in silence, and offer to recognize the text and read it from the page in view. */
+    private fun nothingToRead(doc: OpenDocument) {
+        readAloud?.stop()
+        if (vm.document !== doc) return
+        if (!canEditDocument(doc)) return vm.tell(text(R.string.msg_read_aloud_no_text))
+        val page = doc.viewer.currentPage
+        vm.tell(text(R.string.msg_read_aloud_no_text), text(R.string.common_tool_recognize_text)) {
+            vm.recognizeText(doc) { startReadAloud(doc, fromPage = page) }
+        }
     }
 
     /**

@@ -981,7 +981,8 @@
     <string name="msg_exported_copy">Se exportó una copia. Sigues en este documento.</string>
     <string name="msg_saved_downloads">Guardado como %1$s en Descargas</string>
     <string name="msg_saved_downloads_size">Guardado como %1$s en Descargas (%2$s)</string>
-    <string name="msg_read_aloud_encrypted">Leer en voz alta no está disponible para documentos protegidos con contraseña.</string>
+    <string name="msg_read_aloud_encrypted">Este documento no permite copiar su texto, así que no se puede leer en voz alta.</string>
+    <string name="msg_read_aloud_no_text">Estas páginas son imágenes, sin texto para leer en voz alta.</string>
     <string name="msg_read_aloud_resumed">Continuando la lectura desde donde te quedaste</string>
     <string name="msg_read_aloud_start_over">Empezar de nuevo</string>
     <string name="msg_bookmark_added">Marcador %1$s agregado</string>

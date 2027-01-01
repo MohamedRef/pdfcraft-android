@@ -3,6 +3,7 @@ package io.github.artcraftandroid.pdfcraft.engine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.text.Normalizer
 
 /** Text as the app's searches compare it (#1228). */
 class SearchFoldTest {
@@ -33,5 +34,20 @@ class SearchFoldTest {
         assertEquals("كِتَابٌ", found("كِتَابٌ", "كتاب"))
         // a letter of a ligature marks the whole ligature
         assertEquals("\uFEFB", found("\uFEFB", "ا"))
+    }
+
+    @Test
+    fun aKoreanSyllableIsComparedWhole() {
+        assertEquals("한국", SearchFold.query("한국"))
+        assertEquals("한국", found("대한국민", "한국"))
+        // these start with the same consonants
+        assertNull(found("학교", "한국"))
+        assertNull(found("하기", "한국"))
+        // written as separate letters, as a Mac names files
+        val apart = Normalizer.normalize("대한국민", Normalizer.Form.NFD)
+        assertEquals("대한국민", SearchFold.query(apart))
+        assertEquals(Normalizer.normalize("한국", Normalizer.Form.NFD), found(apart, "한국"))
+        // and accents around it go as before
+        assertEquals("cafe 가", SearchFold.query("Café 가"))
     }
 }

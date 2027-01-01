@@ -406,7 +406,7 @@ class LibraryIndex(private val dir: File, private val maxChars: Int = 4_000_000)
         private const val NEW_LINE = '\n'.code.toByte()
 
         /** The first word of a key file; a new one makes every key again, for when [SearchFold] changes. */
-        private const val KEY_VERSION = "1"
+        private const val KEY_VERSION = "2"
 
         fun snippet(text: String, at: Int, length: Int, room: Int = 60): Triple<String, Int, Int> {
             val from = (at - room).coerceAtLeast(0).let { s -> text.lastIndexOf(' ', s).takeIf { it in (s - 15)..s }?.plus(1) ?: s }

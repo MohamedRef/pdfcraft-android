@@ -52,6 +52,18 @@ internal fun LinkPeekDialog(vm: AppViewModel, doc: OpenDocument, peek: LinkPeek)
     val c = pdfColors
     val ctl = doc.controller
     val page = doc.info.pages.getOrNull(peek.page) ?: return
+    // the page as the viewer shows it: the engine draws the reading colours, the app Night Mode and the warm filter
+    val colors = ctl.readingColors
+    val filter = when {
+        ctl.nightMode -> nightInvertFilter
+        colors == ReadingColors.WarmFilter -> warmReadingFilter
+        else -> null
+    }
+    val paper = when {
+        ctl.nightMode -> nightColor(Color.White)
+        colors.recolorsDocument -> Color(colors.background)
+        else -> Color.White
+    }
     fun close() { ctl.linkPeek = null }
     Dialog(onDismissRequest = ::close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
@@ -61,7 +73,7 @@ internal fun LinkPeekDialog(vm: AppViewModel, doc: OpenDocument, peek: LinkPeek)
                 stringResource(R.string.link_peek_title, localNumber(peek.page + 1)), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp),
             )
-            BoxWithConstraints(Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.45f).dp).background(Color.White)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.45f).dp).background(paper)) {
                 val width = with(LocalDensity.current) { maxWidth.toPx() }
                 val scale = width / page.width.coerceAtLeast(1f)
                 val picture by produceState<ImageBitmap?>(null, doc.id, peek, width) {
@@ -78,7 +90,7 @@ internal fun LinkPeekDialog(vm: AppViewModel, doc: OpenDocument, peek: LinkPeek)
                 LaunchedEffect(picture) { if (picture != null) peek.top?.let { scroll.scrollTo((it * scale).toInt().coerceAtLeast(0)) } }
                 Box(Modifier.verticalScroll(scroll)) {
                     val tall = with(LocalDensity.current) { (page.height * scale).toDp() }
-                    picture?.let { Image(it, null, Modifier.fillMaxWidth().height(tall), contentScale = ContentScale.FillBounds) }
+                    picture?.let { Image(it, null, Modifier.fillMaxWidth().height(tall), contentScale = ContentScale.FillBounds, colorFilter = filter) }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {

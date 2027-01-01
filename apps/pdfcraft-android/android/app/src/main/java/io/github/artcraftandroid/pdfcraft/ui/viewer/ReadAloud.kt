@@ -119,6 +119,8 @@ class ReadAloud(
     private val resumeAt: Pair<Int, Int>? = null,
     /** The voice said something just now: listening counts as time with the document. */
     private val onHeard: () -> Unit = {},
+    /** There is no text from the page this was started on to the end: nothing was read, and the view stays there. */
+    private val onNoText: () -> Unit = {},
 ) {
     var page by mutableIntStateOf(startPage)
         private set
@@ -164,6 +166,9 @@ class ReadAloud(
     private var base = 0
     private var ready = false
     private var stopped = false
+
+    /** A page with something to read was met. */
+    private var foundText = false
 
     /** The move to another place going on, if any: moves run one after another. */
     private var moving: Job? = null
@@ -232,9 +237,10 @@ class ReadAloud(
             tts.setAudioAttributes(SPEECH)
             playing = hold()
             move {
-                loadPage(page)
+                val read = spokenPage(page)
+                if (read.isEmpty()) return@move nextPage()
+                showPage(page, read)
                 startGlyph?.let(::placeAtGlyph) ?: resumeAt?.let { (i, o) -> placeAt(i, o) }
-                if (blocks.isEmpty()) nextPage()
             }
         }
     }
@@ -352,6 +358,7 @@ class ReadAloud(
         index = 0
         offset = 0
         blocks = read
+        if (read.isNotEmpty()) foundText = true
         if (doc.viewer.currentPage != p) doc.viewer.goToPage(p)
     }
 
@@ -423,15 +430,22 @@ class ReadAloud(
         offset = at.coerceIn(0, blocks[i].text.length)
     }
 
-    /** Move to the next page with text, or finish after the last. */
+    /** Move to the next page with text, or finish after the last. The view goes only where there is something to read. */
     private suspend fun nextPage() {
-        var p = page + 1
-        while (p < doc.pageCount) {
-            loadPage(p)
-            if (blocks.isNotEmpty()) return
-            p++
+        for (p in page + 1 until doc.pageCount) {
+            val read = spokenPage(p)
+            if (read.isEmpty()) continue
+            showPage(p, read)
+            return
         }
-        finish()
+        if (foundText) {
+            finish()
+        } else {
+            // a scan: saying nothing and ending on its last page looked like a fault
+            playing = false
+            letGo()
+            onNoText()
+        }
     }
 
     private fun finish() {

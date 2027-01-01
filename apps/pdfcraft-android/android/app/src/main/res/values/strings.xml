@@ -1369,7 +1369,8 @@
     <string name="msg_saved_downloads_size">Saved as %1$s in Downloads (%2$s)</string>
 
     <!-- Messages: Read aloud -->
-    <string name="msg_read_aloud_encrypted">Read aloud isn\'t available for password-protected documents.</string>
+    <string name="msg_read_aloud_encrypted">This document doesn\'t allow its text to be copied, so it can\'t be read aloud.</string>
+    <string name="msg_read_aloud_no_text">These pages are images, with no text to read aloud.</string>
     <string name="msg_read_aloud_resumed">Reading on from where you stopped</string>
     <!-- Button: read the document from the beginning again. -->
     <string name="msg_read_aloud_start_over">Start over</string>
