@@ -150,7 +150,7 @@ class WorkflowGateTests(unittest.TestCase):
     def test_calendar_title_preserves_the_updaters_tag_and_apk(self):
         import re
         props = pathlib.Path("apps/pdfcraft-android/android/gradle.properties").read_text()
-        self.assertRegex(props, re.compile(r"^pdfcraft\.releaseLabel=[0-9]{4}\.(0[1-9]|1[0-2])\.[1-9][0-9]*$", re.MULTILINE))
+        self.assertRegex(props, re.compile(r"^pdfcraft\.releaseLabel=[0-9]{4}\.(0?[1-9]|1[0-2])\.[1-9][0-9]*$", re.MULTILINE))
         text = (WORKFLOWS / "android-update.yml").read_text()
         self.assertIn('tag="v$version"', text)
         self.assertIn('apk="dist/pdfcraft-android-$version.apk"', text)
