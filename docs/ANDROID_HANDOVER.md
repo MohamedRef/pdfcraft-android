@@ -9,6 +9,16 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Read Aloud on scans, and four more (2027-01-01)
+
+Host tests, and the real app driven on a computer; nothing here was tried on a phone.
+
+- **Read Aloud on pages without text:** the view goes only to pages that have something to read. When there is none from the starting page to the end, `ReadAloud.onNoText` ends it where the reader is, says so and offers Recognize text (not for a file that can't be edited); once a page got its text, reading starts from the same page (`OcrState.then`). A book whose last pages are pictures or blank ends as before.
+- **Read Aloud on encrypted files** follows the file's own permission to copy text (`allowsCopying`), as copying and export do, instead of refusing each one.
+- **Reading mode's "‹ Page N"** reads the page again before it scrolls there: more than `ReaderTexts.KEPT` pages away its text was let go, and the place in it with it.
+- **Link peek** wears Night Mode and the warm filter; the engine already draws the other reading colours.
+- **Library search in Korean** compares whole syllables, also those written as separate letters. `KEY_VERSION` is 2: each document's key is made once more from its stored text, without reading the PDF.
+
 ## Reading mode as a place to work, and five more (#1404 to #1408, 2027-01-01)
 
 Host tests, and the real app drawn on a computer; nothing here was tried on a phone.
@@ -46,7 +56,7 @@ Host tests only; nothing here was tried on a phone.
 - **Flashcards:** their pages follow edits with the reader's bookmarks (`SettingsController.followPages` to `Flashcards.follow`). A deleted page's card stays without a page; `OpenDocument.lostCards` gives it back on Undo.
 - **Anki:** the exported file is as before, so any Anki profile reads it. The import puts the blank back from front and back (`Flashcards.withBlanks`), only when the card then shows exactly the same, and skips Anki's columns for type, deck, tags and id.
 - **Find:** accents are passed over in the page and in the query (`plain_letters`), also with Match case. Redaction still takes the letters as typed; for Replace see #1377.
-- Not done: library search (`SearchFold`) reads a Korean syllable as its first consonant only, so it finds too much; a change there needs the saved index made again.
+- Library search read a Korean syllable as its first consonant only; done on 2027-01-01.
 
 ## Reading mode, Read Aloud, bookmarks and quizzes (#1346, #1348, #1349, #1351, 2026-12-30)
 
