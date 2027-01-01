@@ -1591,6 +1591,33 @@ impl MobileSession {
         self.compact_image(self.render_pixels(doc, page, scale, tile, None, Some(hidden))?, false)
     }
 
+    /// Android adaptation (#1418): `tile` of page `page` as it is under form field `field`, without
+    /// the field and its value: what its text is typed over, so the lines and pictures printed there
+    /// stay in view. A field with a fill of its own gives that colour. `None` when dark text could
+    /// not be read on it, or the field isn't on that page.
+    pub fn render_under_field(&self, doc: u64, page: u32, scale: f32, tile: TileRect, field: String) -> Result<Option<CompactImage>, MobileError> {
+        let (places, fill) = self.with_doc(doc, |d| (d.field_places(&field, page as usize), d.field_look(&field).and_then(|l| l.fill)))?;
+        if places.is_empty() {
+            return Ok(None);
+        }
+        let out = self.render_pixels(doc, page, scale, Some(tile), None, Some(Arc::new(places)))?;
+        let luma = |p: &[u8]| (u64::from(p[0]) * 299 + u64::from(p[1]) * 587 + u64::from(p[2]) * 114) / 1000;
+        if let Some(fill) = fill {
+            let [r, g, b] = fill.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+            let fill = [r, g, b, 255];
+            return Ok((luma(&fill) >= 128).then(|| CompactImage {
+                width: out.width,
+                height: out.height,
+                rgb565: false,
+                pixels: pdfcraft_android_ffi_bytes::Bytes::from(fill.repeat(out.rgba.len() / 4)),
+            }));
+        }
+        if out.rgba.chunks_exact(4).map(luma).sum::<u64>() < (out.rgba.len() as u64 / 4) * 128 {
+            return Ok(None);
+        }
+        self.compact_image(out, false).map(Some)
+    }
+
     /// Android adaptation (#655): the strokes of the drawings `comment_erase` can change on page
     /// `page` (unlocked Ink that is not a Fill & Sign mark), as it measures them, so Draw hides
     /// each one the whole-stroke eraser touches while it is still down. Empty while the document

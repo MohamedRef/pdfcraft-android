@@ -1030,6 +1030,7 @@
     <string name="msg_gif_not_supported">No se pueden agregar imágenes GIF.</string>
     <string name="msg_form_cleared">Formulario borrado</string>
     <string name="msg_button_submit">Este botón envía el formulario en línea, algo que PdfCraft no hace.</string>
+    <string name="msg_button_open_fill_sign">Abre Rellenar y firmar para usar este botón.</string>
     <string name="msg_suggestions_cleared">Sugerencias borradas</string>
     <string name="msg_that_file_unreadable">No se pudo leer ese archivo.</string>
     <string name="msg_named_file_unreadable">No se pudo leer %1$s.</string>

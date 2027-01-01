@@ -307,6 +307,21 @@ class PageImages(
     }
 
     /**
+     * [region] of [page] at [scale] as it is under form field [field], which is typed over it
+     * (#1418). Null when typed text needs a plain box instead, or the render failed. Not cached.
+     */
+    suspend fun renderUnderField(page: Int, scale: Float, region: TileRect, field: String): ImageBitmap? = try {
+        withContext(engine.renders + job) {
+            engine.session.renderUnderField(doc, page.toUInt(), scale, region, field)?.toBitmap()?.asImageBitmap()
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        io.github.artcraftandroid.pdfcraft.engine.Diag.failure(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Render, "under_field_render", e)
+        null
+    }
+
+    /**
      * The saved strokes the Draw eraser can take on [page], as the engine's whole-stroke eraser
      * measures them (#655); null when they cannot be read. Read beside the view's text, not
      * behind queued tools, so they are in while the eraser is still down.

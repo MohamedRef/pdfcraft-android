@@ -852,6 +852,64 @@ fn form_scripts_run_when_fields_are_filled_and_buttons_pressed() {
     assert_eq!(total(&s).as_deref(), Some("12"), "{big}");
 }
 
+/// A PDF file of `objects`, numbered from 1, the first its catalog.
+fn write_pdf(objects: &[String]) -> String {
+    let mut pdf = String::from("%PDF-1.7\n");
+    let mut offsets = Vec::new();
+    for (i, o) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        pdf.push_str(&format!("{} 0 obj\n{o}\nendobj\n", i + 1));
+    }
+    let xref = pdf.len();
+    pdf.push_str(&format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1));
+    for o in offsets {
+        pdf.push_str(&format!("{o:010} 00000 n \n"));
+    }
+    pdf.push_str(&format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1));
+    pdf
+}
+
+/// While a field is filled in, the page under it is drawn without the field's value but with what
+/// is printed there (#1418).
+#[test]
+fn the_page_under_a_field_keeps_its_lines_and_leaves_out_the_value() {
+    // a ruled line across the field at 100..300 (from the top), 50 points below its top edge
+    let ruled = "0 0 0 RG 2 w 0 642 m 612 642 l S";
+    let objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>".into(),
+        "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>".into(),
+        format!("<< /Length {} >>\nstream\n{ruled}\nendstream", ruled.len()),
+    ];
+    let path = scratch().join("ruled-field.pdf");
+    std::fs::write(&path, write_pdf(&objects)).unwrap();
+    let s = MobileSession::new();
+    let doc = s.open(path.to_string_lossy().into_owned(), None).unwrap().id;
+    let run = |tool: &str, args: Value| s.execute(tool.into(), args.to_string()).unwrap();
+    // another field first, so the one asked for isn't the page's first annotation
+    run("form_add_field", json!({"doc": doc, "page": 1, "type": "text", "rect": [10, 10, 60, 30], "name": "other"}));
+    run("form_add_field", json!({"doc": doc, "page": 1, "type": "text", "rect": [100, 100, 400, 300], "name": "notes"}));
+    run("form_set_props", json!({"doc": doc, "field": "notes", "multiline": true, "appearance": {"fill": "none"}}));
+    run("form_fill", json!({"doc": doc, "values": {"notes": "WWWWWWWWWWWW WWWWWWWWWWWW"}}));
+
+    let tile = || TileRect { x: 110, y: 104, width: 280, height: 190 };
+    let dark = |px: &[u8], rows: std::ops::Range<usize>| px.chunks_exact(4).skip(rows.start * 280).take(rows.len() * 280).filter(|p| p[0] < 128).count();
+    let shown = s.render_page(doc, 0, 1.0, Some(tile())).unwrap();
+    assert!(dark(&shown.rgba, 0..40) > 20, "the value is drawn on the page");
+    let under = s.render_under_field(doc, 0, 1.0, tile(), "notes".into()).unwrap().expect("a light page");
+    assert_eq!((under.width, under.height, under.rgb565), (280, 190, false));
+    assert_eq!(dark(&under.pixels, 0..40), 0, "the value is left out");
+    assert!(dark(&under.pixels, 40..52) >= 280, "the ruled line stays");
+    assert!(s.render_under_field(doc, 0, 1.0, tile(), "missing".into()).unwrap().is_none());
+
+    // a fill of its own covers the page's lines, as it does when the page is read
+    run("form_set_props", json!({"doc": doc, "field": "notes", "appearance": {"fill": "#ffffcc"}}));
+    let filled = s.render_under_field(doc, 0, 1.0, tile(), "notes".into()).unwrap().expect("a light fill");
+    assert!(filled.pixels.chunks_exact(4).all(|p| p == [255, 255, 204, 255]));
+    run("form_set_props", json!({"doc": doc, "field": "notes", "appearance": {"fill": "#000033"}}));
+    assert!(s.render_under_field(doc, 0, 1.0, tile(), "notes".into()).unwrap().is_none(), "dark text needs a light box");
+}
+
 /// Exercise the exact headless route used by the opt-in Android backgrounds panel.
 #[test]
 fn backdrop_inspection_is_scoped_and_does_not_edit_the_document() {

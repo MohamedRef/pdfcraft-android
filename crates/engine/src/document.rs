@@ -846,6 +846,18 @@ impl Document {
         self.editor.as_ref().map(|e| pdfcraft_annot::ink_reach(&e.cos, page, indices)).unwrap_or_default()
     }
 
+    /// Android adaptation (#1418): where the widgets of form field `name` stand in page `page`'s
+    /// `/Annots`, so the page can be drawn without them while the field is filled in. Empty while
+    /// editing is not ready.
+    pub fn field_places(&self, name: &str, page: usize) -> Vec<usize> {
+        let (Some(e), Some(f)) = (self.editor.as_ref(), self.form.iter().find(|f| f.name == name)) else { return Vec::new() };
+        let Some(obj) = pdfcraft_annot::page_refs(&e.cos).ok().and_then(|pages| pages.get(page).copied()) else { return Vec::new() };
+        let page = e.cos.get(obj);
+        let Some(annots) = page.as_dict().and_then(|d| d.get(b"Annots")).map(|a| e.cos.resolve(a)) else { return Vec::new() };
+        let is_widget = |o: &pdfcraft_cos::Object| matches!(o, pdfcraft_cos::Object::Ref(r) if f.widgets.iter().any(|w| w.obj == *r));
+        annots.as_array().map(|list| list.iter().enumerate().filter(|(_, o)| is_widget(o)).map(|(i, _)| i).collect()).unwrap_or_default()
+    }
+
     /// A form field's Appearance-tab look (borders, colours, font).
     pub fn field_look(&self, name: &str) -> Option<pdfcraft_forms::Look> {
         let e = self.editor.as_ref()?;

@@ -9,6 +9,15 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Form fields while reading (#1418, 2027-01-01)
+
+Host tests, and the real app driven on a computer; nothing here was tried on a phone.
+
+- **Reading shows the page as it is.** Fields are tinted and take taps in Fill & Sign only (`drawFieldTints`, `EditController.tapField`'s `filling`). While reading, a tap on a field is the page's; only a signed signature (its details) and a button that leads to a page or a web address still answer. A button that would change the form says to open Fill & Sign.
+- **Ways in:** the Fill & Sign tool, and "Fill in form" in the long-press menu of a blank field, which opens that field.
+- **The page's lines stay under the text.** `render_under_field` draws the page without the field's widgets, and `FieldEditor` types over that. A field with its own fill gets that colour; where dark text could not be read, the plain box is used as before. Night Mode inverts both.
+- **One finger scrolls in Fill & Sign** (`OneFingerScroll`), since forms are now filled in there. Leaving the tool keeps what is typed in the open field.
+
 ## Read Aloud on scans, and four more (2027-01-01)
 
 Host tests, and the real app driven on a computer; nothing here was tried on a phone.

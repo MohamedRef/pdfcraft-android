@@ -439,13 +439,19 @@ class EditController internal constructor(private val vm: AppViewModel) {
 
     /**
      * A tap at [at]: fill the form field there, if any (a check box or radio button toggles at
-     * once). Returns whether there was one.
+     * once). Returns whether the tap was for a field. Not [filling], the document is only being
+     * read: nothing is filled in or changed, and the tap is the page's (#1418).
      */
-    fun tapField(doc: OpenDocument, at: PagePoint?): Boolean {
+    fun tapField(doc: OpenDocument, at: PagePoint?, filling: Boolean = true): Boolean {
         if (at == null || doc.widgets.isEmpty()) return false
-        val w = doc.widgets.firstOrNull { w ->
-            w.page.toInt() == at.page && w.rect.size == 4 && at.x in w.rect[0]..w.rect[2] && at.y in w.rect[1]..w.rect[3]
-        } ?: return false
+        val w = io.github.artcraftandroid.pdfcraft.ui.viewer.fieldAt(doc.widgets, at) ?: return false
+        if (!filling) {
+            if (!io.github.artcraftandroid.pdfcraft.ui.viewer.tapsWhileReading(w.kind, doc.signatures.any { it.field == w.field && it.signed })) return false
+            if (w.kind == "button") {
+                if (!w.readOnly) pressButton(doc, w, filling = false)
+                return true
+            }
+        }
         if (w.readOnly) return true
         if (!doc.info.allowsFormFilling) {
             vm.fail(text(R.string.msg_tool_blocked_security))
@@ -468,12 +474,20 @@ class EditController internal constructor(private val vm: AppViewModel) {
         return true
     }
 
+    /** The page menu's Fill in form on field [w]: Fill & Sign opens, with a field for text or a choice ready to fill. */
+    fun fillFieldFromMenu(doc: OpenDocument, w: io.github.artcraftandroid.pdfcraft.core.WidgetInfo) {
+        vm.enterTool(doc, io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerTool.FillSign)
+        if (doc.controller.tool != io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerTool.FillSign) return
+        if (doc.info.allowsFormFilling && w.kind in setOf("text", "combo", "list")) fieldEdit = fieldEditOf(doc, w)
+    }
+
     /**
      * A form button: does what its release action says, as far as a reader does on a phone:
      * clear the form (or the fields it names), open a web address after asking, go to a page, or
-     * run its script. Sending the form online isn't done.
+     * run its script. Sending the form online isn't done. Not [filling], what could change the form
+     * waits until the reader opens Fill & Sign.
      */
-    private fun pressButton(doc: OpenDocument, w: io.github.artcraftandroid.pdfcraft.core.WidgetInfo) {
+    private fun pressButton(doc: OpenDocument, w: io.github.artcraftandroid.pdfcraft.core.WidgetInfo, filling: Boolean = true) {
         val eng = vm.engine ?: return
         vm.viewModelScope.launch {
             val r = runCatching { eng.tool("form_actions", mapOf("doc" to doc.id, "field" to w.field)) }.getOrNull() ?: return@launch
@@ -481,6 +495,7 @@ class EditController internal constructor(private val vm: AppViewModel) {
             val all = (0 until acts.length()).mapNotNull { acts.optJSONObject(it) }
             val act = all.firstOrNull { it.optString("trigger") == "mouse_up" } ?: all.firstOrNull() ?: return@launch
             when {
+                !filling && (act.has("reset") || act.has("javascript")) -> vm.tell(text(R.string.msg_button_open_fill_sign))
                 act.has("reset") -> {
                     val names = act.optJSONArray("reset")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
                     vm.runTool(doc, "form_reset", if (names.isEmpty()) emptyMap() else mapOf("fields" to names)) { vm.tell(text(R.string.msg_form_cleared)) }
