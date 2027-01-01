@@ -1,0 +1,1 @@
+Reading mode shows tables, and lets you select, highlight, follow links and find text in it. Selections go on over the next page. Library has first-page pictures and sorting. Read Aloud has a stop timer, and works on protected files that allow copying. Fixes for the scanner, export and Korean search.
