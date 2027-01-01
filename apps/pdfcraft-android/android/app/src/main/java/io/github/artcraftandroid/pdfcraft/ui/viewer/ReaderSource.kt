@@ -14,9 +14,15 @@ import org.json.JSONObject
 /** Tied to one open document and one revision. Bitmaps live only with their visible figure. */
 internal class ReaderSource(private val engine: Engine, doc: OpenDocument) {
     private val id = doc.id
-    private val pages = doc.info.pages
+    private var pages = doc.info.pages
     private val lock = Mutex()
     private val raw = LinkedHashMap<Int, ReadPage>(8, .75f, true)
+
+    /** [doc] changed: its pages are read again. */
+    suspend fun renew(doc: OpenDocument) = lock.withLock {
+        pages = doc.info.pages
+        raw.clear()
+    }
 
     suspend fun read(page: Int, flow: Boolean): List<ReadPart> = withContext(Dispatchers.Default) {
         lock.withLock {
@@ -39,8 +45,14 @@ internal class ReaderSource(private val engine: Engine, doc: OpenDocument) {
             }
             suspend fun layout(index: Int): List<ReadPart> {
                 val p = source(index) ?: return emptyList()
-                return if (flow) p.paragraphs(source(index - 1), source(index + 1), true)
-                else p.paragraphs(null, null, false)
+                if (!flow) return p.paragraphs(null, null, false)
+                val (before, after) = source(index - 1) to source(index + 1)
+                // a line in the margins neither has may still be on the page before that
+                val margins = p.parts.map { p.marginKeys(it, index) }.filter { it.isNotEmpty() }
+                val near = listOfNotNull(before?.let { index - 1 to it }, after?.let { index + 1 to it }).flatMap { (n, q) -> q.parts.flatMap { q.marginKeys(it, n) } }.toSet()
+                val beyond = if (margins.all { own -> own.any { it in near } }) emptyMap()
+                    else listOf(index - 2, index + 2).mapNotNull { n -> source(n)?.let { n to it } }.toMap()
+                return p.paragraphs(before, after, true, index, beyond)
             }
             val here = layout(page)
             if (flow) bridgePages(page, layout(page - 1), here, layout(page + 1)) else here
@@ -62,8 +74,9 @@ internal class ReaderSource(private val engine: Engine, doc: OpenDocument) {
                 val box = ReadBox(c.left, c.top, c.right, c.bottom)
                 val inside = styles.filter { it.box.overlap(box) > .5f * it.box.width * it.box.height }
                 val bold = inside.filter { it.bold }.sumOf { it.box.width.toDouble() } * 2 > inside.sumOf { it.box.width.toDouble() }
-                val text = c.lines.map(::readingText).filter { it.isNotEmpty() }.reduceOrNull(::connect).orEmpty()
-                ReadCell(c.row.toInt(), c.col.toInt(), c.rows.toInt(), c.cols.toInt(), box, text, bold)
+                val own = c.lines.map { l -> ReadGlyphs.line(l.text, l.glyphOfChar, page).let { (text, glyphs) -> ReadPart(box, text, glyphs = glyphs) } }
+                    .filter { it.text.isNotEmpty() }.reduceOrNull(ReadPart::joined)
+                ReadCell(c.row.toInt(), c.col.toInt(), c.rows.toInt(), c.cols.toInt(), box, own?.text.orEmpty(), bold, own?.glyphs)
             }, t.textHeight)
         }
     } catch (cancel: CancellationException) {
@@ -80,8 +93,8 @@ internal class ReaderSource(private val engine: Engine, doc: OpenDocument) {
         val lines = engine.command { readerLines(id, page.toUInt()) }
         val runs = lines.mapNotNull { line ->
             val box = ReadBox(line.left, line.top, line.right, line.bottom).clip(w, h) ?: return@mapNotNull null
-            val text = readingText(line.text).ifEmpty { return@mapNotNull null }
-            ReadPart(box, text)
+            val (text, glyphs) = ReadGlyphs.line(line.text, line.glyphOfChar, page)
+            if (text.isEmpty()) null else ReadPart(box, text, glyphs = glyphs)
         }
         // Editorial metadata supplies emphasis only. Its text can be in drawing order. It is read
         // line by line: a paragraph is listed with the font of its first line, so a bold title

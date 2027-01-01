@@ -33,6 +33,10 @@ class SelectionMenuTest {
         assertEquals(listOf(Copy, SelectAll, Share, Card, Cloze, ReadAloud), readOnly)
     }
 
+    @Test fun textOverTwoPagesIsNotReplacedOrMadeACloze() {
+        assertEquals(all - Replace - Cloze, selectionMenuRows(canCopy = true, canAnnotate = true, canEditText = true, canFind = true, onePiece = false))
+    }
+
     @Test fun onAPhoneTheFourMostUsedShowAndTheRestAreBehindMore() {
         // a 360 x 640 dp phone: about 560 dp of page area, so 280 dp for the menu
         val (shown, more) = splitSelectionMenu(all, 280f)

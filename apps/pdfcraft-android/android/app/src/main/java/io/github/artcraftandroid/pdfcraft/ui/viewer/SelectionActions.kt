@@ -18,14 +18,19 @@ enum class SelectionAction(val diag: String) {
     ReadAloud("read_aloud"),
 }
 
-/** The rows offered for a selection, in menu order. */
-fun selectionMenuRows(canCopy: Boolean, canAnnotate: Boolean, canEditText: Boolean, canFind: Boolean): List<SelectionAction> =
+/**
+ * The rows offered for a selection, in menu order. Replace and Make cloze card work on one
+ * piece of one page ([onePiece]), not on text that goes on over the page (#1406).
+ */
+fun selectionMenuRows(canCopy: Boolean, canAnnotate: Boolean, canEditText: Boolean, canFind: Boolean, onePiece: Boolean = true): List<SelectionAction> =
     SelectionAction.entries.filter {
         when (it) {
             // sharing the text is copying it out of the PDF, so it follows the same permission
             SelectionAction.Copy, SelectionAction.Share -> canCopy
             SelectionAction.Find -> canFind
-            SelectionAction.Replace, SelectionAction.Insert -> canAnnotate
+            SelectionAction.Replace -> canAnnotate && onePiece
+            SelectionAction.Insert -> canAnnotate
+            SelectionAction.Cloze -> onePiece
             SelectionAction.EditText -> canEditText
             else -> true
         }

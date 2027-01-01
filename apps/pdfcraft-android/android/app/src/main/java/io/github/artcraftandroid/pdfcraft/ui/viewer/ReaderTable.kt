@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,7 +37,7 @@ import androidx.compose.ui.unit.sp
 /** One cell: its place in the grid (columns from the left of the page), how much it covers, its text. */
 internal data class ReadCell(
     val row: Int, val col: Int, val rows: Int, val cols: Int,
-    val box: ReadBox, val text: String, val bold: Boolean = false,
+    val box: ReadBox, val text: String, val bold: Boolean = false, val glyphs: ReadGlyphs? = null,
 )
 
 /** A table the page draws with ruled lines. [textHeight] is its usual line height on the page, in points. */
@@ -57,6 +58,9 @@ internal data class ReadTable(val cells: List<ReadCell>, val textHeight: Float) 
 
     /** The columns in the order they are read. */
     val columns: List<Int> = (0 until colCount).let { if (rtl) it.toList().reversed() else it.toList() }
+
+    /** The cells as they are read: row by row, each from its first column. */
+    val order: List<ReadCell> by lazy { (0 until rowCount).flatMap(::row).distinct() }
 
     /**
      * Whether the first row names the columns: mostly bold, over a column that isn't. Without
@@ -111,12 +115,12 @@ internal fun tableWidths(natural: List<Float>, least: List<Float>, room: Float):
  * where a row still makes sense on its own. The rows with [spoken] in them are marked.
  */
 @Composable
-internal fun ReaderTableView(table: ReadTable, size: Float, ink: Color, paper: Color, spoken: List<ReadBox>, modifier: Modifier, cards: Boolean = false) {
+internal fun ReaderTableView(table: ReadTable, size: Float, ink: Color, paper: Color, spoken: List<ReadBox>, modifier: Modifier, cards: Boolean = false, key: BlockKey = BlockKey(0, 0)) {
     val marked = remember(table, spoken) {
         table.cells.filter { c -> spoken.any { it.overlap(c.box) > .5f * it.width * it.height } }.flatMap { it.row until it.row + it.rows }.toSet()
     }
     if (cards && table.readsAsCards) {
-        Box(modifier) { TableCards(table, size, ink, marked) }
+        Box(modifier) { TableCards(table, size, ink, marked, key) }
         return
     }
     val measurer = rememberTextMeasurer()
@@ -136,27 +140,27 @@ internal fun ReaderTableView(table: ReadTable, size: Float, ink: Color, paper: C
     }
     BoxWithConstraints(modifier) {
         val widths = remember(natural, least, constraints.maxWidth) { tableWidths(natural, least, constraints.maxWidth.toFloat()) }
-        if (widths != null) TableGrid(table, widths, style, ink, paper, marked)
+        if (widths != null) TableGrid(table, widths, style, ink, paper, marked, key)
         else {
             // starts at the column that is read first
             val scroll = rememberScrollState(if (table.rtl) Int.MAX_VALUE else 0)
             // the columns stand as they do on the page, whatever the app's language
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Box(Modifier.horizontalScroll(scroll)) { TableGrid(table, natural.zip(least, ::maxOf), style, ink, paper, marked) }
+                Box(Modifier.horizontalScroll(scroll)) { TableGrid(table, natural.zip(least, ::maxOf), style, ink, paper, marked, key) }
             }
         }
     }
 }
 
 @Composable
-private fun TableGrid(table: ReadTable, widths: List<Float>, style: TextStyle, ink: Color, paper: Color, marked: Set<Int>) {
+private fun TableGrid(table: ReadTable, widths: List<Float>, style: TextStyle, ink: Color, paper: Color, marked: Set<Int>, key: BlockKey) {
     val line = with(LocalDensity.current) { 1.dp.roundToPx().coerceAtLeast(1) }
     Layout(
         content = {
             for (cell in table.cells) {
                 val shade = if (table.isHeader(cell)) Modifier.background(ink.copy(alpha = .08f)) else if (cell.row in marked) Modifier.background(READING) else Modifier
                 Box(Modifier.background(paper).then(shade).padding(horizontal = 8.dp, vertical = 7.dp)) {
-                    Text(cell.text, Modifier.fillMaxWidth(), color = ink, style = style, fontWeight = if (cell.bold) FontWeight.SemiBold else FontWeight.Normal)
+                    ReaderText(key.copy(cell = table.order.indexOf(cell)), cell.text, cell.glyphs, style.copy(color = ink, fontWeight = if (cell.bold) FontWeight.SemiBold else FontWeight.Normal), Modifier.fillMaxWidth())
                 }
             }
         },
@@ -185,7 +189,7 @@ private fun TableGrid(table: ReadTable, widths: List<Float>, style: TextStyle, i
 }
 
 @Composable
-private fun TableCards(table: ReadTable, size: Float, ink: Color, marked: Set<Int>) {
+private fun TableCards(table: ReadTable, size: Float, ink: Color, marked: Set<Int>, key: BlockKey) {
     val names = if (table.header) table.row(0).associate { it.col to it.text } else emptyMap()
     val before = table.columns.takeWhile { it != table.nameColumn }
     val base = TextStyle(textDirection = TextDirection.Content, color = ink)
@@ -200,17 +204,20 @@ private fun TableCards(table: ReadTable, size: Float, ink: Color, marked: Set<In
                     Modifier.fillMaxWidth().clip(shape).background(if (r in marked) READING else Color.Transparent).border(1.dp, ink.copy(alpha = .22f), shape)
                         .padding(horizontal = 14.dp, vertical = 11.dp).semantics(mergeDescendants = true) {},
                 ) {
-                    Text(
-                        title.map { it.text }.filter { it.isNotEmpty() }.joinToString("  "), Modifier.fillMaxWidth(),
-                        style = base.copy(fontSize = (size * 1.05f).sp, lineHeight = (size * 1.45f).sp, fontWeight = FontWeight.SemiBold),
-                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy((size * .6f).dp)) {
+                        for (cell in title) if (cell.text.isNotEmpty()) ReaderText(
+                            key.copy(cell = table.order.indexOf(cell)), cell.text, cell.glyphs,
+                            base.copy(fontSize = (size * 1.05f).sp, lineHeight = (size * 1.45f).sp, fontWeight = FontWeight.SemiBold),
+                            Modifier.weight(1f, fill = cell === title.last()),
+                        )
+                    }
                     for (cell in rest) {
                         if (cell.text.isEmpty()) continue
                         Spacer(Modifier.height((size * .45f).dp))
                         names[cell.col]?.takeIf { it.isNotEmpty() }?.let {
                             Text(it, Modifier.fillMaxWidth(), style = base.copy(fontSize = (size * .78f).sp, lineHeight = (size * 1.1f).sp, color = ink.copy(alpha = .68f)))
                         }
-                        Text(cell.text, Modifier.fillMaxWidth(), style = base.copy(fontSize = size.sp, lineHeight = (size * 1.45f).sp))
+                        ReaderText(key.copy(cell = table.order.indexOf(cell)), cell.text, cell.glyphs, base.copy(fontSize = size.sp, lineHeight = (size * 1.45f).sp), Modifier.fillMaxWidth())
                     }
                 }
             }

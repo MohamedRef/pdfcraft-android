@@ -23,6 +23,10 @@ internal data class ReadPart(
     val heading: Boolean = false,
     /** Set when this is a table; [text] is then all its cells' text. */
     val table: ReadTable? = null,
+    /** Where on the page each character of [text] is from. */
+    val glyphs: ReadGlyphs? = null,
+    /** Where [text] is set heavier or slanted, when it is not so throughout. */
+    val emphasis: List<ReadSpan> = emptyList(),
 ) {
     val figure get() = text.isEmpty()
 }
@@ -97,6 +101,34 @@ internal fun connect(a: String, b: String): String {
     return if (tied || (compact(a.last()) && compact(b.first()))) a + b else "$a $b"
 }
 
+/** This text with [next], what comes after it in the same paragraph. */
+internal fun ReadPart.joined(next: ReadPart): ReadPart {
+    val whole = connect(text, next.text)
+    val head = whole.length - next.text.length
+    fun ReadPart.spans() = emphasis.ifEmpty { if (bold || italic) listOf(ReadSpan(0, text.length, bold, italic)) else emptyList() }
+    val mixed = emphasis.isNotEmpty() || next.emphasis.isNotEmpty() || bold != next.bold || italic != next.italic
+    return copy(
+        text = whole,
+        glyphs = glyphs?.let { g -> next.glyphs?.let { g.joined(it, whole.length) } },
+        bold = bold && !mixed, italic = italic && !mixed,
+        emphasis = if (!mixed) emptyList() else
+            spans().map { it.copy(end = minOf(it.end, head)) } + next.spans().map { it.copy(start = it.start + head, end = it.end + head) },
+    )
+}
+
+/**
+ * Whether [line] ended where it did only because [next]'s first word had no room left in the column,
+ * whose lines are [column]: it is then the same paragraph, however much of either is bold. A title
+ * ends short of the edge.
+ */
+private fun wraps(line: ReadPart, next: ReadPart, column: List<ReadPart>): Boolean {
+    if (line.text.last() in ".!?؟…。！：:؛") return false
+    val lines = column.filter { !it.figure && it.table == null }
+    val room = if (readingRtl(line.text)) line.box.x - lines.minOf { it.box.x } else lines.maxOf { it.box.end } - line.box.end
+    val word = next.text.substringBefore(' ').length + 1
+    return room < 1.1f * word * next.box.width / next.text.length
+}
+
 /** Do not suppress a line on its wording alone: it must recur on the same edge of a neighbour. */
 internal fun ReadPage.margin(p: ReadPart): String? {
     if (p.figure || p.table != null || p.heading || p.text.length > 120) return null
@@ -164,11 +196,18 @@ private fun sameColumn(a: ReadPart, b: ReadPart, content: List<ReadPart>): Boole
     }
 }
 
-internal fun ReadPage.paragraphs(before: ReadPage?, after: ReadPage?, flow: Boolean): List<ReadPart> {
-    val repeat = if (flow) listOfNotNull(before, after).flatMap { neighbour ->
-        neighbour.parts.mapNotNull { neighbour.margin(it) }
-    }.toSet() else emptySet()
-    val visible = parts.filterNot { margin(it) in repeat }.ifEmpty { parts }
+/** What stands in the margins of this page, page [page], to compare with its neighbours: each line, and with its page number taken off. */
+internal fun ReadPage.marginKeys(part: ReadPart, page: Int): List<String> = margin(part)?.let { listOfNotNull(it, SpokenPages.numbered(it, page)) }.orEmpty()
+
+/**
+ * The page's text as paragraphs. With [flow] the lines in its margins that [before] or [after] has
+ * too are left out, also when they hold the page's number; [beyond] is the pages two away, by number,
+ * as a book's left and right pages have different headers. [page] is this page's number.
+ */
+internal fun ReadPage.paragraphs(before: ReadPage?, after: ReadPage?, flow: Boolean, page: Int = 0, beyond: Map<Int, ReadPage> = emptyMap()): List<ReadPart> {
+    val nearby = beyond + listOfNotNull(before?.let { page - 1 to it }, after?.let { page + 1 to it })
+    val repeat = if (flow) nearby.flatMap { (n, neighbour) -> neighbour.parts.flatMap { neighbour.marginKeys(it, n) } }.toSet() else emptySet()
+    val visible = parts.filterNot { part -> repeat.isNotEmpty() && marginKeys(part, page).any { it in repeat } }.ifEmpty { parts }
     val out = mutableListOf<ReadPart>()
     var last: ReadPart? = null
     for (group in columns(this, visible)) {
@@ -176,14 +215,14 @@ internal fun ReadPage.paragraphs(before: ReadPage?, after: ReadPage?, flow: Bool
             val p = last
             val gap = if (p == null) 0f else line.box.y - p.box.bottom
             val join = p != null && !p.figure && !line.figure && p.table == null && line.table == null && !p.heading && !line.heading &&
-                p.bold == line.bold && p.italic == line.italic && !listStart.containsMatchIn(line.text) &&
+                (p.bold == line.bold && p.italic == line.italic || wraps(p, line, group)) && !listStart.containsMatchIn(line.text) &&
                 gap in (-.35f * line.box.height)..(.95f * line.box.height) &&
                 abs(p.box.height - line.box.height) < .35f * line.box.height &&
                 line.box.end > p.box.x && line.box.x < p.box.end &&
                 (i > 0 || sameColumn(p, line, visible))
             if (join) {
                 val prev = out.last()
-                out[out.lastIndex] = prev.copy(text = connect(prev.text, line.text), box = prev.box.union(line.box))
+                out[out.lastIndex] = prev.joined(line).copy(box = prev.box.union(line.box))
             } else out.add(line)
             last = line
         }
@@ -207,7 +246,7 @@ internal fun bridgePages(page: Int, previous: List<ReadPart>, current: List<Read
     val result = current.drop(start).toMutableList()
     if (continues(current, next, page == 0)) {
         val tail = result.last()
-        result[result.lastIndex] = tail.copy(text = connect(tail.text, next.first().text))
+        result[result.lastIndex] = tail.joined(next.first())
     }
     return result
 }

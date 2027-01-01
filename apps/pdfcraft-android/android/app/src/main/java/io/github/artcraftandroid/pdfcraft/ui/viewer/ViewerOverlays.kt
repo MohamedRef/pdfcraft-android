@@ -343,13 +343,15 @@ fun BoxScope.JumpChip(doc: OpenDocument, visible: Boolean, bottom: Dp) {
  */
 @Composable
 fun BoxScope.SelectionMenu(vm: AppViewModel, doc: OpenDocument, sel: Selection) {
+    // in reading mode the text stands where its own list shows it
+    val read = if (vm.settings.readingMode) doc.reader.selectionEnds ?: return else null
     val c = pdfColors
     val density = LocalDensity.current
     val page = sel.range.page.toInt()
     val first = sel.rects.firstOrNull() ?: return
-    val last = sel.rects.lastOrNull() ?: return
-    val top = doc.viewer.pageToScreen(page, first[0], first[1])
-    val bottom = doc.viewer.pageToScreen(page, last[2], last[3])
+    val last = sel.last.rects.lastOrNull() ?: return
+    val top = read?.first ?: doc.viewer.pageToScreen(page, first[0], first[1])
+    val bottom = read?.second ?: doc.viewer.pageToScreen(sel.last.page, last[2], last[3])
     var menuSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val margin = with(density) { 29.dp.toPx() }
     val maxBottom = doc.viewer.viewH - doc.viewer.padBottom
@@ -358,20 +360,20 @@ fun BoxScope.SelectionMenu(vm: AppViewModel, doc: OpenDocument, sel: Selection) 
     val x = ((top.x + bottom.x) / 2f - menuSize.width / 2f).coerceIn(with(density) { 8.dp.toPx() }, (doc.viewer.viewW - menuSize.width - with(density) { 8.dp.toPx() }).coerceAtLeast(0f))
     val allowed = doc.info.allowsAnnotation
     val prefs = vm.settings.toolPrefs
-    val chars = (sel.range.end - sel.range.start).toInt()
+    val chars = sel.chars
     fun log(action: String) = Diag.event(DiagArea.Text, "selection_action", "action" to action, "chars" to chars)
     fun markup(m: TextMarkup) {
         if (!allowed) return
         log(m.name.lowercase())
-        vm.commenting.addSelectedMarkup(doc, m, page, sel.rects, prefs.color(m.styled), prefs.opacity(m.styled))
+        vm.commenting.addSelectedMarkup(doc, m, sel, prefs.color(m.styled), prefs.opacity(m.styled))
         doc.selection.clear()
     }
     val rows = selectionMenuRows(
         canCopy = doc.info.allowsCopying,
         canAnnotate = allowed,
-        canEditText = doc.writable || doc.source == null,
-        // Reading Mode has no Find, as its bar shows
-        canFind = !vm.settings.readingMode,
+        canEditText = read == null && (doc.writable || doc.source == null),
+        canFind = true,
+        onePiece = sel.runs.size == 1,
     )
     val halfDp = with(density) { ((doc.viewer.viewH - doc.viewer.padTop - doc.viewer.padBottom) / 2f).toDp().value }
     // other apps' text actions (translate, define…), behind More after the app's own rows (#535)
@@ -379,12 +381,12 @@ fun BoxScope.SelectionMenu(vm: AppViewModel, doc: OpenDocument, sel: Selection) 
     val otherApps = remember { textActionApps(context) }
     val (shown, more) = selectionMenuEntries(rows, otherApps.size, doc.info.allowsCopying, halfDp)
     // More opens in place; a new selection starts closed again
-    var expanded by remember(sel.range) { mutableStateOf(false) }
+    var expanded by remember(sel.runs.map { it.range }) { mutableStateOf(false) }
     fun run(a: SelectionAction) {
         log(a.diag)
         when (a) {
             SelectionAction.Copy -> vm.commenting.copySelection(doc)
-            SelectionAction.SelectAll -> doc.selection.selectPage(page)
+            SelectionAction.SelectAll -> if (read != null) doc.reader.selectPage?.invoke() else doc.selection.selectPage(page)
             SelectionAction.Find -> vm.commenting.findSelection(doc)
             SelectionAction.Share -> vm.commenting.shareSelection(doc)
             SelectionAction.Replace -> vm.commenting.notePrompt = NotePrompt(doc, null, replace = sel)
@@ -495,12 +497,14 @@ fun BoxScope.MarkupFollowUpBar(vm: AppViewModel, f: MarkupFollowUp, above: Boole
     val density = LocalDensity.current
     val doc = f.doc
     var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    // in reading mode the marked words are not where the page has them: the bar stands at the bottom
+    val reading = vm.settings.readingMode
     val a = doc.viewer.pageToScreen(f.page, f.bounds[0], f.bounds[1])
     val b = doc.viewer.pageToScreen(f.page, f.bounds[2], f.bounds[3])
     val margin = with(density) { 12.dp.toPx() }
     val maxBottom = doc.viewer.viewH - doc.viewer.padBottom
-    val y = followUpBarTop(minOf(a.y, b.y), maxOf(a.y, b.y), size.height.toFloat(), margin, doc.viewer.padTop, maxBottom, above)
-    val x = ((a.x + b.x) / 2f - size.width / 2f).coerceIn(with(density) { 8.dp.toPx() }, (doc.viewer.viewW - size.width - with(density) { 8.dp.toPx() }).coerceAtLeast(0f))
+    val y = if (reading) maxBottom - size.height - margin - with(density) { READER_FOOTER.toPx() } else followUpBarTop(minOf(a.y, b.y), maxOf(a.y, b.y), size.height.toFloat(), margin, doc.viewer.padTop, maxBottom, above)
+    val x = ((if (reading) doc.viewer.viewW / 2f else (a.x + b.x) / 2f) - size.width / 2f).coerceIn(with(density) { 8.dp.toPx() }, (doc.viewer.viewW - size.width - with(density) { 8.dp.toPx() }).coerceAtLeast(0f))
     Row(
         Modifier.atScreen { IntOffset(x.roundToInt(), y.roundToInt()) }.onSizeChanged { size = it }
             .shadow(6.dp, RoundedCornerShape(24.dp)).background(c.menu, RoundedCornerShape(24.dp)).padding(horizontal = 6.dp),
@@ -673,13 +677,30 @@ fun BoxScope.TextEntry(vm: AppViewModel, prompt: TextPrompt, onDone: (TextPrompt
  */
 @Composable
 fun BoxScope.SelectionHandles(doc: OpenDocument, sel: Selection) {
-    val page = sel.range.page.toInt()
     val density = LocalDensity.current
     val size = with(density) { 20.dp.toPx() }
     val blue = Color(0xFF4285F4)
     val startLabel = stringResource(R.string.viewer_selection_start)
     val endLabel = stringResource(R.string.viewer_selection_end)
+    // the handle being dragged (true: the start), to scroll on while it is held near the top or the bottom
+    var dragged by remember { mutableStateOf<Boolean?>(null) }
+    fun drag(start: Boolean, page: Int, at: Offset) = (doc.viewer.screenToPage(at) ?: doc.viewer.screenToPageOf(page, at))?.let { doc.selection.dragHandle(start, it) }
+    LaunchedEffect(doc, dragged) {
+        val start = dragged ?: return@LaunchedEffect
+        val zone = with(density) { 56.dp.toPx() }
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { }
+            val at = doc.selection.magnifierAt ?: continue
+            val v = doc.viewer
+            val by = edgeScroll(at.y, v.padTop, v.viewH - v.padBottom, zone) * with(density) { 10.dp.toPx() }
+            if (by == 0f) continue
+            val before = v.scrollY
+            v.scrollBy(0f, -by)
+            if (v.scrollY != before) doc.selection.selection?.let { drag(start, if (start) it.range.page.toInt() else it.last.page, at) }
+        }
+    }
     for (start in listOf(true, false)) {
+        val page = if (start) sel.range.page.toInt() else sel.last.page
         val r = (if (start) sel.startRect else sel.endRect) ?: continue
         // The handle is positioned from the latest selected glyph, but its gesture
         // coordinates use a stable target captured at drag start. Recomposition as
@@ -689,25 +710,31 @@ fun BoxScope.SelectionHandles(doc: OpenDocument, sel: Selection) {
             Modifier
                 .atScreen { IntOffset((anchor.x - size / 2f).roundToInt(), anchor.y.roundToInt()) }
                 .size(20.dp)
-                .pointerInput(doc, page, start) {
+                .pointerInput(doc, start) {
                     var target = Offset.Zero
+                    // the page the handle was on when it was taken: this outlives its moves
+                    var from = 0
                     detectDragGestures(
                         onDragStart = {
                             val latest = doc.selection.selection
                             val rect = (if (start) latest?.startRect else latest?.endRect)
-                            if (rect != null && latest?.range?.page?.toInt() == page) {
-                                val at = doc.viewer.pageToScreen(page, if (start) rect[0] else rect[2], rect[3])
-                                val top = doc.viewer.pageToScreen(page, rect[0], rect[1]).y
+                            if (latest != null && rect != null) {
+                                from = if (start) latest.range.page.toInt() else latest.last.page
+                                dragged = start
+                                val at = doc.viewer.pageToScreen(from, if (start) rect[0] else rect[2], rect[3])
+                                val top = doc.viewer.pageToScreen(from, rect[0], rect[1]).y
                                 target = Offset(at.x, (at.y + top) / 2f)
                                 doc.selection.beginHandleDrag(start)
                                 doc.selection.magnifierAt = target
                             } else target = Offset.Unspecified
                         },
                         onDragEnd = {
+                            dragged = null
                             doc.selection.endHandleDrag()
                             doc.selection.magnifierAt = null
                         },
                         onDragCancel = {
+                            dragged = null
                             doc.selection.endHandleDrag()
                             doc.selection.magnifierAt = null
                         },
@@ -716,7 +743,7 @@ fun BoxScope.SelectionHandles(doc: OpenDocument, sel: Selection) {
                         if (target.x.isFinite() && target.y.isFinite()) {
                             target += delta
                             doc.selection.magnifierAt = target
-                            doc.viewer.screenToPageOf(page, target)?.let { doc.selection.dragHandle(start, it) }
+                            drag(start, from, target)
                         }
                     }
                 }
@@ -729,6 +756,13 @@ fun BoxScope.SelectionHandles(doc: OpenDocument, sel: Selection) {
             }
         }
     }
+}
+
+/** How fast to scroll (-1..1) with a handle at [y]: only inside the [zone] before the [top] and the [bottom], faster nearer the edge. */
+internal fun edgeScroll(y: Float, top: Float, bottom: Float, zone: Float): Float = when {
+    y < top + zone -> -((top + zone - y) / zone).coerceAtMost(1f)
+    y > bottom - zone -> ((y - bottom + zone) / zone).coerceAtMost(1f)
+    else -> 0f
 }
 
 /** Single page mode's scrubber: a pill with the page number along the bottom; drag to go through the pages. */

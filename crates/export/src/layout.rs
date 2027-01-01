@@ -472,13 +472,166 @@ fn ruled(blocks: &[Block], rules: &[[f64; 4]], rows: &[Vec<usize>], edges: &[f64
     Some([top, left_ruled, bottom, right_ruled])
 }
 
+/// More rules than this on a page are a drawing, not tables: their cells are not looked for.
+const MAX_GRID_RULES: usize = 4_000;
+
+/// The tables whose cells the page's ruled lines draw and that [`tables`] can't tell from text
+/// alone: a cell with a bold word, a link or another colour in it is several blocks, which read as
+/// columns and rows of their own (#1405). Only grids with such a cell are taken; a table with one
+/// block to a cell is left to the text layout. Returns them and, per block, whether one holds it.
+fn gridded(blocks: &[Block], rules: &[[f64; 4]]) -> (Vec<Table>, Vec<bool>) {
+    let mut consumed = vec![false; blocks.len()];
+    let mut out = Vec::new();
+    if rules.len() > MAX_GRID_RULES || blocks.iter().any(|b| b.rotation.abs() > 0.1) {
+        return (out, consumed);
+    }
+    // `grids` reads down the page, so y is turned over on the way in and back on the way out.
+    let down: Vec<[f32; 4]> = rules.iter().map(|r| [r[0] as f32, -r[3] as f32, r[2] as f32, -r[1] as f32]).collect();
+    let page_rtl = rtl_page(blocks);
+    for cells in super::grid::grids(&down) {
+        if let Some((table, held)) = grid_table(blocks, &consumed, &down, &cells, page_rtl) {
+            for i in held {
+                if let Some(taken) = consumed.get_mut(i) {
+                    *taken = true;
+                }
+            }
+            out.push(table);
+        }
+    }
+    (out, consumed)
+}
+
+/// The table `cells` make with the blocks inside them, and those blocks; `None` when no cell holds
+/// two blocks side by side, when a block runs over a cell's side, or when too few cells have text.
+fn grid_table(blocks: &[Block], consumed: &[bool], rules: &[[f32; 4]], cells: &[super::GridCell], page_rtl: bool) -> Option<(Table, Vec<usize>)> {
+    let bounds = cells
+        .iter()
+        .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, c| [b[0].min(c.rect[0]), b[1].min(c.rect[1]), b[2].max(c.rect[2]), b[3].max(c.rect[3])]);
+    let slack = COL_TOL as f32;
+    let mut inside: Vec<Vec<usize>> = vec![Vec::new(); cells.len()];
+    let mut held = Vec::new();
+    for (i, b) in blocks.iter().enumerate() {
+        if b.text.trim().is_empty() || consumed.get(i).copied().unwrap_or(false) {
+            continue;
+        }
+        let (x, y) = (((b.rect[0] + b.rect[2]) / 2.0) as f32, -((b.rect[1] + b.rect[3]) / 2.0) as f32);
+        if x < bounds[0] || x > bounds[2] || y < bounds[1] || y > bounds[3] {
+            continue;
+        }
+        let at = cells.iter().position(|c| c.rect[0] <= x && x <= c.rect[2] && c.rect[1] <= y && y <= c.rect[3])?;
+        let c = cells.get(at)?;
+        // text that runs over a side belongs to more than this cell
+        if (b.rect[0] as f32) < c.rect[0] - slack || (b.rect[2] as f32) > c.rect[2] + slack {
+            return None;
+        }
+        inside.get_mut(at)?.push(i);
+        held.push(i);
+    }
+    let beside =
+        |a: &Block, b: &Block| a.rect[3].min(b.rect[3]) - a.rect[1].max(b.rect[1]) > 0.5 * (a.rect[3] - a.rect[1]).min(b.rect[3] - b.rect[1]);
+    let split = inside.iter().any(|own| own.windows(2).any(|w| matches!((blocks.get(w[0]), blocks.get(w[1])), (Some(a), Some(b)) if beside(a, b))));
+    let filled = inside.iter().filter(|own| !own.is_empty()).count();
+    if !split || filled * 3 < cells.len() {
+        return None;
+    }
+    let nrows = cells.iter().map(|c| c.row + c.rows).max()?;
+    let ncols = cells.iter().map(|c| c.col + c.cols).max()?;
+    let empty = Cell { text: String::new(), size: 11.0, bold: false, italic: false, color: [0.0; 3], span: 1 };
+    let mut rows: Vec<Vec<Option<Cell>>> = vec![vec![Some(empty.clone()); ncols]; nrows];
+    let mut cols = vec![f64::MAX; ncols];
+    for (c, own) in cells.iter().zip(&inside) {
+        if let Some(x) = cols.get_mut(c.col) {
+            *x = x.min(f64::from(c.rect[0]));
+        }
+        let text = cell_of(blocks, own, page_rtl).unwrap_or_else(|| empty.clone());
+        for r in c.row..c.row + c.rows {
+            for k in c.col..c.col + c.cols {
+                if let Some(slot) = rows.get_mut(r).and_then(|row| row.get_mut(k)) {
+                    // a cell over several rows has its text in the first of them
+                    *slot = (k == c.col).then(|| Cell { span: c.cols, ..if r == c.row { text.clone() } else { empty.clone() } });
+                }
+            }
+        }
+    }
+    // a column that only cells across it cover has no left edge of its own
+    for k in (0..ncols).rev() {
+        let next = cols.get(k + 1).copied().unwrap_or(f64::from(bounds[2]));
+        if let Some(x) = cols.get_mut(k).filter(|x| **x == f64::MAX) {
+            *x = next;
+        }
+    }
+    // which of the outer sides the page draws from end to end
+    let drawn = |upright: bool, at: f32, from: f32, to: f32| {
+        let side = if upright { 0 } else { 1 };
+        rules
+            .iter()
+            .filter(|r| (r[2 + side] - r[side]) <= RULE_THICK as f32 && ((r[side] + r[2 + side]) / 2.0 - at).abs() <= slack)
+            .map(|r| (r[3 - side].min(to) - r[1 - side].max(from)).max(0.0))
+            .sum::<f32>()
+            >= (to - from) * 0.9
+    };
+    let ruled = Some([
+        drawn(false, bounds[1], bounds[0], bounds[2]),
+        drawn(true, bounds[0], bounds[1], bounds[3]),
+        drawn(false, bounds[3], bounds[0], bounds[2]),
+        drawn(true, bounds[2], bounds[1], bounds[3]),
+    ]);
+    let rect = [f64::from(bounds[0]), -f64::from(bounds[3]), f64::from(bounds[2]), -f64::from(bounds[1])];
+    let rows = rows.into_iter().map(|row| row.into_iter().flatten().collect()).collect();
+    Some((Table { rect, cols, rows, ruled }, held))
+}
+
+/// The cell that holds the blocks `own`: its lines from the top, each in the order it is read. It
+/// has one style, that of most of its text.
+fn cell_of(blocks: &[Block], own: &[usize], page_rtl: bool) -> Option<Cell> {
+    let mut all: Vec<&Block> = own.iter().filter_map(|i| blocks.get(*i)).collect();
+    all.sort_by(|a, b| b.rect[3].total_cmp(&a.rect[3]));
+    let mut lines: Vec<Vec<&Block>> = Vec::new();
+    for b in all {
+        let mid = (b.rect[1] + b.rect[3]) / 2.0;
+        match lines.last_mut().filter(|l| l.first().is_some_and(|f| f.rect[1] <= mid && mid <= f.rect[3] && f.rect[3] - f.rect[1] <= f.size * 2.0)) {
+            Some(line) => line.push(b),
+            None => lines.push(vec![b]),
+        }
+    }
+    let mut text = String::new();
+    let mut last: Option<&Block> = None;
+    for line in &mut lines {
+        line.sort_by(|a, b| a.rect[0].total_cmp(&b.rect[0]));
+        reading_line(line, page_rtl);
+        for (i, b) in line.iter().enumerate() {
+            let apart = last.is_some_and(|p| {
+                i == 0 || p.space_around[1] || b.space_around[0] || (b.rect[0] - p.rect[2]).max(p.rect[0] - b.rect[2]) > b.size * WORD_GAP
+            });
+            if apart && !text.ends_with(char::is_whitespace) {
+                text.push(' ');
+            }
+            text.push_str(b.text.trim());
+            last = Some(b);
+        }
+    }
+    let letters =
+        |f: &dyn Fn(&Block) -> bool| own.iter().filter_map(|i| blocks.get(*i)).filter(|b| f(b)).map(|b| b.text.chars().count()).sum::<usize>();
+    let total = letters(&|_| true);
+    let main = own.iter().filter_map(|i| blocks.get(*i)).max_by_key(|b| b.text.chars().count())?;
+    Some(Cell {
+        text,
+        size: main.size,
+        bold: letters(&|b| b.bold) * 2 > total,
+        italic: letters(&|b| b.italic) * 2 > total,
+        color: main.color,
+        span: 1,
+    })
+}
+
 /// Detect tables in a page's blocks from their text layout: columns are left edges shared by
 /// several short blocks, rows are blocks whose vertical spans overlap. Two columns of two rows
-/// are a table only when `rules` (the page's ruled lines) draw its grid. Returns the tables and,
+/// are a table only when `rules` (the page's ruled lines) draw its grid. Tables [`gridded`] finds come
+/// first, and their blocks are left out of this. Returns the tables and,
 /// per block, whether a table consumed it (so `items` can drop it from the paragraph flow).
 pub(crate) fn tables(blocks: &[Block], rules: &[[f64; 4]]) -> (Vec<Table>, Vec<bool>) {
     let mut budget = RULE_BUDGET;
-    let mut consumed = vec![false; blocks.len()];
+    let (mut out, mut consumed) = gridded(blocks, rules);
     // A list's bullets are not cells: beside their items' text they read as a two-column table.
     let mut bullet = vec![false; blocks.len()];
     for (i, _) in super::flow::bullet_items(blocks) {
@@ -486,7 +639,9 @@ pub(crate) fn tables(blocks: &[Block], rules: &[[f64; 4]]) -> (Vec<Table>, Vec<b
             *b = true;
         }
     }
-    let cell_like = |i: usize, b: &Block| is_cell_like(b) && !bullet.get(i).copied().unwrap_or(false);
+    let taken = consumed.clone();
+    let free = |i: usize| !taken.get(i).copied().unwrap_or(false);
+    let cell_like = |i: usize, b: &Block| free(i) && is_cell_like(b) && !bullet.get(i).copied().unwrap_or(false);
     // Candidate columns: cluster the left edges of cell-like blocks.
     let mut xs: Vec<(f64, usize)> = blocks.iter().enumerate().filter(|(i, b)| cell_like(*i, b)).map(|(i, b)| (b.rect[0], i)).collect();
     xs.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -502,7 +657,7 @@ pub(crate) fn tables(blocks: &[Block], rules: &[[f64; 4]]) -> (Vec<Table>, Vec<b
     }
     let cols: Vec<(f64, Vec<usize>)> = cols.into_iter().filter(|(_, m)| m.len() >= 2).collect();
     if cols.len() < 2 {
-        return (Vec::new(), consumed);
+        return (out, consumed);
     }
     // Each block's column (an index into `cols`), so lookups stay linear on pages with many blocks.
     let mut col_of: Vec<Option<usize>> = vec![None; blocks.len()];
@@ -546,7 +701,6 @@ pub(crate) fn tables(blocks: &[Block], rules: &[[f64; 4]]) -> (Vec<Table>, Vec<b
         }
     }
     // Runs of consecutive rows that have two or more distinct columns are tables.
-    let mut out = Vec::new();
     let flush = |run: &mut Vec<Vec<(usize, usize)>>, out: &mut Vec<Table>, consumed: &mut Vec<bool>, budget: &mut usize| {
         if run.len() < 2 {
             run.clear();

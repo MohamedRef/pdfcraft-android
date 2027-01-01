@@ -1,5 +1,16 @@
 package io.github.artcraftandroid.pdfcraft.ui.viewer
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import kotlinx.coroutines.flow.collectLatest
 import android.content.SharedPreferences
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -87,7 +98,24 @@ class ReaderState {
 
     /** Tables as a card for each row, instead of as tables. */
     var tableCards by mutableStateOf(false)
-    var resumeAfterSearch = false
+
+    /** The reader's text is on the screen: a place in it is gone to by [target], not on the page. */
+    var showing by mutableStateOf(false)
+    var target by mutableStateOf<ReaderTarget?>(null)
+
+    /** Where the reader was before following a link, and the page it went to; null once back or far from there. */
+    var back by mutableStateOf<ReaderPlace?>(null)
+
+    /** Where the selected text starts and ends on the screen, for its menu; null while that moves. */
+    var selectionEnds by mutableStateOf<Pair<Offset, Offset>?>(null)
+    var selectPage: (() -> Unit)? = null
+
+    /** Follow a link to [to], [top] points down, and remember the way back. */
+    fun follow(to: Int, top: Float?) {
+        back = ReaderPlace(page.coerceAtLeast(0), offset, to)
+        target = ReaderTarget(to, top = top)
+    }
+
     var page = -1
     var offset = 0
     private var restored = false
@@ -116,6 +144,12 @@ class ReaderState {
     }
 }
 
+/** A place to show in the reader's text: a page, [top] points down it, or its glyph [glyph] (a search hit). */
+data class ReaderTarget(val page: Int, val top: Float? = null, val glyph: UInt? = null)
+
+/** A place of the list to come back to, and the page that was gone to from there. */
+data class ReaderPlace(val page: Int, val offset: Int, val went: Int)
+
 /** Keep even the lazy list's saved position and pending async work local to this tab. */
 @Composable
 fun ReadingModeContent(vm: AppViewModel, doc: OpenDocument, top: Dp, bottom: Dp, onTap: () -> Unit) {
@@ -126,14 +160,15 @@ fun ReadingModeContent(vm: AppViewModel, doc: OpenDocument, top: Dp, bottom: Dp,
         val r = doc.reader
         snapshotFlow { listOf(r.size, r.spacing, r.tracking, r.tableCards) }.drop(1).collect { r.remember(prefs) }
     }
-    key(doc, doc.info.generation, doc.reader.flow) {
+    // a change of the document keeps the reader where it is, unless pages came or went
+    key(doc, doc.pageCount, doc.reader.flow) {
         val source = remember { ReaderSource(engine, doc) }
-        ReaderPages(vm, doc, source, top, bottom, onTap)
+        ReaderPages(vm, engine, doc, source, top, bottom, onTap)
     }
 }
 
 @Composable
-private fun ReaderPages(vm: AppViewModel, doc: OpenDocument, source: ReaderSource, top: Dp, bottom: Dp, onTap: () -> Unit) {
+private fun ReaderPages(vm: AppViewModel, engine: io.github.artcraftandroid.pdfcraft.engine.Engine, doc: OpenDocument, source: ReaderSource, top: Dp, bottom: Dp, onTap: () -> Unit) {
     val c = pdfColors
     val night = doc.controller.nightMode
     val palette = doc.controller.readingColors.takeIf { it.recolorsDocument }
@@ -163,7 +198,24 @@ private fun ReaderPages(vm: AppViewModel, doc: OpenDocument, source: ReaderSourc
         val tops = entries.orEmpty().map { it.top }
         derivedStateOf { entries?.getOrNull(outlineCurrent(pages, list.firstVisibleItemIndex, tops, down()))?.title }
     }
-    val spots = remember { ReaderSpots() }
+    val marks = remember { ReaderInk(doc, list, texts, scope) }
+    val spots = marks.spots
+    LoadReaderMarks(vm, engine, marks)
+    LaunchedEffect(texts) {
+        snapshotFlow { doc.info.generation }.drop(1).collectLatest {
+            source.renew(doc)
+            texts.renew(list)
+        }
+    }
+    DisposableEffect(marks) {
+        reader.showing = true
+        reader.selectPage = marks::selectPage
+        onDispose {
+            reader.showing = false
+            reader.selectPage = null
+            doc.selection.clear()
+        }
+    }
     val density = LocalDensity.current
     val topEdge = with(density) { top.toPx() }
     val jump: (Int, Float?) -> Unit = { page, y ->
@@ -180,6 +232,22 @@ private fun ReaderPages(vm: AppViewModel, doc: OpenDocument, source: ReaderSourc
             }
         }
     }
+    LaunchedEffect(reader.target, ready) {
+        val to = reader.target ?: return@LaunchedEffect
+        if (!ready) return@LaunchedEffect
+        val glyph = to.glyph
+        if (glyph == null) jump(to.page, to.top)
+        else showGlyph(marks, to.page, glyph, doc.pageCount, topEdge)
+        reader.target = null
+    }
+    LaunchedEffect(list) {
+        snapshotFlow { list.firstVisibleItemIndex }.collect { page -> reader.back?.let { if (reader.target == null && kotlin.math.abs(page - it.went) > 3) reader.back = null } }
+    }
+    val goBack: () -> Unit = {
+        reader.back?.let { scope.launch { list.scrollToItem(it.page, it.offset) } }
+        reader.back = null
+    }
+    BackHandler(enabled = reader.back != null && !doc.controller.searching && doc.selection.selection == null) { goBack() }
     LaunchedEffect(list) {
         snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.collect { (page, offset) ->
             if (vm.document === doc && page < doc.pageCount) {
@@ -202,7 +270,7 @@ private fun ReaderPages(vm: AppViewModel, doc: OpenDocument, source: ReaderSourc
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(if (flow) paper else c.desk)) {
         // A short last chapter must still be addressable by the index and the page counter.
-        val footer = if (doc.controller.barsVisible) 46.dp else 0.dp
+        val footer = if (doc.controller.barsVisible) READER_FOOTER else 0.dp
         val voice = vm.sharing.readAloud
         // the player stands over the page counter, and is taller
         val under = bottom + if (voice != null) maxOf(footer, READ_ALOUD_BAR) else footer
@@ -213,7 +281,20 @@ private fun ReaderPages(vm: AppViewModel, doc: OpenDocument, source: ReaderSourc
             Box(modifier.fillMaxWidth().background(paper), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = c.accent) }
         }
         // the place to come back to is in the page's text: wait for it, or a place far down it is lost
-        if (!ready) waiting(Modifier.fillMaxSize()) else ReaderList(
+        val tapped by rememberUpdatedState { at: Offset ->
+            val mark = marks.markAt(at)
+            val link = mark?.link
+            val comment = mark?.comment
+            when {
+                vm.commenting.markupFollowUp != null -> vm.commenting.markupFollowUp = null
+                doc.selection.selection != null || marks.selection != null -> { marks.clear(); doc.selection.clear() }
+                link != null -> vm.followLink(doc, mark.page, link)
+                comment != null -> vm.commenting.selectedComment = doc to comment
+                else -> onTap()
+            }
+        }
+        val haptics = LocalHapticFeedback.current
+        if (!ready) waiting(Modifier.fillMaxSize()) else CompositionLocalProvider(LocalReaderInk provides marks) { ReaderList(
             list, texts, doc.pageCount,
             modifier = Modifier.fillMaxSize().onGloballyPositioned { spots.box = it }.padding(bottom = under).pointerInput(Unit) {
                 awaitEachGesture {
@@ -230,7 +311,8 @@ private fun ReaderPages(vm: AppViewModel, doc: OpenDocument, source: ReaderSourc
                 }
             }.pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { onTap() },
+                    onTap = { tapped(it) },
+                    onLongPress = { if (marks.selectWord(it)) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
                     onDoubleTap = { reader.size = if (reader.size > 30f) 14f else reader.size * 4f / 3f },
                 )
             },
@@ -249,27 +331,32 @@ private fun ReaderPages(vm: AppViewModel, doc: OpenDocument, source: ReaderSourc
                         val table = part.table
                         if (table != null) {
                             val spoken = if (i in marked) voice?.blockRects.orEmpty().boxes() else emptyList()
-                            ReaderTableView(table, reader.size, ink, paper, spoken, Modifier.fillMaxWidth().spotOf(spots, page, i), reader.tableCards)
+                            ReaderTableView(table, reader.size, ink, paper, spoken, Modifier.fillMaxWidth().spotOf(spots, page, i), reader.tableCards, BlockKey(page, i))
                         } else if (part.figure) {
                             ReaderFigure(doc, page, part.box, content.size == 1, perFigure, ink, vm)
                         } else {
                             val scale = if (part.heading) 1.48f else 1f
-                            Text(
-                                part.text, color = ink,
-                                modifier = Modifier.fillMaxWidth().spotOf(spots, page, i)
+                            ReaderText(
+                                BlockKey(page, i), part.text, part.glyphs,
+                                TextStyle(
+                                    color = ink, textDirection = TextDirection.Content,
+                                    fontSize = (reader.size * scale).sp,
+                                    lineHeight = (reader.size * scale * if (part.heading) 1.3f else reader.spacing).sp,
+                                    letterSpacing = (if (readingRtl(part.text)) 0f else reader.tracking).sp,
+                                    fontWeight = if (part.heading || part.bold) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontStyle = if (part.italic) FontStyle.Italic else FontStyle.Normal,
+                                ),
+                                Modifier.fillMaxWidth().spotOf(spots, page, i)
                                     .then(if (i in marked) Modifier.background(READING, RoundedCornerShape(4.dp)) else Modifier),
-                                style = androidx.compose.ui.text.TextStyle(textDirection = TextDirection.Content),
-                                fontSize = (reader.size * scale).sp,
-                                lineHeight = (reader.size * scale * if (part.heading) 1.3f else reader.spacing).sp,
-                                letterSpacing = (if (readingRtl(part.text)) 0f else reader.tracking).sp,
-                                fontWeight = if (part.heading || part.bold) FontWeight.SemiBold else FontWeight.Normal,
-                                fontStyle = if (part.italic) FontStyle.Italic else FontStyle.Normal,
+                                part.emphasis,
                             )
                         }
                     }
                 }
             }
-        }
+        } }
+        if (ready) ReaderHandles(marks, topEdge, bottomEdge)
+        reader.back?.let { ReaderBack(it.page, goBack, Modifier.align(Alignment.BottomCenter).padding(bottom = under + 12.dp)) }
         if (doc.controller.barsVisible && doc.pageCount > 0) {
             Row(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(c.surface)
@@ -288,6 +375,9 @@ private fun ReaderPages(vm: AppViewModel, doc: OpenDocument, source: ReaderSourc
     ReaderPanels(vm, doc, pageNow, entries, down, jump)
 }
 
+/** The row with the section and the page under the text. */
+internal val READER_FOOTER = 46.dp
+
 /** The Read Aloud player's height without the system's bar under it. */
 private val READ_ALOUD_BAR = 103.dp
 
@@ -303,17 +393,38 @@ private suspend fun ReaderSource.readOrPicture(doc: OpenDocument, page: Int, flo
     listOf(ReadPart(ReadBox(0f, 0f, info.width, info.height)))
 }
 
-/** Where the paragraphs on the screen are drawn. */
-private class ReaderSpots {
-    var box: LayoutCoordinates? = null
-    val parts = HashMap<Pair<Int, Int>, LayoutCoordinates>()
-
-    /** How far down the reader's box the text of [part] of [page] is, [down] (0..1) into it. */
-    fun yOf(page: Int, part: Int, down: Float): Float? {
-        val all = box?.takeIf { it.isAttached } ?: return null
-        val at = parts[page to part]?.takeIf { it.isAttached } ?: return null
-        return all.localPositionOf(at, Offset(0f, down * at.size.height)).y
+/** "‹ Page 12" after a link was followed: back to the line it was on. */
+@Composable
+private fun ReaderBack(page: Int, onClick: () -> Unit, modifier: Modifier) {
+    val c = pdfColors
+    val label = stringResource(R.string.viewer_jump_back, page + 1)
+    Row(
+        modifier.shadow(3.dp, RoundedCornerShape(20.dp)).background(c.surface, RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = label }.heightIn(min = 48.dp).padding(start = 8.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(LucideIcons.ChevronLeft, null, tint = c.accent, modifier = Modifier.size(20.dp))
+        Text(stringResource(R.string.viewer_page_short, page + 1), color = c.accent, fontSize = 15.sp)
     }
+}
+
+/** Bring glyph [glyph] of [page] (a search hit) into view: a third of the way down, unless it shows already. */
+private suspend fun showGlyph(ink: ReaderInk, page: Int, glyph: UInt, pageCount: Int, top: Float) {
+    val list = ink.list
+    // the start of a page may stand at the end of the paragraph of the page before
+    val found = listOf(page, page - 1).filter { it in 0 until pageCount }.firstNotNullOfOrNull { p ->
+        ink.texts.need(p, list)
+        ink.blocks(p).firstNotNullOfOrNull { b -> b.glyphs?.characters(page, listOf(glyph..glyph))?.firstOrNull()?.let { ReadSpot(b.key, it.first) } }
+    }
+    // a header that reading mode leaves out: its page
+    val to = found?.key?.page ?: page
+    if (list.layoutInfo.visibleItemsInfo.none { it.index == to }) {
+        list.scrollToItem(to)
+        withFrameNanos { }
+    }
+    val line = found?.let { ink.spots.ends(it) } ?: return
+    val high = list.layoutInfo.viewportEndOffset.toFloat()
+    if (line.first.y < top || line.second.y > high * .85f) list.scrollBy(line.first.y - top - (high - top) / 3f)
 }
 
 private fun Modifier.spotOf(spots: ReaderSpots, page: Int, part: Int) = onGloballyPositioned { spots.parts[page to part] = it }
@@ -350,7 +461,7 @@ private fun FollowVoice(voice: ReadAloud, list: LazyListState, texts: ReaderText
 @Composable
 private fun ReaderFigure(doc: OpenDocument, page: Int, box: ReadBox, scan: Boolean, pixels: Int, ink: Color, vm: AppViewModel) {
     var failed by remember(page, box) { mutableStateOf(false) }
-    val bitmap by produceState<ImageBitmap?>(null, page, box, pixels) {
+    val bitmap by produceState<ImageBitmap?>(null, page, box, pixels, doc.pageGenerations.of(page)) {
         val scale = minOf(4f, 1200f / box.width, sqrt(pixels / (box.width * box.height)))
         val region = TileRect(
             (box.x * scale).toUInt(), (box.y * scale).toUInt(),
@@ -363,6 +474,22 @@ private fun ReaderFigure(doc: OpenDocument, page: Int, box: ReadBox, scan: Boole
         Box(Modifier.fillMaxWidth().aspectRatio((box.width / box.height).coerceIn(.3f, 8f))) {
             bitmap?.let { Image(it, stringResource(R.string.reader_image, page + 1), Modifier.fillMaxSize()) }
         }
+    }
+    // a page that is only a picture: its text can be read from it, and then shows here as text
+    if (scan && !failed && canEditDocument(doc)) {
+        val c = pdfColors
+        Row(
+            Modifier.padding(top = 12.dp).clip(RoundedCornerShape(24.dp)).background(c.accent).clickable(role = Role.Button) { vm.recognizePage(doc, page) }
+                .heightIn(min = 48.dp).padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(LucideIcons.ScanText, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Text(stringResource(R.string.reader_recognize), Modifier.padding(start = 10.dp), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        }
+        if (doc.pageCount > 1) Text(
+            stringResource(R.string.reader_recognize_more), Modifier.fillMaxWidth().clickable(role = Role.Button) { vm.recognizeText(doc) }.padding(vertical = 12.dp),
+            color = ink.copy(alpha = .75f), fontSize = 15.sp,
+        )
     }
     if (scan || failed) {
         Text(

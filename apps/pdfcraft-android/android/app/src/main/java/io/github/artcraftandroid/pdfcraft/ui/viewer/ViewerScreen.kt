@@ -350,7 +350,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         logBack("tool", doc, "tool" to ctl.tool.name.lowercase(), "searching" to ctl.searching, "selection" to (selection.selection != null))
         when {
             selection.selection != null -> selection.clear()
-            ctl.searching -> closeSearch(vm, doc)
+            ctl.searching -> closeSearch(doc)
             else -> vm.leaveTool(doc)
         }
     }
@@ -608,7 +608,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
             count = searchCount,
             canStep = search.hits.size > 1,
             top = with(density) { doc.viewer.padTop.toDp() },
-            bottom = with(density) { doc.viewer.padBottom.toDp() },
+            bottom = with(density) { doc.viewer.padBottom.toDp() } + if (vm.settings.readingMode && ctl.barsVisible) READER_FOOTER else 0.dp,
             prefs = vm.settings.toolPrefs,
             onPrev = { search.step(false)?.let { showHit(doc, it) } },
             onNext = { search.step(true)?.let { showHit(doc, it) } },
@@ -657,7 +657,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                                 query = ""
                                 search.clear()
                             },
-                            onClose = { closeSearch(vm, doc) },
+                            onClose = { closeSearch(doc) },
                             onPrev = { search.step(false)?.let { showHit(doc, it) } },
                             onNext = { search.step(true)?.let { showHit(doc, it) } },
                             // which result is on screen, of how many (still growing, with "…", while
@@ -669,7 +669,8 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                             progress = if (search.running && doc.pageCount > 1) search.searched.toFloat() / doc.pageCount else null,
                             progressLabel = if (search.running) stringResource(R.string.viewer_search_progress, search.searched, doc.pageCount) else null,
                             // a document that can't be changed has nothing to replace
-                            onReplace = if (doc.info.readOnlyReason == null && !doc.info.preparing) ({ replaceOpen = !replaceOpen }) else null,
+                            // and replacing needs the page in sight, which reading mode doesn't show
+                            onReplace = if (!vm.settings.readingMode && doc.info.readOnlyReason == null && !doc.info.preparing) ({ replaceOpen = !replaceOpen }) else null,
                             replaceOpen = replaceOpen,
                         )
                         if (replaceOpen && doc.info.readOnlyReason == null && !doc.info.preparing) {
@@ -718,13 +719,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                                 ctl.sheet = ViewerSheet.None
                                 doc.reader.panel = ReaderPanel.Typography
                             }) else null,
-                            onSearch = if (vm.settings.readingMode) ({
-                                // Search on the source page so even hits in running headers and
-                                // the geometry of each highlight remain exact.
-                                doc.reader.resumeAfterSearch = true
-                                vm.settings.closeReadingMode(doc)
-                                startSearch()
-                            }) else if (dockMode) null else startSearch,
+                            onSearch = if (dockMode && !vm.settings.readingMode) null else startSearch,
                             onShare = if (dockMode && !vm.settings.readingMode && vm.sharing.readAloud == null) null else shareDocument,
                             onMore = { ctl.sheet = if (ctl.sheet == ViewerSheet.More) ViewerSheet.None else ViewerSheet.More },
                             moreOpen = ctl.sheet == ViewerSheet.More,
@@ -841,7 +836,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
 
         // Text selection's menu.
         selection.selection?.let { sel ->
-            SelectionHandles(doc, sel)
+            if (!vm.settings.readingMode) SelectionHandles(doc, sel)
             // out of the way while a handle is dragged; back where the selection ends
             if (selection.magnifierAt == null) SelectionMenu(vm, doc, sel)
         }
@@ -912,7 +907,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         if (vm.commenting.micRationale) MicRationaleDialog(vm)
         vm.commenting.selectedComment?.takeIf { it.first === doc }?.let { (_, cm) -> CommentPanel(vm, doc, cm) }
         // over the panel's tap-to-close area, but only where the comment is: drag it to move, corners to resize
-        if (ctl.tool == ViewerTool.None && doc.info.allowsAnnotation) {
+        if (ctl.tool == ViewerTool.None && doc.info.allowsAnnotation && !vm.settings.readingMode) {
             vm.commenting.selectedComment?.takeIf { it.first === doc }?.second?.let { c ->
                 CommentDragOverlay(doc, c, onMove = { dx, dy -> vm.commenting.moveComment(doc, c, dx, dy) }, onResize = { vm.commenting.resizeComment(doc, c, it) })
             }
@@ -1005,19 +1000,16 @@ internal fun runSearch(vm: AppViewModel, doc: OpenDocument, query: String) {
     vm.sharing.whenSearchDone(doc)
 }
 
-private fun closeSearch(vm: AppViewModel, doc: OpenDocument) {
-    val hit = doc.search.currentHit?.range?.page?.toInt()
+private fun closeSearch(doc: OpenDocument) {
     doc.search.clear()
     doc.controller.searching = false
-    if (doc.reader.resumeAfterSearch) {
-        doc.reader.resumeAfterSearch = false
-        doc.pendingPage = hit ?: doc.reader.page.takeIf { it >= 0 }
-        vm.settings.openReadingMode(doc, doc.reader.flow)
-    }
 }
 
-/** Bring a hit into view: its page, with the hit a third of the way down the screen. */
-fun showHit(doc: OpenDocument, hit: io.github.artcraftandroid.pdfcraft.core.SearchHit) = doc.viewer.reveal(hit.range.page.toInt(), hit.rects.take(4))
+/** Bring a hit into view: its page, or its line in reading mode's text, a third of the way down the screen. */
+fun showHit(doc: OpenDocument, hit: io.github.artcraftandroid.pdfcraft.core.SearchHit) {
+    if (doc.reader.showing) doc.reader.target = ReaderTarget(hit.range.page.toInt(), glyph = hit.range.start)
+    else doc.viewer.reveal(hit.range.page.toInt(), hit.rects.take(4))
+}
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSearchHits(doc: OpenDocument) {
     val s = doc.search
@@ -1050,10 +1042,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPendingMarkup(p
     val doc = preview.doc
     val c = preview.color
     val alpha = preview.opacity.coerceIn(0f, 1f)
-    for (r in preview.rects) {
+    for ((page, rects) in preview.pages) for (r in rects) {
         if (r.size != 4 || r.any { !it.isFinite() }) continue
-        val a = doc.viewer.pageToScreen(preview.page, r[0], r[1])
-        val b = doc.viewer.pageToScreen(preview.page, r[2], r[3])
+        val a = doc.viewer.pageToScreen(page, r[0], r[1])
+        val b = doc.viewer.pageToScreen(page, r[2], r[3])
         if (b.x <= a.x || b.y <= a.y) continue
         when (preview.markup) {
             TextMarkup.Highlight -> drawRect(c.copy(alpha = 0.4f * alpha), a, Size(b.x - a.x, b.y - a.y))
@@ -1066,8 +1058,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPendingMarkup(p
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSelection(doc: OpenDocument) {
     val sel = doc.selection.selection ?: return
-    val page = sel.range.page.toInt()
-    for (r in sel.rects) {
+    for ((page, rects) in sel.byPage) for (r in rects) {
         val a = doc.viewer.pageToScreen(page, r[0], r[1])
         val b = doc.viewer.pageToScreen(page, r[2], r[3])
         // the reference's light cyan, multiplied so the text stays black

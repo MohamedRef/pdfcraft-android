@@ -3632,6 +3632,7 @@ dependencies = [
  "pdfcraft-bytes",
  "pdfcraft-cos",
  "pdfcraft-engine",
+ "pdfcraft-export",
  "pdfcraft-geom",
  "pdfcraft-prc-brep",
  "pdfcraft-prc-render",

@@ -96,15 +96,22 @@ fun AppViewModel.recognizeText(doc: OpenDocument) {
     viewModelScope.launch { if (ocrReady(eng)) tools.ocr.optionsFor = doc }
 }
 
+/** Recognize the text of [page] alone (0-based), asked for where reading mode shows it as a picture (#1404), in the language last chosen. */
+fun AppViewModel.recognizePage(doc: OpenDocument, page: Int) {
+    val eng = engine ?: return
+    val last = OcrOptions.load(getApplication())
+    viewModelScope.launch { if (ocrReady(eng)) runOcr(doc, last.copy(pages = OcrPages.Range, range = "${page + 1}", redo = false, editable = false), remember = false) }
+}
+
 /**
  * Recognize text with [o]: searchable text over [doc]'s pages (one undo step), or a new document
  * of editable text the user then saves where they choose.
  */
-fun AppViewModel.runOcr(doc: OpenDocument, o: OcrOptions) {
+fun AppViewModel.runOcr(doc: OpenDocument, o: OcrOptions, remember: Boolean = true) {
     val eng = engine ?: return
     val ctx = getApplication<Application>()
     tools.ocr.optionsFor = null
-    o.save(ctx)
+    if (remember) o.save(ctx)
     viewModelScope.launch {
         val out = if (o.editable) File(ctx.cacheDir, "out-ocr-${System.nanoTime()}.pdf") else null
         val args = o.recognizeArgs(doc.viewer.currentPage, doc.pageCount, out?.absolutePath) ?: return@launch
@@ -113,7 +120,7 @@ fun AppViewModel.runOcr(doc: OpenDocument, o: OcrOptions) {
         var ok = false
         try {
             if (out == null) {
-                recognizeByPage(eng, doc, args) { runOcr(doc, o.copy(redo = true)) }
+                recognizeByPage(eng, doc, args) { runOcr(doc, o.copy(redo = true), remember) }
             } else {
                 val r = eng.tool("ocr_recognize", args + ("doc" to doc.id))
                 tools.busy = null

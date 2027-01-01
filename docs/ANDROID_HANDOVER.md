@@ -9,6 +9,20 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Reading mode as a place to work, and five more (#1404 to #1408, 2027-01-01)
+
+Host tests, and the real app drawn on a computer; nothing here was tried on a phone.
+
+- **Reading mode knows its page (#1404).** `ReaderLine.glyph_of_char` says which glyph of the page each character came from, and `ReadGlyphs` carries that through joined lines, paragraphs and pages. Everything else stands on it: a selection in reading mode is an ordinary `Selection` on the page, so copy, highlight, translate and the rest are the same code; links, highlights and Find's hits come back the other way through `glyphs_in` and are drawn by `ReaderInk`. Anything new to be shown in the text should go through `ReaderInk`, not a second overlay.
+- **Places in it** are asked for with `ReaderState.target` (a page, a height or a glyph). A link leaves "‹ Page N" (`ReaderState.back`), which goes by itself once the reader is far from where the link led. A change of the document renews the text in place, so a highlight or Undo doesn't move the reader.
+- **Find stays in reading mode.** Replace is not offered there: it edits the page, which isn't showing. A hit in a header that reading mode leaves out goes to its page.
+- **A page that is a picture** offers to recognize its text (`AppViewModel.recognizePage`), in the language last chosen in Recognize text, and doesn't change those options.
+- **Paragraphs:** a line that ended only because the next word had no room goes on in the next, however much of it is bold. Headers that hold the page number are compared with the pages up to two away. A number in an Arabic line no longer cuts it (`run_sides`): its first digit is its far side.
+- **Export's tables (#1405)** come from the ruled lines first (`crates/export/src/grid.rs`, now shared with reading mode's `reader_tables.rs`), then from text that lines up as before.
+- **Selection over pages (#1406):** `Selection` holds one run for each page. Highlighting one that covers several pages adds one comment to each, so each is its own Undo step; Replace and the other actions on one piece of text are left out.
+- **Library (#1407):** rows show the first page, and the order (name, added, opened) is kept.
+- **Read Aloud's stop timer (#1408)** is `StopTimer`: it goes by the clock, playing or paused, pauses the voice at the end so reading goes on from there next time, and is off again when Read Aloud closes.
+
 ## Tables in reading mode (#1399, 2026-12-31)
 
 Host tests only; nothing here was tried on a phone.

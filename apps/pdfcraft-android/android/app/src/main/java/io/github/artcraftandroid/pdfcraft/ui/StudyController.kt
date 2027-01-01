@@ -247,6 +247,10 @@ class StudyController internal constructor(private val vm: AppViewModel) {
     var libraryUnavailable by mutableStateOf<Set<String>>(emptySet())
         private set
 
+    /** What each item's picture is drawn from (#1407), worked out with the list off the main thread. */
+    internal var libraryThumbs by mutableStateOf<Map<String, String?>>(emptyMap())
+        private set
+
     /** Items with unresolved comments (from the index), for the smart collection. */
     var libraryUnresolved by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -283,6 +287,8 @@ class StudyController internal constructor(private val vm: AppViewModel) {
             libraryData = data
             libraryUnavailable = gone
             libraryUnresolved = unresolved
+            // after the list itself, which need not wait for its pictures
+            libraryThumbs = withContext(Dispatchers.IO) { data.items.filter { it.uri !in gone }.associate { it.uri to vm.home.thumbPathFor(it.uri) } }
         }
     }
 

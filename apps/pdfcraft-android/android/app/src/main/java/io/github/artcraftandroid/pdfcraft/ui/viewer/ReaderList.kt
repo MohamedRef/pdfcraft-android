@@ -48,6 +48,18 @@ internal class ReaderTexts(private val count: Int, private val load: suspend (In
         }
     }
 
+    /** The document changed: the pages around the screen are read again and put in place where they are not the same, the rest when they are needed. */
+    suspend fun renew(list: LazyListState) {
+        val shown = list.layoutInfo.visibleItemsInfo
+        val first = (shown.firstOrNull()?.index ?: list.firstVisibleItemIndex) - 2
+        val last = (shown.lastOrNull()?.index ?: list.firstVisibleItemIndex) + 2
+        read.keys.filter { it !in first..last }.forEach(read::remove)
+        for (page in read.keys.sorted()) {
+            val parts = load(page)
+            if (read[page] != null && read[page] != parts) read[page] = parts
+        }
+    }
+
     private companion object {
         /** Pages kept on each side of the screen: text only, the pictures live with what shows them. */
         const val KEPT = 40

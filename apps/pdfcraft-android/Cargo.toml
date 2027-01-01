@@ -19,6 +19,8 @@ pdfcraft-cos = { workspace = true }
 # provider files opened in place (#453)
 pdfcraft-bytes = { workspace = true }
 pdfcraft-engine = { workspace = true }
+# the cells a page's ruled lines draw (Reading mode's tables)
+pdfcraft-export = { workspace = true }
 pdfcraft-render = { workspace = true }
 # the headless tool table (the same tools as the CLI and MCP), without the MCP server
 pdfcraft-automation = { workspace = true }

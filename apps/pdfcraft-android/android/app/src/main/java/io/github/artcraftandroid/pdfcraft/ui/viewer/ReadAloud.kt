@@ -895,6 +895,8 @@ private fun ReadAloudFull(vm: io.github.artcraftandroid.pdfcraft.ui.AppViewModel
     var thumb by remember(r.page) { mutableStateOf<ImageBitmap?>(null) }
     var speeds by remember { mutableStateOf(false) }
     var voices by remember { mutableStateOf(false) }
+    var timers by remember { mutableStateOf(false) }
+    val timer = vm.sharing.readAloudTimer
     LaunchedEffect(r.page) {
         val eng = vm.engine ?: return@LaunchedEffect
         val size = doc.info.pages.getOrNull(r.page) ?: return@LaunchedEffect
@@ -907,6 +909,10 @@ private fun ReadAloudFull(vm: io.github.artcraftandroid.pdfcraft.ui.AppViewModel
         PlayerBody(
             doc.title, thumb, r.progress, r.estimatedTotalMs, r.playing, onClose,
             onPlay = { if (r.playing) r.pause() else r.play() }, onSkip = { r.skip(it) }, onVoice = { voices = true },
+            timer = {
+                val name = stringResource(R.string.read_aloud_timer)
+                PlayerChoice(LucideIcons.Timer, if (timer.minutes == 0) name else localClock(timer.left), name) { timers = true }
+            },
         ) {
             Text(speedLabel(r.speed), color = c.textSecondary, fontSize = 16.sp, modifier = Modifier.clickable { speeds = true }.padding(8.dp))
             if (speeds) SpeedPicker(r) { speeds = false }
@@ -916,6 +922,7 @@ private fun ReadAloudFull(vm: io.github.artcraftandroid.pdfcraft.ui.AppViewModel
         voices = false
         runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }) { voices = false }
+    if (timers) StopTimerSheet(timer.minutes, onPick = { timer.start(it); timers = false }) { timers = false }
     }
 }
 
@@ -926,7 +933,7 @@ private val PlayerBesideHeight = 480.dp
 @Composable
 internal fun PlayerBody(
     title: String, thumb: ImageBitmap?, progress: Float, totalMs: Long, playing: Boolean,
-    onClose: () -> Unit, onPlay: () -> Unit, onSkip: (forward: Boolean) -> Unit, onVoice: () -> Unit, speed: @Composable () -> Unit,
+    onClose: () -> Unit, onPlay: () -> Unit, onSkip: (forward: Boolean) -> Unit, onVoice: () -> Unit, timer: @Composable () -> Unit = {}, speed: @Composable () -> Unit,
 ) {
     val c = pdfColors
     val closePlayer = stringResource(R.string.read_aloud_close_player)
@@ -979,18 +986,42 @@ internal fun PlayerBody(
                 }
             }
             Row(Modifier.fillMaxWidth().padding(bottom = if (room < PlayerBesideHeight) 4.dp else 16.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
-                Column(
-                    Modifier.clickable(onClick = onVoice).padding(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(LucideIcons.AudioLines, null, tint = c.icon, modifier = Modifier.size(24.dp))
-                    Text(stringResource(R.string.read_aloud_voice), color = c.textSecondary, fontSize = 13.sp)
-                }
+                PlayerChoice(LucideIcons.AudioLines, stringResource(R.string.read_aloud_voice), stringResource(R.string.read_aloud_voice), onVoice)
+                timer()
                 Box { speed() }
             }
         }
     }
 }
+
+/** One of the choices under the player's buttons: its icon over [label]; [name] is what TalkBack calls it. */
+@Composable
+private fun PlayerChoice(icon: ImageVector, label: String, name: String, onClick: () -> Unit) {
+    val c = pdfColors
+    Column(
+        Modifier.clickable(role = Role.Button, onClick = onClick).padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, if (label == name) null else name, tint = c.icon, modifier = Modifier.size(24.dp))
+        Text(label, color = c.textSecondary, fontSize = 13.sp)
+    }
+}
+
+/** After how long the reading pauses by itself (#1408). */
+@Composable
+internal fun StopTimerSheet(chosen: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    io.github.artcraftandroid.pdfcraft.ui.PdfSheet(onDismiss = onDismiss, dim = true, scrolls = true) {
+        io.github.artcraftandroid.pdfcraft.ui.SheetTitle(stringResource(R.string.read_aloud_timer_title))
+        io.github.artcraftandroid.pdfcraft.ui.SheetRow(null, stringResource(R.string.read_aloud_timer_off), { onPick(0) }, checked = chosen == 0)
+        for (m in StopTimer.CHOICES) {
+            io.github.artcraftandroid.pdfcraft.ui.SheetRow(null, stringResource(R.string.read_aloud_timer_minutes, localNumber(m)), { onPick(m) }, checked = chosen == m)
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** [seconds] as "14:59", in the app's digits. */
+internal fun localClock(seconds: Int): String = "%d:%02d".format(Locale.getDefault(Locale.Category.FORMAT), seconds / 60, seconds % 60)
 
 /** Choose the language to read in: the ones the phone's voice has, then its voice settings. */
 @Composable
