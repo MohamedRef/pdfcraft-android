@@ -88,6 +88,10 @@ fun PageMenuView(vm: AppViewModel, menu: PageMenu) {
             }
             Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(1.dp).background(c.divider))
             Spacer(Modifier.height(8.dp))
+            // a blank field is part of the page while reading: this is how to fill it from there (#1418)
+            fieldAt(doc.widgets, menu.at)?.takeIf { !it.readOnly && it.kind != "button" && doc.info.allowsFormFilling }?.let { w ->
+                PageMenuRow(LucideIcons.Type, stringResource(R.string.edit_label_fill_in_form)) { close(); vm.editor.fillFieldFromMenu(doc, w) }
+            }
             menu.image?.let { img ->
                 PageMenuRow(LucideIcons.Image, stringResource(R.string.page_menu_edit_image)) { close(); vm.editor.editPictureFromMenu(doc, img) }
             }

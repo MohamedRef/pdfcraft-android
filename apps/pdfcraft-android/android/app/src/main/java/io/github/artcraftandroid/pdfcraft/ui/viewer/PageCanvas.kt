@@ -311,7 +311,7 @@ fun PageCanvas(
 }
 
 /** After a gesture: fling (with decay, its [speed] reported), or in single-page mode come to rest on a page. */
-private suspend fun settle(state: ViewerState, velocity: Offset, density: Float, speed: (Float) -> Unit) {
+internal suspend fun settle(state: ViewerState, velocity: Offset, density: Float, speed: (Float) -> Unit) {
     if (state.mode == PageMode.SinglePage && state.zoom <= 1.01f) {
         val target = state.snapTarget(velocity.x)
         val anim = Animatable(state.scrollX)

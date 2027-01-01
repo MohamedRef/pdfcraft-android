@@ -39,6 +39,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -48,10 +50,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import io.github.artcraftandroid.pdfcraft.R
+import io.github.artcraftandroid.pdfcraft.core.TileRect
 import io.github.artcraftandroid.pdfcraft.core.WidgetInfo
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.BarIcon
@@ -96,6 +100,7 @@ fun BoxScope.FieldEditor(vm: AppViewModel, edit: FieldEdit) {
     val page = w.page.toInt()
     val a = doc.viewer.pageToScreen(page, w.rect[0], w.rect[1])
     val b = doc.viewer.pageToScreen(page, w.rect[2], w.rect[3])
+    val widthPx = (b.x - a.x).coerceAtLeast(48f)
     val heightPx = (b.y - a.y).coerceAtLeast(with(density) { 14.dp.toPx() })
     // the field's own text size on the page (most forms set about 60 % of a one-line box)
     val fontSize = with(density) { (if (w.multiline) minOf(heightPx * 0.25f, 12f * doc.viewer.pixelsPerPoint(page)) else heightPx * 0.6f).toSp() }
@@ -111,6 +116,19 @@ fun BoxScope.FieldEditor(vm: AppViewModel, edit: FieldEdit) {
     }
     // Back keeps what was typed and leaves the field, not the document (#1276)
     BackHandler { commit(); vm.editor.fieldEdit = null }
+    val night = doc.controller.nightMode
+    val ink = if (night) Color.White else Color.Black
+    val paper = if (night) Color.Black else Color.White
+    // the page under the field, without the value drawn on it: its printed lines stay in view (#1418)
+    var under by remember(edit) { mutableStateOf<ImageBitmap?>(null) }
+    var underRead by remember(edit) { mutableStateOf(false) }
+    val perPoint = doc.viewer.pixelsPerPoint(page)
+    LaunchedEffect(edit, perPoint, doc.info.generation) {
+        // as large as the box, which is never too small to type in
+        val region = fieldRegion(listOf(w.rect[0], w.rect[1], w.rect[0] + widthPx / perPoint, w.rect[1] + heightPx / perPoint), perPoint)
+        under = region?.let { doc.images.renderUnderField(page, it.scale, TileRect(it.x.toUInt(), it.y.toUInt(), it.w.toUInt(), it.h.toUInt()), w.field) }
+        underRead = true
+    }
     // a tap off the field commits it
     Box(Modifier.fillMaxSize().pointerInput(edit) { detectTapGestures { commit(); vm.editor.fieldEdit = null } })
     Box(Modifier.atScreen { IntOffset(a.x.roundToInt(), a.y.roundToInt()) }) {
@@ -118,15 +136,22 @@ fun BoxScope.FieldEditor(vm: AppViewModel, edit: FieldEdit) {
             value = text,
             onValueChange = { v -> text = w.maxLength?.let { v.take(it.toInt()) } ?: v },
             singleLine = !w.multiline,
-            textStyle = TextStyle(color = Color.Black, fontSize = fontSize, lineHeight = fontSize * 1.15f),
+            textStyle = TextStyle(color = ink, fontSize = fontSize, lineHeight = fontSize * 1.15f),
             cursorBrush = SolidColor(Color(0xFF1473E6)),
             visualTransformation = if (w.password) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(imeAction = if (w.multiline) ImeAction.Default else ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { commit(); vm.editor.nextField(doc, w, forward = true) }),
             modifier = Modifier
-                .size(with(density) { (b.x - a.x).coerceAtLeast(48f).toDp() }, with(density) { heightPx.toDp() })
-                // the field being filled turns white inside a thin dark outline, as the reference's does
-                .background(Color.White)
+                .size(with(density) { widthPx.toDp() }, with(density) { heightPx.toDp() })
+                // the field being filled has a thin dark outline; until the page under it is drawn,
+                // only a value already on the page needs covering
+                .drawBehind {
+                    val lines = under
+                    if (lines != null) drawImage(
+                        lines, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                        filterQuality = FilterQuality.Medium, colorFilter = if (night) nightInvertFilter else null,
+                    ) else if (underRead || given.isNotEmpty() || !w.value.isNullOrEmpty()) drawRect(paper)
+                }
                 .border(1.dp, Color(0xFF6E6E6E))
                 .focusRequester(focus),
             decorationBox = { inner ->
@@ -243,7 +268,37 @@ fun FieldTopBar(actions: FieldActions) {
     }
 }
 
-/** Every fillable field tinted light blue on the page, as the reference marks them. */
+/** The pixels of a page drawn under a field being filled in: [scale] pixels a point, from [x], [y]. */
+internal class FieldRegion(val scale: Float, val x: Int, val y: Int, val w: Int, val h: Int)
+
+/** What to draw under a field at [rect] (points) shown at [perPoint] pixels a point; a very large one at fewer. Null for no area. */
+internal fun fieldRegion(rect: List<Float>, perPoint: Float): FieldRegion? {
+    if (rect.size < 4 || !(perPoint > 0f)) return null
+    val width = rect[2] - rect[0]
+    val height = rect[3] - rect[1]
+    if (!(width > 0f && height > 0f)) return null
+    val scale = minOf(perPoint, kotlin.math.sqrt(MAX_FIELD_PIXELS / (width * height)))
+    return FieldRegion(
+        scale, (rect[0] * scale).roundToInt().coerceAtLeast(0), (rect[1] * scale).roundToInt().coerceAtLeast(0),
+        (width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1),
+    )
+}
+
+private const val MAX_FIELD_PIXELS = 3_000_000f
+
+/** The form field at [at], the first of those that overlap there. */
+internal fun fieldAt(widgets: List<WidgetInfo>, at: PagePoint): WidgetInfo? = widgets.firstOrNull { w ->
+    w.page.toInt() == at.page && w.rect.size == 4 && at.x in w.rect[0]..w.rect[2] && at.y in w.rect[1]..w.rect[3]
+}
+
+/**
+ * Whether a tap on a field of [kind] does something while the document is only read (#1418): a
+ * button, which may lead to a page or a web address, and a signature that is [signed], which shows its
+ * details. Any other field is part of the page until the reader chooses to fill in the form.
+ */
+internal fun tapsWhileReading(kind: String, signed: Boolean): Boolean = kind == "button" || (kind == "signature" && signed)
+
+/** Every fillable field tinted light blue on the page, as the reference marks them: in Fill & Sign only (#1418). */
 fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFieldTints(doc: OpenDocument) {
     // a signed signature field is done: no tint over the signature
     val signed = doc.signatures.filter { it.signed }.mapTo(HashSet()) { it.field }

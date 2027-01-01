@@ -395,7 +395,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                     ctl.tool == ViewerTool.Edit -> vm.editor.editTap(doc, at)
                     // tape and quiz masks lift with a tap (#143)
                     vm.tapStudyMask(doc, at) -> Unit
-                    vm.editor.tapField(doc, at) -> Unit
+                    vm.editor.tapField(doc, at, filling = false) -> Unit
                     vm.commenting.tapComment(doc, at) -> Unit
                     else -> scope.launch {
                         val generation = doc.info.generation
@@ -467,7 +467,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
                 }
             },
             overlay = {
-                if (ctl.tool == ViewerTool.None || ctl.tool == ViewerTool.FillSign) drawFieldTints(doc)
+                if (ctl.tool == ViewerTool.FillSign) drawFieldTints(doc)
                 if (!doc.info.commentsHidden) drawNotes(doc, ctl.nightMode, vm.commenting.selectedComment?.takeIf { it.first === doc }?.second)
                 drawStudyMasks(doc)
                 if (!doc.info.commentsHidden) drawLinkBadges(doc, linkBadges)

@@ -1908,6 +1908,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     /** Leave the active tool: whatever it holds (ink being drawn) is added first. */
     fun leaveTool(doc: OpenDocument) {
+        // what is typed in a field is kept, and the field is left with the tool (#1418)
+        editor.commitField(doc)
         doc.commitTool?.invoke()
         doc.commitTool = null
         if (doc.controller.tool == ViewerTool.Edit) {

@@ -9,7 +9,9 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -39,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +71,8 @@ import io.github.artcraftandroid.pdfcraft.ui.SheetRow
 import io.github.artcraftandroid.pdfcraft.ui.SheetTitle
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import java.io.File
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** What a tap places in Fill & Sign. */
 enum class FillElement(val engineType: String, @StringRes val label: Int) {
@@ -90,16 +95,36 @@ class Signatures(dir: File) {
     fun fileFor(initials: Boolean) = if (initials) this.initials else signature
 }
 
-/** Fill & Sign's touch layer: a tap places the chosen element; text asks for its words first. */
+/**
+ * Fill & Sign's touch layer: a tap places the chosen element; text asks for its words first. One
+ * finger scrolls the pages, as in reading: a form is filled in here from page to page (#1418).
+ */
 @Composable
 fun FillSignLayer(vm: AppViewModel, doc: OpenDocument) {
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val slop = LocalViewConfiguration.current.touchSlop
+    val scroll = remember(doc) { OneFingerScroll(slop) }
+    val fling = remember(doc) { arrayOfNulls<Job>(1) }
+    fun rest(velocity: Offset) {
+        fling[0] = scope.launch { settle(doc.viewer, velocity, density.density) {} }
+    }
     Box(
         Modifier.fillMaxSize().toolGestures(
             doc,
-            onDown = { _, _, _ -> },
-            onMove = { _, _, _ -> },
+            onDown = { p, _, _ ->
+                fling[0]?.cancel()
+                scroll.down(p, inkSampleTimeMs)
+            },
+            onMove = { p, _, _ ->
+                val by = scroll.move(p, inkSampleTimeMs)
+                if (by != Offset.Zero) doc.viewer.scrollBy(by.x, by.y)
+            },
             onUp = { p, moved ->
-                if (moved) return@toolGestures
+                if (moved) {
+                    if (scroll.scrolling) rest(scroll.velocity())
+                    return@toolGestures
+                }
                 val at = doc.viewer.screenToPage(p) ?: return@toolGestures
                 // a tap on something already placed selects it
                 val placed = doc.comments.lastOrNull { c ->
@@ -130,6 +155,42 @@ fun FillSignLayer(vm: AppViewModel, doc: OpenDocument) {
             onCancel = {},
         ),
     )
+}
+
+/** One finger moving the pages: nothing until it has gone past [slop], then each move by how far it went. */
+internal class OneFingerScroll(private val slop: Float) {
+    private val tracker = VelocityTracker()
+    private var start = Offset.Zero
+    private var last = Offset.Zero
+    private var latest = Offset.Zero
+    private var lastAt = 0L
+    var scrolling = false
+        private set
+
+    fun down(p: Offset, at: Long) {
+        tracker.resetTracking()
+        lastAt = at
+        start = p
+        last = p
+        latest = p
+        scrolling = false
+    }
+
+    /** How far to move the pages for the finger now at [p]. */
+    fun move(p: Offset, at: Long): Offset {
+        // several points of one event share its time: only the last of them says how fast it goes
+        if (at != lastAt) tracker.addPosition(lastAt, latest)
+        lastAt = at
+        latest = p
+        if (!scrolling && (p - start).getDistance() > slop) scrolling = true
+        if (!scrolling) return Offset.Zero
+        return (p - last).also { last = p }
+    }
+
+    fun velocity(): Offset {
+        tracker.addPosition(lastAt, latest)
+        return tracker.calculateVelocity().let { Offset(it.x, it.y) }
+    }
 }
 
 /**
