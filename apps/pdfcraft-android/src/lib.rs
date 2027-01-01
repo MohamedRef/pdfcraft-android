@@ -520,10 +520,21 @@ fn view_rect(p: &pdfcraft_render::PageInfo, r: [f32; 4]) -> Vec<f32> {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ReaderLine {
     pub text: String,
+    /// For each character of `text` (each UTF-16 unit, as the app counts them) the glyph it came
+    /// from: what ties the reader's text to the page's links, marks and search hits (#1404).
+    pub glyph_of_char: Vec<u32>,
     pub left: f32,
     pub top: f32,
     pub right: f32,
     pub bottom: f32,
+}
+
+/// Glyphs of a page that stand in one of the rectangles asked about: which one, and the span.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GlyphSpan {
+    pub rect: u32,
+    pub start: u32,
+    pub end: u32,
 }
 
 /// One cell of a table: its place in the grid, its box in page view coordinates (points), and its
@@ -539,7 +550,7 @@ pub struct ReaderCell {
     pub top: f32,
     pub right: f32,
     pub bottom: f32,
-    pub lines: Vec<String>,
+    pub lines: Vec<ReaderLine>,
 }
 
 /// A table drawn with ruled lines; the cells go row by row.
@@ -548,6 +559,68 @@ pub struct ReaderTable {
     pub cells: Vec<ReaderCell>,
     /// The usual height of its text, in points.
     pub text_height: f32,
+}
+
+/// Glyphs `start..end`, all on one line, as a reader's line; `None` when they are only spaces.
+fn reader_line(text: &PageText, start: usize, end: usize, [left, top, right, bottom]: [f32; 4]) -> Option<ReaderLine> {
+    let mut out = String::new();
+    let mut map = Vec::new();
+    for i in start..end {
+        let Some(g) = text.glyphs.get(i) else { break };
+        let at = u32::try_from(i).unwrap_or(u32::MAX);
+        let space = i > start && text.space_before.get(i).copied().unwrap_or(false);
+        for ch in space.then_some(' ').into_iter().chain(g.text.chars()) {
+            // nothing stands before the first letter, so the map starts with it too
+            if out.is_empty() && ch.is_whitespace() {
+                continue;
+            }
+            out.push(ch);
+            map.extend(std::iter::repeat_n(at, ch.len_utf16()));
+        }
+    }
+    out.truncate(out.trim_end().len());
+    map.truncate(out.encode_utf16().count());
+    (!out.is_empty()).then_some(ReaderLine { text: out, glyph_of_char: map, left, top, right, bottom })
+}
+
+/// The glyphs whose middle is in each of `rects` (flattened `x0, y0, x1, y1`), as spans.
+fn glyphs_in(text: &PageText, rects: &[f32]) -> Vec<GlyphSpan> {
+    let mut out: Vec<GlyphSpan> = Vec::new();
+    for (k, r) in rects.chunks_exact(4).enumerate() {
+        let &[x0, y0, x1, y1] = r else { continue };
+        let rect = u32::try_from(k).unwrap_or(u32::MAX);
+        for (i, g) in text.glyphs.iter().enumerate() {
+            let (x, y) = ((g.rect[0] + g.rect[2]) / 2.0, (g.rect[1] + g.rect[3]) / 2.0);
+            if !(x0..=x1).contains(&x) || !(y0..=y1).contains(&y) {
+                continue;
+            }
+            let at = u32::try_from(i).unwrap_or(u32::MAX);
+            match out.last_mut() {
+                Some(s) if s.rect == rect && s.end == at => s.end = at.saturating_add(1),
+                _ => out.push(GlyphSpan { rect, start: at, end: at.saturating_add(1) }),
+            }
+        }
+    }
+    out
+}
+
+/// The left and right sides of the glyphs from `start` on that go one way along their line with no
+/// gap over `wide`: a number or a name in the other direction than the line around it.
+fn run_sides(text: &PageText, start: usize, wide: f32) -> (f32, f32) {
+    let [mut left, _, mut right, _] = text.glyphs[start].rect;
+    let mut rightwards = None;
+    let mut before = text.glyphs[start].rect;
+    for (glyph, line) in text.glyphs.iter().zip(&text.line_of).skip(start + 1) {
+        let rect = glyph.rect;
+        let way = rect[0] >= before[0];
+        if *line != text.line_of[start] || (rect[0] - before[2]).max(before[0] - rect[2]) > wide || *rightwards.get_or_insert(way) != way {
+            break;
+        }
+        left = left.min(rect[0]);
+        right = right.max(rect[2]);
+        before = rect;
+    }
+    (left, right)
 }
 
 // Keep the selection engine's Unicode order, including numbers in RTL runs.
@@ -561,8 +634,16 @@ fn reader_lines(text: &PageText) -> Vec<ReaderLine> {
         while let Some(next) = text.glyphs.get(end) {
             let [x0, y0, x1, y1] = next.rect;
             let gap = (x0 - right).max(left - x1);
-            if text.line_of[start] != text.line_of[end] || gap > 1.6 * (bottom - top).max(y1 - y0).max(3.0) {
+            let wide = 1.6 * (bottom - top).max(y1 - y0).max(3.0);
+            if text.line_of[start] != text.line_of[end] {
                 break;
+            }
+            if gap > wide {
+                // a number in an Arabic line starts at its far side: its near one tells
+                let (near, far) = run_sides(text, end, wide);
+                if (near - right).max(left - far) > wide {
+                    break;
+                }
             }
             left = left.min(x0);
             right = right.max(x1);
@@ -570,10 +651,7 @@ fn reader_lines(text: &PageText) -> Vec<ReaderLine> {
             bottom = bottom.max(y1);
             end += 1;
         }
-        let content = text.text_of(start..end);
-        if !content.trim().is_empty() {
-            out.push(ReaderLine { text: content.trim().to_owned(), left, top, right, bottom });
-        }
+        out.extend(reader_line(text, start, end, [left, top, right, bottom]));
         start = end;
     }
     out
@@ -1794,11 +1872,18 @@ impl MobileSession {
         Ok(reader_lines(&text))
     }
 
+    /// Which glyphs of page `page` stand in each of `rects` (flattened, points): the words under a
+    /// link or a highlight, for Reading mode (#1404).
+    pub fn glyphs_in(&self, doc: u64, page: u32, rects: Vec<f32>) -> Result<Vec<GlyphSpan>, MobileError> {
+        let text = self.page_text(doc, page, true)?;
+        Ok(glyphs_in(&text, &rects))
+    }
+
     /// The tables page `page`'s ruled lines draw, each cell with its own text (Reading mode).
     /// None while the document is still being prepared for editing, as its lines are not read yet.
     pub fn reader_tables(&self, doc: u64, page: u32) -> Result<Vec<ReaderTable>, MobileError> {
         let rules = self.with_doc(doc, |d| d.page_rules(page as usize))?;
-        let grids = reader_tables::grids(&rules);
+        let grids = pdfcraft_export::grids(&rules);
         if grids.is_empty() {
             return Ok(Vec::new());
         }

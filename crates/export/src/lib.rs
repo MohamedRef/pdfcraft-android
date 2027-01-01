@@ -25,6 +25,7 @@ mod as_rtf;
 mod as_word;
 mod clip;
 mod flow;
+mod grid;
 mod layout;
 
 #[cfg(test)]
@@ -42,6 +43,7 @@ pub(crate) use craft_html::standalone::esc;
 use craft_html::standalone::{allowed, base64};
 #[cfg(test)]
 use flow::list_item;
+pub use grid::{GridCell, grids};
 pub use layout::{Block, Cell, Image, Page, Table};
 #[cfg(test)]
 use layout::{LOOKUP_STEPS, MAX_COLS, body_size};

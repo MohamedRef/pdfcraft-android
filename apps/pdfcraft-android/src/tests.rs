@@ -614,6 +614,41 @@ fn reader_lines_keep_geometry_separate_across_documents() {
 }
 
 #[test]
+fn a_reader_line_says_which_glyph_each_character_came_from() {
+    let s = MobileSession::new();
+    let doc = s.open(text_pdf("Blue Nile"), None).unwrap().id;
+    let line = s.reader_lines(doc, 0).unwrap().remove(0);
+    assert_eq!(line.text, "Blue Nile");
+    assert_eq!(line.glyph_of_char.len(), line.text.encode_utf16().count());
+    let n = line.glyph_of_char[5];
+    assert_eq!(s.text_of(doc, TextRange { page: 0, start: n, end: line.glyph_of_char[8] + 1 }).unwrap(), "Nile");
+    // and the other way round: what stands in the box of "Nile", and in an empty corner
+    let mut asked = s.text_rects(doc, TextRange { page: 0, start: n, end: n + 4 }).unwrap();
+    asked.extend([0.0, 0.0, 1.0, 1.0]);
+    assert_eq!(s.glyphs_in(doc, 0, asked).unwrap(), [GlyphSpan { rect: 0, start: n, end: n + 4 }]);
+}
+
+#[test]
+fn a_number_does_not_cut_an_arabic_line() {
+    use pdfcraft_render::text::TextGlyph;
+    // "عام 2026 كما" right to left, as it is read: the number's first digit is its far side
+    let glyph = |text: &str, x: f32| TextGlyph { text: text.into(), rect: [x, 0.0, x + 10.0, 10.0], quad: [[0.0; 2]; 4], direction: [1.0, 0.0] };
+    let line = |glyphs: Vec<TextGlyph>| {
+        let n = glyphs.len();
+        PageText { glyphs, line_of: vec![0; n], space_before: vec![false; n], truncated: false }
+    };
+    let around = |digits: f32| {
+        let mut glyphs = vec![glyph("ع", 220.0), glyph("ا", 210.0), glyph("م", 200.0)];
+        glyphs.extend((0..4).map(|i| glyph(&"2026"[i..=i], digits + 10.0 * i as f32)));
+        glyphs.extend([glyph("ك", digits - 15.0), glyph("م", digits - 25.0), glyph("ا", digits - 35.0)]);
+        line(glyphs)
+    };
+    assert_eq!(reader_lines(&around(155.0)).len(), 1);
+    // a column's gap still parts them
+    assert_eq!(reader_lines(&around(100.0)).len(), 2);
+}
+
+#[test]
 fn reader_tables_come_from_the_lines_a_page_draws() {
     // two columns and two rows between ruled lines, the second row drawn before the first
     let mut content = String::from("0.5 w 50 700 m 250 700 l S 50 680 m 250 680 l S 50 640 m 250 640 l S 50 640 m 50 700 l S 100 640 m 100 700 l S 250 640 m 250 700 l S ");
@@ -633,7 +668,7 @@ fn reader_tables_come_from_the_lines_a_page_draws() {
     let doc = s.open(path, None).unwrap().id;
     let tables = s.reader_tables(doc, 0).unwrap();
     assert_eq!(tables.len(), 1);
-    let cells: Vec<(u32, u32, String)> = tables[0].cells.iter().map(|c| (c.row, c.col, c.lines.join("/"))).collect();
+    let cells: Vec<(u32, u32, String)> = tables[0].cells.iter().map(|c| (c.row, c.col, c.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("/"))).collect();
     let want = [(0, 0, "No"), (0, 1, "Name"), (1, 0, "1"), (1, 1, "first/second")].map(|(r, c, t)| (r, c, t.to_owned()));
     assert_eq!(cells, want);
     // the box is where the page draws it, from its top

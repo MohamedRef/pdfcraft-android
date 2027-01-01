@@ -1809,3 +1809,103 @@ fn an_english_page_keeps_its_direction_and_order() {
     let sheet = part(&xlsx(&pages, &[1]), "xl/worksheets/sheet1.xml");
     assert!(!sheet.contains("rightToLeft"));
 }
+
+/// #1405: a bold word in a cell is a block of its own. The page's lines say it is in one cell with
+/// the rest, whatever its line, and the table stays one.
+fn mixed_table() -> Page {
+    let bold = |t: &str, x0: f64, y0: f64, x1: f64| Block { bold: true, ..block(t, x0, y0, x1, y0 + 12.0) };
+    let plain = |t: &str, x0: f64, y0: f64, x1: f64| block(t, x0, y0, x1, y0 + 12.0);
+    let mut rules: Vec<[f64; 4]> = [700.0, 680.0, 640.0, 600.0].iter().map(|y| [50.0, *y, 280.0, *y]).collect();
+    rules.extend([50.0, 100.0, 200.0, 280.0].iter().map(|x| [*x, 600.0, *x, 700.0]));
+    Page {
+        width: 300.0,
+        height: 800.0,
+        blocks: vec![
+            plain("No", 55.0, 684.0, 70.0),
+            plain("Name", 105.0, 684.0, 140.0),
+            plain("Note", 205.0, 684.0, 230.0),
+            plain("1", 55.0, 664.0, 60.0),
+            bold("Lake:", 105.0, 664.0, 131.0),
+            plain("big water", 135.0, 664.0, 180.0),
+            plain("second line", 105.0, 650.0, 160.0),
+            plain("ok", 205.0, 664.0, 215.0),
+            plain("2", 55.0, 624.0, 60.0),
+            bold("Nile:", 105.0, 624.0, 129.0),
+            plain("long river", 132.0, 624.0, 180.0),
+            plain("other line", 105.0, 610.0, 150.0),
+            plain("fine", 205.0, 624.0, 225.0),
+            plain("After the table.", 50.0, 560.0, 140.0),
+        ],
+        rules,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_bold_word_in_a_ruled_cell_leaves_the_table_whole() {
+    let p = mixed_table();
+    let (found, consumed) = crate::tables(&p.blocks, &p.rules);
+    assert_eq!(found.len(), 1);
+    let rows: Vec<Vec<&str>> = found[0].rows.iter().map(|r| r.iter().map(|c| c.text.as_str()).collect()).collect();
+    assert_eq!(rows, [["No", "Name", "Note"], ["1", "Lake: big water second line", "ok"], ["2", "Nile: long river other line", "fine"]]);
+    assert_eq!(found[0].ruled, Some([true; 4]));
+    assert_eq!(found[0].cols.len(), 3);
+    assert_eq!(consumed.iter().filter(|c| !**c).count(), 1);
+    assert_eq!(docx_tables(&docx(&[p], "Table")).len(), 1);
+}
+
+#[test]
+fn a_mixed_cell_across_columns_keeps_its_span() {
+    let mut p = mixed_table();
+    // the first row is one cell: no line between its columns
+    p.blocks.drain(..3);
+    p.blocks.push(block("Rivers and lakes", 55.0, 684.0, 180.0, 696.0));
+    p.rules.retain(|r| !(r[0] == r[2] && (r[0] == 100.0 || r[0] == 200.0)));
+    p.rules.extend([[100.0, 600.0, 100.0, 680.0], [200.0, 600.0, 200.0, 680.0]]);
+    let (found, _) = crate::tables(&p.blocks, &p.rules);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].rows[0].iter().map(|c| (c.text.as_str(), c.span)).collect::<Vec<_>>(), [("Rivers and lakes", 3)]);
+    assert_eq!(found[0].rows[1].len(), 3);
+}
+
+#[test]
+fn a_mixed_cell_reads_from_the_right_on_an_arabic_page() {
+    let mut p = mixed_table();
+    for (b, t) in p.blocks.iter_mut().zip([
+        "رقم",
+        "اسم",
+        "ملاحظة",
+        "١",
+        "بحيرة:",
+        "ماء كثير",
+        "سطر ثان",
+        "نعم",
+        "٢",
+        "النيل:",
+        "نهر طويل",
+        "سطر آخر",
+        "جيد",
+        "بعد الجدول",
+    ]) {
+        b.text = t.into();
+        b.rect = crate::layout::mirrored(b.rect, 300.0);
+    }
+    for r in &mut p.rules {
+        *r = crate::layout::mirrored(*r, 300.0);
+    }
+    let side = crate::layout::reading_side(std::slice::from_ref(&p)).into_owned();
+    let (found, _) = crate::tables(&side[0].blocks, &side[0].rules);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].rows[1].iter().map(|c| c.text.as_str()).collect::<Vec<_>>(), ["١", "بحيرة: ماء كثير سطر ثان", "نعم"]);
+}
+
+#[test]
+fn text_over_a_cells_side_is_left_to_the_text_layout() {
+    let mut p = mixed_table();
+    let before = crate::tables(&p.blocks, &[]);
+    p.blocks[5].rect[2] = 240.0;
+    let (found, _) = crate::tables(&p.blocks, &p.rules);
+    assert_ne!(found.first().map(|t| t.cols.len()), Some(3));
+    // without lines nothing changes either
+    assert!(before.0.iter().all(|t| t.ruled.is_none()));
+}
