@@ -24,6 +24,12 @@
     <string name="updater_last_checked">Last checked %1$s.</string>
     <string name="updater_last_checked_current">Last checked %1$s. You\'re up to date.</string>
     <string name="backup_turn_off_body">Backups already in the folder stay there. Copies not yet written are dropped.</string>
+    <string name="backup_delete_all">Delete all backups</string>
+    <string name="backup_delete_all_body">Removes the copies in the backup folder. Your original files stay.</string>
+    <string name="backup_delete_all_confirm">Deletes every saved version and the copy of your library, cards and notebooks. This can\'t be undone. Original files stay, and backups stay on.</string>
+    <string name="backup_deleting">Deleting backups…</string>
+    <string name="backup_deleted">Backups deleted</string>
+    <string name="backup_delete_failed">Some backups could not be deleted. Try again.</string>
     <string name="scan_lab_group_kept">Kept scans</string>
     <string name="scan_lab_group_finding">Finding the page</string>
     <string name="scan_lab_group_borders">Borders</string>

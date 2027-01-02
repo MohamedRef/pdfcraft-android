@@ -24,6 +24,12 @@
     <string name="updater_last_checked">آخر فحص %1$s.</string>
     <string name="updater_last_checked_current">آخر فحص %1$s. لديك أحدث إصدار.</string>
     <string name="backup_turn_off_body">النسخ الموجودة في المجلد تبقى كما هي. والنسخ التي لم تُكتب بعد تُلغى.</string>
+    <string name="backup_delete_all">حذف كل النسخ الاحتياطية</string>
+    <string name="backup_delete_all_body">تُحذف النسخ الموجودة في مجلد النسخ الاحتياطي، وتبقى ملفاتك الأصلية.</string>
+    <string name="backup_delete_all_confirm">تُحذف كل النسخ المحفوظة ونسخة مكتبتك وبطاقاتك ودفاترك. لا يمكن التراجع عن ذلك. تبقى ملفاتك الأصلية، ويظل النسخ الاحتياطي مفعّلًا.</string>
+    <string name="backup_deleting">جارٍ حذف النسخ الاحتياطية…</string>
+    <string name="backup_deleted">حُذفت النسخ الاحتياطية</string>
+    <string name="backup_delete_failed">تعذّر حذف بعض النسخ الاحتياطية. حاول مرة أخرى.</string>
     <string name="scan_lab_group_kept">المسحات المحفوظة</string>
     <string name="scan_lab_group_finding">العثور على الصفحة</string>
     <string name="scan_lab_group_borders">الحواف</string>
