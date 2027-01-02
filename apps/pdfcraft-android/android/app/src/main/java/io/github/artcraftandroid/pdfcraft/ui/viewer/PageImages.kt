@@ -111,14 +111,16 @@ class PageImages(
     workers: Int = 2,
     private val openedAt: Long = android.os.SystemClock.elapsedRealtime(),
     private val compact: Boolean = false,
+    /** False for a second view of a document already open (#1420): its first page is no part of how long opening took. */
+    opening: Boolean = true,
 ) {
     fun elapsedOpenMs(): Long = android.os.SystemClock.elapsedRealtime() - openedAt
     private val firstCanvas = CompletableDeferred<Unit>()
     suspend fun awaitFirstCanvas() { withTimeoutOrNull(1000L) { firstCanvas.await() } }
 
     private var firstDrawReported = false
-    private var firstRequestReported = false
-    private var firstRasterReported = false
+    private var firstRequestReported = !opening
+    private var firstRasterReported = !opening
 
     /** First whole-page raster submitted to Canvas; GPU presentation still needs a trace. */
     fun reportFirstDraw() {

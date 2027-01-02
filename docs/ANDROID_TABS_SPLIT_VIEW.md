@@ -23,6 +23,8 @@
   scrolls and zooms on its own. Editing follows the pane you use: tap the other pane (or **Edit
   here**) and it gets the full editing viewer while the panes keep their places. The divider drags
   (25% to 75%). The pane closes with ×, or the split button again.
+  The document in front can also be beside itself, at another page and for reading only (#1420); how
+  that is built is in `ANDROID_HANDOVER.md`.
 - **Copy across with a back-link.** In the other pane, tap ✂ (Copy an area) and drag over the area
   to copy, then drag the "Drag onto the other document" chip onto a page of the document being
   edited. Drawings in the area (ink, lines, shapes) go across as drawings that stay editable

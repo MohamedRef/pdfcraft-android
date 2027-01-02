@@ -398,7 +398,7 @@ class SettingsController internal constructor(private val vm: AppViewModel) {
             if (!ok) return@launch
             // the switch reads the engine's state; the pages draw again without waiting for an edit
             vm.refresh(doc)
-            doc.images.invalidate()
+            doc.redrawPages()
         }
     }
 

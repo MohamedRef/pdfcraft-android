@@ -9,6 +9,17 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Split view: the same document at a second place (#1420, 2027-01-02)
+
+Host tests, and the real app driven on a computer; nothing here was tried on a phone or a tablet.
+
+- **One document, two places.** The split button offers the document in front as well as the other open ones. `OpenDocument.second` (`SecondPlace`) is a second `ViewerState` and a second `PageImages` over the same engine document: the file is never opened twice. Its images are kept up to half of a document's own budget, and `closeSecond` lets them go when the half closes, or the document leaves the front or closes.
+- **Images are not shared between the halves.** A `PageImages` key has the page and the zoom level, not the width it was made for, so one cache under two widths would render the same pages over and over.
+- **The second half is for reading.** No tools, no tap that moves editing, no Copy an area. Edits made in the first half show there, since both draw `pageGenerations`; what is drawn but not yet added (drafts) shows in the first half only. Go to page on its bar moves it alone.
+- **Code that redraws pages without an edit** (layers, hidden comments) must call `OpenDocument.redrawPages`, not `images.invalidate`, or the second half keeps the old look.
+- **Automatic two pages** count half the window while two documents, or two places, are side by side, so a half shows one readable page. Two pages chosen by hand stay.
+- The page mode, side-by-side pages, direction and fit to width follow the first half. Trimmed margins do not: they are measured on the pages the first half shows.
+
 ## Reopen a closed tab, and the Files tab's order (#1421, 2027-01-02)
 
 Host tests only; nothing here was tried on a phone.
