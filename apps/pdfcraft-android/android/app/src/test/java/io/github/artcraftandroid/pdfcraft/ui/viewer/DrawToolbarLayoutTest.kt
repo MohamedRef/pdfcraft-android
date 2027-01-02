@@ -148,6 +148,33 @@ class DrawToolbarLayoutTest {
         }
     }
 
+    /** #1422: with the lasso, Space is beside Color at every width, and turns on and off. */
+    @Test
+    fun theLassoOffersSpace() {
+        val prefs = ToolPrefs(context)
+        val ctl = ViewerController()
+        var width by mutableStateOf(widths.first())
+        prefs.useFavourites(12)
+        rule.setContent {
+            PdfcraftTheme(ThemeChoice.Light) { Box(Modifier.requiredWidth(width)) { DrawToolbarBar(ctl, prefs) } }
+        }
+        rule.onNodeWithContentDescription(text(R.string.toolbar_ink_space)).assertDoesNotExist()
+        ctl.lassoMode = true
+        val fixed = listOf(
+            text(R.string.toolbar_ink_space), text(R.string.toolbar_color_drawing), text(R.string.ink_pen_settings_title),
+            text(R.string.ink_shapes), text(R.string.ink_guides_title),
+        )
+        for (w in widths) {
+            width = w
+            rule.waitForIdle()
+            fixed.forEach { assertReachable(it, w) }
+        }
+        rule.onNodeWithContentDescription(text(R.string.toolbar_ink_space)).performClick()
+        assertTrue(ctl.spaceMode && ctl.lassoMode)
+        rule.onNodeWithContentDescription(text(R.string.toolbar_ink_space)).performClick()
+        assertTrue(!ctl.spaceMode && ctl.lassoMode)
+    }
+
     @Test
     fun shapesAndGuidesSheetsShowEveryToolAtEveryWidth() {
         val prefs = ToolPrefs(context)

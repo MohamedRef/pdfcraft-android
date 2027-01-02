@@ -348,7 +348,7 @@ internal fun shapeOutline(c: io.github.artcraftandroid.pdfcraft.core.CommentInfo
 }
 
 /** How far a polygon is drawn outside its corners: a cloud's scallops, by its rectangle; 0 for other shapes. */
-private fun cloudBulge(c: io.github.artcraftandroid.pdfcraft.core.CommentInfo, outline: List<Offset>): Float {
+internal fun cloudBulge(c: io.github.artcraftandroid.pdfcraft.core.CommentInfo, outline: List<Offset>): Float {
     if (c.subtype != "Polygon" || c.rect.size != 4) return 0f
     val b = inkLassoBounds(listOf(outline)) ?: return 0f
     return maxOf(b.left - c.rect[0], b.top - c.rect[1], maxOf(c.rect[2] - b.right, c.rect[3] - b.bottom)).coerceAtLeast(0f)
