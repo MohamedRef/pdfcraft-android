@@ -623,7 +623,7 @@ internal fun InlineNoteBar(hint: String, onDismiss: () -> Unit, onPost: (String)
 
 /** Typing free text where the page was tapped: a field over that spot, placed on Done. */
 @Composable
-fun BoxScope.TextEntry(vm: AppViewModel, prompt: TextPrompt, onDone: (TextPrompt, String) -> Unit) {
+fun BoxScope.TextEntry(vm: AppViewModel, prompt: TextPrompt, offers: Collection<String> = emptyList(), onSaveDetails: (() -> Unit)? = null, onDone: (TextPrompt, String) -> Unit) {
     val c = pdfColors
     var text by remember(prompt) { mutableStateOf(prompt.initial) }
     val focus = remember { FocusRequester() }
@@ -673,6 +673,7 @@ fun BoxScope.TextEntry(vm: AppViewModel, prompt: TextPrompt, onDone: (TextPrompt
             },
         )
     }
+    OfferBar(offers.filter { it.startsWith(text, ignoreCase = true) && it != text }, onOffer = { text = it }, onSave = onSaveDetails.takeIf { text.isEmpty() }, bottom = doc.viewer.padBottom.roundToInt())
 }
 
 /**

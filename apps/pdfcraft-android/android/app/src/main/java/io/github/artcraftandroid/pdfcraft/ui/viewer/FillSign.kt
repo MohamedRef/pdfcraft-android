@@ -208,6 +208,10 @@ fun FillSignToolbar(vm: AppViewModel, doc: OpenDocument) {
         SubTool(LucideIcons.RectangleHorizontal, stringResource(R.string.fill_add_box), sel == FillElement.Box, { vm.signing.fillElement = FillElement.Box })
         SubTool(LucideIcons.Minus, stringResource(R.string.fill_add_line), sel == FillElement.Line, { vm.signing.fillElement = FillElement.Line })
         SubTool(LucideIcons.Signature, stringResource(R.string.fill_sign_or_initials), sel == FillElement.Signature || sel == FillElement.Initials || doc.controller.signPanel, { doc.controller.signPanel = true })
+        // a printed form has no fields to fill: there the details are offered as a text is placed
+        SubTool(LucideIcons.UserRound, stringResource(R.string.details_title), false, {
+            if (vm.editor.details.values.isEmpty()) vm.editor.editingDetails = true else doc.controller.detailsPanel = true
+        })
     }
 }
 

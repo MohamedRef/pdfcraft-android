@@ -7,6 +7,11 @@
   bring its document to the front, × to close it, + to open another document from Home. The More
   menu (⋮) also has **Open another document**, so the first second tab can be opened from a
   single document.
+- **Reopen (#1421).** Closing a tab (× on the strip or a card, Ctrl+W) says which document was closed,
+  with **Reopen** for the time the message shows: the tab returns to the place it had. The document
+  that was in front opens again on its page; one from behind comes back without leaving what is
+  being read, and opens when chosen. Back with a single document, and Close all or Close others
+  (which ask first), show no such message. Undo steps of the closed document don't come back.
 - A tab comes back with its page, zoom, Reading Mode and the tool it was left in.
 - **Back** with other tabs open goes to Home and keeps every tab. Home then shows "N open
   documents" with **Back to documents** and **Close all**. With a single document, or a document
@@ -18,6 +23,8 @@
   scrolls and zooms on its own. Editing follows the pane you use: tap the other pane (or **Edit
   here**) and it gets the full editing viewer while the panes keep their places. The divider drags
   (25% to 75%). The pane closes with ×, or the split button again.
+  The document in front can also be beside itself, at another page and for reading only (#1420); how
+  that is built is in `ANDROID_HANDOVER.md`.
 - **Copy across with a back-link.** In the other pane, tap ✂ (Copy an area) and drag over the area
   to copy, then drag the "Drag onto the other document" chip onto a page of the document being
   edited. Drawings in the area (ink, lines, shapes) go across as drawings that stay editable

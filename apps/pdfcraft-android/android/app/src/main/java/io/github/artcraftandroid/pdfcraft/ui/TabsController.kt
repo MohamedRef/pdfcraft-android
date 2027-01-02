@@ -86,8 +86,14 @@ class TabsController internal constructor(private val vm: AppViewModel) {
     /** Tabs other than the one in front: Home offers to go back to them. */
     val waiting: Int get() = tabs.count { it.doc == null || it.doc !== vm.document }
 
-    /** Sources the working-copy clean-up must keep (#138): every tab's. */
+    /** Every tab's source (#138). */
     fun sources(): List<String> = tabs.map { it.key }
+
+    /**
+     * Sources whose access and copies the clean-up of Recent must keep (#138): every tab's, and
+     * the one Reopen would bring back (#1421).
+     */
+    fun sourcesToKeep(): List<String> = sources() + listOfNotNull(reopenable?.tab?.key)
 
     /** Other hot documents the second pane can show. */
     fun splitCandidates(): List<DocTab> = tabs.filter { it.doc != null && it.doc !== vm.document }
@@ -127,18 +133,67 @@ class TabsController internal constructor(private val vm: AppViewModel) {
         tab.lastUsed = android.os.SystemClock.elapsedRealtime()
         if (splitWith === doc) splitWith = null
         persist()
+        forgetClosed(tab.key)
+    }
+
+    // ---- Reopen, after a tab was closed by mistake (#1421) ----------------------------------------
+
+    /** A tab closed by hand: [index] is where it was, [front] whether its document was the one in front. */
+    private class ClosedTab(val tab: DocTab, val index: Int, val front: Boolean, val password: String?)
+
+    /** The tab closed last, until it is open again or its file is renamed or deleted. */
+    private var reopenable: ClosedTab? = null
+
+    /** Say which document was closed, with a button that brings its tab back where it was. */
+    internal fun offerReopen() {
+        val closed = reopenable ?: return
+        // a document with no file of its own can't be opened again
+        if (!TabPolicy.canReopen(closed.tab.key)) { reopenable = null; return }
+        val app = vm.getApplication<android.app.Application>()
+        vm.messageBoard.raise(
+            app.getString(io.github.artcraftandroid.pdfcraft.R.string.tabs_closed, closed.tab.title), MessageKind.Notice,
+            app.getString(io.github.artcraftandroid.pdfcraft.R.string.tabs_reopen), { reopen(closed) },
+            // about no document in front, so it stays as the next tab (or Home) comes up
+            valid = { reopenable === closed },
+        )
+    }
+
+    /**
+     * [closed] is a tab again, in the place it had. The one that was in front opens there, on the
+     * page it was on; one from behind comes back parked, so what is being read stays in front.
+     */
+    private fun reopen(closed: ClosedTab) {
+        reopenable = null
+        val tab = closed.tab
+        if (tabs.any { it.key == tab.key }) return
+        tabs = tabs.toMutableList().also { it.add(TabPolicy.reopenAt(it.size, closed.index), tab) }
+        persist()
+        Diag.event(DiagArea.Viewer, "tab_reopen", "front" to closed.front, "tabs" to tabs.size)
+        if (closed.front) vm.open(Uri.parse(tab.key), closed.password)
+    }
+
+    /** The file at [key] is open again, renamed or deleted: Reopen for it goes, with its message. */
+    private fun forgetClosed(key: String) {
+        if (reopenable?.tab?.key != key) return
+        reopenable = null
+        vm.messageBoard.ownerChanged(null)
     }
 
     /**
      * The document in front was closed: forget its tab and say which document comes to the
-     * front now (hot or parked), or null for Home.
+     * front now (hot or parked), or null for Home. [reopen]: [offerReopen] can bring it back.
      */
-    internal fun closed(doc: OpenDocument): DocTab? {
+    internal fun closed(doc: OpenDocument, reopen: Boolean = false): DocTab? {
         val index = tabs.indexOfFirst { it.doc === doc }
         if (splitWith === doc) splitWith = null
         if (index < 0) return null
         val next = TabPolicy.nextAfterClose(tabs.size, index)
+        val tab = tabs[index]
         tabs = tabs.toMutableList().also { it.removeAt(index) }
+        if (reopen) {
+            tab.doc = null
+            reopenable = ClosedTab(tab, index, front = true, doc.password)
+        }
         persist()
         Diag.event(DiagArea.Viewer, "tab_close", "doc" to doc.diagNumber, "tabs" to tabs.size, "background" to false)
         return next?.let { tabs.getOrNull(it) }
@@ -183,6 +238,7 @@ class TabsController internal constructor(private val vm: AppViewModel) {
 
     /** The file at [from] is at [to] now, called [name]: its parked tab opens it there (#1248). */
     internal fun renamed(from: String, to: String, name: String) {
+        forgetClosed(from)
         if (tabs.none { it.key == from && it.doc == null }) return
         val title = name.removeSuffix(".pdf")
         tabs = tabs.map { t ->
@@ -194,6 +250,7 @@ class TabsController internal constructor(private val vm: AppViewModel) {
 
     /** The file at [key] was deleted from Home: its tab goes, with nothing left to save to (#1248). */
     internal suspend fun fileDeleted(key: String) {
+        forgetClosed(key)
         val tab = tabs.firstOrNull { it.key == key } ?: return
         val eng = vm.engine
         vm.openMutex.withLock {
@@ -263,18 +320,21 @@ class TabsController internal constructor(private val vm: AppViewModel) {
         if (tabs.size > 1 && !doc.fromOtherApp) openAnother() else vm.closeDocument()
     }
 
-    /** Close [tab]: the one in front closes as Back does; another is saved and closed where it is. */
-    fun close(tab: DocTab) {
+    /**
+     * Close [tab]: the one in front closes as Back does; another is saved and closed where it is.
+     * With [offer] a message then offers to reopen it (#1421).
+     */
+    fun close(tab: DocTab, offer: Boolean = true) {
         val doc = tab.doc
         when {
             doc == null -> {
-                tabs = tabs - tab
-                persist()
+                removeBehind(tab, null, offer)
                 Diag.event(DiagArea.Viewer, "tab_close", "parked" to true, "tabs" to tabs.size)
+                if (offer) offerReopen()
             }
-            doc === vm.document -> vm.closeDocument()
+            doc === vm.document -> vm.closeDocument(offerReopen = offer)
             // changes the original lacks: bring it to the front so closing can offer Save a copy
-            doc.notWrittenBack || doc.info.dirty -> switchTo(tab) { vm.closeDocument() }
+            doc.notWrittenBack || doc.info.dirty -> switchTo(tab) { vm.closeDocument(offerReopen = offer) }
             else -> {
                 val eng = vm.engine ?: return
                 vm.viewModelScope.launch {
@@ -282,9 +342,9 @@ class TabsController internal constructor(private val vm: AppViewModel) {
                         if (tab.doc !== doc || vm.document === doc) return@withLock
                         if (splitWith === doc) splitWith = null
                         if (vm.saveAndClose(eng, doc, reading = tab.reading, pending = null)) {
-                            tabs = tabs - tab
-                            persist()
+                            removeBehind(tab, doc.password, offer)
                             Diag.event(DiagArea.Viewer, "tab_close", "doc" to doc.diagNumber, "tabs" to tabs.size, "background" to true)
+                            if (offer) offerReopen()
                         }
                     }
                 }
@@ -292,9 +352,20 @@ class TabsController internal constructor(private val vm: AppViewModel) {
         }
     }
 
-    /** Close every tab but the one in front. */
+    /** [tab], behind the one in front and closed in the engine, leaves the strip. */
+    private fun removeBehind(tab: DocTab, password: String?, offer: Boolean) {
+        val index = tabs.indexOf(tab)
+        if (index < 0) return
+        tabs = tabs - tab
+        persist()
+        if (!offer) return
+        tab.doc = null
+        reopenable = ClosedTab(tab, index, front = false, password)
+    }
+
+    /** Close every tab but the one in front. It was asked about first, so no message offers them back. */
     fun closeOthers() {
-        tabs.filter { it.doc == null || it.doc !== vm.document }.forEach { close(it) }
+        tabs.filter { it.doc == null || it.doc !== vm.document }.forEach { close(it, offer = false) }
     }
 
     /**
@@ -597,7 +668,7 @@ class TabsController internal constructor(private val vm: AppViewModel) {
     }
 
     private fun persist() {
-        val saved = TabPolicy.encode(tabs.filter { it.key.startsWith("content:") || it.key.startsWith("file:") }.map { it.key to it.title })
+        val saved = TabPolicy.encode(tabs.filter { TabPolicy.canReopen(it.key) }.map { it.key to it.title })
         runCatching { vm.settings.appPrefs.edit().putString(PREF, saved).apply() }
     }
 

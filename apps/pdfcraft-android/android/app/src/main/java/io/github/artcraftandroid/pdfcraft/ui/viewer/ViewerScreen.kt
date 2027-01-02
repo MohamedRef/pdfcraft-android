@@ -514,7 +514,10 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Unit)
         if (ctl.tool == ViewerTool.Edit && vm.editor.editMode == EditMode.Link) LinkLayer(vm, doc)
         vm.linksAndMeasure.linkEdit?.takeIf { it.doc === doc }?.let { LinkSheet(vm, it) }
         vm.commenting.textPrompt?.takeIf { it.doc === doc }?.let { TextEntry(vm, it, onDone = vm.commenting::postText) }
-        vm.signing.fillTextPrompt?.takeIf { it.doc === doc }?.let { TextEntry(vm, it, onDone = vm.signing::postFillText) }
+        vm.signing.fillTextPrompt?.takeIf { it.doc === doc }?.let { 
+            val saved = vm.editor.details.values.values
+            TextEntry(vm, it, offers = saved, onSaveDetails = if (saved.isEmpty()) ({ vm.editor.editingDetails = true }) else null, onDone = vm.signing::postFillText)
+         }
         vm.editor.addTextPrompt?.takeIf { it.doc === doc }?.let { TextEntry(vm, it, onDone = vm.editor::postAddText) }
         vm.editor.fieldEdit?.takeIf { it.doc === doc }?.let { FieldEditor(vm, it) }
         // a Fill & Sign element can be dragged and, for boxes, resized (a comment's: over its panel, below)
