@@ -79,7 +79,7 @@ fun BoxScope.FieldEditor(vm: AppViewModel, edit: FieldEdit) {
     val c = pdfColors
     val w = edit.widget
     val doc = edit.doc
-    LaunchedEffect(doc.id, doc.info.generation) { vm.loadAllWidgets(doc) }
+    LaunchedEffect(doc.id, doc.info.generation) { vm.editor.readMeanings(doc) }
     if (w.kind == "combo" || w.kind == "list") {
         ChoiceEditor(w, onDismiss = { vm.editor.fieldEdit = null }) { value ->
             vm.editor.fieldEdit = null
@@ -160,14 +160,21 @@ fun BoxScope.FieldEditor(vm: AppViewModel, edit: FieldEdit) {
         )
     }
     // words used in forms before, above the keyboard
-    val suggestions = if (w.password) emptyList() else vm.editor.suggestionsFor(text)
-    if (suggestions.isNotEmpty()) {
-        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().background(c.surface).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (sug in suggestions) {
-                Text(sug, color = c.text, maxLines = 1, modifier = Modifier.weight(1f).clickable { text = sug }.padding(horizontal = 12.dp, vertical = 10.dp))
-            }
-        }
-    }
+    val meanings = vm.editor.meaningsOf(doc)
+    val saved = vm.editor.details.values
+    val before = if (w.password) emptyList() else vm.editor.suggestionsFor(text)
+    val all = vm.editor.detailsToFill(doc, except = w.field.takeIf { text.isNotBlank() })
+    OfferBar(
+        offers = (detailOffers(w, text, meanings, saved) + before).distinct(),
+        onOffer = { text = it },
+        // more than the one offer beside it
+        onAll = if (all.size > 1 || (all.isNotEmpty() && w.field !in all)) ({
+            commit()
+            vm.editor.fieldEdit = null
+            vm.editor.fillDetails(doc, all)
+        }) else null,
+        onSave = if (saved.isEmpty() && text.isEmpty() && meanings[w.field] is FieldMeaning.Of) ({ vm.editor.editingDetails = true }) else null,
+    )
     // the top bar's Reset and arrows act on this field
     DisposableEffect(edit) {
         val fillable = doc.widgets.filter { !it.readOnly && (it.kind == "text" || it.kind == "combo" || it.kind == "list") }

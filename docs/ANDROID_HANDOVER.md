@@ -18,6 +18,16 @@ Host tests only; nothing here was tried on a phone.
 - **No offer** when changes were discarded or saved as a copy, when the app goes back to the one that sent the file, or after Close all and Close others.
 - **The Files tab's order** is `HomeController.filesSort`, kept in the app's preferences like the Library's and Starred's.
 
+## My details in forms (#1423, 2027-01-02)
+
+Host tests, and the real app driven on a computer with an English and an Arabic form; nothing here was tried on a phone.
+
+- **What is kept.** Name, phone, email and address (`SavedDetails`), in the app's private settings, which no backup or transfer includes. Their values are never logged: the log has only how many fields were filled. Deleting them also removes them, the name's parts and the unspaced phone number from the words typed before.
+- **Where.** In Fill & Sign: above the keyboard while a field or a placed text is typed (`OfferBar`), and in the bar's My details. Also Settings > Forms. Nothing goes in without a tap, and reading is left alone (#1418).
+- **What a field asks for** (`FormMeanings.kt`): the form's own description of it; else the words printed beside or above it (Arabic from the right, others from the left), then its name. English, Arabic, Spanish, French and German words. A word such as employer, father or emergency makes it somebody else's.
+- **Fill all** uses the first field for each detail, only while blank, and stops at a second name, from where a form is about another person. A detail too long for its box is left out, never cut. It is one undo step; if the form refuses a value, the fields go in one by one and the message says how many were refused.
+- **Known limits.** An emergency contact with a phone but no name looks like the reader's own phone. City and postcode on their own are not filled. At most 600 text fields are read.
+
 ## Form fields while reading (#1418, 2027-01-01)
 
 Host tests, and the real app driven on a computer; nothing here was tried on a phone.
