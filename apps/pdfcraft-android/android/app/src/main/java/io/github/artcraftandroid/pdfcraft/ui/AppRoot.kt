@@ -160,6 +160,7 @@ fun AppRoot(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () -> 
             vm.passwordRequest?.let { req -> PasswordDialog(req, req.file.name, req.wrong, vm::answerPassword) }
             vm.filePassword?.let { ask -> PasswordDialog(ask, ask.name, ask.wrong, ask::reply) }
             vm.signing.idImport?.let { IdPasswordDialog(vm, it) }
+            if (vm.editor.editingDetails) io.github.artcraftandroid.pdfcraft.ui.viewer.DetailsDialog(vm.editor.details) { vm.editor.editingDetails = false }
             vm.signing.signFieldChoice?.let { (d, w) -> SignFieldChoiceDialog(vm, d, w) }
             if (vm.tipsOpen) FirstRunTipsDialog(onClose = { vm.tipsOpen = false })
             if (vm.authorPrompt) {

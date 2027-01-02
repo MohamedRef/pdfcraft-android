@@ -9,6 +9,16 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## My details in forms (#1423, 2027-01-02)
+
+Host tests, and the real app driven on a computer with an English and an Arabic form; nothing here was tried on a phone.
+
+- **What is kept.** Name, phone, email and address (`SavedDetails`), in the app's private settings, which no backup or transfer includes. Their values are never logged: the log has only how many fields were filled. Deleting them also removes them, the name's parts and the unspaced phone number from the words typed before.
+- **Where.** In Fill & Sign: above the keyboard while a field or a placed text is typed (`OfferBar`), and in the bar's My details. Also Settings > Forms. Nothing goes in without a tap, and reading is left alone (#1418).
+- **What a field asks for** (`FormMeanings.kt`): the form's own description of it; else the words printed beside or above it (Arabic from the right, others from the left), then its name. English, Arabic, Spanish, French and German words. A word such as employer, father or emergency makes it somebody else's.
+- **Fill all** uses the first field for each detail, only while blank, and stops at a second name, from where a form is about another person. A detail too long for its box is left out, never cut. It is one undo step; if the form refuses a value, the fields go in one by one and the message says how many were refused.
+- **Known limits.** An emergency contact with a phone but no name looks like the reader's own phone. City and postcode on their own are not filled. At most 600 text fields are read.
+
 ## Form fields while reading (#1418, 2027-01-01)
 
 Host tests, and the real app driven on a computer; nothing here was tried on a phone.

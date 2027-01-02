@@ -8,7 +8,7 @@
     <string name="settings_reading">Reading and display</string>
     <string name="settings_reading_summary">Screen on, status bar, page previews</string>
     <string name="settings_pen_summary">Pen only, snap to shape, your name on comments</string>
-    <string name="settings_forms_summary">Suggestions when you fill in forms</string>
+    <string name="settings_forms_summary">Your details and suggestions for forms</string>
     <string name="settings_scanner">Scanner</string>
     <string name="settings_scanner_summary">Camera, low light, page turning, models</string>
     <string name="settings_library">Library and study</string>

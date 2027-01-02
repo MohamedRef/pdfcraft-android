@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The reader's own details, offered while a form is filled in (#1423) -->
+<resources>
+    <string name="details_title">Mis datos</string>
+    <string name="details_name">Nombre</string>
+    <string name="details_phone">Teléfono</string>
+    <string name="details_email">Correo electrónico</string>
+    <string name="details_address">Dirección</string>
+    <string name="details_about">Se ofrecen al rellenar un formulario. Se guardan solo en este dispositivo y no se escribe nada hasta que tocas.</string>
+    <string name="details_none_saved">Tu nombre, teléfono, correo y dirección, para rellenar formularios</string>
+    <string name="details_save_yours">Guardar tus datos para formularios</string>
+    <string name="details_fill_all">Rellenar todo</string>
+    <string name="details_change">Cambiar mis datos</string>
+    <string name="details_delete">Eliminar mis datos</string>
+    <string name="details_delete_body">Se eliminan de este dispositivo. Los formularios que ya rellenaste se quedan como están.</string>
+    <string name="details_nothing_to_fill">Ningún campo vacío pide estos datos. Aún puedes añadirlos uno a uno: toca un campo.</string>
+    <string name="details_no_fields">Este documento no tiene campos de formulario. Toca donde va un dato y elígelo encima del teclado.</string>
+    <string name="details_refused_all">El formulario no aceptó estos datos.</string>
+    <string name="details_refused_some">Campos rellenados: %1$d. No aceptados por el formulario: %2$d.</string>
+    <plurals name="details_filled">
+        <item quantity="one">%1$d campo rellenado</item>
+        <item quantity="many">%1$d campos rellenados</item>
+        <item quantity="other">%1$d campos rellenados</item>
+    </plurals>
+    <plurals name="details_fill_fields">
+        <item quantity="one">Rellenar %1$d campo</item>
+        <item quantity="many">Rellenar %1$d campos</item>
+        <item quantity="other">Rellenar %1$d campos</item>
+    </plurals>
+</resources>

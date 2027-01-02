@@ -8,7 +8,7 @@
     <string name="settings_reading">القراءة والعرض</string>
     <string name="settings_reading_summary">إبقاء الشاشة مضاءة، شريط الحالة، معاينات الصفحات</string>
     <string name="settings_pen_summary">القلم فقط، تحويل الرسم إلى شكل، اسمك في التعليقات</string>
-    <string name="settings_forms_summary">اقتراحات عند ملء النماذج</string>
+    <string name="settings_forms_summary">بياناتك واقتراحات لملء النماذج</string>
     <string name="settings_scanner">الماسح الضوئي</string>
     <string name="settings_scanner_summary">الكاميرا، الإضاءة المنخفضة، تدوير الصفحات، النماذج</string>
     <string name="settings_library">المكتبة والمذاكرة</string>
