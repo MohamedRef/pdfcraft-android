@@ -409,6 +409,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         )
         onDispose {
             doc.localUndo = null
+            vm.savedMarks.choosing = null
         }
     }
     // press and hold: where the finger has been still since, and when it last moved further
@@ -934,6 +935,27 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         }
     }
 
+    /** Keeps the lasso's selection for every file (#1424). */
+    fun saveSelection() {
+        val page = lassoPage ?: return
+        val picked = selected.toList()
+        val saved = savedSelected.toList()
+        vm.viewModelScope.launch {
+            val clip = clipOf(page, picked, saved) ?: return@launch
+            if (vm.document === doc) clearSelection()
+            vm.savedMarks.saveDrawing(doc, page, clip)
+        }
+    }
+
+    /** Puts a saved drawing or stamp where the lasso tapped, as one undo step. */
+    fun placeSaved(mark: io.github.artcraftandroid.pdfcraft.engine.SavedMark, spot: PagePoint) {
+        clearSelection()
+        vm.viewModelScope.launch {
+            val edit = vm.savedMarks.edit(doc, mark, spot.page, spot.x, spot.y) ?: return@launch
+            if (vm.document === doc) documentEdit(edit.tool, edit.args)
+        }
+    }
+
     /** Selects what the finished [loop] on [page] encloses; a tap on nothing offers Paste and Select all. */
     fun selectLoop(page: Int, loop: List<Offset>, inkLines: List<ErasableInkStroke>?) {
         // How long finding what a loop encloses takes on the phone (#85).
@@ -943,7 +965,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         ) { selectInLoop(page, loop, inkLines) }
         // a tap on an empty spot offers Paste there (#1218), and Select all of the page (#1271)
         val tapped = loop.firstOrNull()
-        if ((vm.commenting.inkClip != null || strokes.any { it.page == page } || lassoTargets(page).isNotEmpty()) && selected.isEmpty() && savedSelected.isEmpty() && tapped != null) {
+        if ((vm.commenting.inkClip != null || vm.savedMarks.marks.isNotEmpty() || strokes.any { it.page == page } || lassoTargets(page).isNotEmpty()) && selected.isEmpty() && savedSelected.isEmpty() && tapped != null) {
             val reach = PASTE_TAP_DP * density.density / (doc.viewer.pixelsPerPoint(page).takeIf { it > 0f } ?: 1f)
             if (loop.all { (it - tapped).getDistance() <= reach }) pasteAt = PagePoint(page, tapped.x, tapped.y)
         }
@@ -1771,7 +1793,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 DisposableEffect(Unit) { onDispose { lassoMenuBounds = null } }
                 Row(
                     Modifier
-                        .atScreen { androidx.compose.ui.unit.IntOffset(anchor.x.toInt().coerceAtLeast(0), (anchor.y + with(density) { 8.dp.toPx() }).toInt()) }
+                        .menuAtScreen { androidx.compose.ui.unit.IntOffset(anchor.x.toInt(), (anchor.y + with(density) { 8.dp.toPx() }).toInt()) }
                         .onGloballyPositioned { lassoMenuBounds = it.boundsInParent() }
                         .background(pdfColors.menu, RoundedCornerShape(8.dp))
                         .padding(horizontal = 4.dp),
@@ -1789,6 +1811,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     if (doc.info.allowsAnnotation) {
                         SubTool(LucideIcons.Copy, stringResource(R.string.ink_lasso_copy), false, { copySelection(duplicate = false) })
                         SubTool(LucideIcons.CopyPlus, stringResource(R.string.ink_lasso_duplicate), false, { copySelection(duplicate = true) })
+                        SubTool(LucideIcons.BookmarkPlus, stringResource(R.string.saved_marks_save), false, { saveSelection() })
                     }
                     // link the selected handwriting to a page or web address (#159)
                     if (doc.info.allowsAnnotation) SubTool(LucideIcons.Link, stringResource(R.string.ink_lasso_link), false, {
@@ -1818,7 +1841,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             DisposableEffect(Unit) { onDispose { lassoMenuBounds = null } }
             Row(
                 Modifier
-                    .atScreen { androidx.compose.ui.unit.IntOffset(anchor.x.toInt().coerceAtLeast(0), anchor.y.toInt().coerceAtLeast(0)) }
+                    .menuAtScreen { androidx.compose.ui.unit.IntOffset(anchor.x.toInt(), anchor.y.toInt().coerceAtLeast(0)) }
                     .onGloballyPositioned { lassoMenuBounds = it.boundsInParent() }
                     .background(pdfColors.menu, RoundedCornerShape(8.dp))
                     .padding(horizontal = 4.dp),
@@ -1830,6 +1853,9 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 if (clip != null) SubTool(LucideIcons.ClipboardPaste, stringResource(R.string.ink_lasso_paste), false, {
                     PenDiag.lassoClip("paste", clip.strokes.size, clip.savedCount, otherPage = clip.strokes.firstOrNull()?.page != spot.page)
                     placeClip(clip, spot.page, Offset(spot.x, spot.y))
+                })
+                if (vm.savedMarks.marks.isNotEmpty()) SubTool(LucideIcons.Bookmark, stringResource(R.string.saved_marks_title), false, {
+                    vm.savedMarks.choosing = io.github.artcraftandroid.pdfcraft.ui.SavedMarksController.Choosing(doc) { placeSaved(it, spot) }
                 })
             }
         }

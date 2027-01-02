@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="saved_marks_title">Dibujos y sellos guardados</string>
+    <string name="saved_marks_standard">Sellos estándar</string>
+    <string name="saved_marks_empty">Agrega una imagen como sello o guarda un dibujo con el lazo. Quedan aquí para todos los archivos.</string>
+    <string name="saved_marks_add">Agregar imagen</string>
+    <string name="saved_marks_new_stamp">Sello nuevo</string>
+    <string name="saved_marks_clear_paper">Quitar el papel de alrededor</string>
+    <string name="saved_marks_save">Guardar para reutilizar</string>
+    <string name="saved_marks_saved">Guardado para todos los archivos. Está en Comentar, en Sello, o toca un espacio vacío con el lazo.</string>
+    <string name="saved_marks_drawing">Dibujo guardado %1$d</string>
+    <string name="saved_marks_stamp">Tu sello %1$d</string>
+    <string name="saved_marks_select">Seleccionar</string>
+    <string name="saved_marks_deleted">Eliminado. Las páginas que ya lo tienen lo conservan.</string>
+    <string name="saved_marks_unreadable">Este elemento guardado ya no se puede leer.</string>
+    <plurals name="saved_marks_count">
+        <item quantity="one">%d seleccionado</item>
+        <item quantity="many">%d seleccionados</item>
+        <item quantity="other">%d seleccionados</item>
+    </plurals>
+</resources>

@@ -292,7 +292,13 @@ fun ToolSheets(vm: AppViewModel, doc: OpenDocument) {
     }
     if (ctl.tool == ViewerTool.FillSign && ctl.signPanel) SignPanel(vm, doc) { ctl.signPanel = false }
     if (ctl.tool == ViewerTool.FillSign && ctl.detailsPanel) DetailsPanel(vm, doc) { ctl.detailsPanel = false }
-    if (ctl.tool == ViewerTool.Comment && ctl.picker == Picker.Stamp) StampPicker(ctl) { ctl.picker = Picker.None }
+    if (ctl.tool == ViewerTool.Comment && ctl.picker == Picker.Stamp) StampPicker(vm, doc) { ctl.picker = Picker.None }
+    val choosing = vm.savedMarks.choosing?.takeIf { it.doc === doc && ctl.tool == ViewerTool.Draw && ctl.lassoMode }
+    if (choosing != null) SavedMarksSheet(vm, doc, onDismiss = { vm.savedMarks.choosing = null }) {
+        vm.savedMarks.choosing = null
+        choosing.place(it)
+    }
+    vm.savedMarks.newStamp?.takeIf { it.doc === doc }?.let { NewStampDialog(vm, it) }
 }
 
 /** The colour, thickness or text-size picker of a tool, as a sheet above its sub-toolbar. */
@@ -532,34 +538,3 @@ fun OpacitySlider(color: Color, value: Float, onChange: (Float) -> Unit) {
 }
 
 private fun Color.luminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
-
-/** The standard stamps, as a list above the Comment tool's bar; picking one closes it. */
-@Composable
-private fun StampPicker(ctl: ViewerController, onDismiss: () -> Unit) {
-    val c = pdfColors
-    PdfSheet(onDismiss = onDismiss, modifier = Modifier.padding(bottom = BottomBarHeight + 1.dp).navigationBarsPadding(), bottomBand = false) {
-        Text(
-            stringResource(R.string.toolbar_stamp_choose), color = c.text, fontSize = 17.sp,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 20.dp, top = 3.dp, bottom = 10.dp),
-        )
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            for (stamp in STANDARD_STAMPS) {
-                val selected = ctl.stamp == stamp
-                Text(
-                    stampLabel(stamp),
-                    color = if (selected) c.toolAccent else c.text,
-                    fontSize = 16.sp,
-                    fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
-                    modifier = Modifier.fillMaxWidth()
-                        .selectable(selected = selected, role = Role.RadioButton) {
-                            ctl.stamp = stamp
-                            onDismiss()
-                        }
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-    }
-}

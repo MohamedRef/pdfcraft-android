@@ -9,6 +9,18 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Saved drawings and own stamps (#1424, 2027-01-02)
+
+Host tests, and the real app driven on a computer; nothing here was tried on a phone.
+
+- **What is kept:** `SavedMarkStore` (`files/saved-marks`) holds a drawing as its comments' XFDF with a PNG of it, and a stamp as its PNG. Kind, id and size are in the file's name; there is no index to lose. Deleted ones wait in `removed` for Undo, until the next deletion or start of the app.
+- **Saving (`SavedMarksController.saveDrawing`)** starts from the lasso's own clip (`clipOf`). Unsaved strokes and saved comments are put together on a blank page that is closed again, so the reader's document is never touched and placing is one `comments_paste`: one Undo step. Replies are left out.
+- **Turned pages:** a drawing is kept upright, as it was seen, and turned again for a page with `/Rotate`. Rectangles, ovals, text boxes and stamps inside a drawing are not turned by the engine, so they stay as the file has them there.
+- **Placing (`edit`)** keeps the mark inside the page and makes one larger than the page smaller. From Draw it goes through `documentEdit`, as every Draw edit must; from Comment's Stamp through `runTool`. Stamps use the engine's `stamp_custom`.
+- **Light ink** made for dark paper gets a dark preview (`showsInk`).
+- **The lasso's menus** use `menuAtScreen`, which moves a menu left when it would run past the right edge: with "Save for reuse" it has six buttons.
+- Not part of the app's own backup file.
+
 ## Draw: open a space between written lines (#1422, 2027-01-02)
 
 Host tests only, in the real app on a computer; nothing here was tried on a phone.
