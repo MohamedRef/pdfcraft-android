@@ -141,7 +141,7 @@ fun ToolLayer(vm: AppViewModel, doc: OpenDocument) {
         ViewerTool.Comment -> TapLayer(doc) { p ->
             when (doc.controller.commentMode) {
                 CommentMode.Voice -> vm.commenting.startVoice(doc, p)
-                CommentMode.Stamp -> vm.runTool(
+                CommentMode.Stamp -> doc.controller.savedMark?.let { vm.savedMarks.place(doc, it, p.page, p.x, p.y) } ?: vm.runTool(
                     doc, "comment_add",
                     mapOf(
                         "page" to p.page + 1, "type" to "stamp", "at" to listOf(p.x.toDouble(), p.y.toDouble()),

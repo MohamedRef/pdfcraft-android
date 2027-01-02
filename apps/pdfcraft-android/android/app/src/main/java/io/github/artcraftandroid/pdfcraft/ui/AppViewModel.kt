@@ -2080,6 +2080,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     val commenting = CommentsController(this)
 
+    /** Drawings and stamps kept for every file: see SavedMarksController. */
+    val savedMarks = SavedMarksController(this)
+
     // ---- Tool screens (, Tool screens, continued, Remove hidden: see ToolsController ----
 
     val tools = ToolsController(this)

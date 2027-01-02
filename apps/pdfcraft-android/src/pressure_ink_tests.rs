@@ -383,3 +383,46 @@ fn pasted_pressure_ink_keeps_its_widths() {
         assert!(rows(&after, x).abs_diff(thickness(&before, x)) <= 1, "at {x}: {} against {}", rows(&after, x), thickness(&before, x));
     }
 }
+
+/// A drawing saved for reuse (#1424) is put together on a blank page of its own and turned there, so
+/// one taken from a page shown turned is upright on every other page, and on a turned one again.
+#[test]
+fn a_drawing_saved_from_a_turned_page_is_placed_upright() {
+    let s = MobileSession::new();
+    let run = |tool: &str, args: Value| -> Value { serde_json::from_str(&s.execute(tool.into(), args.to_string()).unwrap()).unwrap() };
+    // where an L's corner of the picture is: a long way down, then a short way right, as it is seen
+    let assert_upright = |doc: u64, middle: [usize; 2], what: &str| {
+        let img = s.render_page(doc, 0, 1.0, None).unwrap();
+        let inked = |x: usize, y: usize| pixel(&img, x, y) != [255, 255, 255, 255];
+        let [x, y] = middle;
+        assert!(inked(x - 20, y - 40) && inked(x - 20, y + 40) && inked(x + 10, y + 50), "{what}: the L's two legs");
+        assert!(!inked(x + 15, y - 40) && !inked(x + 15, y), "{what}: nothing inside the L");
+    };
+    let blank = || run("doc_create", json!({"from": "blank", "width": 400, "height": 400}))["doc"].as_u64().unwrap();
+    for rotation in [0, 90, 180, 270] {
+        let source = s.open(blank_letter(), None).unwrap().id;
+        if rotation != 0 {
+            run("page_rotate", json!({"doc": source, "pages": [1], "degrees": rotation}));
+        }
+        run("comment_add", json!({"doc": source, "page": 1, "type": "ink", "strokes": [[[180, 150], [180, 250]], [[180, 250], [220, 250]]], "width": 3, "color": "#FF0000"}));
+        assert_upright(source, [200, 200], &format!("drawn at {rotation}"));
+        let copied = run("comments_copy", json!({"doc": source, "comments": [[1, 1]]}));
+
+        let own = blank();
+        run("comments_paste", json!({"doc": own, "page": 1, "xfdf": copied["xfdf"], "at": [200, 200]}));
+        if rotation != 0 {
+            run("comments_edit_many", json!({"doc": own, "page": 1, "comments": [1], "transform": [200, 200, 1.0, rotation]}));
+        }
+        assert_upright(own, [200, 200], &format!("kept from {rotation}"));
+        let kept = run("comments_copy", json!({"doc": own, "comments": [[1, 1]]}));
+
+        let again = blank();
+        run("comments_paste", json!({"doc": again, "page": 1, "xfdf": kept["xfdf"], "at": [200, 200]}));
+        if rotation != 0 {
+            run("comments_edit_many", json!({"doc": again, "page": 1, "comments": [1], "transform": [200, 200, 1.0, -rotation]}));
+        }
+        let turned = run("comments_copy", json!({"doc": again, "comments": [[1, 1]]}));
+        run("comments_paste", json!({"doc": source, "page": 1, "xfdf": turned["xfdf"], "at": [400, 400]}));
+        assert_upright(source, [400, 400], &format!("placed at {rotation}"));
+    }
+}

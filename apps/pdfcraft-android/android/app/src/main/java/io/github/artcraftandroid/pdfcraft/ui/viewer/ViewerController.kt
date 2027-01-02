@@ -61,6 +61,8 @@ class ViewerController {
     var commentMode by mutableStateOf(CommentMode.Text)
     /** The stamp the Comment tool's Stamp mode places ([STANDARD_STAMPS]). */
     var stamp by mutableStateOf(STANDARD_STAMPS.first())
+    /** One of the reader's own saved drawings or stamps, placed by the Stamp mode instead of [stamp]; null for a standard one. */
+    var savedMark by mutableStateOf<io.github.artcraftandroid.pdfcraft.engine.SavedMark?>(null)
     /** The Text tool places a callout (a text box with a leader to the tapped point). */
     var textCallout by mutableStateOf(false)
     /** Drawing sub-tool. Stylus eraser/button may temporarily override it per gesture. */

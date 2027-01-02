@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 
@@ -17,3 +18,16 @@ import androidx.compose.ui.unit.IntOffset
  */
 fun Modifier.atScreen(at: Density.() -> IntOffset): Modifier =
     this.fillMaxSize().wrapContentSize(AbsoluteAlignment.TopLeft).absoluteOffset(at)
+
+/**
+ * [atScreen] for a menu: it is moved left when it would run past the right edge of the page area,
+ * so that its last buttons can be reached beside something drawn far to the right.
+ */
+fun Modifier.menuAtScreen(at: Density.() -> IntOffset): Modifier =
+    this.fillMaxSize().layout { measurable, constraints ->
+        val menu = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val spot = at()
+            menu.place(spot.x.coerceIn(0, maxOf(0, constraints.maxWidth - menu.width)), spot.y)
+        }
+    }

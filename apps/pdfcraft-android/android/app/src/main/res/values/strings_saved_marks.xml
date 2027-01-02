@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Drawings saved with the lasso and stamp pictures of one's own, kept for every file (#1424) -->
+    <string name="saved_marks_title">Saved drawings and stamps</string>
+    <string name="saved_marks_standard">Standard stamps</string>
+    <string name="saved_marks_empty">Add an image as a stamp, or save a drawing with the lasso. They stay here for every file.</string>
+    <string name="saved_marks_add">Add image</string>
+    <string name="saved_marks_new_stamp">New stamp</string>
+    <string name="saved_marks_clear_paper">Remove the paper around it</string>
+    <string name="saved_marks_save">Save for reuse</string>
+    <string name="saved_marks_saved">Saved for every file. Find it in Comment under Stamp, or tap an empty spot with the lasso.</string>
+    <string name="saved_marks_drawing">Saved drawing %1$d</string>
+    <string name="saved_marks_stamp">Your stamp %1$d</string>
+    <string name="saved_marks_select">Select</string>
+    <string name="saved_marks_deleted">Deleted. Pages that already have it keep it.</string>
+    <string name="saved_marks_unreadable">This saved item can\'t be read anymore.</string>
+    <plurals name="saved_marks_count">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+</resources>

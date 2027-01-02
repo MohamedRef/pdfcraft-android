@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="saved_marks_title">الرسومات والأختام المحفوظة</string>
+    <string name="saved_marks_standard">أختام جاهزة</string>
+    <string name="saved_marks_empty">أضف صورة كختم، أو احفظ رسمًا بأداة التحديد الحر. تبقى هنا لكل الملفات.</string>
+    <string name="saved_marks_add">إضافة صورة</string>
+    <string name="saved_marks_new_stamp">ختم جديد</string>
+    <string name="saved_marks_clear_paper">إزالة الورق من حوله</string>
+    <string name="saved_marks_save">حفظ لإعادة الاستخدام</string>
+    <string name="saved_marks_saved">تم الحفظ لكل الملفات. ستجده في أداة «تعليق» ضمن «ختم»، أو اضغط مكانًا فارغًا بأداة التحديد الحر.</string>
+    <string name="saved_marks_drawing">رسم محفوظ %1$d</string>
+    <string name="saved_marks_stamp">ختمك %1$d</string>
+    <string name="saved_marks_select">تحديد</string>
+    <string name="saved_marks_deleted">تم الحذف. الصفحات التي وُضع عليها لا تتغير.</string>
+    <string name="saved_marks_unreadable">لم يعد من الممكن قراءة هذا العنصر المحفوظ.</string>
+    <plurals name="saved_marks_count">
+        <item quantity="zero">لم يُحدد شيء</item>
+        <item quantity="one">تم تحديد عنصر واحد</item>
+        <item quantity="two">تم تحديد عنصرين</item>
+        <item quantity="few">تم تحديد %d عناصر</item>
+        <item quantity="many">تم تحديد %d عنصرًا</item>
+        <item quantity="other">تم تحديد %d عنصر</item>
+    </plurals>
+</resources>
