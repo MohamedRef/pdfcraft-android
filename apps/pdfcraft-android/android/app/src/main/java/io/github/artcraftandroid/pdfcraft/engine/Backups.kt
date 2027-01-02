@@ -19,6 +19,7 @@ object BackupNames {
     private const val STAMP = "yyyy-MM-dd HH.mm.ss"
     /** Where the library, flashcards and notebooks JSON goes, beside the documents' folders. */
     const val APP_DATA_FOLDER = "PdfCraft app data"
+    const val APP_DATA_FILE = "app-data.json"
     private val pattern = Regex("""^(.*) (\d{4}-\d{2}-\d{2} \d{2}\.\d{2}\.\d{2})\.(pdf|xfdf)$""")
 
     /** The folder and file base for [displayName]: no extension, nothing a file system refuses. */
@@ -55,6 +56,12 @@ object BackupNames {
         // orphaned XFDF files (their PDF gone) go too
         return files.keys.filter { n -> timeOf(base, n)?.let { it !in kept } == true }.sorted()
     }
+
+    /** Whether [file] in [folder] is one the app's backups made, not something else the user keeps there. */
+    fun isBackup(folder: String, file: String): Boolean =
+        if (folder == APP_DATA_FOLDER) file == APP_DATA_FILE
+        // storage that ignores case keeps "notes" in a folder made as "Notes"
+        else pattern.matchEntire(file)?.groupValues?.get(1).equals(folder, ignoreCase = true)
 }
 
 /**
@@ -174,6 +181,37 @@ class BackupFolder(private val resolver: ContentResolver, private val tree: Uri)
         val dirId = dir(folder, create = false) ?: return
         val wanted = names.toSet()
         children(dirId).filter { it.second in wanted }.forEach { runCatching { DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, it.first)) } }
+    }
+
+    /**
+     * Delete every backup in the tree: only files the app's own naming made, then the folders left
+     * empty. Anything else the user keeps there stays. Returns how many files went and how many
+     * could not be deleted; throws when the picked folder itself can't be listed.
+     */
+    fun deleteBackups(): Pair<Int, Int> {
+        var deleted = 0
+        var failed = 0
+        fun remove(id: String) = runCatching { DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, id)) }.getOrDefault(false)
+        for ((dirId, folder, _) in listed(rootId, foldersOnly = true)) {
+            val files = runCatching { listed(dirId) }.getOrElse { failed++; continue }
+            val ours = files.filter { BackupNames.isBackup(folder, it.second) }
+            if (ours.isEmpty()) continue
+            for (f in ours) if (remove(f.first)) deleted++ else failed++
+            // deleting a folder takes what is in it: only one that a full listing shows empty
+            if (runCatching { listed(dirId).isEmpty() }.getOrDefault(false)) remove(dirId)
+        }
+        return deleted to failed
+    }
+
+    /** As [children], but a list that is missing or still loading (a cloud folder) is an error, never "empty". */
+    private fun listed(parentId: String, foldersOnly: Boolean = false): List<Triple<String, String, Long>> {
+        val cols = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE)
+        return resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId), cols, null, null, null)?.use { c ->
+            if (c.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true) error("the folder is still loading")
+            buildList {
+                while (c.moveToNext()) if (!foldersOnly || c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) add(Triple(c.getString(0), c.getString(1) ?: "", 0L))
+            }
+        } ?: error("cannot list the folder")
     }
 
     /** Copy [name] from [folder] into [out]. */

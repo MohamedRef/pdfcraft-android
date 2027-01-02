@@ -528,10 +528,9 @@ private fun BackupPage(vm: AppViewModel) = Group {
         SettingsRow(stringResource(R.string.backup_folder_is, backupName ?: ""), { b.chooseBackupFolder() }, icon = LucideIcons.FolderOpen) {
             Text(stringResource(R.string.scan_sync_change_folder), color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp))
         }
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.backup_keep_label), color = c.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            SettingsPills(listOf(5, 10, 20, 50).map { it to it.toString() }, b.backupKeep) { b.updateBackupKeep(it) }
-        }
+        // a number picked when more were offered (50) stays shown until another is picked
+        val keeps = (listOf(1, 5, 10, 20) + b.backupKeep).distinct().sorted()
+        SettingsChoice(stringResource(R.string.backup_keep_label), keeps.map { it to it.toString() }, b.backupKeep, { b.updateBackupKeep(it) })
         val status = when {
             b.backupFailed -> stringResource(R.string.backup_status_failed)
             b.backupLast > 0 -> stringResource(R.string.backup_status_last, android.text.format.DateUtils.getRelativeTimeSpanString(b.backupLast).toString())
@@ -539,6 +538,9 @@ private fun BackupPage(vm: AppViewModel) = Group {
         }
         SettingsNote(status, if (b.backupFailed) c.red else c.textSecondary)
         if (b.backupFailed) SettingsRow(stringResource(R.string.backup_retry), { b.flushBackups() })
+        val deleteTitle = stringResource(R.string.backup_delete_all)
+        val confirmDelete = rememberConfirm(deleteTitle, stringResource(R.string.common_delete), stringResource(R.string.backup_delete_all_confirm)) { b.deleteAllBackups() }
+        SettingsRow(deleteTitle, confirmDelete, stringResource(if (b.deletingBackups) R.string.backup_deleting else R.string.backup_delete_all_body), enabled = !b.deletingBackups, destructive = true)
         // what Turn off does with the backups made and the copies not yet written (#463)
         SettingsRow(stringResource(R.string.backup_turn_off), { b.turnOffBackups() }, summary = stringResource(R.string.backup_turn_off_body))
         SettingsNote(stringResource(R.string.backup_body))

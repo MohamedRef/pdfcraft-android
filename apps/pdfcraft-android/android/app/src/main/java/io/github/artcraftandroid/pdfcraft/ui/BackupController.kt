@@ -90,6 +90,35 @@ class BackupController internal constructor(private val vm: AppViewModel) {
         pendingBackups.clear()
     }
 
+    /** The backups are being deleted. */
+    var deletingBackups by mutableStateOf(false)
+        private set
+
+    /** Delete every backup in the folder, and the copies not yet written. Backups stay on: the next save makes a new one. */
+    fun deleteAllBackups() {
+        if (deletingBackups) return
+        val folder = backupFolder() ?: return
+        deletingBackups = true
+        vm.viewModelScope.launch {
+            val started = System.nanoTime()
+            val result = withContext(Dispatchers.IO) {
+                backupMutex.withLock {
+                    for ((base, waiting) in pendingBackups.toMap()) if (pendingBackups.remove(base, waiting)) waiting.delete()
+                    runCatching { folder.deleteBackups() }
+                }
+            }
+            deletingBackups = false
+            result.exceptionOrNull()?.let { Diag.failure(DiagArea.Study, "backup_delete", it) }
+            val (deleted, failed) = result.getOrDefault(0 to 1)
+            Diag.event(DiagArea.Study, "backup_delete", "ok" to (failed == 0), "deleted" to deleted, "failed" to failed, "ms" to (System.nanoTime() - started) / 1_000_000)
+            if (failed > 0) { vm.fail(text(R.string.backup_delete_failed)); return@launch }
+            backupFailed = false
+            backupLast = 0L
+            vm.settings.appPrefs.edit().remove("backupLast").apply()
+            vm.tell(text(R.string.backup_deleted))
+        }
+    }
+
     private fun releaseBackupGrant(tree: Uri) {
         // the folder stays when the user also added it under On this device, or scans are kept in it (#1324)
         if (LocalFiles.isAdded(app, tree) || tree == vm.scanShelf.syncTree) return
@@ -215,7 +244,7 @@ class BackupController internal constructor(private val vm: AppViewModel) {
         val tmp = File(backupDir(), "app-data.json")
         tmp.writeText(out.toString(1))
         try {
-            folder.write(BackupNames.APP_DATA_FOLDER, "app-data.json", "application/json", tmp)
+            folder.write(BackupNames.APP_DATA_FOLDER, BackupNames.APP_DATA_FILE, "application/json", tmp)
         } finally {
             tmp.delete()
         }

@@ -81,6 +81,9 @@ class BackupNamesTest {
         assertEquals(10, BackupNames.versions("A", left.associateWith { 1L }).size)
         assertEquals(true, BackupNames.pdfName("B", t0) in left)
         assertEquals(false, BackupNames.pdfName("A", t0) in left)
+        // one version kept: the newest
+        val single = BackupNames.toPrune("A", files, keep = 1).toSet()
+        assertEquals(BackupNames.versions("A", files).take(1), BackupNames.versions("A", files - single))
         // at least one version always stays
         assertEquals(1, BackupNames.versions("A", (files.keys - BackupNames.toPrune("A", files, 0).toSet()).associateWith { 1L }).size)
     }
