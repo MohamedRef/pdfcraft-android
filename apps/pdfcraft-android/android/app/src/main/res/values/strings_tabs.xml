@@ -6,6 +6,8 @@
     <string name="tabs_open_recent">From recent files</string>
     <string name="tabs_parked">%1$s, closed to save memory</string>
     <string name="tabs_close">Close %1$s</string>
+    <string name="tabs_closed">Closed %1$s</string>
+    <string name="tabs_reopen">Reopen</string>
     <string name="tabs_split">Split view</string>
     <string name="tabs_split_close">Close split view</string>
     <string name="tabs_split_choose">Show beside this document</string>

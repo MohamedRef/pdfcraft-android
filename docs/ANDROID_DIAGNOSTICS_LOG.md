@@ -165,6 +165,7 @@ Areas (lines · issues):
 | `tab_switch` | `doc`, `parked`, `tabs`, `ms` | A tab came to the front; `parked=true` means it opened again from its file, else `ms` is the switch time (#138) |
 | `tab_park` | `doc`, `hot` | A tab was saved and closed in the engine to keep at most four documents open (#138) |
 | `tab_close` | `doc`, `tabs`, `background`, `parked` | A tab closed: the one in front, one behind it, or a parked one (#138) |
+| `tab_reopen` | `front`, `tabs` | Reopen in the message after a tab was closed was tapped (#1421); `front=true` means its document was in front and opens again (`open_start` follows), else its tab came back parked |
 | `leave` | `doc`, `tabs`, `finish` | A document another app opened was closed (#662): `tabs` is how many documents are still open; `finish=true` means the app went back to that app (only when `tabs=0`), else the next tab came to the front |
 | `tab_close_all` | `tabs`, `confirmed` | Close all on Home's open-documents bar (#636): `confirmed=false` when it was tapped and the question came up, `confirmed=true` when the person said yes; a tap with no `true` after it was a tap by mistake or a change of mind |
 | `tab_home`, `tab_key` | `doc`, `tabs`; `action` (`cycle`, `close`) | Home was opened with tabs kept; Ctrl+Tab or Ctrl+W was pressed (#138) |

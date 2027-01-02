@@ -261,7 +261,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             val open = document?.source?.toString()
             val started = android.os.SystemClock.elapsedRealtime()
             // documents open in other tabs keep their access and working copies (#138)
-            val tabUris = tabs.sources()
+            val tabUris = tabs.sourcesToKeep()
             val hot = tabs.tabs.filter { it.doc != null }.mapTo(HashSet()) { it.key }
             val (list, places, unreachable) = withContext(Dispatchers.IO) {
                 val list = trimOneVisitRecents(listOfNotNull(open).toSet() + tabUris).also { list ->
@@ -867,8 +867,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** Blocks new external opens while an unresolved Save a copy or Discard is in flight. */
     internal var resolvingReadOnly = false
 
-    /** Leave the viewer: changes are saved first, as the reference does (no prompt). */
-    fun closeDocument() {
+    /**
+     * Leave the viewer: changes are saved first, as the reference does (no prompt).
+     * [offerReopen]: its tab was closed, so a message offers it back (#1421).
+     */
+    fun closeDocument(offerReopen: Boolean = false) {
         noteTaking.closeLecturePlayback()
         val doc = document ?: return
         // Close pressed again while this close is still saving: one save is enough (#440)
@@ -890,11 +893,14 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 }
                 document = null
                 settings.readingMode = false
-                val next = tabs.closed(doc)
+                // going back to the app that sent it leaves no screen to offer it on
+                val offer = offerReopen && !TabPolicy.leavesAfterClose(doc.fromOtherApp, tabs.tabs.size - 1)
+                val next = tabs.closed(doc, reopen = offer)
                 refreshRecents()
                 study.indexLibrary()
                 withContext(Dispatchers.IO) { sweepCache() }
                 afterClose(doc, next)
+                if (offer) tabs.offerReopen()
             }
           } finally {
               if (closingDoc === doc) closingDoc = null

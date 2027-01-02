@@ -18,13 +18,22 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.core.app.ApplicationProvider
+import io.github.artcraftandroid.pdfcraft.core.DocumentInfo
+import io.github.artcraftandroid.pdfcraft.core.PageInfo
+import io.github.artcraftandroid.pdfcraft.engine.Engine
 import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
+import io.github.artcraftandroid.pdfcraft.ui.MessageHost
+import io.github.artcraftandroid.pdfcraft.ui.OpenDocument
 import io.github.artcraftandroid.pdfcraft.ui.PdfcraftTheme
 import io.github.artcraftandroid.pdfcraft.ui.TabPolicy
 import io.github.artcraftandroid.pdfcraft.ui.ThemeChoice
 import io.github.artcraftandroid.pdfcraft.ui.home.HomeRoot
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -147,6 +156,105 @@ class TabsOverviewTest {
         rule.waitForIdle()
         assertEquals("Cancel keeps them open", 3, vm.tabs.tabs.size)
         assertTrue(vm.tabs.overviewOpen)
+    }
+
+    private fun names() = vm.tabs.tabs.map { it.title }
+
+    /** A tab closed by mistake comes back where it was, from the message's button (#1421). */
+    @Test @Config(qualifiers = "en-w384dp-h832dp-xhdpi")
+    fun reopenBringsTheTabBackWhereItWas() {
+        show("Anatomy.pdf", "Invoice.pdf", "Novel.pdf") { MessageHost(it) }
+        rule.onNodeWithContentDescription("Close Invoice.pdf").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("Anatomy.pdf", "Novel.pdf"), names())
+        assertTrue("its access and copy are kept meanwhile", "content://t/doc1" in vm.tabs.sourcesToKeep())
+        rule.runOnUiThread { vm.tabs.closeOverview() }
+        rule.onNodeWithText("Closed Invoice.pdf").assertExists()
+        rule.onNodeWithText("Reopen").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("Anatomy.pdf", "Invoice.pdf", "Novel.pdf"), names())
+        assertEquals("kept for the next start", names(), TabPolicy.decode(vm.settings.appPrefs.getString("openTabs", null)).map { it.second })
+        rule.onNodeWithText("Reopen").assertDoesNotExist()
+        assertNull("what is being read stays in front", vm.document)
+    }
+
+    /** An object of a class whose constructor needs the native library: only passed along here. */
+    private inline fun <reified T> hollow(): T {
+        val unsafe = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
+        return unsafe.javaClass.getMethod("allocateInstance", Class::class.java).invoke(unsafe, T::class.java) as T
+    }
+
+    private fun document(uri: String?) = OpenDocument(
+        1uL,
+        DocumentInfo(
+            id = 1uL, name = "Invoice.pdf", path = null, pages = listOf(PageInfo(600f, 800f, "1", 0u)), title = null, author = null, subject = null,
+            keywords = null, creator = null, producer = null, pdfVersion = "1.7", fileSize = 1uL, encrypted = false, tagged = false,
+            readOnlyReason = null, preparing = false, allowsPrinting = true, allowsCopying = true, allowsAnnotation = true,
+            allowsFormFilling = true, allowsAssembly = true, dirty = false, undo = null, redo = null, undoWording = null, undoValue = null,
+            redoWording = null, redoValue = null, fields = 0u, hasOutline = false, attachments = 0u, layers = 0u, signed = false,
+            commentsHidden = false, generation = 1uL,
+        ),
+        uri?.let(android.net.Uri::parse), File("book.pdf"), hollow<PageImages>(), null, hollow<Engine>(), CoroutineScope(Dispatchers.Unconfined),
+    )
+
+    /** The document in front, once saved and closed, gets its tab back in its place too (#1421). */
+    @Test @Config(qualifiers = "en-w384dp-h832dp-xhdpi")
+    fun theDocumentInFrontComesBackToItsPlace() {
+        show("Anatomy.pdf", "Invoice.pdf", "Novel.pdf", open = false)
+        rule.runOnUiThread {
+            val doc = document("content://t/doc1")
+            vm.tabs.opened(doc, "Invoice.pdf")
+            val next = vm.tabs.closed(doc, reopen = true)
+            assertEquals("Novel.pdf", next?.title)
+            vm.tabs.offerReopen()
+            assertEquals("Closed Invoice.pdf", vm.message?.text)
+            // the next tab, or Home, comes to the front under the message
+            vm.messageBoard.frontChanged(null)
+            assertTrue(vm.messageBoard.press())
+            assertEquals(listOf("Anatomy.pdf", "Invoice.pdf", "Novel.pdf"), names())
+            assertTrue("its closed document is let go", vm.tabs.tabs[1].parked)
+        }
+    }
+
+    /** Opened again some other way, or never a file: there is nothing to reopen (#1421). */
+    @Test @Config(qualifiers = "en-w384dp-h832dp-xhdpi")
+    fun noReopenForADocumentThatIsOpenOrHasNoFile() {
+        show("Anatomy.pdf", "Invoice.pdf", open = false)
+        rule.runOnUiThread {
+            vm.tabs.close(vm.tabs.tabs[1])
+            assertEquals("Closed Invoice.pdf", vm.message?.text)
+            vm.tabs.opened(document("content://t/doc1"), "Invoice.pdf")
+            assertNull("opened from Recent meanwhile", vm.message)
+            val made = document(null)
+            vm.tabs.opened(made, "New.pdf")
+            vm.tabs.closed(made, reopen = true)
+            vm.tabs.offerReopen()
+            assertNull(vm.message)
+        }
+    }
+
+    /** Close all asked first, so nothing offers the documents back one by one (#1421). */
+    @Test @Config(qualifiers = "en-w384dp-h832dp-xhdpi")
+    fun closeAllOffersNoReopen() {
+        show("Anatomy.pdf", "Invoice.pdf", open = false)
+        rule.runOnUiThread { vm.tabs.closeAll() }
+        rule.waitForIdle()
+        assertTrue(vm.tabs.tabs.isEmpty())
+        assertNull(vm.message)
+    }
+
+    /** Reopen goes when it would open a file that is gone, or has another name now (#1421). */
+    @Test @Config(qualifiers = "en-w384dp-h832dp-xhdpi")
+    fun reopenGoesWithItsFile() {
+        show("Anatomy.pdf", "Invoice.pdf", "Novel.pdf", open = false)
+        rule.runOnUiThread { vm.tabs.close(vm.tabs.tabs[1]) }
+        rule.waitForIdle()
+        assertEquals("Closed Invoice.pdf", vm.message?.text)
+        rule.runOnUiThread { vm.tabs.renamed("content://t/doc0", "content://t/other", "Other.pdf") }
+        assertEquals("another file's rename leaves it", "Closed Invoice.pdf", vm.message?.text)
+        rule.runOnUiThread { vm.tabs.renamed("content://t/doc1", "content://t/new", "New.pdf") }
+        assertNull(vm.message)
+        assertFalse("content://t/doc1" in vm.tabs.sourcesToKeep())
     }
 
     @Test @Config(qualifiers = "en-w384dp-h832dp-xhdpi")

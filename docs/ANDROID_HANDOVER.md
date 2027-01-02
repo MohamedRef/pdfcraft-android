@@ -9,6 +9,15 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Reopen a closed tab, and the Files tab's order (#1421, 2027-01-02)
+
+Host tests only; nothing here was tried on a phone.
+
+- **Closing a tab by hand offers Reopen.** `TabsController.close` records the tab and its place (`ClosedTab`) and `offerReopen` raises the message. It has no owner on the message board, since the next tab or Home comes to the front under it. Anything that opens, renames or deletes that file calls `forgetClosed`, which takes the message away. Details: [`ANDROID_TABS_SPLIT_VIEW.md`](ANDROID_TABS_SPLIT_VIEW.md).
+- **The clean-up of Recent keeps the closed tab's file** (`sourcesToKeep`): its access and copy must outlive the close for Reopen to work.
+- **No offer** when changes were discarded or saved as a copy, when the app goes back to the one that sent the file, or after Close all and Close others.
+- **The Files tab's order** is `HomeController.filesSort`, kept in the app's preferences like the Library's and Starred's.
+
 ## My details in forms (#1423, 2027-01-02)
 
 Host tests, and the real app driven on a computer with an English and an Arabic form; nothing here was tried on a phone.
