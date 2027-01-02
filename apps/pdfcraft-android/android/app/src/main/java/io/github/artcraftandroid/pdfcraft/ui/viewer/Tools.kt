@@ -159,7 +159,10 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     // an empty spot the lasso tapped with something copied (#1218): Paste is offered there
     var pasteAt by remember(doc) { mutableStateOf<PagePoint?>(null) }
     fun endTransform() { transformHandle = null; transformScale = 1f; transformAngle = 0f }
-    fun clearSelection() { selected.clear(); savedSelected.clear(); lassoPage = null; lassoPoints.clear(); moving = false; moveAnchor = null; moveOffset = Offset.Zero; pasteAt = null; endTransform() }
+    // the space being opened between written lines (#1422), and the one just opened until its page is drawn
+    var space by remember(doc) { mutableStateOf<InkSpace?>(null) }
+    var spaceLanding by remember(doc) { mutableStateOf<Pair<Int, InkSpacePreview>?>(null) }
+    fun clearSelection() { space = null; selected.clear(); savedSelected.clear(); lassoPage = null; lassoPoints.clear(); moving = false; moveAnchor = null; moveOffset = Offset.Zero; pasteAt = null; endTransform() }
     /** Every selected outline in page points: draft stroke points and saved comments' rectangles. */
     fun selectionPaths(): List<List<Offset>> = selected.map { it.points.toList() } + savedSelected.mapNotNull { lassoRectOutline(it.rect) }
     // Worked out once per selection, not on every frame of a drag (#85): the points do not change
@@ -1008,6 +1011,110 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     }
 
 
+    val spaceScope = rememberCoroutineScope()
+    LaunchedEffect(doc.controller.spaceMode) {
+        clearSelection()
+        if (doc.controller.spaceMode) vm.tell(text(R.string.ink_space_hint))
+    }
+    LaunchedEffect(spaceLanding) {
+        val (page, shown) = spaceLanding ?: return@LaunchedEffect
+        // gone once the edit's own page is drawn, at the latest after a few seconds
+        while ((doc.images.latestBase(page)?.key?.gen ?: Long.MIN_VALUE) <= shown.liftedGen && android.os.SystemClock.uptimeMillis() - shown.liftedAt < 5_000) delay(32)
+        spaceLanding = null
+    }
+
+    /** What [s] moves as the page is now; null when it can't be read. */
+    suspend fun planSpace(s: InkSpace): InkSpacePlan? {
+        if (!doc.awaitComments(s.page) || vm.document !== doc) return null
+        val size = doc.viewer.pages.getOrNull(s.page) ?: return null
+        val reach = INK_SPACE_REACH_DP * density.density / (doc.viewer.pixelsPerPoint(s.page).takeIf { it > 0f } ?: 1f)
+        return inkSpacePlan(s.startY, strokes.filter { it.page == s.page }, lassoTargets(s.page), size.height, reach, doc.info.generation.toLong())
+    }
+
+    /** Says once that the page has no more room. */
+    fun sayFull(s: InkSpace) {
+        if (!s.full || s.saidFull) return
+        s.saidFull = true
+        vm.tell(text(R.string.ink_space_full))
+    }
+
+    /** The finger is up and [plan] is what is on the page: drafts and saved comments move as one Undo step. */
+    fun openSpace(s: InkSpace, plan: InkSpacePlan) {
+        s.plan = plan
+        sayFull(s)
+        val by = s.by
+        if (by < INK_SPACE_MIN_PT || plan.isEmpty) return
+        PenDiag.space(by, plan.drafts.size, plan.saved.size, s.full, s.preview != null)
+        val down = Offset(0f, by)
+        val moved = if (plan.drafts.isEmpty()) null else {
+            val edit = DraftInkEdit.Moved(plan.drafts, down)
+            applyDraftInkEdit(strokes, edit, forward = true)
+            drafted(edit)
+        }
+        if (plan.saved.isEmpty()) return
+        val landing = s.preview?.let { shown ->
+            shown.by = by
+            shown.liftedGen = doc.pageGenerations.of(s.page)
+            shown.liftedAt = android.os.SystemClock.uptimeMillis()
+            s.page to shown
+        }
+        spaceLanding = landing
+        val inkRects = plan.saved.filter { it.subtype == "Ink" }.map { it.rect }
+        documentEdit("comments_edit_many", mapOf(
+            "page" to s.page + 1, "comments" to plan.saved.map { it.index.toInt() + 1 }, "move" to listOf(0.0, by.toDouble()),
+        ), moved) { made ->
+            if (made && inkRects.isNotEmpty()) doc.inkJournal?.savedInkChanged(s.page, inkRects) { k -> k.copy(points = k.points.map { it + down }) }
+            if (!made && spaceLanding === landing) spaceLanding = null
+        }
+    }
+
+    fun beginSpace(p: Offset) {
+        clearSelection()
+        val at = doc.viewer.screenToPage(p) ?: return
+        val s = InkSpace(at.page, at.y)
+        space = s
+        // at once when the page's comments are known, else after the edit under way
+        spaceScope.launch {
+            val plan = planSpace(s)
+            if (space !== s || s.lifted) return@launch
+            if (plan == null || plan.isEmpty) {
+                space = null
+                if (plan != null) vm.tell(text(R.string.ink_space_nothing_below))
+                return@launch
+            }
+            s.plan = plan
+            sayFull(s)
+            val shown = inkSpacePreview(doc, s.page, plan, layerSize)
+            if (space === s && s.plan === plan) s.preview = shown
+        }
+    }
+
+    fun moveSpace(p: Offset) {
+        val s = space ?: return
+        s.dragTo((doc.viewer.screenToPageOf(s.page, p) ?: return).y)
+        sayFull(s)
+    }
+
+    fun finishSpace(p: Offset) {
+        moveSpace(p)
+        val s = space ?: return
+        s.lifted = true
+        space = null
+        val plan = s.plan
+        if (plan != null && plan.generation == doc.info.generation.toLong() && doc.commentsCurrent(s.page) && strokes.containsAll(plan.drafts)) {
+            openSpace(s, plan)
+            return
+        }
+        // an edit just before this is still under way, or changed the page: what is below is known after it
+        s.preview = null
+        steps.started()
+        vm.viewModelScope.launch {
+            try {
+                planSpace(s)?.let { openSpace(s, it) }
+            } finally { steps.finished(0) }
+        }
+    }
+
     Box(
         Modifier.fillMaxSize()
             .onSizeChanged { layerSize = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }
@@ -1077,6 +1184,10 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     } else vm.tell(text(R.string.ink_eyedropper_none))
                     return@toolGestures
                 }
+                if (doc.controller.spaceMode) {
+                    beginSpace(p)
+                    return@toolGestures
+                }
                 if (doc.controller.lassoMode) {
                     beginLasso(p)
                     return@toolGestures
@@ -1123,6 +1234,10 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             },
             onMove = { raw, pressure, _ ->
                 val p = if (current != null) rulerPoint(raw) else raw
+                if (doc.controller.spaceMode) {
+                    moveSpace(p)
+                    return@toolGestures
+                }
                 if (doc.controller.lassoMode) {
                     moveLasso(p)
                     return@toolGestures
@@ -1162,6 +1277,10 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             },
             onUp = { p, _ ->
                 pendingInput.clear()
+                if (doc.controller.spaceMode) {
+                    finishSpace(p)
+                    return@toolGestures
+                }
                 if (doc.controller.lassoMode) {
                     finishLasso(p)
                     return@toolGestures
@@ -1315,6 +1434,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             },
             onCancel = {
                 pendingInput.clear()
+                space = null
                 if (doc.controller.lassoMode) {
                     // a handle let go of by a cancel changes nothing (#689)
                     endTransform()
@@ -1405,6 +1525,11 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 val erased = le.region.page
                 drawWholeStrokeErase(le, doc.viewer.pageToScreen(erased, 0f, 0f), doc.viewer.pixelsPerPoint(erased), if (doc.controller.nightMode) nightInvertFilter else null)
             }
+            // The saved ink below an opened space, where it goes (#1422), under the drafts.
+            val opening = space
+            for ((onPage, shown, by) in listOfNotNull(spaceLanding?.let { Triple(it.first, it.second, it.second.by) }, opening?.preview?.let { Triple(opening.page, it, opening.by) })) {
+                shown.draw(this, doc.viewer.pageRectOnScreen(onPage), doc.viewer.pixelsPerPoint(onPage), by, if (doc.controller.nightMode) nightInvertFilter else null)
+            }
             // Strokes the engine has stay drawn until their page is drawn with them (#921).
             for (l in drafts.landing) for (s in l.strokes) drawDraft(doc, s)
             // Strokes being saved stay drawn until the document has them, under the newer drafts.
@@ -1433,7 +1558,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                         scale(transformScale, transformScale, pivot)
                     }) { drawDraft(doc, s) }
                 } else {
-                    drawDraft(doc, s, if (moving && s in selectedSet) moveOffset else Offset.Zero)
+                    drawDraft(doc, s, if (moving && s in selectedSet) moveOffset else if (opening?.plan?.draftSet?.contains(s) == true) Offset(0f, opening.by) else Offset.Zero)
                 }
                 i++
             }
@@ -1515,6 +1640,7 @@ internal fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     drawCircle(Color(0xFF1A85CA), (if (i == 0) 6 else 4).dp.toPx(), o, style = Stroke(width = 1.5.dp.toPx()))
                 }
             }
+            opening?.let { drawInkSpace(it, doc.viewer.pageRectOnScreen(it.page), doc.viewer.pixelsPerPoint(it.page)) }
             if (doc.controller.lassoMode) {
                 val page = lassoPage
                 if (page != null) {

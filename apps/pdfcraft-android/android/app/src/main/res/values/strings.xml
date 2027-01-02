@@ -1168,6 +1168,11 @@
     <string name="toolbar_draw_oval">Oval</string>
     <string name="toolbar_eraser">Eraser</string>
     <string name="toolbar_ink_lasso">Lasso: select, move, recolor or delete ink and shapes</string>
+    <string name="toolbar_ink_space">Space: drag down between two written lines to make room</string>
+    <string name="ink_toolbar_space">Space</string>
+    <string name="ink_space_hint">Press between two written lines and drag down.</string>
+    <string name="ink_space_full">No more room: what is written below has reached the end of the page.</string>
+    <string name="ink_space_nothing_below">There is nothing written below this line to move.</string>
     <string name="toolbar_line_thickness">Width</string>
     <!-- Note: a setting that turns hand-drawn strokes into clean lines, boxes, ovals and polygons -->
     <string name="toolbar_snap_to_shape">Snap to shape</string>

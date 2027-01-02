@@ -9,6 +9,18 @@
 - Languages (2026-12-11): English and Arabic ship; new languages are welcome and need only a `res/values-<code>` folder, which the build adds to Settings by itself (`BuildConfig.LANGUAGES`). Guide and rules: [`TRANSLATING.md`](TRANSLATING.md); agent rules in `AGENTS.md`.
 - Sections below are newest first within each kind, and record what was true on their date.
 
+## Draw: open a space between written lines (#1422, 2027-01-02)
+
+Host tests only, in the real app on a computer; nothing here was tried on a phone.
+
+- **Where:** Draw > Lasso > Space (`ViewerController.spaceMode`, only with `lassoMode`; setting `lassoMode` always turns it off). `InkSpace.kt` has the rules, `DrawLayer` the gesture.
+- **What moves:** what the lasso can take on that page (`lassoTargets`) and the drafts, when their middle is below the line (`inkBelow`). Text printed in the PDF, text markups, sticky notes, locked comments and Fill & Sign marks stay. Links put on handwriting stay too, as when the lasso moves it.
+- **Where the line falls:** `inkSpaceLine` takes the widest gap within 12 dp of the touch that the fewest strokes cross, so Arabic letters keep their dots.
+- **End of the page:** `InkSpacePlan.room` is what is left under the lowest stroke that moves; `InkSpace.by` never passes it, and the app says so.
+- **One Undo:** drafts move through `drafted`, saved comments through `documentEdit` with that edit as `with`. What is below is planned again on lift when the document changed meanwhile.
+- **While dragging:** saved ink is cut out of a render of the page and moved (`InkSpacePreview`), and stays until the edit's own page is drawn.
+- `comments_edit_many` takes up to 4096 comments, since each stroke is one. `render_page_hiding` has the same limit.
+
 ## Form fields while reading (#1418, 2027-01-01)
 
 Host tests, and the real app driven on a computer; nothing here was tried on a phone.

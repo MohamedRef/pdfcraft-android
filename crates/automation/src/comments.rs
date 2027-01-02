@@ -1082,8 +1082,9 @@ impl Automation {
         let page = self.page(a)?;
         let info = self.doc(a)?.info.pages[page].clone();
         let raw = a.get("comments").and_then(Value::as_array).ok_or_else(|| ToolError::InvalidArgs("comments must be an array of 1-based indices".into()))?;
-        if raw.is_empty() || raw.len() > 1000 {
-            return Err(ToolError::InvalidArgs("comments must list 1 to 1000 indices".into()));
+        // Android adaptation (#1422): a page full of handwriting is more than 1000 comments, each stroke one
+        if raw.is_empty() || raw.len() > 4096 {
+            return Err(ToolError::InvalidArgs("comments must list 1 to 4096 indices".into()));
         }
         let mut wanted = raw
             .iter()

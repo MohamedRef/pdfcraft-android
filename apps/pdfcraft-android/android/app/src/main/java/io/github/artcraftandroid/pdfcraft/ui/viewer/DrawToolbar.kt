@@ -294,6 +294,19 @@ internal fun DrawToolbarBar(ctl: ViewerController, prefs: ToolPrefs, onMarkup: (
                 }
                 MoreToTheSide(favourites)
             }
+            if (ctl.lassoMode) {
+                DrawToolbarButton(
+                    label = stringResource(R.string.toolbar_ink_space),
+                    active = ctl.spaceMode,
+                    caption = stringResource(R.string.ink_toolbar_space),
+                    onClick = {
+                        ctl.spaceMode = !ctl.spaceMode
+                        ctl.picker = Picker.None
+                    },
+                ) {
+                    Icon(io.github.artcraftandroid.pdfcraft.ui.PdfIcons.OpenSpace, null, tint = if (ctl.spaceMode) c.toolAccent else c.icon, modifier = Modifier.size(24.dp))
+                }
+            }
             if (ctl.eraserMode) {
                 DrawToolbarButton(
                     label = stringResource(R.string.ink_eraser_size_title),
