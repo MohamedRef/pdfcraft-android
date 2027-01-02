@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The reader's own details, offered while a form is filled in (#1423) -->
+<resources>
+    <string name="details_title">بياناتي</string>
+    <string name="details_name">الاسم</string>
+    <string name="details_phone">الهاتف</string>
+    <string name="details_email">البريد الإلكتروني</string>
+    <string name="details_address">العنوان</string>
+    <string name="details_about">تُقترح عليك عند تعبئة النماذج. تُحفظ على هذا الجهاز فقط، ولا يُكتب شيء حتى تضغط.</string>
+    <string name="details_none_saved">اسمك وهاتفك وبريدك وعنوانك، لتعبئة النماذج</string>
+    <string name="details_save_yours">حفظ بياناتك للنماذج</string>
+    <string name="details_fill_all">ملء الكل</string>
+    <string name="details_change">تغيير بياناتي</string>
+    <string name="details_delete">حذف بياناتي</string>
+    <string name="details_delete_body">تُحذف من هذا الجهاز. النماذج التي ملأتها من قبل تبقى كما هي.</string>
+    <string name="details_nothing_to_fill">لا يوجد هنا حقل فارغ يطلب هذه البيانات. يمكنك إضافتها واحدة واحدة: اضغط على أي حقل.</string>
+    <string name="details_no_fields">لا توجد حقول نماذج في هذا المستند. اضغط على مكان المعلومة، ثم اخترها من فوق لوحة المفاتيح.</string>
+    <string name="details_refused_all">لم يقبل النموذج هذه البيانات.</string>
+    <string name="details_refused_some">الحقول التي مُلئت: %1$d. الحقول التي لم يقبلها النموذج: %2$d.</string>
+    <plurals name="details_filled">
+        <item quantity="zero">لم يُملأ أي حقل</item>
+        <item quantity="one">تم ملء حقل واحد</item>
+        <item quantity="two">تم ملء حقلين</item>
+        <item quantity="few">تم ملء %1$d حقول</item>
+        <item quantity="many">تم ملء %1$d حقلًا</item>
+        <item quantity="other">تم ملء %1$d حقل</item>
+    </plurals>
+    <plurals name="details_fill_fields">
+        <item quantity="zero">لا توجد حقول للملء</item>
+        <item quantity="one">ملء حقل واحد</item>
+        <item quantity="two">ملء حقلين</item>
+        <item quantity="few">ملء %1$d حقول</item>
+        <item quantity="many">ملء %1$d حقلًا</item>
+        <item quantity="other">ملء %1$d حقل</item>
+    </plurals>
+</resources>

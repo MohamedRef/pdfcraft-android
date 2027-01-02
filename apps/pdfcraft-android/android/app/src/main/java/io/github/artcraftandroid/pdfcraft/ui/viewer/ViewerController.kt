@@ -137,6 +137,9 @@ class ViewerController {
     var picker by mutableStateOf(Picker.None)
     var signPanel by mutableStateOf(false)
 
+    /** Fill & Sign's sheet of the reader's saved details (#1423). */
+    var detailsPanel by mutableStateOf(false)
+
     /** Find is open in the top bar. */
     var searching by mutableStateOf(false)
 
@@ -222,6 +225,7 @@ class ViewerController {
         }
         picker = Picker.None
         signPanel = false
+        detailsPanel = false
         barsVisible = true
         sheet = ViewerSheet.None
     }

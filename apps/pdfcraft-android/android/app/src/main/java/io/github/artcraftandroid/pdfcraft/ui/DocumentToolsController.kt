@@ -151,7 +151,7 @@ class DocumentToolsController internal constructor(private val vm: AppViewModel)
                 Diag.measure(DiagArea.Pages, "layer_set", "doc" to doc.diagNumber, "visible" to visible) {
                     eng.tool("layer_set", mapOf("doc" to doc.id, "layer" to position, "visible" to visible))
                 }
-                doc.images.invalidate()
+                doc.redrawPages()
             } catch (e: MobileException) {
                 vm.fail(e.userMessage)
             } finally {

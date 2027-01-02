@@ -94,7 +94,7 @@ import io.github.artcraftandroid.pdfcraft.ui.viewer.startToolFromHome
 fun FilesTab(vm: AppViewModel, onBrowse: () -> Unit) {
     val c = pdfColors
     LaunchedEffect(Unit) { vm.home.clearSelected(); vm.home.scanLocal() }
-    var sort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    val sort = vm.home.filesSort
     var menu by remember { mutableStateOf(false) }
     // sorted and grouped once for each change of the files or the order, not on every redraw
     val all = vm.home.localRows()
@@ -108,8 +108,8 @@ fun FilesTab(vm: AppViewModel, onBrowse: () -> Unit) {
                 BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.common_more_options), { menu = true })
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.surface) {
                     SelectAllItem(vm, rows) { menu = false }
-                    DropdownMenuItem(text = { Text(stringResource(R.string.home_sort_by_name)) }, onClick = { sort = 1; menu = false }, trailingIcon = { if (sort == 1) Icon(LucideIcons.Check, null, tint = c.accent) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.home_sort_by_date)) }, onClick = { sort = 0; menu = false }, trailingIcon = { if (sort == 0) Icon(LucideIcons.Check, null, tint = c.accent) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.home_sort_by_name)) }, onClick = { vm.home.filesSort = 1; menu = false }, trailingIcon = { if (sort == 1) Icon(LucideIcons.Check, null, tint = c.accent) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.home_sort_by_date)) }, onClick = { vm.home.filesSort = 0; menu = false }, trailingIcon = { if (sort == 0) Icon(LucideIcons.Check, null, tint = c.accent) })
                     HorizontalDivider(color = c.divider)
                     DropdownMenuItem(text = { Text(stringResource(R.string.home_add_folder)) }, onClick = { menu = false; vm.home.requestFileAccess() }, leadingIcon = { Icon(LucideIcons.FolderPlus, null, tint = c.icon) })
                     // the folders listed here, each with a way to stop listing it

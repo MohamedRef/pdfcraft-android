@@ -108,6 +108,15 @@ class HomeController internal constructor(private val vm: AppViewModel) {
             vm.settings.appPrefs.edit().putInt("starSort", v).apply()
         }
 
+    /** The Files tab: 0 by date, 1 by name, kept across a restart (#1421). */
+    private var filesSortState by mutableStateOf(vm.settings.appPrefs.getInt("filesSort", 0))
+    var filesSort: Int
+        get() = filesSortState
+        set(v) {
+            filesSortState = v
+            vm.settings.appPrefs.edit().putInt("filesSort", v).apply()
+        }
+
     /** Bumped when a preference shown on screen changes outside Compose state. */
     var prefsChanged by mutableStateOf(0)
 

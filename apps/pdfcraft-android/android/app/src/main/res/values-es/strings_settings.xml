@@ -7,7 +7,7 @@
     <string name="settings_reading">Lectura y visualización</string>
     <string name="settings_reading_summary">Pantalla encendida, barra de estado, vistas previas de página</string>
     <string name="settings_pen_summary">Solo lápiz, ajustar a forma, tu nombre en los comentarios</string>
-    <string name="settings_forms_summary">Sugerencias al rellenar formularios</string>
+    <string name="settings_forms_summary">Tus datos y sugerencias para formularios</string>
     <string name="settings_scanner">Escáner</string>
     <string name="settings_scanner_summary">Cámara, poca luz, cambio de página, modelos</string>
     <string name="settings_library">Biblioteca y estudio</string>

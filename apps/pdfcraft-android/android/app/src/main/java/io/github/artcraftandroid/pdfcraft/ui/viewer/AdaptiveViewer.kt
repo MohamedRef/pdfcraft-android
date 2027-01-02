@@ -61,6 +61,7 @@ import io.github.artcraftandroid.pdfcraft.ui.AppViewModel
 import io.github.artcraftandroid.pdfcraft.ui.BarIcon
 import io.github.artcraftandroid.pdfcraft.ui.LucideIcons
 import io.github.artcraftandroid.pdfcraft.ui.OpenDocument
+import io.github.artcraftandroid.pdfcraft.ui.TabPolicy
 import io.github.artcraftandroid.pdfcraft.ui.pdfColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -84,7 +85,9 @@ fun AdaptiveViewer(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Uni
     val ctl = doc.controller
     // Present is the page alone: no strip or panel beside it on a tablet (#742)
     val dockEnabled = vm.settings.quickToolbar.dockEnabled(configuration.smallestScreenWidthDp)
-    val pageAlone = vm.tabs.splitWith != null || vm.settings.readingMode || ctl.pagesOpen || ctl.presenting
+    val pageAlone = vm.tabs.splitting || vm.settings.readingMode || ctl.pagesOpen || ctl.presenting
+    // side by side in split view each document has about half the window: automatic two pages go by that (#1420)
+    val halved = vm.tabs.splitting && !vm.settings.readingMode && !ctl.presenting && TabPolicy.sideBySide(configuration.screenWidthDp, configuration.screenHeightDp)
     // the comments' list beside the page (#1384); the contents come over it where all three don't fit
     val beside = !pageAlone && commentsFitBeside(configuration.screenWidthDp, configuration.smallestScreenWidthDp, isDesktop(context, configuration))
     val comments = beside && ctl.commentsPane
@@ -105,7 +108,8 @@ fun AdaptiveViewer(vm: AppViewModel, doc: OpenDocument, onViewerBack: (() -> Uni
     SideEffect {
         ctl.contentsPlace = shown
         ctl.commentsBeside = beside
-        ctl.panelsWidthDp = (if (docked) SidePanelContentsWidth.value.toInt() else if (strip) CONTENTS_STRIP_WIDTH_DP else 0) + (if (comments) COMMENTS_PANE_WIDTH_DP else 0)
+        ctl.panelsWidthDp = (if (docked) SidePanelContentsWidth.value.toInt() else if (strip) CONTENTS_STRIP_WIDTH_DP else 0) + (if (comments) COMMENTS_PANE_WIDTH_DP else 0) +
+            (if (halved) configuration.screenWidthDp / 2 else 0)
         ctl.windowWidthDp = configuration.screenWidthDp
         ctl.windowSmallestWidthDp = configuration.smallestScreenWidthDp
     }
