@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.pdfcraft.R
@@ -434,15 +436,15 @@ internal object UpdaterState {
 internal fun autoCheckDue(lastCheck: Long, now: Long): Boolean =
     now < lastCheck || now - lastCheck >= 24L * 60 * 60 * 1000
 
-/** The updater's filled button: the one next step (Download update, Install update) (#193). */
+/** A settings page's filled button: the one next step (Download update, Install update, Choose a backup folder) (#193). */
 @Composable
-private fun PrimaryButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun PrimaryButton(label: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = pdfColors
     Box(
-        Modifier.padding(vertical = 4.dp).height(44.dp).clip(RoundedCornerShape(22.dp))
+        modifier.padding(vertical = 4.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp))
             .background(if (enabled) c.accent else c.divider)
             .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (enabled) c.onAccent else c.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+    ) { Text(label, color = if (enabled) c.onAccent else c.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
 }

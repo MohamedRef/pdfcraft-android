@@ -520,11 +520,14 @@ private fun BackupPage(vm: AppViewModel) = Group {
     val c = pdfColors
     val b = vm.backups
     val backupName = remember(b.backupTree) { b.backupFolderName() }
-    SettingsRow(
-        if (backupName == null) stringResource(R.string.backup_choose_folder) else stringResource(R.string.backup_folder_is, backupName),
-        { b.chooseBackupFolder() },
-    )
-    if (b.backupTree != null) {
+    if (b.backupTree == null) {
+        // off: what it does, then the one thing to do, as a filled button (a plain row read as a heading)
+        SettingsNote(stringResource(R.string.backup_body))
+        PrimaryButton(stringResource(R.string.backup_choose_folder), modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth()) { b.chooseBackupFolder() }
+    } else {
+        SettingsRow(stringResource(R.string.backup_folder_is, backupName ?: ""), { b.chooseBackupFolder() }, icon = LucideIcons.FolderOpen) {
+            Text(stringResource(R.string.scan_sync_change_folder), color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp))
+        }
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.backup_keep_label), color = c.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
             SettingsPills(listOf(5, 10, 20, 50).map { it to it.toString() }, b.backupKeep) { b.updateBackupKeep(it) }
@@ -538,8 +541,8 @@ private fun BackupPage(vm: AppViewModel) = Group {
         if (b.backupFailed) SettingsRow(stringResource(R.string.backup_retry), { b.flushBackups() })
         // what Turn off does with the backups made and the copies not yet written (#463)
         SettingsRow(stringResource(R.string.backup_turn_off), { b.turnOffBackups() }, summary = stringResource(R.string.backup_turn_off_body))
+        SettingsNote(stringResource(R.string.backup_body))
     }
-    SettingsNote(stringResource(R.string.backup_body))
 }
 
 /** Checking, downloading and the automatic check, together (#447), then what changed in each version. */
