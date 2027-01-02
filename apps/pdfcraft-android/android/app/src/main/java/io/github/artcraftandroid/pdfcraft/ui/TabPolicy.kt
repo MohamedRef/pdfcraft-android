@@ -42,6 +42,12 @@ internal object TabPolicy {
     /** Where a newly opened tab goes: right after the tab in front, else at the end. */
     fun insertAt(size: Int, active: Int?): Int = if (active != null && active in 0 until size) active + 1 else size
 
+    /** Where a tab closed at [index] goes when it is reopened among [size] tabs (#1421): its old place, or the end. */
+    fun reopenAt(size: Int, index: Int): Int = index.coerceIn(0, size)
+
+    /** Whether a tab can open again from its [key], the address of its file. */
+    fun canReopen(key: String): Boolean = key.startsWith("content:") || key.startsWith("file:")
+
     /** The split's share of the width (or height) the main pane keeps, within limits both panes stay usable at. */
     fun clampSplit(fraction: Float): Float = fraction.coerceIn(0.25f, 0.75f)
 
@@ -57,7 +63,7 @@ internal object TabPolicy {
             val cut = line.indexOf('\t')
             if (cut <= 0) return@mapNotNull null
             val uri = line.substring(0, cut)
-            if (!uri.startsWith("content:") && !uri.startsWith("file:")) return@mapNotNull null
+            if (!canReopen(uri)) return@mapNotNull null
             uri to line.substring(cut + 1)
         }.distinctBy { it.first }
 }

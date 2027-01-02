@@ -7,6 +7,11 @@
   bring its document to the front, × to close it, + to open another document from Home. The More
   menu (⋮) also has **Open another document**, so the first second tab can be opened from a
   single document.
+- **Reopen (#1421).** Closing a tab (× on the strip or a card, Ctrl+W) says which document was closed,
+  with **Reopen** for the time the message shows: the tab returns to the place it had. The document
+  that was in front opens again on its page; one from behind comes back without leaving what is
+  being read, and opens when chosen. Back with a single document, and Close all or Close others
+  (which ask first), show no such message. Undo steps of the closed document don't come back.
 - A tab comes back with its page, zoom, Reading Mode and the tool it was left in.
 - **Back** with other tabs open goes to Home and keeps every tab. Home then shows "N open
   documents" with **Back to documents** and **Close all**. With a single document, or a document

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -98,6 +99,21 @@ class HomeKeepsItsPlaceTest {
         openAndCloseADocument()
         rule.onNodeWithText("Report 1").assertDoesNotExist()
         rule.onNodeWithText("Report 2").assertExists()
+    }
+
+    /** The Files tab's order is there again after the app restarts (#1421). */
+    @Test
+    fun theFilesTabRemembersItsOrder() {
+        show(HomeTab.Files)
+        assertEquals("by date at first", 0, vm.home.filesSort)
+        rule.onNodeWithContentDescription(context.getString(R.string.common_more_options)).performClick()
+        rule.onNodeWithText(context.getString(R.string.home_sort_by_name)).performClick()
+        rule.waitForIdle()
+        assertEquals(1, vm.home.filesSort)
+        rule.runOnUiThread {
+            val restarted = AppViewModel(context as android.app.Application, androidx.lifecycle.SavedStateHandle())
+            assertEquals(1, restarted.home.filesSort)
+        }
     }
 
     @Test
