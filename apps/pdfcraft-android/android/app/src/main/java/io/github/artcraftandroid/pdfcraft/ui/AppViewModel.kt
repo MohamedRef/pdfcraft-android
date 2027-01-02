@@ -150,7 +150,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     internal val saveMutex = Mutex()
 
     /** Cache a bounded fraction of the actual VM heap, including on large-heap devices. */
-    private val imageBudget = runtimeImageBudget(Runtime.getRuntime().maxMemory())
+    internal val imageBudget = runtimeImageBudget(Runtime.getRuntime().maxMemory())
 
     init {
         messageBoard.onChange = { message = it }
@@ -828,6 +828,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         noteTaking.stopLecture()
         noteTaking.closeLecturePlayback()
         (tabs.tabs.mapNotNull { it.doc } + listOfNotNull(document)).distinct().filter { it.info.preparing }.forEach { doc ->
+            doc.closeSecond()
             runCatching { engine?.session?.close(doc.id, true) }
             doc.images.close()
         }
@@ -1117,6 +1118,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     internal suspend fun closeQuietly(eng: Engine, doc: OpenDocument, discarded: Boolean = false) {
         closeInkJournal(doc, discarded)
         if (discarded) settings.pagesDiscarded(doc)
+        doc.closeSecond()
         runCatching { eng.command { close(doc.id, true) } }
         doc.images.close()
         doc.search.clear()

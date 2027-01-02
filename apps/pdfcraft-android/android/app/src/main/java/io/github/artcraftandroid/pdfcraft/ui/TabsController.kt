@@ -53,6 +53,9 @@ class TabsController internal constructor(private val vm: AppViewModel) {
     var splitWith by mutableStateOf<OpenDocument?>(null)
         private set
 
+    /** A second pane is open, with another document or with this one again (#1420). */
+    val splitting: Boolean get() = splitWith != null || vm.document?.second != null
+
     /** The main pane's share of the window in split view. */
     var splitFraction by mutableFloatStateOf(0.5f)
 
@@ -351,13 +354,36 @@ class TabsController internal constructor(private val vm: AppViewModel) {
     fun split(tab: DocTab) {
         val doc = tab.doc
         if (doc == null || doc === vm.document) return
+        vm.document?.closeSecond()
         splitWith = doc
         splitFirst = vm.document
         tab.lastUsed = android.os.SystemClock.elapsedRealtime()
         Diag.event(DiagArea.Viewer, "split_open", "doc" to vm.document?.diagNumber, "other" to doc.diagNumber, "tabs" to tabs.size)
     }
 
+    /**
+     * Show the document in front beside itself, to keep two of its pages in view (#1420). It stays
+     * open once in the engine; only the second half's page images take more memory.
+     */
+    fun splitSelf() {
+        val doc = vm.document ?: return
+        val eng = vm.engine ?: return
+        if (doc.second != null) return
+        closeSplit()
+        doc.openSecond(
+            io.github.artcraftandroid.pdfcraft.ui.viewer.PageImages(
+                eng, doc.id, vm.viewModelScope, vm.imageBudget / io.github.artcraftandroid.pdfcraft.ui.viewer.SecondPlace.IMAGE_SHARE,
+                compact = vm.settings.compactPreviews, opening = false,
+            ),
+        )
+        Diag.event(DiagArea.Viewer, "split_open", "doc" to doc.diagNumber, "other" to doc.diagNumber, "tabs" to tabs.size)
+    }
+
     fun closeSplit() {
+        vm.document?.takeIf { it.second != null }?.let { doc ->
+            doc.closeSecond()
+            Diag.event(DiagArea.Viewer, "split_close", "doc" to doc.diagNumber, "other" to doc.diagNumber)
+        }
         val other = splitWith ?: return
         splitWith = null
         snip = null
@@ -550,6 +576,8 @@ class TabsController internal constructor(private val vm: AppViewModel) {
         vm.study.studyDoc = null
         if (doc.controller.tool != ViewerTool.None) vm.leaveTool(doc)
         doc.selection.clear()
+        // its second half goes with its page images (#1420)
+        doc.closeSecond()
     }
 
     /** Keep at most [TabPolicy.MAX_HOT] documents open: save and close the least recently used. */

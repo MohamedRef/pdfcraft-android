@@ -141,7 +141,7 @@ Areas (lines · issues):
 | --- | --- | --- |
 | `jump` | `from_page`, `mode` | A contents, bookmark, link or Go to page jump left this page (#198) |
 | `jump_back`, `jump_forward` | `from_page`, `to_page` | The back and forward chip or key returned to the right place (#198) |
-| `go_to_page` | `doc`, `labels` (page labels in use), `ok` (false: the entry was refused), `page_count` | Go to page took or refused what was typed (#203) |
+| `go_to_page` | `doc`, `second` (the document's second half in split view moved, #1420), `labels` (page labels in use), `ok` (false: the entry was refused), `page_count` | Go to page took or refused what was typed (#203) |
 | `layout_open` | `doc`, `source` (`remembered`, `file`, `app`), `mode`, `spread`, `auto`, `fit_each` (`on`, `off` as chosen; `auto_on`, `auto_off`), `width_spread` (narrowest page over widest), `made_scan` | Which layout a file opened in, and why (#152); whether the continuous view fits every page to the width, and how often documents need it (#524) |
 | `fit_each` | `doc`, `on`, `width_spread`, `made_scan`, `page` | Fit every page to the width was turned on or off for the document (#524) |
 | `page_mode` | `doc`, `from`, `to`, `page` | Continuous, single page or pages in a row was chosen, and the page kept (#152) |
@@ -170,7 +170,7 @@ Areas (lines · issues):
 | `tab_home`, `tab_key` | `doc`, `tabs`; `action` (`cycle`, `close`) | Home was opened with tabs kept; Ctrl+Tab or Ctrl+W was pressed (#138) |
 | `tab_overview` | `from` (`strip`, `home`), `tabs`, `parked` | Every open document was shown as cards (#669), from the number at the start of the tab strip or the count on Home's open-documents bar; `parked` is how many of them were closed to save memory. From there a chosen card logs `tab_switch`, ✕ on a card `tab_close`, and Close others or Close all `tab_close_all` |
 | `tab_open_file` | `from` (`strip`, `menu`, `overview`), `tabs` | Choose a PDF file was tapped inside a document: from + on the tab strip, ⋮, or the open documents' cards. The chosen file opens in a tab of its own (`tab_stash` for the one that was in front) |
-| `split_open`, `split_close`, `split_swap` | `doc`, `other`, `tabs` | Split view started, ended or swapped its panes (#139) |
+| `split_open`, `split_close`, `split_swap` | `doc`, `other`, `tabs` | Split view started, ended or swapped its panes (#139). `other` is the same number as `doc` when the document is beside itself (#1420) |
 | `split_shown`, `split_resize` | `doc`, `other`, `side_by_side`, `width_dp`, `height_dp`; `percent` | How split view was laid out for the window, and the main pane's share after dragging the divider (#139) |
 | `split_snip`, `split_drop` | `doc`, `page`; `other`, `kind` (`ink`, `text`, `image`, `cancelled`, `failed`), `linked`, `ms` | An area was marked in the other pane, and what dropping it on the document in front made, whether it got a back-link, and how long it took (#139) |
 | `split_link` | `doc`, `other`, `pane`, `area` | A back-link to a document already open went to the other pane (`pane=true`) or its tab, without reopening it (#139) |

@@ -8,6 +8,7 @@
     <string name="tabs_split">Vista dividida</string>
     <string name="tabs_split_close">Cerrar vista dividida</string>
     <string name="tabs_split_choose">Mostrar junto a este documento</string>
+    <string name="tabs_split_self">Este documento, en otra página</string>
     <string name="tabs_close_all">Cerrar todo</string>
     <string name="tabs_resume">Volver a los documentos</string>
     <string name="tabs_show_all">Mostrar todos los documentos abiertos</string>

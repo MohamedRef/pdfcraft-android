@@ -204,30 +204,34 @@ internal fun pageLabelOf(doc: OpenDocument, page: Int): String? {
     return if (custom) doc.info.pages.getOrNull(page)?.label?.takeIf { it.isNotEmpty() } else null
 }
 
-/** Go to page: a page label or number from 1 to N, and the way back to where the last jump came from. */
+/**
+ * Go to page: a page label or number from 1 to N, and the way back to where the last jump came from.
+ * With [viewer] the document's second half in split view (#1420), only that half moves.
+ */
 @Composable
-fun GoToPageDialog(doc: OpenDocument, onDismiss: () -> Unit) {
+fun GoToPageDialog(doc: OpenDocument, viewer: ViewerState = doc.viewer, onDismiss: () -> Unit) {
     val c = pdfColors
     var text by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val ctl = doc.controller
-    val previous = remember(ctl.jumpsVersion) { ctl.jumps.backTarget }
+    val first = viewer === doc.viewer
+    val previous = remember(ctl.jumpsVersion) { ctl.jumps.backTarget }.takeIf { first }
     val labels = remember(doc.info.generation) { doc.info.pages.map { it.label } }
     val custom = remember(labels) { io.github.artcraftandroid.pdfcraft.ui.hasCustomLabels(labels) }
     fun go() {
         // a page label first when the document has them (as Acrobat), else the plain number
         val page = if (custom) io.github.artcraftandroid.pdfcraft.ui.pageForEntry(labels, text) else parsePageNumber(text, doc.pageCount)
         // whether the entry was a page label or a number, and whether it was refused (#203)
-        io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "go_to_page", "doc" to doc.diagNumber, "labels" to custom, "ok" to (page != null), "page_count" to doc.pageCount)
+        io.github.artcraftandroid.pdfcraft.engine.Diag.event(io.github.artcraftandroid.pdfcraft.engine.DiagArea.Viewer, "go_to_page", "doc" to doc.diagNumber, "second" to !first, "labels" to custom, "ok" to (page != null), "page_count" to doc.pageCount)
         if (page == null) {
             // keep what was typed, and say what is allowed
             wrong = true
             return
         }
-        ctl.rememberJump(doc.viewer)
-        doc.viewer.goToPage(page)
+        if (first) ctl.rememberJump(viewer)
+        viewer.goToPage(page)
         onDismiss()
     }
     io.github.artcraftandroid.pdfcraft.ui.PdfDialog(onDismiss = onDismiss, title = stringResource(R.string.viewer_go_to_page), confirm = stringResource(R.string.common_ok), onConfirm = ::go, confirmEnabled = text.isNotEmpty()) {
