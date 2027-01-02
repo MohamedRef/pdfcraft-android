@@ -529,7 +529,7 @@ private fun BackupPage(vm: AppViewModel) = Group {
             Text(stringResource(R.string.scan_sync_change_folder), color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp))
         }
         // a number picked when more were offered (50) stays shown until another is picked
-        val keeps = (listOf(1, 5, 10, 20) + b.backupKeep).distinct().sorted()
+        val keeps = (listOf(2, 5, 10, 20) + b.backupKeep).distinct().sorted()
         SettingsChoice(stringResource(R.string.backup_keep_label), keeps.map { it to it.toString() }, b.backupKeep, { b.updateBackupKeep(it) })
         val status = when {
             b.backupFailed -> stringResource(R.string.backup_status_failed)

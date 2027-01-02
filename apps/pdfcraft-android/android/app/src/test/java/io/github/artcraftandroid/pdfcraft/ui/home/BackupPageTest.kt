@@ -70,9 +70,10 @@ class BackupPageTest {
     @Test @Config(qualifiers = "en-w384dp-h832dp-xhdpi")
     fun folderChosen() {
         val vm = choosing(R.string.scan_sync_change_folder, "on_en", tree)
-        // a single version can be kept
-        rule.onNodeWithText("1").performClick()
-        assertEquals(1, vm.backups.backupKeep)
+        // two versions are the fewest offered
+        rule.onNodeWithText("2").performClick()
+        assertEquals(2, vm.backups.backupKeep)
+        rule.onNodeWithText("1").assertDoesNotExist()
         rule.onNodeWithText("50").assertDoesNotExist()
         // deleting asks first
         rule.onNodeWithText(rule.activity.getString(R.string.backup_delete_all)).performClick()
