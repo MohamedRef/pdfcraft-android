@@ -50,6 +50,31 @@ class OpenDocument(
 
     val viewer = ViewerState(info.pages.map { PageSize(it.width, it.height) })
     val controller = ViewerController()
+
+    /** This document at another page beside itself, or null (#1420); see [TabsController.splitSelf]. */
+    var second by mutableStateOf<io.github.artcraftandroid.pdfcraft.ui.viewer.SecondPlace?>(null)
+        private set
+    private var secondSpot: io.github.artcraftandroid.pdfcraft.ui.viewer.JumpSpot? = null
+
+    /** Show it there, its page images in [images]: where that half was last, or at first where the reader is. */
+    internal fun openSecond(images: PageImages) {
+        closeSecond()
+        second = io.github.artcraftandroid.pdfcraft.ui.viewer.SecondPlace(viewer.pages, images, secondSpot ?: viewer.spot()).also { it.layOutAs(viewer) }
+    }
+
+    /** Let that half and its page images go; the document itself stays open. */
+    internal fun closeSecond() {
+        val s = second ?: return
+        secondSpot = s.spot()
+        second = null
+        s.images.close()
+    }
+
+    /** The pages draw differently now with no edit made (a layer, hidden comments): draw them again. */
+    internal fun redrawPages() {
+        images.invalidate()
+        second?.images?.invalidate()
+    }
     /** Its page direction was looked for already (#1219). */
     internal var directionFound = false
     /** Keep the screen on only while this document is the active reader. */
@@ -244,7 +269,10 @@ class OpenDocument(
         }
         pageGenerations = pageGenerations.next(newInfo.generation.toLong(), touchedPage, newInfo.pages.size, pagesChanged)
         info = newInfo
-        if (pagesChanged) viewer.pages = newInfo.pages.map { PageSize(it.width, it.height) }
+        if (pagesChanged) {
+            viewer.pages = newInfo.pages.map { PageSize(it.width, it.height) }
+            second?.pagesChanged(viewer.pages)
+        }
         selection.clear()
         // hits found before pages were deleted or moved, or text changed, point at the wrong place
         if (pagesChanged || (generationChanged && touchedPage == null)) search.again(pageCount, viewer.currentPage)

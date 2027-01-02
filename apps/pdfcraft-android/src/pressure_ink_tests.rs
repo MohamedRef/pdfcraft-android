@@ -426,3 +426,31 @@ fn a_drawing_saved_from_a_turned_page_is_placed_upright() {
         assert_upright(source, [400, 400], &format!("placed at {rotation}"));
     }
 }
+
+/// #1422: opening a space on a page full of handwriting moves more than 1000 strokes, each a
+/// comment of its own, as one undo step.
+#[test]
+fn a_page_full_of_handwriting_moves_as_one_undo_step() {
+    const STROKES: usize = 1200;
+    let s = MobileSession::new();
+    let doc = s.open(blank_letter(), None).unwrap().id;
+    let groups: Vec<Value> = (0..STROKES)
+        .map(|i| {
+            let (x, y) = (20.0 + (i % 40) as f64 * 14.0, 20.0 + (i / 40) as f64 * 20.0);
+            json!([{"page": 1, "type": "ink", "strokes": [[[x, y], [x + 8.0, y + 10.0]]]}])
+        })
+        .collect();
+    for part in groups.chunks(600) {
+        s.execute("comment_add_steps".into(), json!({"doc": doc, "groups": part}).to_string()).unwrap();
+    }
+    let tops = || s.comments(doc).unwrap().iter().map(|c| c.rect[1]).collect::<Vec<_>>();
+    let before = tops();
+    let all: Vec<usize> = (1..=STROKES).collect();
+    let started = std::time::Instant::now();
+    let r: Value = serde_json::from_str(&s.execute("comments_edit_many".into(), json!({"doc": doc, "page": 1, "comments": all, "move": [0, 30]}).to_string()).unwrap()).unwrap();
+    eprintln!("moved {STROKES} strokes in {} ms", started.elapsed().as_millis());
+    assert_eq!(r["changed"], STROKES);
+    assert!(tops().iter().zip(&before).all(|(now, was)| (now - was - 30.0).abs() < 0.01));
+    s.execute("edit_undo".into(), json!({"doc": doc}).to_string()).unwrap();
+    assert_eq!(tops(), before);
+}

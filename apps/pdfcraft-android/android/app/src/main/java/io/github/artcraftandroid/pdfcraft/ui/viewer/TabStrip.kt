@@ -94,7 +94,7 @@ const val TAB_COUNT_TAG = "tab_count"
  * The open documents as tabs (#138): first the number of them, which shows them all as cards
  * (#669); then a chip each, tap one to bring it to the front with its page, zoom and tool, × to
  * close it (saved first, as Back does); + to open another from Home, and the split button to
- * show another open document beside this one (#139). The chip of the document in front is
+ * show another open document, or this one again, beside this one (#139, #1420). The chip of the document in front is
  * brought into view: with many open it would sit past the strip's end.
  */
 @Composable
@@ -189,11 +189,15 @@ private fun OpenAnotherButton(vm: AppViewModel) {
     }
 }
 
+/** The split button on the strip, and this document among its choices, for layout tests. */
+const val TAB_SPLIT_TAG = "tab_split"
+const val TAB_SPLIT_SELF_TAG = "tab_split_self"
+
 @Composable
 private fun SplitButton(vm: AppViewModel) {
     val candidates = vm.tabs.splitCandidates()
     var choosing by remember { mutableStateOf(false) }
-    val splitting = vm.tabs.splitWith != null
+    val splitting = vm.tabs.splitting
     Box {
         BarIcon(
             LucideIcons.SquareSplitHorizontal,
@@ -201,12 +205,12 @@ private fun SplitButton(vm: AppViewModel) {
             {
                 when {
                     splitting -> vm.tabs.closeSplit()
-                    candidates.size == 1 -> vm.tabs.split(candidates[0])
+                    candidates.isEmpty() -> vm.tabs.splitSelf()
                     else -> choosing = true
                 }
             },
+            modifier = Modifier.testTag(TAB_SPLIT_TAG),
             selected = splitting,
-            enabled = splitting || candidates.isNotEmpty(),
             size = 40.dp, iconSize = 20.dp,
         )
         DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
@@ -214,6 +218,11 @@ private fun SplitButton(vm: AppViewModel) {
                 stringResource(R.string.tabs_split_choose),
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 color = pdfColors.textSecondary, fontSize = 12.sp,
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.tabs_split_self)) },
+                modifier = Modifier.testTag(TAB_SPLIT_SELF_TAG),
+                onClick = { choosing = false; vm.tabs.splitSelf() },
             )
             for (tab in candidates) {
                 DropdownMenuItem(text = { Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = {
@@ -231,12 +240,14 @@ private fun SplitButton(vm: AppViewModel) {
  * scroll and zoom. Tapping that pane, or Edit here, moves editing to it while both panes keep
  * their places. In the other pane an area can be marked and dragged onto the document in front:
  * its text becomes a text box (an image when it has none) with a link back to the source page.
- * The divider drags.
+ * The divider drags. The document in front can also be beside itself, at another page (#1420): that
+ * half is for reading only.
  */
 @Composable
 fun SplitLayout(vm: AppViewModel, doc: OpenDocument, main: @Composable () -> Unit) {
     val tabs = vm.tabs
-    val other = tabs.splitWith?.takeIf { it !== doc && !vm.settings.readingMode && !doc.controller.pagesOpen && !doc.controller.presenting }
+    val second = doc.second
+    val other = (if (second != null) doc else tabs.splitWith?.takeIf { it !== doc })?.takeIf { !vm.settings.readingMode && !doc.controller.pagesOpen && !doc.controller.presenting }
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     val side = TabPolicy.sideBySide(config.screenWidthDp, config.screenHeightDp)
     if (other == null) {
@@ -248,7 +259,7 @@ fun SplitLayout(vm: AppViewModel, doc: OpenDocument, main: @Composable () -> Uni
     var mainBounds by remember { mutableStateOf<Rect?>(null) }
     var ghost by remember { mutableStateOf<Offset?>(null) }
     // the panes keep their places: the document that was in the first pane stays there
-    val docFirst = tabs.splitFirst !== other
+    val docFirst = other === doc || tabs.splitFirst !== other
     val fraction = TabPolicy.clampSplit(tabs.splitFraction)
     val drag = rememberDraggableState { delta ->
         if (total > 0f) tabs.splitFraction = TabPolicy.clampSplit(tabs.splitFraction + delta / total)
@@ -271,7 +282,7 @@ fun SplitLayout(vm: AppViewModel, doc: OpenDocument, main: @Composable () -> Uni
         Box(m.clipToBounds().onGloballyPositioned { mainBounds = it.boundsInWindow() }) { main() }
     }
     val otherPane: @Composable (Modifier) -> Unit = { m ->
-        Box(m.clipToBounds()) { SplitPane(vm, other, side, onGhost = { ghost = it }, onDrop = { dropAt(it) }) }
+        Box(m.clipToBounds()) { SplitPane(vm, other, second, side, onGhost = { ghost = it }, onDrop = { dropAt(it) }) }
     }
     val divider = @Composable {
         val dm = if (side) Modifier.width(12.dp).fillMaxHeight() else Modifier.height(12.dp).fillMaxWidth()
@@ -324,17 +335,28 @@ private fun SnipChip(modifier: Modifier = Modifier) {
 
 /**
  * The other pane: another open document, scrolled and zoomed on its own. A tap moves editing
- * here; in Copy an area mode a drag marks an area, which then drags onto the other pane.
+ * here; in Copy an area mode a drag marks an area, which then drags onto the other pane. With
+ * [second] it is the document in front again, at a page of its own (#1420), to read and no more: the
+ * tools are in the first half.
  */
 @Composable
-private fun SplitPane(vm: AppViewModel, doc: OpenDocument, side: Boolean, onGhost: (Offset?) -> Unit, onDrop: (Offset) -> Unit) {
+private fun SplitPane(vm: AppViewModel, doc: OpenDocument, second: SecondPlace?, side: Boolean, onGhost: (Offset?) -> Unit, onDrop: (Offset) -> Unit) {
     val c = pdfColors
     val tabs = vm.tabs
     val density = LocalDensity.current
     val statusPx = maxOf(WindowInsets.statusBars.getTop(density), WindowInsets.displayCutout.getTop(density))
     val navPx = WindowInsets.navigationBars.getBottom(density)
     // its page area is its own: no bars over it
-    LaunchedEffect(doc) { doc.viewer.setPadding(0f, 0f) }
+    val viewer = second?.viewer ?: doc.viewer
+    LaunchedEffect(viewer) { viewer.setPadding(0f, 0f) }
+    // the page mode and the rest are chosen for the document, so both halves follow
+    if (second != null) LaunchedEffect(second) {
+        val first = doc.viewer
+        androidx.compose.runtime.snapshotFlow { listOf(first.mode, first.spread, first.fitEachChoice, first.madeScan, first.directionChoice, first.fileRightToLeft) }
+            .collect { second.layOutAs(first) }
+    }
+    var goingToPage by remember(second) { mutableStateOf(false) }
+    if (goingToPage && second != null) GoToPageDialog(doc, viewer, onDismiss = { goingToPage = false })
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         if (side) Spacer(Modifier.fillMaxWidth().height(with(density) { statusPx.toDp() }))
         Row(
@@ -343,31 +365,43 @@ private fun SplitPane(vm: AppViewModel, doc: OpenDocument, side: Boolean, onGhos
         ) {
             Column(Modifier.weight(1f)) {
                 Text(doc.title, color = c.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val page = viewer.currentPage.coerceIn(0, (doc.pageCount - 1).coerceAtLeast(0))
                 Text(
                     if (tabs.snipping) stringResource(R.string.tabs_snip_hint)
-                    else stringResource(R.string.viewer_page_of, doc.viewer.currentPage.coerceIn(0, (doc.pageCount - 1).coerceAtLeast(0)) + 1, doc.pageCount),
+                    else stringResource(R.string.viewer_page_of, page + 1, doc.pageCount),
                     color = c.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            BarIcon(LucideIcons.SquareScissors, stringResource(R.string.tabs_snip), {
-                tabs.snipping = !tabs.snipping
-                if (tabs.snipping) tabs.snip = null
-            }, selected = tabs.snipping, size = 40.dp, iconSize = 18.dp)
-            TextButton(onClick = { tabs.swapSplit() }) { Text(stringResource(R.string.tabs_split_edit_here), color = c.toolAccent, fontSize = 13.sp) }
+            if (second != null) {
+                // a far page of a long book is out of reach of scrolling
+                TextButton(onClick = { goingToPage = true }) { Text(stringResource(R.string.viewer_go_to_page), color = c.toolAccent, fontSize = 13.sp) }
+            } else {
+                BarIcon(LucideIcons.SquareScissors, stringResource(R.string.tabs_snip), {
+                    tabs.snipping = !tabs.snipping
+                    if (tabs.snipping) tabs.snip = null
+                }, selected = tabs.snipping, size = 40.dp, iconSize = 18.dp)
+                TextButton(onClick = { tabs.swapSplit() }) { Text(stringResource(R.string.tabs_split_edit_here), color = c.toolAccent, fontSize = 13.sp) }
+            }
             BarIcon(LucideIcons.X, stringResource(R.string.tabs_split_close), { tabs.closeSplit() }, size = 40.dp, iconSize = 18.dp)
         }
-        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().onSizeChanged { second?.arrive() }) {
             var dragFrom by remember(doc) { mutableStateOf<Offset?>(null) }
             var dragTo by remember(doc) { mutableStateOf<Offset?>(null) }
             PageCanvas(
-                state = doc.viewer,
-                images = doc.images,
+                state = viewer,
+                images = second?.images ?: doc.images,
                 generations = doc.pageGenerations,
                 look = CanvasLook(background = c.desk, pageShadow = c.pageEdge, invert = doc.controller.nightMode),
                 gap = 4.dp,
                 gesturesEnabled = !tabs.snipping,
                 // a tap moves editing to this pane, as a pen or finger on the other pane does
-                onTap = { _, _ -> if (tabs.snip == null) tabs.swapSplit() else tabs.snip = null },
+                onTap = { _, _ ->
+                    when {
+                        second != null -> Unit
+                        tabs.snip == null -> tabs.swapSplit()
+                        else -> tabs.snip = null
+                    }
+                },
             )
             if (tabs.snipping) {
                 Box(
@@ -381,8 +415,8 @@ private fun SplitPane(vm: AppViewModel, doc: OpenDocument, side: Boolean, onGhos
                                 val b = dragTo
                                 dragFrom = null
                                 dragTo = null
-                                val start = a?.let { doc.viewer.screenToPage(it, nearest = true) }
-                                val end = if (start != null && b != null) doc.viewer.screenToPageOf(start.page, b) else null
+                                val start = a?.let { viewer.screenToPage(it, nearest = true) }
+                                val end = if (start != null && b != null) viewer.screenToPageOf(start.page, b) else null
                                 val area = if (start != null && end != null) SplitDrop.area(start.x, start.y, end.x, end.y) else null
                                 if (start != null && area != null) {
                                     tabs.snip = Snip(doc, start.page, area)
@@ -403,21 +437,21 @@ private fun SplitPane(vm: AppViewModel, doc: OpenDocument, side: Boolean, onGhos
                     drawRect(accent, Offset(minOf(a.x, b.x), minOf(a.y, b.y)), Size(kotlin.math.abs(a.x - b.x), kotlin.math.abs(a.y - b.y)), style = Stroke(2.dp.toPx()))
                 }
                 // a back-link's area (#379) flashes here too
-                doc.linkFlash?.let { f ->
-                    val fa = doc.viewer.pageToScreen(f.page, f.rect[0], f.rect[1])
-                    val fb = doc.viewer.pageToScreen(f.page, f.rect[2], f.rect[3])
+                if (second == null) doc.linkFlash?.let { f ->
+                    val fa = viewer.pageToScreen(f.page, f.rect[0], f.rect[1])
+                    val fb = viewer.pageToScreen(f.page, f.rect[2], f.rect[3])
                     drawRect(Color(0x66B36B2E), fa, Size(fb.x - fa.x, fb.y - fa.y))
                 }
                 if (snip != null) {
-                    val tl = doc.viewer.pageToScreen(snip.page, snip.rect[0], snip.rect[1])
-                    val br = doc.viewer.pageToScreen(snip.page, snip.rect[2], snip.rect[3])
+                    val tl = viewer.pageToScreen(snip.page, snip.rect[0], snip.rect[1])
+                    val br = viewer.pageToScreen(snip.page, snip.rect[2], snip.rect[3])
                     drawRect(accent.copy(alpha = 0.15f), tl, Size(br.x - tl.x, br.y - tl.y))
                     drawRect(accent, tl, Size(br.x - tl.x, br.y - tl.y), style = Stroke(2.dp.toPx()))
                 }
             }
             if (snip != null) {
-                val tl = doc.viewer.pageToScreen(snip.page, snip.rect[0], snip.rect[1])
-                val br = doc.viewer.pageToScreen(snip.page, snip.rect[2], snip.rect[3])
+                val tl = viewer.pageToScreen(snip.page, snip.rect[0], snip.rect[1])
+                val br = viewer.pageToScreen(snip.page, snip.rect[2], snip.rect[3])
                 var chipOrigin by remember { mutableStateOf(Offset.Zero) }
                 var ghost by remember { mutableStateOf(Offset.Zero) }
                 SnipChip(

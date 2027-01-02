@@ -291,6 +291,7 @@ fun ToolSheets(vm: AppViewModel, doc: OpenDocument) {
         }
     }
     if (ctl.tool == ViewerTool.FillSign && ctl.signPanel) SignPanel(vm, doc) { ctl.signPanel = false }
+    if (ctl.tool == ViewerTool.FillSign && ctl.detailsPanel) DetailsPanel(vm, doc) { ctl.detailsPanel = false }
     if (ctl.tool == ViewerTool.Comment && ctl.picker == Picker.Stamp) StampPicker(vm, doc) { ctl.picker = Picker.None }
     val choosing = vm.savedMarks.choosing?.takeIf { it.doc === doc && ctl.tool == ViewerTool.Draw && ctl.lassoMode }
     if (choosing != null) SavedMarksSheet(vm, doc, onDismiss = { vm.savedMarks.choosing = null }) {

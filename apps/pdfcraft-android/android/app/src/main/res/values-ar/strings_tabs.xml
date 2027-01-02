@@ -6,9 +6,12 @@
     <string name="tabs_open_recent">من الملفات الأخيرة</string>
     <string name="tabs_parked">%1$s، مغلق لتوفير الذاكرة</string>
     <string name="tabs_close">إغلاق %1$s</string>
+    <string name="tabs_closed">أُغلق «%1$s»</string>
+    <string name="tabs_reopen">إعادة الفتح</string>
     <string name="tabs_split">عرض مقسوم</string>
     <string name="tabs_split_close">إغلاق العرض المقسوم</string>
     <string name="tabs_split_choose">عرض بجانب هذا المستند</string>
+    <string name="tabs_split_self">هذا المستند، عند صفحة أخرى</string>
     <string name="tabs_close_all">إغلاق الكل</string>
     <string name="tabs_resume">العودة إلى المستندات</string>
     <string name="tabs_show_all">عرض كل المستندات المفتوحة</string>

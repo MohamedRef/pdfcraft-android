@@ -740,7 +740,12 @@ private fun Modifier.slideToWhenChosen(selected: Boolean): Modifier {
         val at = androidx.compose.runtime.snapshotFlow { x }.first { it != null } ?: return@LaunchedEffect
         scroll.animateScrollTo(at)
     }
-    return onPlaced { x = it.positionInParent().x.toInt() }
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    return onPlaced {
+        val left = it.positionInParent().x.toInt()
+        // the bar scrolls from its start, which is its right end in Arabic
+        x = if (rtl) (it.parentLayoutCoordinates?.size?.width ?: 0) - left - it.size.width else left
+    }
 }
 
 /**

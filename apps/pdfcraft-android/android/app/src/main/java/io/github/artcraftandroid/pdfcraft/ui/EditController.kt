@@ -8,13 +8,22 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
 import io.github.artcraftandroid.pdfcraft.R
 import io.github.artcraftandroid.pdfcraft.core.MobileException
+import io.github.artcraftandroid.pdfcraft.core.TextRange
 import io.github.artcraftandroid.pdfcraft.engine.Engine
 import io.github.artcraftandroid.pdfcraft.engine.userMessage
+import io.github.artcraftandroid.pdfcraft.plural
 import io.github.artcraftandroid.pdfcraft.text
+import io.github.artcraftandroid.pdfcraft.ui.viewer.FieldMeaning
 import io.github.artcraftandroid.pdfcraft.ui.viewer.PagePoint
 import io.github.artcraftandroid.pdfcraft.ui.viewer.TextPrompt
 import io.github.artcraftandroid.pdfcraft.ui.viewer.ViewerTool
+import io.github.artcraftandroid.pdfcraft.ui.viewer.besideMeaning
+import io.github.artcraftandroid.pdfcraft.ui.viewer.editEvent
+import io.github.artcraftandroid.pdfcraft.ui.viewer.fieldMeaning
+import io.github.artcraftandroid.pdfcraft.ui.viewer.fillPlan
+import io.github.artcraftandroid.pdfcraft.ui.viewer.labelRects
 import io.github.artcraftandroid.pdfcraft.ui.viewer.prepareGroupedText
+import io.github.artcraftandroid.pdfcraft.ui.viewer.takesDetails
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -620,6 +629,103 @@ class EditController internal constructor(private val vm: AppViewModel) {
         }
     }
 
+    // ---- The reader's own details (#1423) ------------------------------------------------------
+
+    /** The name, phone, email and address offered while a form is filled in. */
+    val details = SavedDetails(vm.settings.appPrefs)
+
+    /** Whether the details are being written or changed. */
+    var editingDetails by mutableStateOf(false)
+
+    /** What the fields of one document ask for, by field name. */
+    private var meanings by mutableStateOf<Pair<ULong, Map<String, FieldMeaning>>?>(null)
+    private var meaningsRead: Pair<ULong, Set<String>>? = null
+
+    internal fun meaningsOf(doc: OpenDocument): Map<String, FieldMeaning> =
+        meanings?.takeIf { it.first == doc.id }?.second.orEmpty()
+
+    /** Read what [doc]'s text fields ask for: their description in the form, the words printed by them and their names. Nothing is sent anywhere. */
+    internal suspend fun readMeanings(doc: OpenDocument) {
+        vm.loadAllWidgets(doc)
+        val eng = vm.engine ?: return
+        if (vm.document !== doc || !doc.widgetsComplete) return
+        val all = doc.widgets
+        val asked = all.filter { takesDetails(it) }.distinctBy { it.field }.take(MAX_READ_FIELDS)
+        val key = doc.id to asked.mapTo(HashSet()) { it.field }
+        if (meaningsRead == key) return
+        val found = HashMap<String, FieldMeaning>()
+        try {
+            val fields = eng.tool("form_fields", mapOf("doc" to doc.id)).optJSONArray("fields")
+            val tips = (0 until (fields?.length() ?: 0)).mapNotNull { fields?.optJSONObject(it) }
+                .filter { it.has("tooltip") }.associate { it.optString("name") to it.optString("tooltip") }
+            for ((page, on) in asked.groupBy { it.page }) {
+                val near = all.filter { it.page == page }
+                val rects = on.flatMap { w -> labelRects(w, near) }
+                // a page whose text can't be read still has its fields' names
+                val printed = runCatching {
+                    eng.command {
+                        glyphsIn(doc.id, page, rects.flatten()).groupBy({ it.rect.toInt() }) { textOf(doc.id, TextRange(page, it.start, it.end)) }
+                            .mapValues { it.value.joinToString(" ") }
+                    }
+                }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyMap() }
+                on.forEachIndexed { i, w ->
+                    fun by(side: Int) = printed[i * 3 + side].orEmpty()
+                    val beside = besideMeaning(by(0), by(1), by(2))
+                    fieldMeaning(tips[w.field], w.field, beside)?.let { found[w.field] = it }
+                }
+            }
+        } catch (_: MobileException) {
+            return
+        }
+        if (vm.document !== doc) return
+        meanings = doc.id to found
+        meaningsRead = key
+    }
+
+    /** What "Fill all" would put in [doc]; [except] is a field with words typed in it. */
+    internal fun detailsToFill(doc: OpenDocument, except: String? = null): Map<String, String> =
+        if (!doc.info.allowsFormFilling) emptyMap()
+        else fillPlan(doc.widgets, meaningsOf(doc), details.values, except)
+
+    /** The reader tapped "Fill all": [values] go in as one step, which Undo takes back. */
+    internal fun fillDetails(doc: OpenDocument, values: Map<String, String>) {
+        val eng = vm.engine ?: return
+        if (values.isEmpty()) return
+        val pending = PendingEdit(doc)
+        vm.viewModelScope.launch {
+            try {
+                var refused = 0
+                val r = try {
+                    eng.tool("form_fill", mapOf("doc" to doc.id, "values" to values))
+                } catch (_: MobileException) {
+                    // one field's own check refuses all of them: each by itself, a number with plain digits
+                    val outputs = values.mapNotNull { (field, value) ->
+                        listOf(value, plainDigits(value)).distinct().firstNotNullOfOrNull { v ->
+                            try { eng.tool("form_fill", mapOf("doc" to doc.id, "values" to mapOf(field to v))) } catch (_: MobileException) { null }
+                        }
+                    }
+                    refused = values.size - outputs.size
+                    outputs.lastOrNull()
+                }
+                val filled = values.size - refused
+                values.keys.forEach { refusedText.remove(doc.id to it) }
+                vm.refresh(doc)
+                pending.done()
+                editEvent(doc, "form_fill_details", "filled" to filled, "refused" to refused)
+                when {
+                    refused == 0 -> vm.tellUndoable(plural(R.plurals.details_filled, filled, filled), doc)
+                    filled == 0 -> vm.fail(text(R.string.details_refused_all))
+                    else -> vm.tell(text(R.string.details_refused_some, filled, refused))
+                }
+                r?.let { scriptOutput(doc, it) }
+            } catch (e: MobileException) {
+                vm.fail(e.userMessage)
+            } finally {
+                pending.done()
+            }
+        }
+    }
+
     // ---- Form auto-suggestions -----------------------------------------------------------------
 
     var formSuggestions by mutableStateOf(vm.settings.appPrefs.getBoolean("formSuggestions", true))
@@ -638,7 +744,7 @@ class EditController internal constructor(private val vm: AppViewModel) {
     }
 
     fun rememberSuggestion(value: String) {
-        if (!formSuggestions || value.isBlank() || value.length > 200) return
+        if (!formSuggestions || value.isBlank() || value.length > 200 || details.holds(value)) return
         val all = vm.settings.appPrefs.getString("suggestions", "").orEmpty().split('\n').filter { it.isNotBlank() && it != value }
         vm.settings.appPrefs.edit().putString("suggestions", (listOf(value) + all).take(200).joinToString("\n")).apply()
     }
@@ -648,6 +754,9 @@ class EditController internal constructor(private val vm: AppViewModel) {
         vm.tell(text(R.string.msg_suggestions_cleared))
     }
 }
+
+/** Past this many text fields in one form, the rest are offered every detail and not filled with the others. */
+private const val MAX_READ_FIELDS = 600
 
 /** The size Add text writes in, in points. */
 internal const val ADDED_TEXT_SIZE = 12f

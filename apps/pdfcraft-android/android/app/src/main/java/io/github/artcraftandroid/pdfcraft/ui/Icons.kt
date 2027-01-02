@@ -42,6 +42,9 @@ object PdfIcons {
         lucide("squiggly-underline", "M6 3v6a6 6 0 0 0 12 0V3", "M3 20c1.5-2 3-2 4.5 0s3 2 4.5 0s3-2 4.5 0s3 2 4.5 0")
     }
 
+    /** Draw's Space: two lines pushed apart (#1422). */
+    val OpenSpace: ImageVector by lazy { lucide("open-space", "M4 4h16", "M4 20h16", "M12 8v8", "M9 13l3 3l3-3") }
+
     /** Draw's straight line: a slanted stroke (Fill & Sign's line mark is the level one, Lucide's minus). */
     val StraightLine: ImageVector by lazy { lucide("straight-line", "M5 19L19 5") }
 

@@ -46,6 +46,16 @@ class TabPolicyTest {
     }
 
     @Test
+    fun aReopenedTabTakesItsOldPlaceOrTheEnd() {
+        assertEquals(1, TabPolicy.reopenAt(3, 1))
+        assertEquals(0, TabPolicy.reopenAt(0, 0))
+        // others were closed meanwhile
+        assertEquals(1, TabPolicy.reopenAt(1, 4))
+        assertTrue(TabPolicy.canReopen("content://a/1"))
+        assertFalse("a document with no file", TabPolicy.canReopen("doc:12"))
+    }
+
+    @Test
     fun splitStaysUsableAndFollowsTheWindowShape() {
         assertEquals(0.25f, TabPolicy.clampSplit(0f))
         assertEquals(0.75f, TabPolicy.clampSplit(2f))

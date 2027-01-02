@@ -71,6 +71,13 @@ internal object PenDiag {
     fun lassoTransform(handle: String, scale: Float, angle: Float, drafts: Int, saved: Int, notTurned: Int, side: String? = null) =
         Diag.event(DiagArea.Ink, "lasso_transform", "handle" to handle, "scale" to scale, "angle" to Math.round(angle), "drafts" to drafts, "saved" to saved, "not_turned" to notTurned, "side" to side)
 
+    /**
+     * A space opened between written lines (#1422): how far in points, what moved, whether the end
+     * of the page stopped it, and whether the saved ink was shown moving before the finger lifted.
+     */
+    fun space(by: Float, drafts: Int, saved: Int, full: Boolean, shown: Boolean) =
+        Diag.event(DiagArea.Ink, "ink_space", "points" to Math.round(by), "drafts" to drafts, "saved" to saved, "page_full" to full, "shown_moving" to shown)
+
     /** The lasso copied, duplicated, pasted (#1218) or took the whole page (#1271): how many drafts and saved comments. */
     fun lassoClip(action: String, drafts: Int, saved: Int, otherPage: Boolean = false) =
         Diag.event(DiagArea.Ink, "lasso_clip", "action" to action, "drafts" to drafts, "saved" to saved, "other_page" to otherPage)

@@ -68,7 +68,16 @@ class ViewerController {
     /** Drawing sub-tool. Stylus eraser/button may temporarily override it per gesture. */
     var eraserMode by mutableStateOf(false)
     /** Select or move still-uncommitted Draw strokes without modifying saved PDF annotations. */
-    var lassoMode by mutableStateOf(false)
+    var lassoMode: Boolean
+        get() = lassoOn
+        set(on) {
+            lassoOn = on
+            // the lasso itself first, whatever it was last used for
+            spaceMode = false
+        }
+    private var lassoOn by mutableStateOf(false)
+    /** With [lassoMode]: a drag opens a space between written lines instead of looping them (#1422). */
+    var spaceMode by mutableStateOf(false)
 
     /** Draw: the ruler is shown (#150) and where it is, on screen; never saved to the PDF. */
     var rulerOn by mutableStateOf(false)
@@ -129,6 +138,9 @@ class ViewerController {
     /** The active tool's open picker (colour, thickness, text size), and Fill & Sign's Sign panel. */
     var picker by mutableStateOf(Picker.None)
     var signPanel by mutableStateOf(false)
+
+    /** Fill & Sign's sheet of the reader's saved details (#1423). */
+    var detailsPanel by mutableStateOf(false)
 
     /** Find is open in the top bar. */
     var searching by mutableStateOf(false)
@@ -215,6 +227,7 @@ class ViewerController {
         }
         picker = Picker.None
         signPanel = false
+        detailsPanel = false
         barsVisible = true
         sheet = ViewerSheet.None
     }

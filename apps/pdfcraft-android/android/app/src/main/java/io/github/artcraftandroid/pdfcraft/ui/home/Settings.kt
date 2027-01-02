@@ -455,6 +455,16 @@ private fun PenPage(vm: AppViewModel) = Group {
 @Composable
 private fun FormsPage(vm: AppViewModel) = Group {
     val e = vm.editor
+    val saved = e.details.values
+    SettingsRow(
+        stringResource(R.string.details_title), { e.editingDetails = true },
+        if (saved.isEmpty()) stringResource(R.string.details_none_saved) else saved.keys.map { stringResource(it.label) }.joinToString(stringResource(R.string.common_list_separator)),
+    )
+    if (saved.isNotEmpty()) {
+        val delete = stringResource(R.string.details_delete)
+        SettingsRow(delete, rememberConfirm(delete, stringResource(R.string.common_delete), stringResource(R.string.details_delete_body)) { e.details.clear() }, destructive = true)
+    }
+    SheetDivider(vertical = 8.dp)
     SettingsSwitch(stringResource(R.string.home_offer_suggestions), e.formSuggestions, { e.updateFormSuggestions(it) })
     val title = stringResource(R.string.home_clear_suggestions)
     val clear = rememberConfirm(title, stringResource(R.string.common_clear)) { e.clearFormSuggestions() }
