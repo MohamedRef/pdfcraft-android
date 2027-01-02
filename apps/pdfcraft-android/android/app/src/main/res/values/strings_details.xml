@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The reader's own details, offered while a form is filled in (#1423) -->
+<resources>
+    <string name="details_title">My details</string>
+    <string name="details_name">Name</string>
+    <string name="details_phone">Phone</string>
+    <string name="details_email">Email</string>
+    <string name="details_address">Address</string>
+    <string name="details_about">Offered when you fill in a form. Kept on this device only, and nothing is filled in until you tap.</string>
+    <string name="details_none_saved">Your name, phone, email and address, for filling in forms</string>
+    <string name="details_save_yours">Save your details for forms</string>
+    <string name="details_fill_all">Fill all</string>
+    <string name="details_change">Change my details</string>
+    <string name="details_delete">Delete my details</string>
+    <string name="details_delete_body">They are removed from this device. Forms you already filled in stay as they are.</string>
+    <string name="details_nothing_to_fill">No blank field here asks for these details. You can still add them one at a time: tap a field.</string>
+    <string name="details_no_fields">This document has no form fields. Tap where a detail goes, then choose it above the keyboard.</string>
+    <string name="details_refused_all">The form did not accept these details.</string>
+    <string name="details_refused_some">Filled in: %1$d. Not accepted by the form: %2$d.</string>
+    <plurals name="details_filled">
+        <item quantity="one">Filled in %1$d field</item>
+        <item quantity="other">Filled in %1$d fields</item>
+    </plurals>
+    <plurals name="details_fill_fields">
+        <item quantity="one">Fill in %1$d field</item>
+        <item quantity="other">Fill in %1$d fields</item>
+    </plurals>
+</resources>
