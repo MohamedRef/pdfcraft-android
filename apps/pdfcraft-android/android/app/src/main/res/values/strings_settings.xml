@@ -26,7 +26,7 @@
     <string name="backup_turn_off_body">Backups already in the folder stay there. Copies not yet written are dropped.</string>
     <string name="backup_delete_all">Delete all backups</string>
     <string name="backup_delete_all_body">Removes the copies in the backup folder. Your original files stay.</string>
-    <string name="backup_delete_all_confirm">Every saved version of every document, and the copy of your library, cards and notebooks, will be deleted from the backup folder. This can\'t be undone. Your original files and anything else in the folder stay. Backups stay on, so the next save makes a new copy.</string>
+    <string name="backup_delete_all_confirm">Deletes every saved version and the copy of your library, cards and notebooks. This can\'t be undone. Original files stay, and backups stay on.</string>
     <string name="backup_deleting">Deleting backups…</string>
     <string name="backup_deleted">Backups deleted</string>
     <string name="backup_delete_failed">Some backups could not be deleted. Try again.</string>

@@ -25,7 +25,7 @@
     <string name="backup_turn_off_body">Las copias de seguridad que ya están en la carpeta se quedan ahí. Las copias que aún no se escribieron se descartan.</string>
     <string name="backup_delete_all">Eliminar todas las copias de seguridad</string>
     <string name="backup_delete_all_body">Quita las copias de la carpeta de copias de seguridad. Tus archivos originales se conservan.</string>
-    <string name="backup_delete_all_confirm">Se eliminarán de la carpeta de copias de seguridad todas las versiones guardadas de todos los documentos y la copia de tu biblioteca, tarjetas y cuadernos. Esta acción no se puede deshacer. Tus archivos originales y lo demás que haya en la carpeta se conservan. Las copias de seguridad siguen activadas: al guardar de nuevo se crea otra.</string>
+    <string name="backup_delete_all_confirm">Se eliminan todas las versiones guardadas y la copia de tu biblioteca, tarjetas y cuadernos. No se puede deshacer. Tus archivos originales se conservan y las copias siguen activadas.</string>
     <string name="backup_deleting">Eliminando copias de seguridad…</string>
     <string name="backup_deleted">Copias de seguridad eliminadas</string>
     <string name="backup_delete_failed">No se pudieron eliminar algunas copias de seguridad. Inténtalo de nuevo.</string>
